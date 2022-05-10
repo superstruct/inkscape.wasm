@@ -51,12 +51,16 @@ enum EffectType {
     BOUNDING_BOX,
     MEASURE_SEGMENTS,
     FILLET_CHAMFER,
-    BOOL_OP,
     POWERCLIP,
     POWERMASK,
     PTS2ELLIPSE,
     OFFSET,
     DASHED_STROKE,
+    BOOL_OP,
+    SLICE,
+    TILING,
+    // PUT NEW LPE BEFORE EXPERIMENTAL IN THE SAME ORDER AS IN effect.cpp
+    // Visible Experimental LPE's
     ANGLE_BISECTOR,
     CIRCLE_WITH_RADIUS,
     CIRCLE_3PTS,
@@ -65,8 +69,7 @@ enum EffectType {
     PARALLEL,
     PERP_BISECTOR,
     TANGENT_TO_CURVE,
-    SLICE,
-    // PUT NEW LPE BEFORE EXPERIMENTAL IN THE SAME ORDER AS IN effect.cpp
+    // Hidden Experimental LPE's
     DOEFFECTSTACK_TEST,
     DYNASTROKE,
     LATTICE,
@@ -77,6 +80,33 @@ enum EffectType {
     INVALID_LPE // This must be last (I made it such that it is not needed anymore I think..., Don't trust on it being
                 // last. - johan)
 };
+//ALPHABETIC
+enum ParamType {
+    ARRAY = 0,
+    BOOL,
+    COLOR_PICKER,
+    ENUM,
+    FONT_BUTTON,
+    HIDDEN,
+    MESSAGE,
+    NODE_SATELLITE_ARRAY,
+    ORIGINAL_PATH,
+    ORIGINAL_SATELLITE,
+    PATH_REFERENCE,
+    PATH,
+    PATH_ARRAY,
+    POINT,
+    POWERSTROKE_POINT_ARRAY,
+    RANDOM,
+    SATELLITE,
+    SATELLITE_ARRAY,
+    TEXT,
+    TOGGLE_BUTTON,
+    TRANSFORMED_POINT,
+    UNIT,
+    VECTOR,
+    INVALID_PARAM // This must be last
+};
 
 template <typename E>
 struct EnumEffectData {
@@ -84,7 +114,6 @@ struct EnumEffectData {
     const Glib::ustring label;
     const Glib::ustring key;
     const Glib::ustring icon;
-    const Glib::ustring untranslated_label;
     const Glib::ustring description;
     const bool on_path;
     const bool on_shape;
@@ -182,16 +211,6 @@ class EnumEffectDataConverter {
         return empty_string;
     }
 
-    const Glib::ustring &get_untranslated_label(const E id) const
-    {
-        for (unsigned int i = 0; i < _length; ++i) {
-            if (_data[i].id == id)
-                return _data[i].untranslated_label;
-        }
-
-        return empty_string;
-    }
-
     const Glib::ustring &get_description(const E id) const
     {
         for (unsigned int i = 0; i < _length; ++i) {
@@ -202,7 +221,7 @@ class EnumEffectDataConverter {
         return empty_string;
     }
 
-    const bool get_on_path(const E id) const
+    bool get_on_path(const E id) const
     {
         for (unsigned int i = 0; i < _length; ++i) {
             if (_data[i].id == id)
@@ -212,7 +231,7 @@ class EnumEffectDataConverter {
         return false;
     }
 
-    const bool get_on_shape(const E id) const
+    bool get_on_shape(const E id) const
     {
         for (unsigned int i = 0; i < _length; ++i) {
             if (_data[i].id == id)
@@ -222,7 +241,7 @@ class EnumEffectDataConverter {
         return false;
     }
 
-    const bool get_on_group(const E id) const
+    bool get_on_group(const E id) const
     {
         for (unsigned int i = 0; i < _length; ++i) {
             if (_data[i].id == id)
@@ -232,7 +251,7 @@ class EnumEffectDataConverter {
         return false;
     }
 
-    const bool get_on_image(const E id) const
+    bool get_on_image(const E id) const
     {
         for (unsigned int i = 0; i < _length; ++i) {
             if (_data[i].id == id)
@@ -242,7 +261,7 @@ class EnumEffectDataConverter {
         return false;
     }
 
-    const bool get_on_text(const E id) const
+    bool get_on_text(const E id) const
     {
         for (unsigned int i = 0; i < _length; ++i) {
             if (_data[i].id == id)
@@ -252,7 +271,7 @@ class EnumEffectDataConverter {
         return false;
     }
 
-    const bool get_experimental(const E id) const
+    bool get_experimental(const E id) const
     {
         for (unsigned int i = 0; i < _length; ++i) {
             if (_data[i].id == id)

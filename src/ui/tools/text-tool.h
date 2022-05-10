@@ -39,8 +39,7 @@ namespace Tools {
 
 class TextTool : public ToolBase {
 public:
-
-    TextTool();
+    TextTool(SPDesktop *desktop);
     ~TextTool() override;
 
     sigc::connection sel_changed_connection;
@@ -66,6 +65,7 @@ public:
     Inkscape::CanvasItemCurve *cursor = nullptr;
     Inkscape::CanvasItemRect *indicator = nullptr;
     Inkscape::CanvasItemBpath *frame = nullptr; // Highlighting flowtext shapes or textpath path
+    Inkscape::CanvasItemBpath *padding_frame = nullptr; // Highlighting flowtext padding
     std::vector<CanvasItemQuad*> text_selection_quads;
 
     gint timeout = 0;
@@ -83,15 +83,9 @@ public:
     /* Preedit String */
     gchar* preedit_string = nullptr;
 
-    static const std::string prefsPath;
-
-    void setup() override;
-    void finish() override;
     bool root_handler(GdkEvent* event) override;
     bool item_handler(SPItem* item, GdkEvent* event) override;
-
-    const std::string& getPrefsPath() override;
-
+    void deleteSelected();
 private:
     void _selectionChanged(Inkscape::Selection *selection);
     void _selectionModified(Inkscape::Selection *selection, guint flags);

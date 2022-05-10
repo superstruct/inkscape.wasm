@@ -26,7 +26,7 @@ namespace Modifiers {
 
 Modifier::Lookup Modifier::_modifier_lookup;
 
-// these must be in the same order as the * enum in "modifers.h"
+// these must be in the same order as the * enum in "modifiers.h"
 decltype(Modifier::_modifiers) Modifier::_modifiers {
     // Canvas modifiers
     {Type::CANVAS_PAN_Y, new Modifier("canvas-pan-y", _("Vertical pan"), _("Pan/Scroll up and down"), ALWAYS, CANVAS, SCROLL)},
@@ -203,7 +203,7 @@ void responsive_tooltip(Inkscape::MessageContext *message_context, GdkEvent *eve
     va_start(args, num_args);
     for(int i = 0; i < num_args; i++) {
         auto modifier = Modifier::get(va_arg(args, Type));
-        auto name = std::string(modifier->get_name());
+        auto name = std::string(_(modifier->get_name()));
         switch (modifier->get_and_mask()) {
             case CTRL:
                 ctrl_msg += name + ", ";

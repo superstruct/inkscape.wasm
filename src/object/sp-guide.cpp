@@ -24,9 +24,7 @@
 #include "desktop.h"
 #include "desktop-events.h"
 #include "document-undo.h"
-#include "helper-fns.h"
 #include "inkscape.h"
-#include "verbs.h"
 
 #include "sp-guide.h"
 #include "sp-namedview.h"
@@ -40,6 +38,8 @@
 
 #include "ui/widget/canvas.h" // Should really be here
 
+#include "util/numeric/converters.h"
+
 #include "xml/repr.h"
 
 using Inkscape::DocumentUndo;
@@ -51,12 +51,13 @@ SPGuide::SPGuide()
     , locked(false)
     , normal_to_line(Geom::Point(0.,1.))
     , point_on_line(Geom::Point(0.,0.))
-    , color(0x0000ff7f)
+    , color(0x0086e599)
     , hicolor(0xff00007f)
 {}
 
 void SPGuide::setColor(guint32 color)
 {
+    this->color = color;
     for (auto view : views) {
         view->set_stroke(color);
     }
@@ -111,7 +112,7 @@ void SPGuide::set(SPAttr key, const gchar *value) {
         break;
     case SPAttr::INKSCAPE_LOCKED:
         if (value) {
-            this->set_locked(helperfns_read_bool(value, false), false);
+            this->set_locked(Inkscape::Util::read_bool(value, false), false);
         }
         break;
     case SPAttr::ORIENTATION:
@@ -233,10 +234,10 @@ SPGuide *SPGuide::createSPGuide(SPDocument *doc, Geom::Point const &pt1, Geom::P
         }
     }
 
-    sp_repr_set_point(repr, "position", Geom::Point( newx, newy ));
-    sp_repr_set_point(repr, "orientation", n);
+    repr->setAttributePoint("position", Geom::Point( newx, newy ));
+    repr->setAttributePoint("orientation", n);
 
-    SPNamedView *namedview = sp_document_namedview(doc, nullptr);
+    SPNamedView *namedview = doc->getNamedView();
     if (namedview) {
         if (namedview->lockguides) {
             repr->setAttribute("inkscape:locked", "true");
@@ -267,9 +268,8 @@ void sp_guide_pt_pairs_to_guides(SPDocument *doc, std::list<std::pair<Geom::Poin
     }
 }
 
-void sp_guide_create_guides_around_page(SPDesktop *dt)
+void sp_guide_create_guides_around_page(SPDocument *doc)
 {
-    SPDocument *doc=dt->getDocument();
     std::list<std::pair<Geom::Point, Geom::Point> > pts;
 
     Geom::Point A(0, 0);
@@ -283,21 +283,19 @@ void sp_guide_create_guides_around_page(SPDesktop *dt)
     pts.emplace_back(D, A);
 
     sp_guide_pt_pairs_to_guides(doc, pts);
-
-    DocumentUndo::done(doc, SP_VERB_NONE, _("Create Guides Around the Page"));
+    DocumentUndo::done(doc, _("Create Guides Around the Page"),"");
 }
 
-void sp_guide_delete_all_guides(SPDesktop *dt)
+void sp_guide_delete_all_guides(SPDocument *doc)
 {
-    SPDocument *doc=dt->getDocument();
     std::vector<SPObject *> current = doc->getResourceList("guide");
     while (!current.empty()){
         SPGuide* guide = SP_GUIDE(*(current.begin()));
-        sp_guide_remove(guide);
+        guide->remove(true);
         current = doc->getResourceList("guide");
     }
 
-    DocumentUndo::done(doc, SP_VERB_NONE, _("Delete All Guides"));
+    DocumentUndo::done(doc, _("Delete All Guides"),"");
 }
 
 // Actually, create a new guide.
@@ -309,6 +307,11 @@ void SPGuide::showSPGuide(Inkscape::CanvasItemGroup *group)
     item->set_locked(locked);
 
     item->connect_event(sigc::bind(sigc::ptr_fun(&sp_dt_guide_event), item, this));
+
+    // Ensure event forwarding by the guide handle ("the dot") to the corresponding line
+    auto dot = item->dot();
+    auto dot_handler = [=](GdkEvent *ev) { return sp_dt_guide_event(ev, item, this); };
+    dot->connect_event(dot_handler);
 
     views.push_back(item);
 }
@@ -371,7 +374,7 @@ void SPGuide::moveto(Geom::Point const point_on_line, bool const commit)
         view->set_origin(point_on_line);
     }
 
-    /* Calling sp_repr_set_point must precede calling sp_item_notify_moveto in the commit
+    /* Calling Inkscape::XML::Node::setAttributePoint must precede calling sp_item_notify_moveto in the commit
        case, so that the guide's new position is available for sp_item_rm_unsatisfied_cns. */
     if (commit) {
         // If root viewBox set, interpret guides in terms of viewBox (90/96)
@@ -397,7 +400,7 @@ void SPGuide::moveto(Geom::Point const point_on_line, bool const commit)
         }
 
         //XML Tree being used here directly while it shouldn't be.
-        sp_repr_set_point(getRepr(), "position", Geom::Point(newx, newy) );
+        getRepr()->setAttributePoint("position", Geom::Point(newx, newy) );
     }
 }
 
@@ -426,7 +429,7 @@ void SPGuide::set_normal(Geom::Point const normal_to_line, bool const commit)
             normal[Geom::X] *= -1.0;
         }
 
-        sp_repr_set_point(getRepr(), "orientation", normal);
+        getRepr()->setAttributePoint("orientation", normal);
     }
 }
 
@@ -461,7 +464,7 @@ void SPGuide::set_locked(const bool locked, bool const commit)
 void SPGuide::set_label(const char* label, bool const commit)
 {
     if (!views.empty()) {
-        views[0]->set_label(label);
+        views[0]->set_label(label ? label : "");
     }
 
     if (commit) {
@@ -486,7 +489,7 @@ char* SPGuide::description(bool const verbose) const
         // Guide has probably been deleted and no longer has an attached namedview.
         descr = g_strdup(_("Deleted"));
     } else {
-        SPNamedView *namedview = sp_document_namedview(this->document, nullptr);
+        SPNamedView *namedview = this->document->getNamedView();
 
         Inkscape::Util::Quantity x_q = Inkscape::Util::Quantity(this->point_on_line[X], "px");
         Inkscape::Util::Quantity y_q = Inkscape::Util::Quantity(this->point_on_line[Y], "px");
@@ -511,7 +514,7 @@ char* SPGuide::description(bool const verbose) const
         
         if (verbose) {
             gchar *oldDescr = descr;
-            descr = g_strconcat(oldDescr, shortcuts, NULL);
+            descr = g_strconcat(oldDescr, shortcuts, nullptr);
             g_free(oldDescr);
         }
 
@@ -521,12 +524,15 @@ char* SPGuide::description(bool const verbose) const
     return descr;
 }
 
-void sp_guide_remove(SPGuide *guide)
+bool SPGuide::remove(bool force)
 {
-    g_assert(SP_IS_GUIDE(guide));
+    if (this->locked && !force)
+        return false;
 
     //XML Tree being used directly while it shouldn't be.
-    sp_repr_unparent(guide->getRepr());
+    sp_repr_unparent(this->getRepr());
+
+    return true;
 }
 
 /*

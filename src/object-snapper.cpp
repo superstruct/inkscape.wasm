@@ -17,6 +17,7 @@
 #include <2geom/line.h>
 #include <2geom/path-intersection.h>
 #include <2geom/path-sink.h>
+#include <memory>
 
 #include "desktop.h"
 #include "display/curve.h"
@@ -30,34 +31,30 @@
 #include "object/sp-mask.h"
 #include "object/sp-namedview.h"
 #include "object/sp-path.h"
+#include "object/sp-page.h"
 #include "object/sp-root.h"
 #include "object/sp-shape.h"
 #include "object/sp-text.h"
 #include "object/sp-use.h"
 #include "path/path-util.h" // curve_for_item
 #include "preferences.h"
+#include "snap-enums.h"
 #include "style.h"
 #include "svg/svg.h"
 #include "text-editing.h"
+#include "page-manager.h"
 
 Inkscape::ObjectSnapper::ObjectSnapper(SnapManager *sm, Geom::Coord const d)
     : Snapper(sm, d)
 {
-    _candidates = new std::vector<SnapCandidateItem>;
-    _points_to_snap_to = new std::vector<SnapCandidatePoint>;
-    _paths_to_snap_to = new std::vector<SnapCandidatePath >;
+    _points_to_snap_to = std::make_unique<std::vector<SnapCandidatePoint>>();
+    _paths_to_snap_to = std::make_unique<std::vector<SnapCandidatePath>>();
 }
 
 Inkscape::ObjectSnapper::~ObjectSnapper()
 {
-    _candidates->clear();
-    delete _candidates;
-
     _points_to_snap_to->clear();
-    delete _points_to_snap_to;
-
     _clear_paths();
-    delete _paths_to_snap_to;
 }
 
 Geom::Coord Inkscape::ObjectSnapper::getSnapperTolerance() const
@@ -71,135 +68,6 @@ bool Inkscape::ObjectSnapper::getSnapperAlwaysSnap() const
 {
     return _snapmanager->snapprefs.getObjectTolerance() == 10000; //TODO: Replace this threshold of 10000 by a constant; see also tolerance-slider.cpp
 }
-
-void Inkscape::ObjectSnapper::_findCandidates(SPObject* parent,
-                                              std::vector<SPItem const *> const *it,
-                                              bool const &first_point,
-                                              Geom::Rect const &bbox_to_snap,
-                                              bool const clip_or_mask,
-                                              Geom::Affine const additional_affine) const // transformation of the item being clipped / masked
-{
-    SPDesktop const *dt = _snapmanager->getDesktop();
-    if (dt == nullptr) {
-        g_warning("desktop == NULL, so we cannot snap; please inform the developers of this bug");
-        // Apparently the setup() method from the SnapManager class hasn't been called before trying to snap.
-    }
-
-    if (first_point) {
-        _candidates->clear();
-    }
-
-    Geom::Rect bbox_to_snap_incl = bbox_to_snap; // _incl means: will include the snapper tolerance
-    bbox_to_snap_incl.expandBy(getSnapperTolerance()); // see?
-
-    for (auto& o: parent->children) {
-        g_assert(dt != nullptr);
-        SPItem *item = dynamic_cast<SPItem *>(&o);
-        if (item && !(dt->itemIsHidden(item) && !clip_or_mask)) {
-            // Fix LPE boolops selfsnaping
-            bool stop = false;
-            if (item->style) {
-                SPFilter *filt = item->style->getFilter();
-                if (filt && filt->getId() && strcmp(filt->getId(), "selectable_hidder_filter") == 0) {
-                    stop = true;
-                }
-                SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
-                if (lpeitem && lpeitem->hasPathEffectOfType(Inkscape::LivePathEffect::EffectType::BOOL_OP)) {
-                    stop = true;
-                }
-            }
-            if (stop) {
-                stop = false;
-                for (auto skipitem : *it) {
-                    if (skipitem && skipitem->style) {
-                        SPItem *toskip = const_cast<SPItem *>(skipitem);
-                        if (toskip) {
-                            SPFilter *filt = toskip->style->getFilter();
-                            if (filt && filt->getId() && strcmp(filt->getId(), "selectable_hidder_filter") == 0) {
-                                stop = true;
-                                break;
-                            }
-
-                            SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(toskip);
-                            if (!stop && lpeitem &&
-                                lpeitem->hasPathEffectOfType(Inkscape::LivePathEffect::EffectType::BOOL_OP)) {
-                                stop = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (stop) {
-                    continue;
-                }
-            }
-            // Snapping to items in a locked layer is allowed
-            // Don't snap to hidden objects, unless they're a clipped path or a mask
-            /* See if this item is on the ignore list */
-            std::vector<SPItem const *>::const_iterator i;
-            if (it != nullptr) {
-                i = it->begin();
-                while (i != it->end() && *i != &o) {
-                    ++i;
-                }
-            }
-
-            if (it == nullptr || i == it->end()) {
-                if (item) {
-                    if (!clip_or_mask) { // cannot clip or mask more than once
-                        // The current item is not a clipping path or a mask, but might
-                        // still be the subject of clipping or masking itself ; if so, then
-                        // we should also consider that path or mask for snapping to
-                        SPObject *obj = item->getClipObject();
-                        if (obj && _snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_PATH_CLIP)) {
-                            _findCandidates(obj, it, false, bbox_to_snap, true, item->i2doc_affine());
-                        }
-                        obj = item->getMaskObject();
-                        if (obj && _snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_PATH_MASK)) {
-                            _findCandidates(obj, it, false, bbox_to_snap, true, item->i2doc_affine());
-                        }
-                    }
-
-                    if (dynamic_cast<SPGroup *>(item)) {
-                        _findCandidates(&o, it, false, bbox_to_snap, clip_or_mask, additional_affine);
-                    } else {
-                        Geom::OptRect bbox_of_item;
-                        Preferences *prefs = Preferences::get();
-                        int prefs_bbox = prefs->getBool("/tools/bounding_box", false);
-                        // We'll only need to obtain the visual bounding box if the user preferences tell
-                        // us to, AND if we are snapping to the bounding box itself. If we're snapping to
-                        // paths only, then we can just as well use the geometric bounding box (which is faster)
-                        SPItem::BBoxType bbox_type = (!prefs_bbox && _snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CATEGORY)) ?
-                            SPItem::VISUAL_BBOX : SPItem::GEOMETRIC_BBOX;
-                        if (clip_or_mask) {
-                            // Oh oh, this will get ugly. We cannot use sp_item_i2d_affine directly because we need to
-                            // insert an additional transformation in document coordinates (code copied from sp_item_i2d_affine)
-                            bbox_of_item = item->bounds(bbox_type, item->i2doc_affine() * additional_affine * dt->doc2dt());
-                        } else {
-                            bbox_of_item = item->desktopBounds(bbox_type);
-                        }
-                        if (bbox_of_item) {
-                            // See if the item is within range
-                            if (bbox_to_snap_incl.intersects(*bbox_of_item)
-                                    || (_snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_ROTATION_CENTER) && bbox_to_snap_incl.contains(item->getCenter()))) { // rotation center might be outside of the bounding box
-                                // This item is within snapping range, so record it as a candidate
-                                _candidates->push_back(SnapCandidateItem(item, clip_or_mask, additional_affine));
-                                // For debugging: print the id of the candidate to the console
-                                // SPObject *obj = (SPObject*)item;
-                                // std::cout << "Snap candidate added: " << obj->getId() << std::endl;
-                                if (_candidates->size() > 200) { // This makes Inkscape crawl already
-                                    std::cout << "Warning: limit of 200 snap target paths reached, some will be ignored" << std::endl;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 
 void Inkscape::ObjectSnapper::_collectNodes(SnapSourceType const &t,
                                             bool const &first_point) const
@@ -231,10 +99,25 @@ void Inkscape::ObjectSnapper::_collectNodes(SnapSourceType const &t,
 
         // Consider the page border for snapping to
         if (_snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_PAGE_CORNER)) {
-            _getBorderNodes(_points_to_snap_to);
+            if (auto document = _snapmanager->getDocument()) {
+                auto ignore_page = _snapmanager->getPageToIgnore();
+                for (auto page : document->getPageManager().getPages()) {
+                    if (ignore_page == page)
+                        continue;
+                    getBBoxPoints(page->getDesktopRect(), _points_to_snap_to.get(), true,
+                        SNAPSOURCE_PAGE_CORNER, SNAPTARGET_PAGE_CORNER,
+                        SNAPSOURCE_UNDEFINED, SNAPTARGET_UNDEFINED, // No edges
+                        SNAPSOURCE_PAGE_CENTER, SNAPTARGET_PAGE_CENTER);
+                }
+                // Only the corners get added here.
+                getBBoxPoints(document->preferredBounds(), _points_to_snap_to.get(), false,
+                    SNAPSOURCE_UNDEFINED, SNAPTARGET_PAGE_CORNER,
+                    SNAPSOURCE_UNDEFINED, SNAPTARGET_UNDEFINED,
+                    SNAPSOURCE_UNDEFINED, SNAPTARGET_UNDEFINED);
+            }
         }
 
-        for (const auto & _candidate : *_candidates) {
+        for (const auto & _candidate : *_snapmanager->obj_snapper_candidates) {
             //Geom::Affine i2doc(Geom::identity());
             SPItem *root_item = _candidate.item;
 
@@ -300,7 +183,7 @@ void Inkscape::ObjectSnapper::_collectNodes(SnapSourceType const &t,
                 // of the item AND the bbox of the clipping path at the same time
                 if (!_candidate.clip_or_mask) {
                     Geom::OptRect b = root_item->desktopBounds(bbox_type);
-                    getBBoxPoints(b, _points_to_snap_to, true,
+                    getBBoxPoints(b, _points_to_snap_to.get(), true,
                             _snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CORNER),
                             _snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_BBOX_EDGE_MIDPOINT),
                             _snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_BBOX_MIDPOINT));
@@ -419,7 +302,7 @@ void Inkscape::ObjectSnapper::_collectPaths(Geom::Point /*p*/,
             }
         }
 
-        for (const auto & _candidate : *_candidates) {
+        for (const auto & _candidate : *_snapmanager->obj_snapper_candidates) {
 
             /* Transform the requested snap point to this item's coordinates */
             Geom::Affine i2doc(Geom::identity());
@@ -536,8 +419,8 @@ void Inkscape::ObjectSnapper::_snapPaths(IntermSnapResults &isr,
                       // continue counting
 
     bool strict_snapping = _snapmanager->snapprefs.getStrictSnapping();
-    bool snap_perp = _snapmanager->snapprefs.getSnapPerp();
-    bool snap_tang = _snapmanager->snapprefs.getSnapTang();
+    bool snap_perp = _snapmanager->snapprefs.isTargetSnappable(Inkscape::SNAPTARGET_PATH_PERPENDICULAR);
+    bool snap_tang = _snapmanager->snapprefs.isTargetSnappable(Inkscape::SNAPTARGET_PATH_TANGENTIAL);
 
     //dt->snapindicator->remove_debugging_points();
     for (const auto & it_p : *_paths_to_snap_to) {
@@ -630,7 +513,9 @@ bool Inkscape::ObjectSnapper::isUnselectedNode(Geom::Point const &point, std::ve
 void Inkscape::ObjectSnapper::_snapPathsConstrained(IntermSnapResults &isr,
                                      SnapCandidatePoint const &p,
                                      SnapConstraint const &c,
-                                     Geom::Point const &p_proj_on_constraint) const
+                                     Geom::Point const &p_proj_on_constraint,
+									 std::vector<SnapCandidatePoint> *unselected_nodes,
+                                     SPPath const *selected_path) const
 {
 
     _collectPaths(p_proj_on_constraint, p.getSourceType(), p.getSourceNum() <= 0);
@@ -668,6 +553,27 @@ void Inkscape::ObjectSnapper::_snapPathsConstrained(IntermSnapResults &isr,
         constraint_path.push_back(constraint_line);
     }
 
+    bool const node_tool_active = _snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_PATH, SNAPTARGET_PATH_INTERSECTION) && selected_path != nullptr;
+
+    //TODO: code duplication
+	if (p.getSourceNum() <= 0) {
+        /* findCandidates() is used for snapping to both paths and nodes. It ignores the path that is
+         * currently being edited, because that path requires special care: when snapping to nodes
+         * only the unselected nodes of that path should be considered, and these will be passed on separately.
+         * This path must not be ignored however when snapping to the paths, so we add it here
+         * manually when applicable.
+         * */
+        if (node_tool_active) {
+            // TODO fix the function to be const correct:
+            auto curve = curve_for_item(const_cast<SPPath *>(selected_path));
+            if (curve) {
+                Geom::PathVector *pathv = new Geom::PathVector(curve->get_pathvector()); // Must be freed.
+                *pathv *= selected_path->i2doc_affine();
+                _paths_to_snap_to->push_back(SnapCandidatePath(pathv, SNAPTARGET_PATH, Geom::OptRect(), true));
+            }
+        }
+    }
+
     bool strict_snapping = _snapmanager->snapprefs.getStrictSnapping();
 
     // Find all intersections of the constrained path with the snap target candidates
@@ -676,17 +582,35 @@ void Inkscape::ObjectSnapper::_snapPathsConstrained(IntermSnapResults &isr,
             // Do the intersection math
             std::vector<Geom::PVIntersection> inters = constraint_path.intersect(*(k.path_vector));
 
+            bool const being_edited = node_tool_active && k.currently_being_edited;
+
             // Convert the collected intersections to snapped points
             for (const auto & inter : inters) {
-                // Convert to desktop coordinates
-                Geom::Point p_inters = dt->doc2dt(inter.point());
-                // Construct a snapped point
-                Geom::Coord dist = Geom::L2(p.getPoint() - p_inters);
-                SnappedPoint s = SnappedPoint(p_inters, p.getSourceType(), p.getSourceNum(), k.target_type, dist, getSnapperTolerance(), getSnapperAlwaysSnap(), true, false, k.target_bbox);
-                // Store the snapped point
-                if (dist <= tolerance) { // If the intersection is within snapping range, then we might snap to it
-                    isr.points.push_back(s);
-                }
+            	int index = inter.second.path_index; // index on the second path, which is the target path that we snapped to
+            	Geom::Curve const *curve = &(k.path_vector->at(index).at(inter.second.curve_index));
+
+            	bool c1 = true;
+				bool c2 = true;
+				//TODO: Remove code duplication, see _snapPaths; it's documented in detail there
+				if (being_edited) {
+					g_assert(unselected_nodes != nullptr);
+					Geom::Point start_pt = dt->doc2dt(curve->pointAt(0));
+					Geom::Point end_pt = dt->doc2dt(curve->pointAt(1));
+					c1 = isUnselectedNode(start_pt, unselected_nodes);
+					c2 = isUnselectedNode(end_pt, unselected_nodes);
+				}
+
+				if (!being_edited || (c1 && c2)) {
+					// Convert to desktop coordinates
+					Geom::Point p_inters = dt->doc2dt(inter.point());
+					// Construct a snapped point
+					Geom::Coord dist = Geom::L2(p.getPoint() - p_inters);
+					SnappedPoint s = SnappedPoint(p_inters, p.getSourceType(), p.getSourceNum(), k.target_type, dist, getSnapperTolerance(), getSnapperAlwaysSnap(), true, false, k.target_bbox);
+					// Store the snapped point
+					if (dist <= tolerance) { // If the intersection is within snapping range, then we might snap to it
+						isr.points.push_back(s);
+					}
+				}
             }
         }
     }
@@ -696,17 +620,19 @@ void Inkscape::ObjectSnapper::_snapPathsConstrained(IntermSnapResults &isr,
 void Inkscape::ObjectSnapper::freeSnap(IntermSnapResults &isr,
                                             SnapCandidatePoint const &p,
                                             Geom::OptRect const &bbox_to_snap,
-                                            std::vector<SPItem const *> const *it,
+                                            std::vector<SPObject const *> const *it,
                                             std::vector<SnapCandidatePoint> *unselected_nodes) const
 {
     if (_snap_enabled == false || _snapmanager->snapprefs.isSourceSnappable(p.getSourceType()) == false || ThisSnapperMightSnap() == false) {
         return;
     }
 
-    /* Get a list of all the SPItems that we will try to snap to */
+    /* Get a list of all the SPItems that we will try to snap to; this only needs to be done for the object snapper,
+    not for the grid snappers, so we'll do this here and not in the Snapmanager::freeSnap(). This saves us from wasting
+    precious CPU cycles */
     if (p.getSourceNum() <= 0) {
         Geom::Rect const local_bbox_to_snap = bbox_to_snap ? *bbox_to_snap : Geom::Rect(p.getPoint(), p.getPoint());
-        _findCandidates(_snapmanager->getDocument()->getRoot(), it, p.getSourceNum() <= 0, local_bbox_to_snap, false, Geom::identity());
+        _snapmanager->_findCandidates(_snapmanager->getDocument()->getRoot(), it, p.getSourceNum() <= 0, local_bbox_to_snap, false, Geom::identity());
     }
 
     _snapNodes(isr, p, unselected_nodes);
@@ -738,7 +664,7 @@ void Inkscape::ObjectSnapper::constrainedSnap( IntermSnapResults &isr,
                                                   SnapCandidatePoint const &p,
                                                   Geom::OptRect const &bbox_to_snap,
                                                   SnapConstraint const &c,
-                                                  std::vector<SPItem const *> const *it,
+                                                  std::vector<SPObject const *> const *it,
                                                   std::vector<SnapCandidatePoint> *unselected_nodes) const
 {
     if (_snap_enabled == false || _snapmanager->snapprefs.isSourceSnappable(p.getSourceType()) == false || ThisSnapperMightSnap() == false) {
@@ -748,10 +674,12 @@ void Inkscape::ObjectSnapper::constrainedSnap( IntermSnapResults &isr,
     // project the mouse pointer onto the constraint. Only the projected point will be considered for snapping
     Geom::Point pp = c.projection(p.getPoint());
 
-    /* Get a list of all the SPItems that we will try to snap to */
+    /* Get a list of all the SPItems that we will try to snap to; this only needs to be done for the object snapper,
+    not for the grid snappers, so we'll do this here and not in the Snapmanager::freeSnap(). This saves us from wasting
+    precious CPU cycles */
     if (p.getSourceNum() <= 0) {
-        Geom::Rect const local_bbox_to_snap = bbox_to_snap ? *bbox_to_snap : Geom::Rect(pp, pp);
-        _findCandidates(_snapmanager->getDocument()->getRoot(), it, p.getSourceNum() <= 0, local_bbox_to_snap, false, Geom::identity());
+        Geom::Rect const local_bbox_to_snap = bbox_to_snap ? *bbox_to_snap : Geom::Rect(pp, pp); // Using the projected point here! Not so in freeSnap()!
+        _snapmanager->_findCandidates(_snapmanager->getDocument()->getRoot(), it, p.getSourceNum() <= 0, local_bbox_to_snap, false, Geom::identity());
     }
 
     // A constrained snap, is a snap in only one degree of freedom (specified by the constraint line).
@@ -761,7 +689,26 @@ void Inkscape::ObjectSnapper::constrainedSnap( IntermSnapResults &isr,
     _snapNodes(isr, p, unselected_nodes, c, pp);
 
     if (_snapmanager->snapprefs.isTargetSnappable(SNAPTARGET_PATH, SNAPTARGET_PATH_INTERSECTION, SNAPTARGET_BBOX_EDGE, SNAPTARGET_PAGE_BORDER, SNAPTARGET_TEXT_BASELINE)) {
-        _snapPathsConstrained(isr, p, c, pp);
+    	//TODO: Remove code duplication; see freeSnap()
+    	unsigned n = (unselected_nodes == nullptr) ? 0 : unselected_nodes->size();
+		if (n > 0) {
+			/* While editing a path in the node tool, findCandidates must ignore that path because
+			 * of the node snapping requirements (i.e. only unselected nodes must be snapable).
+			 * That path must not be ignored however when snapping to the paths, so we add it here
+			 * manually when applicable
+			 */
+			SPPath const *path = nullptr;
+			if (it != nullptr) {
+				SPPath const *tmpPath = dynamic_cast<SPPath const *>(*it->begin());
+				if ((it->size() == 1) && tmpPath) {
+					path = tmpPath;
+				} // else: *it->begin() might be a SPGroup, e.g. when editing a LPE of text that has been converted to a group of paths
+				// as reported in bug #356743. In that case we can just ignore it, i.e. not snap to this item
+			}
+			_snapPathsConstrained(isr, p, c, pp, unselected_nodes, path);
+		} else {
+			_snapPathsConstrained(isr, p, c, pp, nullptr, nullptr);
+		}
     }
 }
 
@@ -795,36 +742,48 @@ Geom::PathVector* Inkscape::ObjectSnapper::_getPathvFromRect(Geom::Rect const re
     }
 }
 
-void Inkscape::ObjectSnapper::_getBorderNodes(std::vector<SnapCandidatePoint> *points) const
+/**
+ * Default version of the getBBoxPoints with default corner source types.
+ */
+void Inkscape::getBBoxPoints(Geom::OptRect const bbox,
+                             std::vector<SnapCandidatePoint> *points,
+                             bool const isTarget,
+                             bool const corners,
+                             bool const edges,
+                             bool const midpoint)
 {
-    Geom::Coord w = (_snapmanager->getDocument())->getWidth().value("px");
-    Geom::Coord h = (_snapmanager->getDocument())->getHeight().value("px");
-    points->push_back(SnapCandidatePoint(Geom::Point(0,0), SNAPSOURCE_UNDEFINED, SNAPTARGET_PAGE_CORNER));
-    points->push_back(SnapCandidatePoint(Geom::Point(0,h), SNAPSOURCE_UNDEFINED, SNAPTARGET_PAGE_CORNER));
-    points->push_back(SnapCandidatePoint(Geom::Point(w,h), SNAPSOURCE_UNDEFINED, SNAPTARGET_PAGE_CORNER));
-    points->push_back(SnapCandidatePoint(Geom::Point(w,0), SNAPSOURCE_UNDEFINED, SNAPTARGET_PAGE_CORNER));
+    getBBoxPoints(bbox, points, isTarget,
+        corners ? SNAPSOURCE_BBOX_CORNER : SNAPSOURCE_UNDEFINED,
+        corners ? SNAPTARGET_BBOX_CORNER : SNAPTARGET_UNDEFINED,
+        edges ? SNAPSOURCE_BBOX_EDGE_MIDPOINT : SNAPSOURCE_UNDEFINED,
+        edges ? SNAPTARGET_BBOX_EDGE_MIDPOINT : SNAPTARGET_UNDEFINED,
+        midpoint ? SNAPSOURCE_BBOX_MIDPOINT : SNAPSOURCE_UNDEFINED,
+        midpoint ? SNAPTARGET_BBOX_MIDPOINT : SNAPTARGET_UNDEFINED);
 }
 
 void Inkscape::getBBoxPoints(Geom::OptRect const bbox,
                              std::vector<SnapCandidatePoint> *points,
                              bool const /*isTarget*/,
-                             bool const includeCorners,
-                             bool const includeLineMidpoints,
-                             bool const includeObjectMidpoints)
+                             Inkscape::SnapSourceType corner_src,
+                             Inkscape::SnapTargetType corner_tgt,
+                             Inkscape::SnapSourceType edge_src,
+                             Inkscape::SnapTargetType edge_tgt,
+                             Inkscape::SnapSourceType mid_src,
+                             Inkscape::SnapTargetType mid_tgt)
 {
     if (bbox) {
         // collect the corners of the bounding box
         for ( unsigned k = 0 ; k < 4 ; k++ ) {
-            if (includeCorners) {
-                points->push_back(SnapCandidatePoint(bbox->corner(k), SNAPSOURCE_BBOX_CORNER, -1, SNAPTARGET_BBOX_CORNER, *bbox));
+            if (corner_src || corner_tgt) {
+                points->push_back(SnapCandidatePoint(bbox->corner(k), corner_src, -1, corner_tgt, *bbox));
             }
             // optionally, collect the midpoints of the bounding box's edges too
-            if (includeLineMidpoints) {
-                points->push_back(SnapCandidatePoint((bbox->corner(k) + bbox->corner((k+1) % 4))/2, SNAPSOURCE_BBOX_EDGE_MIDPOINT, -1, SNAPTARGET_BBOX_EDGE_MIDPOINT, *bbox));
+            if (edge_src || edge_tgt) {
+                points->push_back(SnapCandidatePoint((bbox->corner(k) + bbox->corner((k+1) % 4))/2, edge_src, -1, edge_tgt, *bbox));
             }
         }
-        if (includeObjectMidpoints) {
-            points->push_back(SnapCandidatePoint(bbox->midpoint(), SNAPSOURCE_BBOX_MIDPOINT, -1, SNAPTARGET_BBOX_MIDPOINT, *bbox));
+        if (mid_src || mid_tgt) {
+            points->push_back(SnapCandidatePoint(bbox->midpoint(), mid_src, -1, mid_tgt, *bbox));
         }
     }
 }

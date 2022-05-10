@@ -36,14 +36,14 @@
 #include "filter-chemistry.h"
 #include "inkscape.h"
 #include "message-stack.h"
-#include "unclump.h"
-#include "verbs.h"
 
 #include "display/cairo-utils.h"
 #include "display/drawing-context.h"
 #include "display/drawing.h"
 
 #include "ui/icon-loader.h"
+
+#include "object/algorithms/unclump.h"
 
 #include "object/sp-item.h"
 #include "object/sp-namedview.h"
@@ -96,7 +96,7 @@ static gdouble trace_zoom;
 static SPDocument *trace_doc = nullptr;
 
 CloneTiler::CloneTiler()
-    : DialogBase("/dialogs/clonetiler/", SP_VERB_DIALOG_CLONETILER)
+    : DialogBase("/dialogs/clonetiler/", "CloneTiler")
     , table_row_labels(nullptr)
 {
     set_spacing(0);
@@ -159,7 +159,7 @@ CloneTiler::CloneTiler()
             auto cell_list = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(combo->gobj()));
             gtk_cell_layout_set_attributes(GTK_CELL_LAYOUT(combo->gobj()),
                                            GTK_CELL_RENDERER(cell_list->data),
-                                           "markup", 0, NULL);
+                                           "markup", 0, nullptr);
 
             for (const auto & sg : sym_groups) {
                 // Add the description of the symgroup to a new row
@@ -819,6 +819,7 @@ CloneTiler::CloneTiler()
 
             {
                 auto frame = Gtk::manage(new Gtk::Frame(_("1. Pick from the drawing:")));
+                frame->set_shadow_type(Gtk::SHADOW_NONE);
                 vvb->pack_start(*frame, false, false, 0);
 
                 auto table = Gtk::manage(new Gtk::Grid());
@@ -889,6 +890,7 @@ CloneTiler::CloneTiler()
 
             {
                 auto frame = Gtk::manage(new Gtk::Frame(_("2. Tweak the picked value:")));
+                frame->set_shadow_type(Gtk::SHADOW_NONE);
                 vvb->pack_start(*frame, false, false, VB_MARGIN);
 
                 auto table = Gtk::manage(new Gtk::Grid());
@@ -932,6 +934,7 @@ CloneTiler::CloneTiler()
 
             {
                 auto frame = Gtk::manage(new Gtk::Frame(_("3. Apply the value to the clones':")));
+                frame->set_shadow_type(Gtk::SHADOW_NONE);
                 vvb->pack_start(*frame, false, false, 0);
 
                 auto table = Gtk::manage(new Gtk::Grid());
@@ -998,8 +1001,6 @@ CloneTiler::CloneTiler()
             mainbox->pack_start(*table, false, false, 0);
 
             {
-                _rowscols = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, VB_MARGIN));
-
                 {
                     auto a = Gtk::Adjustment::create(0.0, 1, 500, 1, 10, 0);
                     int value = prefs->getInt(prefs_path + "jmax", 2);
@@ -1008,7 +1009,9 @@ CloneTiler::CloneTiler()
                     auto sb = new Inkscape::UI::Widget::SpinButton(a, 1.0, 0);
                     sb->set_tooltip_text (_("How many rows in the tiling"));
                     sb->set_width_chars (7);
-                    _rowscols->pack_start(*sb, true, true, 0);
+                    sb->set_name("row");
+                    table_attach(table, sb, 0.0f, 1, 2);
+                    _rowscols.push_back(sb);
 
                     a->signal_value_changed().connect(sigc::bind(sigc::mem_fun(*this, &CloneTiler::xy_changed), a, "jmax"));
                 }
@@ -1016,7 +1019,8 @@ CloneTiler::CloneTiler()
                 {
                     auto l = Gtk::manage(new Gtk::Label(""));
                     l->set_markup("&#215;");
-                    _rowscols->pack_start(*l, true, true, 0);
+                    table_attach(table, l, 0.0f, 1, 3);
+                    _rowscols.push_back(l);
                 }
 
                 {
@@ -1027,17 +1031,14 @@ CloneTiler::CloneTiler()
                     auto sb = new Inkscape::UI::Widget::SpinButton(a, 1.0, 0);
                     sb->set_tooltip_text (_("How many columns in the tiling"));
                     sb->set_width_chars (7);
-                    _rowscols->pack_start(*sb, true, true, 0);
+                    table_attach(table, sb, 0.0f, 1, 4);
+                    _rowscols.push_back(sb);
 
                     a->signal_value_changed().connect(sigc::bind(sigc::mem_fun(*this, &CloneTiler::xy_changed), a, "imax"));
                 }
-
-                table_attach(table, _rowscols, 0.0, 1, 2);
             }
 
             {
-                _widthheight = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, VB_MARGIN));
-
                 // unitmenu
                 unit_menu = new Inkscape::UI::Widget::UnitMenu();
                 unit_menu->setUnitType(Inkscape::Util::UNIT_TYPE_LINEAR);
@@ -1057,13 +1058,15 @@ CloneTiler::CloneTiler()
                     e->set_tooltip_text (_("Width of the rectangle to be filled"));
                     e->set_width_chars (7);
                     e->set_digits (4);
-                    _widthheight->pack_start(*e, true, true, 0);
+                    table_attach(table, e, 0.0f, 2, 2);
+                    _widthheight.push_back(e);
                     fill_width->signal_value_changed().connect(sigc::mem_fun(*this, &CloneTiler::fill_width_changed));
                 }
                 {
                     auto l = Gtk::manage(new Gtk::Label(""));
                     l->set_markup("&#215;");
-                    _widthheight->pack_start(*l, true, true, 0);
+                    table_attach(table, l, 0.0f, 2, 3);
+                    _widthheight.push_back(l);
                 }
 
                 {
@@ -1079,13 +1082,13 @@ CloneTiler::CloneTiler()
                     e->set_tooltip_text (_("Height of the rectangle to be filled"));
                     e->set_width_chars (7);
                     e->set_digits (4);
-                    _widthheight->pack_start(*e, true, true, 0);
+                    table_attach(table, e, 0.0f, 2, 4);
+                    _widthheight.push_back(e);
                     fill_height->signal_value_changed().connect(sigc::mem_fun(*this, &CloneTiler::fill_height_changed));
                 }
 
-                _widthheight->pack_start(*unit_menu, true, true, 0);
-                table_attach(table, _widthheight, 0.0, 2, 2);
-
+                table_attach(table, unit_menu, 0.0f, 2, 5);
+                _widthheight.push_back(unit_menu);
             }
 
             // Switch
@@ -1094,21 +1097,23 @@ CloneTiler::CloneTiler()
                 auto radio = Gtk::manage(new Gtk::RadioButton(rb_group, _("Rows, columns: ")));
                 radio->set_tooltip_text(_("Create the specified number of rows and columns"));
                 table_attach(table, radio, 0.0, 1, 1);
-                radio->signal_toggled().connect(sigc::mem_fun(*this, &CloneTiler::switch_to_create));
 
                 if (!prefs->getBool(prefs_path + "fillrect")) {
                     radio->set_active(true);
+                    switch_to_create();
                 }
+                radio->signal_toggled().connect(sigc::mem_fun(*this, &CloneTiler::switch_to_create));
             }
             {
                 auto radio = Gtk::manage(new Gtk::RadioButton(rb_group, _("Width, height: ")));
                 radio->set_tooltip_text(_("Fill the specified width and height with the tiling"));
                 table_attach(table, radio, 0.0, 2, 1);
-                radio->signal_toggled().connect(sigc::mem_fun(*this, &CloneTiler::switch_to_fill));
 
                 if (prefs->getBool(prefs_path + "fillrect")) {
                     radio->set_active(true);
+                    switch_to_fill();
                 }
+                radio->signal_toggled().connect(sigc::mem_fun(*this, &CloneTiler::switch_to_fill));
             }
         }
 
@@ -1204,8 +1209,6 @@ CloneTiler::CloneTiler()
 
 CloneTiler::~CloneTiler ()
 {
-    //subselChangedConn.disconnect();
-    //selectModifiedConn.disconnect();
     selectChangedConn.disconnect();
     externChangedConn.disconnect();
     color_changed_connection.disconnect();
@@ -1957,16 +1960,13 @@ void CloneTiler::trace_finish()
 
 void CloneTiler::unclump()
 {
-    auto desktop = SP_ACTIVE_DESKTOP;
-    if (desktop == nullptr) {
+    auto selection = getSelection();
+    if (!selection)
         return;
-    }
-
-    auto selection = desktop->getSelection();
 
     // check if something is selected
     if (selection->isEmpty() || boost::distance(selection->items()) > 1) {
-        desktop->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>one object</b> whose tiled clones to unclump."));
+        getDesktop()->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>one object</b> whose tiled clones to unclump."));
         return;
     }
 
@@ -1981,12 +1981,11 @@ void CloneTiler::unclump()
         }
     }
 
-    desktop->getDocument()->ensureUpToDate();
+    getDocument()->ensureUpToDate();
     reverse(to_unclump.begin(),to_unclump.end());
     ::unclump (to_unclump);
 
-    DocumentUndo::done(desktop->getDocument(), SP_VERB_DIALOG_CLONETILER,
-                       _("Unclump tiled clones"));
+    DocumentUndo::done(getDocument(), _("Unclump tiled clones"), INKSCAPE_ICON("dialog-tile-clones"));
 }
 
 guint CloneTiler::number_of_clones(SPObject *obj)
@@ -2006,16 +2005,13 @@ guint CloneTiler::number_of_clones(SPObject *obj)
 
 void CloneTiler::remove(bool do_undo/* = true*/)
 {
-    SPDesktop *desktop = SP_ACTIVE_DESKTOP;
-    if (desktop == nullptr) {
+    auto selection = getSelection();
+    if (!selection)
         return;
-    }
-
-    Inkscape::Selection *selection = desktop->getSelection();
 
     // check if something is selected
     if (selection->isEmpty() || boost::distance(selection->items()) > 1) {
-        desktop->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>one object</b> whose tiled clones to remove."));
+        getDesktop()->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>one object</b> whose tiled clones to remove."));
         return;
     }
 
@@ -2037,8 +2033,7 @@ void CloneTiler::remove(bool do_undo/* = true*/)
     change_selection (selection);
 
     if (do_undo) {
-        DocumentUndo::done(desktop->getDocument(), SP_VERB_DIALOG_CLONETILER,
-                           _("Delete tiled clones"));
+        DocumentUndo::done(getDocument(), _("Delete tiled clones"), INKSCAPE_ICON("dialog-tile-clones"));
     }
 }
 
@@ -2076,12 +2071,10 @@ double CloneTiler::randomize01(double val, double rand)
 
 void CloneTiler::apply()
 {
-    SPDesktop *desktop = SP_ACTIVE_DESKTOP;
-    if (desktop == nullptr) {
+    auto desktop = getDesktop();
+    auto selection = getSelection();
+    if (!selection)
         return;
-    }
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    Inkscape::Selection *selection = desktop->getSelection();
 
     // check if something is selected
     if (selection->isEmpty()) {
@@ -2114,9 +2107,10 @@ void CloneTiler::apply()
 
     remove(false);
 
-    Geom::Scale scale = desktop->getDocument()->getDocumentScale().inverse();
+    Geom::Scale scale = getDocument()->getDocumentScale().inverse();
     double scale_units = scale[Geom::X]; // Use just x direction....
 
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     double shiftx_per_i = 0.01 * prefs->getDoubleLimited(prefs_path + "shiftx_per_i", 0, -10000, 10000);
     double shifty_per_i = 0.01 * prefs->getDoubleLimited(prefs_path + "shifty_per_i", 0, -10000, 10000);
     double shiftx_per_j = 0.01 * prefs->getDoubleLimited(prefs_path + "shiftx_per_j", 0, -10000, 10000);
@@ -2201,7 +2195,7 @@ void CloneTiler::apply()
 
     SPItem *item = dynamic_cast<SPItem *>(obj);
     if (dotrace) {
-        trace_setup(desktop->getDocument(), 1.0, item);
+        trace_setup(getDocument(), 1.0, item);
     }
 
     Geom::Point center;
@@ -2218,16 +2212,14 @@ void CloneTiler::apply()
         obj_repr->attribute("inkscape:tile-cx") &&
         obj_repr->attribute("inkscape:tile-cy")) {
 
-        double cx = 0;
-        double cy = 0;
-        sp_repr_get_double (obj_repr, "inkscape:tile-cx", &cx);
-        sp_repr_get_double (obj_repr, "inkscape:tile-cy", &cy);
+        double cx = obj_repr->getAttributeDouble("inkscape:tile-cx", 0);
+        double cy = obj_repr->getAttributeDouble("inkscape:tile-cy", 0);
         center = Geom::Point (cx, cy);
 
-        sp_repr_get_double (obj_repr, "inkscape:tile-w", &w);
-        sp_repr_get_double (obj_repr, "inkscape:tile-h", &h);
-        sp_repr_get_double (obj_repr, "inkscape:tile-x0", &x0);
-        sp_repr_get_double (obj_repr, "inkscape:tile-y0", &y0);
+        w = obj_repr->getAttributeDouble("inkscape:tile-w", w);
+        h = obj_repr->getAttributeDouble("inkscape:tile-h", h);
+        x0 = obj_repr->getAttributeDouble("inkscape:tile-x0", x0);
+        y0 = obj_repr->getAttributeDouble("inkscape:tile-y0", y0);
     } else {
         bool prefs_bbox = prefs->getBool("/tools/bounding_box", false);
         SPItem::BBoxType bbox_type = ( !prefs_bbox ?
@@ -2240,12 +2232,12 @@ void CloneTiler::apply()
             y0 = scale_units*r->min()[Geom::Y];
             center = scale_units*desktop->dt2doc(item->getCenter());
 
-            sp_repr_set_svg_double(obj_repr, "inkscape:tile-cx", center[Geom::X]);
-            sp_repr_set_svg_double(obj_repr, "inkscape:tile-cy", center[Geom::Y]);
-            sp_repr_set_svg_double(obj_repr, "inkscape:tile-w", w);
-            sp_repr_set_svg_double(obj_repr, "inkscape:tile-h", h);
-            sp_repr_set_svg_double(obj_repr, "inkscape:tile-x0", x0);
-            sp_repr_set_svg_double(obj_repr, "inkscape:tile-y0", y0);
+            obj_repr->setAttributeSvgDouble("inkscape:tile-cx", center[Geom::X]);
+            obj_repr->setAttributeSvgDouble("inkscape:tile-cy", center[Geom::Y]);
+            obj_repr->setAttributeSvgDouble("inkscape:tile-w", w);
+            obj_repr->setAttributeSvgDouble("inkscape:tile-h", h);
+            obj_repr->setAttributeSvgDouble("inkscape:tile-x0", x0);
+            obj_repr->setAttributeSvgDouble("inkscape:tile-y0", y0);
         } else {
             center = Geom::Point(0, 0);
             w = h = 0;
@@ -2464,7 +2456,7 @@ void CloneTiler::apply()
             clone->setAttributeOrRemoveIfEmpty("transform", sp_svg_transform_write(t));
 
             if (opacity < 1.0) {
-                sp_repr_set_css_double(clone, "opacity", opacity);
+                clone->setAttributeCssDouble("opacity", opacity);
             }
 
             if (*color_string) {
@@ -2509,9 +2501,7 @@ void CloneTiler::apply()
     change_selection(selection);
 
     desktop->clearWaitingCursor();
-
-    DocumentUndo::done(desktop->getDocument(), SP_VERB_DIALOG_CLONETILER,
-                       _("Create tiled clones"));
+    DocumentUndo::done(getDocument(), _("Create tiled clones"), INKSCAPE_ICON("dialog-tile-clones"));
 }
 
 Gtk::Box * CloneTiler::new_tab(Gtk::Notebook *nb, const gchar *label)
@@ -2735,11 +2725,11 @@ void CloneTiler::pick_switched(PickType v)
 
 void CloneTiler::switch_to_create()
 {
-    if (_rowscols) {
-        _rowscols->set_sensitive(true);
+    for (auto w : _rowscols) {
+        w->set_sensitive(true);
     }
-    if (_widthheight) {
-        _widthheight->set_sensitive(false);
+    for (auto w : _widthheight) {
+        w->set_sensitive(false);
     }
 
     auto prefs = Inkscape::Preferences::get();
@@ -2749,11 +2739,11 @@ void CloneTiler::switch_to_create()
 
 void CloneTiler::switch_to_fill()
 {
-    if (_rowscols) {
-        _rowscols->set_sensitive(false);
+    for (auto w : _rowscols) {
+        w->set_sensitive(false);
     }
-    if (_widthheight) {
-        _widthheight->set_sensitive(true);
+    for (auto w : _widthheight) {
+        w->set_sensitive(true);
     }
 
     auto prefs = Inkscape::Preferences::get();

@@ -423,7 +423,7 @@ Inkscape::Text::Layout::iterator sp_te_insert_line (SPItem *item, Inkscape::Text
 
         if (need_to_wrap) {
 
-            // We'll need to rebuild layout, so store character postion:
+            // We'll need to rebuild layout, so store character position:
             int char_index = layout->iteratorToCharIndex(position);
 
             // Create wrapping tspan.
@@ -463,7 +463,7 @@ Inkscape::Text::Layout::iterator sp_te_insert_line (SPItem *item, Inkscape::Text
         if (split_obj) {
             Inkscape::XML::Document *xml_doc = split_obj->document->getReprDoc();
             Inkscape::XML::Node *new_node = duplicate_node_without_children(xml_doc, split_obj->getRepr());
-            // if we finaly go to a text element without TSpan we mist set content to none
+            // if we finally go to a text element without TSpan we mist set content to none
             // new_node->setContent("");
             split_obj->parent->getRepr()->addChild(new_node, split_obj->getRepr());
             Inkscape::GC::release(new_node);
@@ -532,7 +532,7 @@ static void insert_into_spstring(SPString *string_item, Glib::ustring::iterator 
 {
     unsigned char_index = 0;
     unsigned char_count = g_utf8_strlen(utf8, -1);
-    Glib::ustring *string = &SP_STRING(string_item)->string;
+    Glib::ustring *string = &string_item->string;
 
     for (Glib::ustring::iterator it = string->begin() ; it != iter_at ; ++it)
         char_index++;
@@ -755,7 +755,7 @@ static void erase_from_spstring(SPString *string_item, Glib::ustring::iterator i
 {
     unsigned char_index = 0;
     unsigned char_count = 0;
-    Glib::ustring *string = &SP_STRING(string_item)->string;
+    Glib::ustring *string = &string_item->string;
 
     for (Glib::ustring::iterator it = string->begin() ; it != iter_from ; ++it){
         char_index++;
@@ -906,11 +906,12 @@ static void sp_te_get_ustring_multiline(SPObject const *root, Glib::ustring *str
 {
     if (*pending_line_break) {
         *string += '\n';
+        *pending_line_break = false;
     }
     for (auto& child: root->children) {
         if (SP_IS_STRING(&child)) {
             *string += SP_STRING(&child)->string;
-        } else {
+        } else if (is_part_of_text_subtree(&child)) {
             sp_te_get_ustring_multiline(&child, string, pending_line_break);
         }
     }
@@ -1277,14 +1278,20 @@ sp_te_get_average_linespacing (SPItem *text)
         return 0;
 
     unsigned line_count = layout->lineIndex(layout->end());
-    double all_lines_height = layout->characterAnchorPoint(layout->end())[Geom::Y] - layout->characterAnchorPoint(layout->begin())[Geom::Y];
+    auto mode = text->style->writing_mode.computed;
+    bool horizontal = (mode == SP_CSS_WRITING_MODE_LR_TB || mode == SP_CSS_WRITING_MODE_RL_TB);
+    auto index = horizontal ? Geom::Y : Geom::X;
+    double all_lines_height = layout->characterAnchorPoint(layout->end())[index] - layout->characterAnchorPoint(layout->begin())[index];
     double average_line_height = all_lines_height / (line_count == 0 ? 1 : line_count);
+    if (mode == SP_CSS_WRITING_MODE_TB_RL) {
+        average_line_height = -average_line_height;
+    }
     return average_line_height;
 }
 
 /** Adjust the line height by 'amount'.
- *  If top_level is true then objects without 'line-height' set or withwill get a set value,
- *  otherwise objects that inherit line-height will not get onw=e.
+ *  If top_level is true then 'line-height' will be set where possible,
+ *  otherwise objects that inherit line-height will not be touched.
  */
 void
 sp_te_adjust_line_height (SPObject *object, double amount, double average, bool top_level = true) {
@@ -1388,16 +1395,7 @@ sp_te_adjust_linespacing_screen (SPItem *text, Inkscape::Text::Layout::iterator 
     Geom::Affine t(text->i2doc_affine());
     zby = zby / t.descrim();
 
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    gint mode = prefs->getInt("/tools/text/line_spacing_mode", 0);
-    if (mode == 0) { // Adaptive: <text> line-spacing is zero, only scale children.
-        std::vector<SPObject*> children = text->childList(false);
-        for (auto child: children) {
-            sp_te_adjust_line_height (child, zby, average_line_height, false);
-        }
-    } else {
-        sp_te_adjust_line_height (text, zby, average_line_height, true);
-    }
+    sp_te_adjust_line_height (text, zby, average_line_height, false);
 
     text->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_TEXT_LAYOUT_MODIFIED_FLAG);
 }
@@ -2140,7 +2138,7 @@ void sp_te_apply_style(SPItem *text, Inkscape::Text::Layout::iterator const &sta
     text->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
 }
 
-bool is_part_of_text_subtree (SPObject *obj)
+bool is_part_of_text_subtree (SPObject const *obj)
 {
     return (SP_IS_TSPAN(obj) 
             || SP_IS_TEXT(obj) 
@@ -2152,21 +2150,21 @@ bool is_part_of_text_subtree (SPObject *obj)
             || SP_IS_FLOWREGIONBREAK(obj));
 }
 
-bool is_top_level_text_object (SPObject *obj)
+bool is_top_level_text_object (SPObject const *obj)
 {
     return (SP_IS_TEXT(obj) 
             || SP_IS_FLOWTEXT(obj));
 }
 
-bool has_visible_text(SPObject *obj)
+bool has_visible_text(SPObject const *obj)
 {
     bool hasVisible = false;
 
     if (SP_IS_STRING(obj) && !SP_STRING(obj)->string.empty()) {
         hasVisible = true; // maybe we should also check that it's not all whitespace?
-    } else {
+    } else if (is_part_of_text_subtree(obj)) {
         for (auto& child: obj->children) {
-            if (has_visible_text(const_cast<SPObject *>(&child))) {
+            if (has_visible_text(&child)) {
                 hasVisible = true;
                 break;
             }

@@ -23,10 +23,38 @@ LPEBoundingBox::LPEBoundingBox(LivePathEffectObject *lpeobject) :
     registerParameter(&linked_path);
     registerParameter(&visual_bounds);
     //perceived_path = true;
+    linked_path.setUpdating(true);
 }
 
 LPEBoundingBox::~LPEBoundingBox()
 = default;
+
+bool 
+LPEBoundingBox::doOnOpen(SPLPEItem const *lpeitem)
+{
+    if (!is_load || is_applied) {
+        return false;
+    }
+    linked_path.setUpdating(false);
+    linked_path.start_listening(linked_path.getObject());
+    linked_path.connect_selection_changed();
+    return false;
+}
+
+void 
+LPEBoundingBox::doBeforeEffect (SPLPEItem const* lpeitem)
+{
+    if (is_load) {
+        linked_path.setUpdating(false);
+        linked_path.start_listening(linked_path.getObject());
+        linked_path.connect_selection_changed();
+        SPItem * item = nullptr;
+        if (( item = dynamic_cast<SPItem *>(linked_path.getObject()) )) {
+            item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+        }
+    }
+}
+
 
 void LPEBoundingBox::doEffect (SPCurve * curve)
 {
@@ -34,14 +62,13 @@ void LPEBoundingBox::doEffect (SPCurve * curve)
         if ( linked_path.linksToPath() && linked_path.getObject() ) {
             SPItem * item = linked_path.getObject();
             Geom::OptRect bbox = visual_bounds.get_value() ? item->visualBounds() : item->geometricBounds();
-            Geom::Path p(Geom::Point(bbox->left(), bbox->top()));
-            p.appendNew<Geom::LineSegment>(Geom::Point(bbox->right(), bbox->top()));
-            p.appendNew<Geom::LineSegment>(Geom::Point(bbox->right(), bbox->bottom()));
-            p.appendNew<Geom::LineSegment>(Geom::Point(bbox->left(), bbox->bottom()));
-            p.appendNew<Geom::LineSegment>(Geom::Point(bbox->left(), bbox->top()));
-            p.close();
+            Geom::Path p;
             Geom::PathVector out;
-            out.push_back(p);
+            if (bbox) {
+                p = Geom::Path(*bbox);
+                out.push_back(p);
+            }
+
             curve->set_pathvector(out);
         }
     }

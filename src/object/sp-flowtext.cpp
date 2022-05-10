@@ -23,6 +23,8 @@
 #include "desktop.h"
 #include "desktop-style.h"
 #include "svg/svg.h"
+#include "snap-candidate.h"
+#include "snap-preferences.h"
 
 #include "text-tag-attributes.h"
 #include "text-editing.h"
@@ -41,6 +43,8 @@
 
 #include "display/curve.h"
 #include "display/drawing-text.h"
+
+#include "layer-manager.h"
 
 SPFlowtext::SPFlowtext() : SPItem(),
     par_indent(0),
@@ -255,16 +259,7 @@ Inkscape::XML::Node* SPFlowtext::write(Inkscape::XML::Document* doc, Inkscape::X
 }
 
 Geom::OptRect SPFlowtext::bbox(Geom::Affine const &transform, SPItem::BBoxType type) const {
-    Geom::OptRect bbox = this->layout.bounds(transform);
-
-    // Add stroke width
-    // FIXME this code is incorrect
-    if (bbox && type == SPItem::VISUAL_BBOX && !this->style->stroke.isNone()) {
-        double scale = transform.descrim();
-        bbox->expandBy(0.5 * this->style->stroke_width.computed * scale);
-    }
-
-    return bbox;
+    return this->layout.bounds(transform, type == SPItem::VISUAL_BBOX);
 }
 
 void SPFlowtext::print(SPPrintContext *ctx) {
@@ -276,6 +271,10 @@ void SPFlowtext::print(SPPrintContext *ctx) {
     Geom::Affine const ctm (this->i2dt_affine());
 
     this->layout.print(ctx, pbox, dbox, bbox, ctm);
+}
+
+const char* SPFlowtext::typeName() const {
+    return "text";
 }
 
 const char* SPFlowtext::displayName() const {
@@ -497,8 +496,8 @@ Inkscape::XML::Node *SPFlowtext::getAsText()
     repr->setAttribute("xml:space", "preserve");
     repr->setAttribute("style", this->getRepr()->attribute("style"));
     Geom::Point anchor_point = this->layout.characterAnchorPoint(this->layout.begin());
-    sp_repr_set_svg_double(repr, "x", anchor_point[Geom::X]);
-    sp_repr_set_svg_double(repr, "y", anchor_point[Geom::Y]);
+    repr->setAttributeSvgDouble("x", anchor_point[Geom::X]);
+    repr->setAttributeSvgDouble("y", anchor_point[Geom::Y]);
 
     for (Inkscape::Text::Layout::iterator it = this->layout.begin() ; it != this->layout.end() ; ) {
         Inkscape::XML::Node *line_tspan = xml_doc->createElement("svg:tspan");
@@ -537,12 +536,12 @@ Inkscape::XML::Node *SPFlowtext::getAsText()
                 attrs.dx[0] = 0.0;
             TextTagAttributes(attrs).writeTo(span_tspan);
             if (set_x)
-                sp_repr_set_svg_double(span_tspan, "x", anchor_point[Geom::X]);  // FIXME: this will pick up the wrong end of counter-directional runs
+                span_tspan->setAttributeSvgDouble("x", anchor_point[Geom::X]);  // FIXME: this will pick up the wrong end of counter-directional runs
             if (set_y)
-                sp_repr_set_svg_double(span_tspan, "y", anchor_point[Geom::Y]);
+                span_tspan->setAttributeSvgDouble("y", anchor_point[Geom::Y]);
             if (line_tspan->childCount() == 0) {
-                sp_repr_set_svg_double(line_tspan, "x", anchor_point[Geom::X]);  // FIXME: this will pick up the wrong end of counter-directional runs
-                sp_repr_set_svg_double(line_tspan, "y", anchor_point[Geom::Y]);
+                line_tspan->setAttributeSvgDouble("x", anchor_point[Geom::X]);  // FIXME: this will pick up the wrong end of counter-directional runs
+                line_tspan->setAttributeSvgDouble("y", anchor_point[Geom::Y]);
             }
 
             SPObject *source_obj = nullptr;
@@ -642,7 +641,7 @@ bool SPFlowtext::has_internal_frame() const
 SPItem *create_flowtext_with_internal_frame (SPDesktop *desktop, Geom::Point p0, Geom::Point p1)
 {
     SPDocument *doc = desktop->getDocument();
-    auto const parent = dynamic_cast<SPItem *>(desktop->currentLayer());
+    auto const parent = dynamic_cast<SPItem *>(desktop->layerManager().currentLayer());
     assert(parent);
 
     Inkscape::XML::Document *xml_doc = doc->getReprDoc();
@@ -653,7 +652,7 @@ SPItem *create_flowtext_with_internal_frame (SPDesktop *desktop, Geom::Point p0,
     /* Set style */
     sp_desktop_apply_style_tool(desktop, root_repr, "/tools/text", true);
 
-    SPItem *ft_item = dynamic_cast<SPItem *>(desktop->currentLayer()->appendChildRepr(root_repr));
+    SPItem *ft_item = dynamic_cast<SPItem *>(parent->appendChildRepr(root_repr));
     g_assert(ft_item != nullptr);
     SPObject *root_object = doc->getObjectByRepr(root_repr);
     g_assert(dynamic_cast<SPFlowtext *>(root_object) != nullptr);
@@ -768,6 +767,17 @@ Geom::Affine SPFlowtext::set_transform (Geom::Affine const &xform)
     this->adjust_gradient(xform * ret.inverse());
 
     return Geom::Affine();
+}
+
+/**
+ * Get the position of the baseline point for this text object.
+ */
+std::optional<Geom::Point> SPFlowtext::getBaselinePoint() const
+{
+    if (layout.outputExists()) {
+        return layout.baselineAnchorPoint();
+    }
+    return std::optional<Geom::Point>();
 }
 
 /*

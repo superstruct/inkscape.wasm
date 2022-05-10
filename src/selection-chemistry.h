@@ -50,8 +50,6 @@ namespace LivePathEffect {
         static void invert(SPDesktop *desktop);
         static void invertAllInAll(SPDesktop *desktop);
         static void reverse(SPDesktop *dt);
-        static void selectNext(SPDesktop *desktop);
-        static void selectPrev(SPDesktop *desktop);
         static void fixSelection(SPDesktop *desktop);
     };
 } // namespace Inkscape
@@ -99,11 +97,8 @@ void scroll_to_show_item(SPDesktop *desktop, SPItem *item);
 void sp_undo (SPDesktop *desktop, SPDocument *doc);
 void sp_redo (SPDesktop *desktop, SPDocument *doc);
 
-void sp_document_get_export_hints (SPDocument * doc, Glib::ustring &filename, float *xdpi, float *ydpi);
-
 bool fit_canvas_to_drawing(SPDocument *, bool with_margins = false);
-void verb_fit_canvas_to_drawing(SPDesktop *);
-void fit_canvas_to_selection_or_drawing(SPDesktop *);
+void fit_canvas_to_drawing(SPDesktop *);
 
 void unlock_all(SPDesktop *dt);
 void unlock_all_in_all_layers(SPDesktop *dt);

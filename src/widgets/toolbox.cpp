@@ -28,39 +28,16 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "toolbox.h"
+
 #include <gtkmm.h>
 #include <glibmm/i18n.h>
 
-#include "desktop-style.h"
-#include "desktop.h"
-#include "document-undo.h"
-#include "inkscape.h"
-#include "verbs.h"
-
-#include "ink-action.h"
-
-#include "helper/action.h"
-#include "helper/verb-action.h"
-
-#include "include/gtkmm_version.h"
-
+#include "actions/actions-canvas-snapping.h"
 #include "io/resource.h"
-
-#include "object/sp-namedview.h"
-
-#include "ui/icon-names.h"
-#include "ui/tools-switch.h"
-#include "ui/uxmanager.h"
-#include "ui/widget/button.h"
-#include "ui/widget/spinbutton.h"
 #include "ui/widget/style-swatch.h"
-#include "ui/widget/unit-tracker.h"
-
-#include "widgets/spw-utilities.h"
+#include "widgets/spw-utilities.h" // sp_traverse_widget_tree()
 #include "widgets/widget-sizes.h"
-
-#include "xml/attribute-record.h"
-#include "xml/node-event-vector.h"
 
 #include "ui/toolbar/arc-toolbar.h"
 #include "ui/toolbar/box3d-toolbar.h"
@@ -74,10 +51,11 @@
 #include "ui/toolbar/measure-toolbar.h"
 #include "ui/toolbar/node-toolbar.h"
 #include "ui/toolbar/rect-toolbar.h"
+#include "ui/toolbar/marker-toolbar.h"
+#include "ui/toolbar/page-toolbar.h"
 #include "ui/toolbar/paintbucket-toolbar.h"
 #include "ui/toolbar/pencil-toolbar.h"
 #include "ui/toolbar/select-toolbar.h"
-//#include "ui/toolbar/snap-toolbar.h"
 #include "ui/toolbar/spray-toolbar.h"
 #include "ui/toolbar/spiral-toolbar.h"
 #include "ui/toolbar/star-toolbar.h"
@@ -85,14 +63,10 @@
 #include "ui/toolbar/text-toolbar.h"
 #include "ui/toolbar/zoom-toolbar.h"
 
-#include "toolbox.h"
-
 #include "ui/tools/tool-base.h"
 
 //#define DEBUG_TEXT
 
-using Inkscape::UI::UXManager;
-using Inkscape::DocumentUndo;
 using Inkscape::UI::ToolboxFactory;
 using Inkscape::UI::Tools::ToolBase;
 
@@ -112,16 +86,20 @@ enum BarId {
 #define BAR_ID_KEY "BarIdValue"
 #define HANDLE_POS_MARK "x-inkscape-pos"
 
-GtkIconSize ToolboxFactory::prefToSize( Glib::ustring const &path, int base ) {
-    static GtkIconSize sizeChoices[] = {
-        GTK_ICON_SIZE_LARGE_TOOLBAR,
-        GTK_ICON_SIZE_SMALL_TOOLBAR,
-        GTK_ICON_SIZE_DND,
-        GTK_ICON_SIZE_DIALOG
-    };
+int ToolboxFactory::prefToPixelSize(Glib::ustring const& path) {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    int index = prefs->getIntLimited( path, base, 0, G_N_ELEMENTS(sizeChoices) );
-    return sizeChoices[index];
+    int size = prefs->getIntLimited(path, 16, 16, 48);
+    return size;
+}
+
+void ToolboxFactory::set_icon_size(GtkWidget* toolbox, int pixel_size) {
+    sp_traverse_widget_tree(Glib::wrap(toolbox), [=](Gtk::Widget* widget) {
+        if (auto ico = dynamic_cast<Gtk::Image*>(widget)) {
+            ico->set_from_icon_name(ico->get_icon_name(), static_cast<Gtk::IconSize>(Gtk::ICON_SIZE_BUTTON));
+            ico->set_pixel_size(pixel_size);
+        }
+        return false;
+    });
 }
 
 Gtk::IconSize ToolboxFactory::prefToSize_mm(Glib::ustring const &path, int base)
@@ -135,236 +113,43 @@ Gtk::IconSize ToolboxFactory::prefToSize_mm(Glib::ustring const &path, int base)
 
 static struct {
     gchar const *type_name;
-    gchar const *data_name;
-    sp_verb_t verb;
-    sp_verb_t doubleclick_verb;
-} const tools[] = {
-    // clang-format off
-    { "/tools/select",           "select_tool",       SP_VERB_CONTEXT_SELECT,        SP_VERB_CONTEXT_SELECT_PREFS        },
-    { "/tools/nodes",            "node_tool",         SP_VERB_CONTEXT_NODE,          SP_VERB_CONTEXT_NODE_PREFS          },
-    { "/tools/tweak",            "tweak_tool",        SP_VERB_CONTEXT_TWEAK,         SP_VERB_CONTEXT_TWEAK_PREFS         },
-    { "/tools/spray",            "spray_tool",        SP_VERB_CONTEXT_SPRAY,         SP_VERB_CONTEXT_SPRAY_PREFS         },
-    { "/tools/zoom",             "zoom_tool",         SP_VERB_CONTEXT_ZOOM,          SP_VERB_CONTEXT_ZOOM_PREFS          },
-    { "/tools/measure",          "measure_tool",      SP_VERB_CONTEXT_MEASURE,       SP_VERB_CONTEXT_MEASURE_PREFS       },
-    { "/tools/shapes/rect",      "rect_tool",         SP_VERB_CONTEXT_RECT,          SP_VERB_CONTEXT_RECT_PREFS          },
-    { "/tools/shapes/3dbox",     "3dbox_tool",        SP_VERB_CONTEXT_3DBOX,         SP_VERB_CONTEXT_3DBOX_PREFS         },
-    { "/tools/shapes/arc",       "arc_tool",          SP_VERB_CONTEXT_ARC,           SP_VERB_CONTEXT_ARC_PREFS           },
-    { "/tools/shapes/star",      "star_tool",         SP_VERB_CONTEXT_STAR,          SP_VERB_CONTEXT_STAR_PREFS          },
-    { "/tools/shapes/spiral",    "spiral_tool",       SP_VERB_CONTEXT_SPIRAL,        SP_VERB_CONTEXT_SPIRAL_PREFS        },
-    { "/tools/freehand/pencil",  "pencil_tool",       SP_VERB_CONTEXT_PENCIL,        SP_VERB_CONTEXT_PENCIL_PREFS        },
-    { "/tools/freehand/pen",     "pen_tool",          SP_VERB_CONTEXT_PEN,           SP_VERB_CONTEXT_PEN_PREFS           },
-    { "/tools/calligraphic",     "dyna_draw_tool",    SP_VERB_CONTEXT_CALLIGRAPHIC,  SP_VERB_CONTEXT_CALLIGRAPHIC_PREFS  },
-    { "/tools/lpetool",          "lpetool_tool",      SP_VERB_CONTEXT_LPETOOL,       SP_VERB_CONTEXT_LPETOOL_PREFS       },
-    { "/tools/eraser",           "eraser_tool",       SP_VERB_CONTEXT_ERASER,        SP_VERB_CONTEXT_ERASER_PREFS        },
-    { "/tools/paintbucket",      "paintbucket_tool",  SP_VERB_CONTEXT_PAINTBUCKET,   SP_VERB_CONTEXT_PAINTBUCKET_PREFS   },
-    { "/tools/text",             "text_tool",         SP_VERB_CONTEXT_TEXT,          SP_VERB_CONTEXT_TEXT_PREFS          },
-    { "/tools/connector",        "connector_tool",    SP_VERB_CONTEXT_CONNECTOR,     SP_VERB_CONTEXT_CONNECTOR_PREFS     },
-    { "/tools/gradient",         "gradient_tool",     SP_VERB_CONTEXT_GRADIENT,      SP_VERB_CONTEXT_GRADIENT_PREFS      },
-    { "/tools/mesh",             "mesh_tool",         SP_VERB_CONTEXT_MESH,          SP_VERB_CONTEXT_MESH_PREFS          },
-    { "/tools/dropper",          "dropper_tool",      SP_VERB_CONTEXT_DROPPER,       SP_VERB_CONTEXT_DROPPER_PREFS       },
-    { nullptr,                   nullptr,             0,                             0,                                  },
-    // clang-format on
-};
-
-static struct {
-    gchar const *type_name;
-    gchar const *data_name;
+    Glib::ustring const tool_name;
     GtkWidget *(*create_func)(SPDesktop *desktop);
-    gchar const *ui_name;
-    gint swatch_verb_id;
-    gchar const *swatch_tool;
     gchar const *swatch_tip;
 } const aux_toolboxes[] = {
+    // If you change the tool_name for Measure or Text here, change it also in desktop-widget.cpp.
     // clang-format off
-    { "/tools/select",          "select_toolbox",      Inkscape::UI::Toolbar::SelectToolbar::create,        "SelectToolbar",
-      SP_VERB_INVALID,                    nullptr,                  nullptr},
-    { "/tools/nodes",           "node_toolbox",        Inkscape::UI::Toolbar::NodeToolbar::create,          "NodeToolbar",
-      SP_VERB_INVALID,                    nullptr,                  nullptr},
-    { "/tools/tweak",           "tweak_toolbox",       Inkscape::UI::Toolbar::TweakToolbar::create,         "TweakToolbar",
-      SP_VERB_CONTEXT_TWEAK_PREFS,        "/tools/tweak",           N_("Color/opacity used for color tweaking")},
-    { "/tools/spray",           "spray_toolbox",       Inkscape::UI::Toolbar::SprayToolbar::create,         "SprayToolbar",
-      SP_VERB_INVALID,                    nullptr,                  nullptr},
-    { "/tools/zoom",            "zoom_toolbox",        Inkscape::UI::Toolbar::ZoomToolbar::create,          "ZoomToolbar",
-      SP_VERB_INVALID,                    nullptr,                  nullptr},
-    // If you change MeasureToolbar here, change it also in desktop-widget.cpp
-    { "/tools/measure",         "measure_toolbox",     Inkscape::UI::Toolbar::MeasureToolbar::create,       "MeasureToolbar",
-      SP_VERB_INVALID,                    nullptr,                  nullptr},
-    { "/tools/shapes/star",     "star_toolbox",        Inkscape::UI::Toolbar::StarToolbar::create,          "StarToolbar",
-      SP_VERB_CONTEXT_STAR_PREFS,         "/tools/shapes/star",     N_("Style of new stars")},
-    { "/tools/shapes/rect",     "rect_toolbox",        Inkscape::UI::Toolbar::RectToolbar::create,          "RectToolbar",
-      SP_VERB_CONTEXT_RECT_PREFS,         "/tools/shapes/rect",     N_("Style of new rectangles")},
-    { "/tools/shapes/3dbox",    "3dbox_toolbox",       Inkscape::UI::Toolbar::Box3DToolbar::create,         "3DBoxToolbar",
-      SP_VERB_CONTEXT_3DBOX_PREFS,        "/tools/shapes/3dbox",    N_("Style of new 3D boxes")},
-    { "/tools/shapes/arc",      "arc_toolbox",         Inkscape::UI::Toolbar::ArcToolbar::create,           "ArcToolbar",
-      SP_VERB_CONTEXT_ARC_PREFS,          "/tools/shapes/arc",      N_("Style of new ellipses")},
-    { "/tools/shapes/spiral",   "spiral_toolbox",      Inkscape::UI::Toolbar::SpiralToolbar::create,        "SpiralToolbar",
-      SP_VERB_CONTEXT_SPIRAL_PREFS,       "/tools/shapes/spiral",   N_("Style of new spirals")},
-    { "/tools/freehand/pencil", "pencil_toolbox",      Inkscape::UI::Toolbar::PencilToolbar::create_pencil, "PencilToolbar",
-      SP_VERB_CONTEXT_PENCIL_PREFS,       "/tools/freehand/pencil", N_("Style of new paths created by Pencil")},
-    { "/tools/freehand/pen",    "pen_toolbox",         Inkscape::UI::Toolbar::PencilToolbar::create_pen,    "PenToolbar",
-      SP_VERB_CONTEXT_PEN_PREFS,          "/tools/freehand/pen",    N_("Style of new paths created by Pen")},
-    { "/tools/calligraphic",    "calligraphy_toolbox", Inkscape::UI::Toolbar::CalligraphyToolbar::create,   "CalligraphyToolbar",
-      SP_VERB_CONTEXT_CALLIGRAPHIC_PREFS, "/tools/calligraphic",    N_("Style of new calligraphic strokes")},
-    { "/tools/eraser",          "eraser_toolbox",      Inkscape::UI::Toolbar::EraserToolbar::create,        "EraserToolbar",
-      SP_VERB_CONTEXT_ERASER_PREFS,       "/tools/eraser",           _("TBD")},
-    { "/tools/lpetool",         "lpetool_toolbox",     Inkscape::UI::Toolbar::LPEToolbar::create,           "LPEToolToolbar",
-      SP_VERB_CONTEXT_LPETOOL_PREFS,      "/tools/lpetool",          _("TBD")},
-    // If you change TextToolbar here, change it also in desktop-widget.cpp
-    { "/tools/text",            "text_toolbox",        Inkscape::UI::Toolbar::TextToolbar::create,          "TextToolbar",
-      SP_VERB_INVALID,                    nullptr,                   nullptr},
-    { "/tools/dropper",         "dropper_toolbox",     Inkscape::UI::Toolbar::DropperToolbar::create,       "DropperToolbar",
-      SP_VERB_INVALID,                    nullptr,                   nullptr},
-    { "/tools/connector",       "connector_toolbox",   Inkscape::UI::Toolbar::ConnectorToolbar::create,     "ConnectorToolbar",
-      SP_VERB_INVALID,                    nullptr,                   nullptr},
-    { "/tools/gradient",        "gradient_toolbox",    Inkscape::UI::Toolbar::GradientToolbar::create,      "GradientToolbar",
-      SP_VERB_INVALID,                    nullptr,                   nullptr},
-    { "/tools/mesh",            "mesh_toolbox",        Inkscape::UI::Toolbar::MeshToolbar::create,          "MeshToolbar",
-      SP_VERB_INVALID,                    nullptr,                   nullptr},
-    { "/tools/paintbucket",     "paintbucket_toolbox", Inkscape::UI::Toolbar::PaintbucketToolbar::create,   "PaintbucketToolbar",
-      SP_VERB_CONTEXT_PAINTBUCKET_PREFS, "/tools/paintbucket",       N_("Style of Paint Bucket fill objects")},
-    { nullptr,                  nullptr,               nullptr,                                             nullptr,
-        SP_VERB_INVALID,                 nullptr,                    nullptr }
+    { "/tools/select",          "Select",       Inkscape::UI::Toolbar::SelectToolbar::create,        nullptr},
+    { "/tools/nodes",           "Node",         Inkscape::UI::Toolbar::NodeToolbar::create,          nullptr},
+    { "/tools/marker",          "Marker",       Inkscape::UI::Toolbar::MarkerToolbar::create,        nullptr},
+    { "/tools/shapes/rect",     "Rect",         Inkscape::UI::Toolbar::RectToolbar::create,          N_("Style of new rectangles")},
+    { "/tools/shapes/arc",      "Arc",          Inkscape::UI::Toolbar::ArcToolbar::create,           N_("Style of new ellipses")},
+    { "/tools/shapes/star",     "Star",         Inkscape::UI::Toolbar::StarToolbar::create,          N_("Style of new stars")},
+    { "/tools/shapes/3dbox",    "3DBox",        Inkscape::UI::Toolbar::Box3DToolbar::create,         N_("Style of new 3D boxes")},
+    { "/tools/shapes/spiral",   "Spiral",       Inkscape::UI::Toolbar::SpiralToolbar::create,        N_("Style of new spirals")},
+    { "/tools/freehand/pencil", "Pencil",       Inkscape::UI::Toolbar::PencilToolbar::create_pencil, N_("Style of new paths created by Pencil")},
+    { "/tools/freehand/pen",    "Pen",          Inkscape::UI::Toolbar::PencilToolbar::create_pen,    N_("Style of new paths created by Pen")},
+    { "/tools/calligraphic",    "Calligraphic", Inkscape::UI::Toolbar::CalligraphyToolbar::create,   N_("Style of new calligraphic strokes")},
+    { "/tools/text",            "Text",         Inkscape::UI::Toolbar::TextToolbar::create,          nullptr},
+    { "/tools/gradient",        "Gradient",     Inkscape::UI::Toolbar::GradientToolbar::create,      nullptr},
+    { "/tools/mesh",            "Mesh",         Inkscape::UI::Toolbar::MeshToolbar::create,          nullptr},
+    { "/tools/zoom",            "Zoom",         Inkscape::UI::Toolbar::ZoomToolbar::create,          nullptr},
+    { "/tools/measure",         "Measure",      Inkscape::UI::Toolbar::MeasureToolbar::create,       nullptr},
+    { "/tools/dropper",         "Dropper",      Inkscape::UI::Toolbar::DropperToolbar::create,       nullptr},
+    { "/tools/tweak",           "Tweak",        Inkscape::UI::Toolbar::TweakToolbar::create,         N_("Color/opacity used for color tweaking")},
+    { "/tools/spray",           "Spray",        Inkscape::UI::Toolbar::SprayToolbar::create,         nullptr},
+    { "/tools/connector",       "Connector",    Inkscape::UI::Toolbar::ConnectorToolbar::create,     nullptr},
+    { "/tools/pages",           "Pages",        Inkscape::UI::Toolbar::PageToolbar::create,          nullptr},
+    { "/tools/paintbucket",     "Paintbucket",  Inkscape::UI::Toolbar::PaintbucketToolbar::create,   N_("Style of Paint Bucket fill objects")},
+    { "/tools/eraser",          "Eraser",       Inkscape::UI::Toolbar::EraserToolbar::create,        _("TBD")},
+    { "/tools/lpetool",         "LPETool",      Inkscape::UI::Toolbar::LPEToolbar::create,           _("TBD")},
+    { nullptr,                  "",             nullptr,                                             nullptr }
     // clang-format on
 };
 
-
-static Glib::RefPtr<Gtk::ActionGroup> create_or_fetch_actions( SPDesktop* desktop );
-
-static void setup_tool_toolbox(GtkWidget *toolbox, SPDesktop *desktop);
-static void update_tool_toolbox(SPDesktop *desktop, ToolBase *eventcontext, GtkWidget *toolbox);
 
 static void setup_aux_toolbox(GtkWidget *toolbox, SPDesktop *desktop);
 static void update_aux_toolbox(SPDesktop *desktop, ToolBase *eventcontext, GtkWidget *toolbox);
-
-static void setup_commands_toolbox(GtkWidget *toolbox, SPDesktop *desktop);
-static void update_commands_toolbox(SPDesktop *desktop, ToolBase *eventcontext, GtkWidget *toolbox);
-
-static void trigger_sp_action( GtkAction* /*act*/, gpointer user_data )
-{
-    SPAction* targetAction = SP_ACTION(user_data);
-    if ( targetAction ) {
-        sp_action_perform( targetAction, nullptr );
-    }
-}
-
-static GtkAction* create_action_for_verb( Inkscape::Verb* verb, Inkscape::UI::View::View* view, GtkIconSize size )
-{
-    GtkAction* act = nullptr;
-
-    SPAction* targetAction = verb->get_action(Inkscape::ActionContext(view));
-    InkAction* inky = ink_action_new( verb->get_id(), _(verb->get_name()), verb->get_tip(), verb->get_image(), size  );
-    act = GTK_ACTION(inky);
-    gtk_action_set_sensitive( act, targetAction->sensitive );
-
-    g_signal_connect( G_OBJECT(inky), "activate", G_CALLBACK(trigger_sp_action), targetAction );
-
-    // FIXME: memory leak: this is not unrefed anywhere
-    g_object_ref(G_OBJECT(targetAction));
-    g_object_set_data_full(G_OBJECT(inky), "SPAction", (void*) targetAction, (GDestroyNotify) &g_object_unref);
-    targetAction->signal_set_sensitive.connect(
-        sigc::bind<0>(
-            sigc::ptr_fun(&gtk_action_set_sensitive),
-            GTK_ACTION(inky)));
-
-    return act;
-}
-
-static std::map<SPDesktop*, Glib::RefPtr<Gtk::ActionGroup> > groups;
-
-static void desktopDestructHandler(SPDesktop *desktop)
-{
-    std::map<SPDesktop*, Glib::RefPtr<Gtk::ActionGroup> >::iterator it = groups.find(desktop);
-    if (it != groups.end())
-    {
-        groups.erase(it);
-    }
-}
-
-static Glib::RefPtr<Gtk::ActionGroup> create_or_fetch_actions( SPDesktop* desktop )
-{
-    Inkscape::UI::View::View *view = desktop;
-    gint verbsToUse[] = {
-        // disabled until we have icons for them:
-        //find
-        //SP_VERB_EDIT_TILE,
-        //SP_VERB_EDIT_UNTILE,
-        SP_VERB_DIALOG_ALIGN_DISTRIBUTE,
-        SP_VERB_DIALOG_PREFERENCES,
-        SP_VERB_DIALOG_FILL_STROKE,
-        SP_VERB_DIALOG_DOCPROPERTIES,
-        SP_VERB_DIALOG_TEXT,
-        SP_VERB_DIALOG_XML_EDITOR,
-        SP_VERB_DIALOG_SELECTORS,
-        SP_VERB_DIALOG_LAYERS,
-        SP_VERB_EDIT_CLONE,
-        SP_VERB_EDIT_COPY,
-        SP_VERB_EDIT_CUT,
-        SP_VERB_EDIT_DUPLICATE,
-        SP_VERB_EDIT_PASTE,
-        SP_VERB_EDIT_REDO,
-        SP_VERB_EDIT_UNDO,
-        SP_VERB_EDIT_UNLINK_CLONE,
-        //SP_VERB_FILE_EXPORT,
-        SP_VERB_DIALOG_EXPORT,
-        SP_VERB_FILE_IMPORT,
-        SP_VERB_FILE_NEW,
-        SP_VERB_FILE_OPEN,
-        SP_VERB_FILE_PRINT,
-        SP_VERB_FILE_SAVE,
-        SP_VERB_OBJECT_TO_CURVE,
-        SP_VERB_SELECTION_GROUP,
-        SP_VERB_SELECTION_OUTLINE,
-        SP_VERB_SELECTION_UNGROUP,
-    };
-
-    GtkIconSize toolboxSize = ToolboxFactory::prefToSize("/toolbox/small");
-    Glib::RefPtr<Gtk::ActionGroup> mainActions;
-    if (desktop == nullptr)
-    {
-        return mainActions;
-    }
-
-    if ( groups.find(desktop) != groups.end() ) {
-        mainActions = groups[desktop];
-    }
-
-    if ( !mainActions ) {
-        mainActions = Gtk::ActionGroup::create("main");
-        groups[desktop] = mainActions;
-        desktop->connectDestroy(&desktopDestructHandler);
-    }
-
-    for (int i : verbsToUse) {
-        Inkscape::Verb* verb = Inkscape::Verb::get(i);
-        if ( verb ) {
-            if (!mainActions->get_action(verb->get_id())) {
-                GtkAction* act = create_action_for_verb( verb, view, toolboxSize );
-                mainActions->add(Glib::wrap(act));
-            }
-        }
-    }
-
-    if ( !mainActions->get_action("ToolZoom") ) {
-        for ( guint i = 0; i < G_N_ELEMENTS(tools) && tools[i].type_name; i++ ) {
-            Glib::RefPtr<VerbAction> va = VerbAction::create(Inkscape::Verb::get(tools[i].verb), Inkscape::Verb::get(tools[i].doubleclick_verb), view);
-            if ( va ) {
-                mainActions->add(va);
-                if ( i == 0 ) {
-                    va->set_active(true);
-                }
-            } else {
-                // This creates a blank action using the data_name, this can replace
-                // tools that have been disabled by compile time options.
-                Glib::RefPtr<Gtk::Action> act = Gtk::Action::create(Glib::ustring(tools[i].data_name));
-                act->set_sensitive(false);
-                mainActions->add(act);
-            }
-        }
-    }
-
-    return mainActions;
-}
-
 
 static GtkWidget* toolboxNewCommon( GtkWidget* tb, BarId id, GtkPositionType /*handlePos*/ )
 {
@@ -389,11 +174,24 @@ static GtkWidget* toolboxNewCommon( GtkWidget* tb, BarId id, GtkPositionType /*h
 
 GtkWidget *ToolboxFactory::createToolToolbox()
 {
-    auto tb = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_widget_set_name(tb, "ToolToolbox");
-    gtk_box_set_homogeneous(GTK_BOX(tb), FALSE);
+    Glib::ustring tool_toolbar_builder_file = get_filename(UIS, "toolbar-tool.ui");
+    auto builder = Gtk::Builder::create();
+    try
+    {
+        builder->add_from_file(tool_toolbar_builder_file);
+    }
+    catch (const Glib::Error& ex)
+    {
+        std::cerr << "ToolboxFactor::createToolToolbox: " << tool_toolbar_builder_file << " file not read! " << ex.what().raw() << std::endl;
+    }
 
-    return toolboxNewCommon( tb, BAR_TOOL, GTK_POS_TOP );
+    Gtk::Widget* toolbar = nullptr;
+    builder->get_widget("tool-toolbar", toolbar);
+    if (!toolbar) {
+        std::cerr << "InkscapeWindow: Failed to load tool toolbar!" << std::endl;
+    }
+
+    return toolboxNewCommon( GTK_WIDGET(toolbar->gobj()), BAR_TOOL, GTK_POS_LEFT );
 }
 
 GtkWidget *ToolboxFactory::createAuxToolbox()
@@ -411,18 +209,58 @@ GtkWidget *ToolboxFactory::createAuxToolbox()
 
 GtkWidget *ToolboxFactory::createCommandsToolbox()
 {
-    auto tb = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_widget_set_name(tb, "CommandsToolbox");
-    gtk_box_set_homogeneous(GTK_BOX(tb), FALSE);
+    auto tb = new Gtk::Box();
+    tb->set_name("CommandsToolbox");
+    tb->set_orientation(Gtk::ORIENTATION_VERTICAL);
+    tb->set_homogeneous(false);
 
-    return toolboxNewCommon( tb, BAR_COMMANDS, GTK_POS_LEFT );
+    Glib::ustring commands_toolbar_builder_file = get_filename(UIS, "toolbar-commands.ui");
+    auto builder = Gtk::Builder::create();
+    try
+    {
+        builder->add_from_file(commands_toolbar_builder_file);
+    }
+    catch (const Glib::Error& ex)
+    {
+        std::cerr << "ToolboxFactor::createCommandsToolbox: " << commands_toolbar_builder_file << " file not read! " << ex.what().raw() << std::endl;
+    }
+
+    Gtk::Toolbar* toolbar = nullptr;
+    builder->get_widget("commands-toolbar", toolbar);
+    if (!toolbar) {
+        std::cerr << "ToolboxFactory: Failed to load commands toolbar!" << std::endl;
+    } else {
+        tb->pack_start(*toolbar, false, false);
+
+        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+        if ( prefs->getBool("/toolbox/icononly", true) ) {
+            toolbar->set_toolbar_style( Gtk::TOOLBAR_ICONS );
+        }
+    }
+
+    return toolboxNewCommon(GTK_WIDGET(tb->gobj()), BAR_COMMANDS, GTK_POS_LEFT);
 }
+
+int show_popover(void* button) {
+    auto btn = static_cast<Gtk::MenuButton*>(button);
+    btn->get_popover()->show();
+    return false;
+}
+
+class SnapBar : public Gtk::Box {
+public:
+    SnapBar() = default;
+    ~SnapBar() override = default;
+
+    Inkscape::PrefObserver _observer;
+};
 
 GtkWidget *ToolboxFactory::createSnapToolbox()
 {
-    auto tb = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_widget_set_name(tb, "SnapToolbox");
-    gtk_box_set_homogeneous(GTK_BOX(tb), FALSE);
+    auto tb = new SnapBar();
+    tb->set_name("SnapToolbox");
+    tb->set_orientation(Gtk::ORIENTATION_VERTICAL);
+    tb->set_homogeneous(false);
 
     Glib::ustring snap_toolbar_builder_file = get_filename(UIS, "toolbar-snap.ui");
     auto builder = Gtk::Builder::create();
@@ -432,26 +270,78 @@ GtkWidget *ToolboxFactory::createSnapToolbox()
     }
     catch (const Glib::Error& ex)
     {
-        std::cerr << "ToolboxFactor::createSnapToolbox: " << snap_toolbar_builder_file << " file not read! " << ex.what() << std::endl;
+        std::cerr << "ToolboxFactor::createSnapToolbox: " << snap_toolbar_builder_file << " file not read! " << ex.what().raw() << std::endl;
     }
 
+    bool simple_snap = true;
     Gtk::Toolbar* toolbar = nullptr;
     builder->get_widget("snap-toolbar", toolbar);
     if (!toolbar) {
         std::cerr << "InkscapeWindow: Failed to load snap toolbar!" << std::endl;
     } else {
-        gtk_box_pack_start(GTK_BOX(tb), GTK_WIDGET(toolbar->gobj()), false, false, 0);
+        tb->pack_start(*toolbar, false, false);
 
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
         if ( prefs->getBool("/toolbox/icononly", true) ) {
             toolbar->set_toolbar_style( Gtk::TOOLBAR_ICONS );
         }
-
-        GtkIconSize toolboxSize = ToolboxFactory::prefToSize("/toolbox/secondary", 1);
-        toolbar->set_icon_size (static_cast<Gtk::IconSize>(toolboxSize));
+        simple_snap = prefs->getBool("/toolbox/simplesnap", simple_snap);
     }
 
-    return toolboxNewCommon( tb, BAR_SNAP, GTK_POS_LEFT );
+    Gtk::ToolItem* item_simple = nullptr;
+    Gtk::ToolItem* item_advanced = nullptr;
+    Gtk::MenuButton* btn_simple = nullptr;
+    Gtk::MenuButton* btn_advanced = nullptr;
+    Gtk::LinkButton* simple = nullptr;
+    Gtk::LinkButton* advanced = nullptr;
+    builder->get_widget("simple-link", simple);
+    builder->get_widget("advanced-link", advanced);
+    builder->get_widget("tool-item-advanced", item_advanced);
+    builder->get_widget("tool-item-simple", item_simple);
+    builder->get_widget("btn-simple", btn_simple);
+    builder->get_widget("btn-advanced", btn_advanced);
+    if (simple && advanced && item_simple && item_advanced && btn_simple && btn_advanced) {
+        // keep only one popup button visible
+        if (simple_snap) {
+            item_simple->show();
+            item_advanced->hide();
+        }
+        else {
+            item_advanced->show();
+            item_simple->hide();
+        }
+
+        // Watch snap bar preferences;
+        Inkscape::Preferences* prefs = Inkscape::Preferences::get();
+        tb->_observer = prefs->createObserver(ToolboxFactory::snap_bar_simple, [=](const Preferences::Entry& entry) {
+            if (entry.getBool(true)) {
+                item_advanced->hide();
+                item_simple->show();
+                // adjust snapping options when transitioning to simple scheme, since most are hidden
+                transition_to_simple_snapping();
+            }
+            else {
+                item_simple->hide();
+                item_advanced->show();
+            }
+        });
+
+        // switch to simple mode
+        simple->signal_activate_link().connect([=](){
+            g_timeout_add(250, &show_popover, btn_simple);
+            Inkscape::Preferences::get()->setBool(ToolboxFactory::snap_bar_simple, true);
+            return true;
+        }, false);
+
+        // switch to advanced mode
+        advanced->signal_activate_link().connect([=](){
+            g_timeout_add(250, &show_popover, btn_advanced);
+            Inkscape::Preferences::get()->setBool(ToolboxFactory::snap_bar_simple, false);
+            return true;
+        }, false);
+    }
+
+    return toolboxNewCommon(GTK_WIDGET(tb->gobj()), BAR_SNAP, GTK_POS_LEFT);
 }
 
 void ToolboxFactory::setToolboxDesktop(GtkWidget *toolbox, SPDesktop *desktop)
@@ -466,8 +356,8 @@ void ToolboxFactory::setToolboxDesktop(GtkWidget *toolbox, SPDesktop *desktop)
 
     switch (id) {
         case BAR_TOOL:
-            setup_func = setup_tool_toolbox;
-            update_func = update_tool_toolbox;
+            setup_func = nullptr; // setup_tool_toolbox;
+            update_func = nullptr; // update_tool_toolbox;
             break;
 
         case BAR_AUX:
@@ -477,8 +367,8 @@ void ToolboxFactory::setToolboxDesktop(GtkWidget *toolbox, SPDesktop *desktop)
             break;
 
         case BAR_COMMANDS:
-            setup_func = setup_commands_toolbox;
-            update_func = update_commands_toolbox;
+            setup_func = nullptr; // setup_commands_toolbox;
+            update_func = nullptr; // update_commands_toolbox;
             break;
 
         case BAR_SNAP:
@@ -512,53 +402,6 @@ void ToolboxFactory::setToolboxDesktop(GtkWidget *toolbox, SPDesktop *desktop)
 
 } // end of sp_toolbox_set_desktop()
 
-
-static void setupToolboxCommon( GtkWidget *toolbox,
-                                SPDesktop *desktop,
-                                gchar const *ui_file,
-                                gchar const* toolbarName,
-                                gchar const* sizePref )
-{
-    Glib::RefPtr<Gtk::ActionGroup> mainActions = create_or_fetch_actions( desktop );
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-
-    GtkUIManager* mgr = gtk_ui_manager_new();
-    GError* err = nullptr;
-
-    GtkOrientation orientation = GTK_ORIENTATION_HORIZONTAL;
-
-    gtk_ui_manager_insert_action_group( mgr, mainActions->gobj(), 0 );
-
-    Glib::ustring filename = get_filename(UIS, ui_file);
-    gtk_ui_manager_add_ui_from_file( mgr, filename.c_str(), &err );
-    if(err) {
-        g_warning("Failed to load %s: %s", filename.c_str(), err->message);
-        g_error_free(err);
-        return;
-    }
-
-    GtkWidget* toolBar = gtk_ui_manager_get_widget( mgr, toolbarName );
-    if ( prefs->getBool("/toolbox/icononly", true) ) {
-        gtk_toolbar_set_style( GTK_TOOLBAR(toolBar), GTK_TOOLBAR_ICONS );
-    }
-
-    GtkIconSize toolboxSize = ToolboxFactory::prefToSize(sizePref);
-    gtk_toolbar_set_icon_size( GTK_TOOLBAR(toolBar), static_cast<GtkIconSize>(toolboxSize) );
-
-    GtkPositionType pos = static_cast<GtkPositionType>(GPOINTER_TO_INT(g_object_get_data( G_OBJECT(toolbox), HANDLE_POS_MARK )));
-    orientation = ((pos == GTK_POS_LEFT) || (pos == GTK_POS_RIGHT)) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL;
-    gtk_orientable_set_orientation (GTK_ORIENTABLE(toolBar), orientation);
-    gtk_toolbar_set_show_arrow(GTK_TOOLBAR(toolBar), TRUE);
-
-    g_object_set_data(G_OBJECT(toolBar), "desktop", nullptr);
-
-    GtkWidget* child = gtk_bin_get_child(GTK_BIN(toolbox));
-    if ( child ) {
-        gtk_container_remove( GTK_CONTAINER(toolbox), child );
-    }
-
-    gtk_container_add( GTK_CONTAINER(toolbox), toolBar );
-}
 
 #define noDUMP_DETAILS 1
 
@@ -635,30 +478,6 @@ void ToolboxFactory::setOrientation(GtkWidget* toolbox, GtkOrientation orientati
     }
 }
 
-void setup_tool_toolbox(GtkWidget *toolbox, SPDesktop *desktop)
-{
-    setupToolboxCommon(toolbox, desktop, "toolbar-tool.ui", "/ui/ToolToolbar", "/toolbox/tools/small");
-}
-
-void update_tool_toolbox( SPDesktop *desktop, ToolBase *eventcontext, GtkWidget * /*toolbox*/ )
-{
-    gchar const *const tname = ( eventcontext
-                                 ? eventcontext->getPrefsPath().c_str() //g_type_name(G_OBJECT_TYPE(eventcontext))
-                                 : nullptr );
-    Glib::RefPtr<Gtk::ActionGroup> mainActions = create_or_fetch_actions( desktop );
-
-    for (int i = 0 ; tools[i].type_name ; i++ ) {
-        Glib::RefPtr<Gtk::Action> act = mainActions->get_action( Inkscape::Verb::get(tools[i].verb)->get_id() );
-        if ( act ) {
-            bool setActive = tname && !strcmp(tname, tools[i].type_name);
-            Glib::RefPtr<VerbAction> verbAct = Glib::RefPtr<VerbAction>::cast_dynamic(act);
-            if ( verbAct ) {
-                verbAct->set_active(setActive);
-            }
-        }
-    }
-}
-
 /**
  * \brief Generate the auxiliary toolbox
  *
@@ -678,6 +497,18 @@ void setup_aux_toolbox(GtkWidget *toolbox, SPDesktop *desktop)
     for (int i = 0 ; aux_toolboxes[i].type_name ; i++ ) {
         if (aux_toolboxes[i].create_func) {
             GtkWidget *sub_toolbox = aux_toolboxes[i].create_func(desktop);
+            // center items vertically/horizontally to prevent stretching;
+            // all buttons will look uniform across toolbars if their original size is preserved
+            if (auto* tb = dynamic_cast<Gtk::Container*>(Glib::wrap(sub_toolbox))) {
+                for (auto&& item : tb->get_children()) {
+                    if (dynamic_cast<Gtk::Button*>(item) ||
+                        dynamic_cast<Gtk::SpinButton*>(item) ||
+                        dynamic_cast<Gtk::ToolButton*>(item)) {
+                        item->set_valign(Gtk::ALIGN_CENTER);
+                        item->set_halign(Gtk::ALIGN_CENTER);
+                    }
+                }
+            }
             gtk_widget_set_name( sub_toolbox, "SubToolBox" );
 
             auto holder = gtk_grid_new();
@@ -688,16 +519,17 @@ void setup_aux_toolbox(GtkWidget *toolbox, SPDesktop *desktop)
                 gtk_toolbar_set_style( GTK_TOOLBAR(sub_toolbox), GTK_TOOLBAR_ICONS );
             }
 
-            GtkIconSize toolboxSize = ToolboxFactory::prefToSize("/toolbox/small");
-            gtk_toolbar_set_icon_size( GTK_TOOLBAR(sub_toolbox), static_cast<GtkIconSize>(toolboxSize) );
+            int pixel_size = ToolboxFactory::prefToPixelSize(ToolboxFactory::ctrlbars_icon_size);
+            ToolboxFactory::set_icon_size(sub_toolbox, pixel_size);
             gtk_widget_set_hexpand(sub_toolbox, TRUE);
 
-            // Add a swatch widget if one was specified
-            if ( aux_toolboxes[i].swatch_verb_id != SP_VERB_INVALID ) {
+            // Add a swatch widget if swatch tooltip is defined.
+            if ( aux_toolboxes[i].swatch_tip) {
                 auto swatch = new Inkscape::UI::Widget::StyleSwatch( nullptr, _(aux_toolboxes[i].swatch_tip) );
                 swatch->setDesktop( desktop );
-                swatch->setClickVerb( aux_toolboxes[i].swatch_verb_id );
-                swatch->setWatchedTool( aux_toolboxes[i].swatch_tool, true );
+                swatch->setToolName(aux_toolboxes[i].tool_name);
+                // swatch->setClickVerb( aux_toolboxes[i].swatch_verb_id );
+                swatch->setWatchedTool( aux_toolboxes[i].type_name, true );
                 swatch->set_margin_start(AUX_BETWEEN_BUTTON_GROUPS);
                 swatch->set_margin_end(AUX_BETWEEN_BUTTON_GROUPS);
                 swatch->set_margin_top(AUX_SPACING);
@@ -711,28 +543,26 @@ void setup_aux_toolbox(GtkWidget *toolbox, SPDesktop *desktop)
             // and also store a pointer to it inside the toolbox.  This allows the
             // active toolbar to be changed.
             gtk_container_add(GTK_CONTAINER(toolbox), holder);
-            gtk_widget_set_name( holder, aux_toolboxes[i].ui_name );
+            Glib::ustring ui_name = aux_toolboxes[i].tool_name + "Toolbar";  // If you change "Toolbar" here, change it also in desktop-widget.cpp.
+            gtk_widget_set_name( holder, ui_name.c_str() );
 
             // TODO: We could make the toolbox a custom subclass of GtkEventBox
             //       so that we can store a list of toolbars, rather than using
             //       GObject data
-            g_object_set_data(G_OBJECT(toolbox), aux_toolboxes[i].data_name, holder);
+            g_object_set_data(G_OBJECT(toolbox), aux_toolboxes[i].tool_name.c_str(), holder);
             gtk_widget_show(sub_toolbox);
             gtk_widget_show(holder);
-        } else if (aux_toolboxes[i].swatch_verb_id != SP_VERB_NONE) {
-            g_warning("Could not create toolbox %s", aux_toolboxes[i].ui_name);
+        } else if (aux_toolboxes[i].swatch_tip) {
+            g_warning("Could not create toolbox %s", aux_toolboxes[i].tool_name.c_str());
         }
     }
 }
 
 void update_aux_toolbox(SPDesktop * /*desktop*/, ToolBase *eventcontext, GtkWidget *toolbox)
 {
-    gchar const *tname = ( eventcontext
-                           ? eventcontext->getPrefsPath().c_str() //g_type_name(G_OBJECT_TYPE(eventcontext))
-                           : nullptr );
     for (int i = 0 ; aux_toolboxes[i].type_name ; i++ ) {
-        GtkWidget *sub_toolbox = GTK_WIDGET(g_object_get_data(G_OBJECT(toolbox), aux_toolboxes[i].data_name));
-        if (tname && !strcmp(tname, aux_toolboxes[i].type_name)) {
+        GtkWidget *sub_toolbox = GTK_WIDGET(g_object_get_data(G_OBJECT(toolbox), aux_toolboxes[i].tool_name.c_str()));
+        if (eventcontext && eventcontext->getPrefsPath() == aux_toolboxes[i].type_name) {
             gtk_widget_show_now(sub_toolbox);
             g_object_set_data(G_OBJECT(toolbox), "shows", sub_toolbox);
         } else {
@@ -749,37 +579,6 @@ void update_aux_toolbox(SPDesktop * /*desktop*/, ToolBase *eventcontext, GtkWidg
     gtk_widget_size_allocate(toolbox, &allocation);  
 }
 
-void setup_commands_toolbox(GtkWidget *toolbox, SPDesktop *desktop)
-{
-    setupToolboxCommon(toolbox, desktop, "toolbar-commands.ui", "/ui/CommandsToolbar", "/toolbox/small");
-}
-
-void update_commands_toolbox(SPDesktop * /*desktop*/, ToolBase * /*eventcontext*/, GtkWidget * /*toolbox*/)
-{
-}
-
-Glib::ustring ToolboxFactory::getToolboxName(GtkWidget* toolbox)
-{
-    Glib::ustring name;
-    BarId id = static_cast<BarId>( GPOINTER_TO_INT(g_object_get_data(G_OBJECT(toolbox), BAR_ID_KEY)) );
-    switch(id) {
-        case BAR_TOOL:
-            name = "ToolToolbar";
-            break;
-        case BAR_AUX:
-            name = "AuxToolbar";
-            break;
-        case BAR_COMMANDS:
-            name = "CommandsToolbar";
-            break;
-        case BAR_SNAP:
-            name = "SnapToolbar";
-            break;
-    }
-
-    return name;
-}
-
 void ToolboxFactory::showAuxToolbox(GtkWidget *toolbox_toplevel)
 {
     gtk_widget_show(toolbox_toplevel);
@@ -792,8 +591,9 @@ void ToolboxFactory::showAuxToolbox(GtkWidget *toolbox_toplevel)
     gtk_widget_show(toolbox);
 }
 
-#define MODE_LABEL_WIDTH 70
-
+Glib::ustring ToolboxFactory::get_tool_visible_buttons_path(const Glib::ustring& button_action_name) {
+    return Glib::ustring(ToolboxFactory::tools_visible_buttons) + "/show" + button_action_name;
+}
 
 /*
   Local Variables:

@@ -55,7 +55,7 @@ Gtk::Label * spw_label(Gtk::Grid *table, const gchar *label_text, int col, int r
 Gtk::Box * spw_hbox(Gtk::Grid * table, int width, int col, int row)
 {
   /* Create a new hbox with a 4-pixel spacing between children */
-  Gtk::Box *hb = new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4);
+  Gtk::Box *hb = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4));
   g_assert(hb != nullptr);
   hb->show();
   hb->set_hexpand();
@@ -156,7 +156,7 @@ GtkWidget *sp_search_by_value_recursive(GtkWidget *w, gchar *key, gchar *value)
  * \param[in] widget The widget to start traversal from - top of the tree
  * \param[in] eval   The callback invoked for each visited widget
  *
- * \return The widget for which 'eval' returned true, or nullptr overwise.
+ * \return The widget for which 'eval' returned true, or nullptr otherwise.
  * Note: it could be a starting widget too.
  */
 Gtk::Widget* sp_traverse_widget_tree(Gtk::Widget* widget, const std::function<bool (Gtk::Widget*)>& eval) {
@@ -190,6 +190,20 @@ Gtk::Widget* sp_find_focusable_widget(Gtk::Widget* widget) {
     return sp_traverse_widget_tree(widget, [](Gtk::Widget* w) { return w->get_can_focus(); });
 }
 
+
+Glib::ustring sp_get_action_target(Gtk::Widget* widget) {
+    Glib::ustring target;
+
+    if (widget && GTK_IS_ACTIONABLE(widget->gobj())) {
+        auto variant = gtk_actionable_get_action_target_value(GTK_ACTIONABLE(widget->gobj()));
+        auto type = variant ? g_variant_get_type_string(variant) : nullptr;
+        if (type && strcmp(type, "s") == 0) {
+            target = g_variant_get_string(variant, nullptr);
+        }
+    }
+
+    return target;
+}
 /*
   Local Variables:
   mode:c++

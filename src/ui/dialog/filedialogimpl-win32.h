@@ -19,6 +19,8 @@
  
 #include "inkgc/gc-core.h"
 
+#include <memory>
+#include <mutex>
 #include <windows.h>
 
 
@@ -40,7 +42,7 @@ class FileDialogBaseWin32
 protected:
     /// Abstract Constructor
     /// @param parent The parent window for the dialog
-    /// @param dir The directory to begin browing from
+    /// @param dir The directory to begin browsing from
     /// @param title The title caption for the dialog in UTF-8
     /// @param type The dialog type
     /// @param preferenceBase The preferences key
@@ -124,7 +126,7 @@ class FileOpenDialogImplWin32 : public FileOpenDialog, public FileDialogBaseWin3
 public:
     /// Constructor
     /// @param parent The parent window for the dialog
-    /// @param dir The directory to begin browing from
+    /// @param dir The directory to begin browsing from
     /// @param title The title caption for the dialog in UTF-8
     /// @param type The dialog type
     FileOpenDialogImplWin32(Gtk::Window &parent,
@@ -159,7 +161,7 @@ public:
 
     /// Add a custom file filter menu item
     /// @param name - Name of the filter (such as "Javscript")
-    /// @param pattern - File filtering patter (such as "*.js")
+    /// @param pattern - File filtering pattern (such as "*.js")
     /// Use the FileDialogType::CUSTOM_TYPE in constructor to not include other file types
     virtual void addFilterMenu(Glib::ustring name, Glib::ustring pattern);
 
@@ -167,7 +169,6 @@ private:
 
     /// Create filter menu for this type of dialog
     void createFilterMenu();
-
 
     /// The handle of the preview pane window
     HWND _preview_wnd;
@@ -233,12 +234,7 @@ private:
     /// This mutex is used to ensure that the worker thread
     /// that calls GetOpenFileName cannot collide with the
     /// main Inkscape thread
-#if GLIB_CHECK_VERSION(2,32,0)
-    Glib::Threads::Mutex *_mutex;
-#else
-    Glib::Mutex *_mutex;
-#endif
-
+    std::unique_ptr<std::mutex> _mutex;
 
     /// The controller function for the thread which calls
     /// GetOpenFileName
@@ -363,6 +359,9 @@ private:
 
     /// Create a filter menu for this type of dialog
     void createFilterMenu();
+
+    // SaveAs or SaveAsCopy
+    Inkscape::Extension::FileSaveMethod save_method;
 
     /// The controller function for the thread which calls
     /// GetSaveFileName

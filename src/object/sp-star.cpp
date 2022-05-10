@@ -65,16 +65,16 @@ Inkscape::XML::Node* SPStar::write(Inkscape::XML::Document *xml_doc, Inkscape::X
 
     if (flags & SP_OBJECT_WRITE_EXT) {
         repr->setAttribute("sodipodi:type", "star");
-        sp_repr_set_boolean(repr, "inkscape:flatsided", this->flatsided);
-        sp_repr_set_int (repr, "sodipodi:sides", this->sides);
-        sp_repr_set_svg_double(repr, "sodipodi:cx", this->center[Geom::X]);
-        sp_repr_set_svg_double(repr, "sodipodi:cy", this->center[Geom::Y]);
-        sp_repr_set_svg_double(repr, "sodipodi:r1", this->r[0]);
-        sp_repr_set_svg_double(repr, "sodipodi:r2", this->r[1]);
-        sp_repr_set_svg_double(repr, "sodipodi:arg1", this->arg[0]);
-        sp_repr_set_svg_double(repr, "sodipodi:arg2", this->arg[1]);
-        sp_repr_set_svg_double(repr, "inkscape:rounded", this->rounded);
-        sp_repr_set_svg_double(repr, "inkscape:randomized", this->randomized);
+        repr->setAttributeBoolean("inkscape:flatsided", this->flatsided);
+        repr->setAttributeInt("sodipodi:sides", this->sides);
+        repr->setAttributeSvgDouble("sodipodi:cx", this->center[Geom::X]);
+        repr->setAttributeSvgDouble("sodipodi:cy", this->center[Geom::Y]);
+        repr->setAttributeSvgDouble("sodipodi:r1", this->r[0]);
+        repr->setAttributeSvgDouble("sodipodi:r2", this->r[1]);
+        repr->setAttributeSvgDouble("sodipodi:arg1", this->arg[0]);
+        repr->setAttributeSvgDouble("sodipodi:arg2", this->arg[1]);
+        repr->setAttributeSvgDouble("inkscape:rounded", this->rounded);
+        repr->setAttributeSvgDouble("inkscape:randomized", this->randomized);
     }
 
     this->set_shape();
@@ -220,6 +220,11 @@ void SPStar::update(SPCtx *ctx, guint flags) {
     SPShape::update(ctx, flags);
 }
 
+const char* SPStar::typeName() const {
+    if (this->flatsided == false)
+        return "star";
+    return "polygon";
+}
 
 const char* SPStar::displayName() const {
     if (this->flatsided == false)
@@ -348,16 +353,7 @@ void SPStar::set_shape() {
     // perhaps we should convert all our shapes into LPEs without source path
     // and with knotholders for parameters, then this situation will be handled automatically
     // by disabling the entire stack (including the shape LPE)
-    if (hasBrokenPathEffect()) {
-        g_warning ("The star shape has unknown LPE on it! Convert to path to make it editable preserving the appearance; editing it as star will remove the bad LPE");
-
-        if (this->getRepr()->attribute("d")) {
-            // unconditionally read the curve from d, if any, to preserve appearance
-            Geom::PathVector pv = sp_svg_read_pathv(this->getRepr()->attribute("d"));
-            setCurveInsync(std::make_unique<SPCurve>(pv));
-            setCurveBeforeLPE(curve());
-        }
-
+    if (checkBrokenPathEffect()) {
         return;
     }
 
@@ -423,18 +419,7 @@ void SPStar::set_shape() {
 
     c->closepath();
 
-    /* Reset the shape's curve to the "original_curve"
-     * This is very important for LPEs to work properly! (the bbox might be recalculated depending on the curve in shape)*/
-
-    auto const before = this->curveBeforeLPE();
-    if (before && before->get_pathvector() != c->get_pathvector()) {
-        setCurveBeforeLPE(std::move(c));
-        sp_lpe_item_update_patheffect(this, true, false);
-        return;
-    }
-
-    if (hasPathEffectOnClipOrMaskRecursive(this)) {
-        setCurveBeforeLPE(std::move(c));
+    if (prepareShapeForLPE(c.get())) {
         return;
     }
 

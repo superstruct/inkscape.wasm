@@ -2,6 +2,8 @@
 # -----------------------------------------------------------------------------
 
 # custom "check" target with proper dependencies (builds inkscape and tests)
+file(TO_NATIVE_PATH "/" _separator)
+ADD_DEFINITIONS(-DINKSCAPE_TESTS_DIR="${CMAKE_SOURCE_DIR}/testfiles")
 add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
                         DEPENDS tests
                         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -47,6 +49,14 @@ configure_file(CTestCustom.cmake.in ${CMAKE_BINARY_DIR}/CTestCustom.cmake)
 ### tests using gtest
 include_directories("${CMAKE_SOURCE_DIR}/src/3rdparty/adaptagrams") # TODO: remove this hack
 
+if(${CMAKE_SIZEOF_VOID_P} EQUAL 8)
+    set(LPE_TESTS_64bit
+        #0.92 or lower LPEs
+        # (test not stable on 32bit Windows)
+        lpe64-test
+    )
+endif()
+
 set(TEST_SOURCES
     uri-test
     util-test
@@ -75,11 +85,13 @@ set(TEST_SOURCES
     svg-extension-test
     curve-test
     2geom-characterization-test
-    lpe-bool-test
     xml-test
-    sp-item-group-test)
+    sp-item-group-test
+    lpe-test
+    ${LPE_TESTS_64bit}
+    )
 
-add_library(cpp_test_static_library SHARED unittest.cpp doc-per-case-test.cpp)
+add_library(cpp_test_static_library SHARED unittest.cpp doc-per-case-test.cpp lpespaths-test.h)
 target_link_libraries(cpp_test_static_library PUBLIC ${GTEST_LIBRARIES} inkscape_base)
 
 add_custom_target(tests)
@@ -94,10 +106,10 @@ foreach(test_source ${TEST_SOURCES})
 endforeach()
 
 
-### CLI and rendering tests
+### CLI rendering tests and LPE
 add_subdirectory(cli_tests)
 add_subdirectory(rendering_tests)
-
+add_subdirectory(lpe_tests)
 
 ### Fuzz test
 if(WITH_FUZZ)

@@ -195,7 +195,7 @@ new_filter_gaussian_blur (SPDocument *document, gdouble radius, double expansion
         stdDeviation /= expansion;
 
     //set stdDeviation attribute
-    sp_repr_set_svg_double(b_repr, "stdDeviation", stdDeviation);
+    b_repr->setAttributeSvgDouble("stdDeviation", stdDeviation);
     
     //set feGaussianBlur as child of filter node
     repr->appendChild(b_repr);
@@ -263,7 +263,7 @@ new_filter_blend_gaussian_blur (SPDocument *document, const char *blendmode, gdo
             stdDeviation /= expansion;
         
         //set stdDeviation attribute
-        sp_repr_set_svg_double(b_repr, "stdDeviation", stdDeviation);
+        b_repr->setAttributeSvgDouble("stdDeviation", stdDeviation);
      
         //set feGaussianBlur as child of filter node
         repr->appendChild(b_repr);
@@ -353,9 +353,6 @@ SPFilter *modify_filter_gaussian_blur_from_item(SPDocument *document, SPItem *it
     if (expansion != 0)
         stdDeviation /= expansion;
 
-    // Get the object size
-    Geom::OptRect const r = item->desktopGeometricBounds();
-
     // Set the filter effects area
     SPFilter *f = item->style->getFilter();
 
@@ -365,8 +362,7 @@ SPFilter *modify_filter_gaussian_blur_from_item(SPDocument *document, SPItem *it
     Inkscape::XML::Node *primitive = repr->firstChild();
     while (primitive) {
         if (strcmp("svg:feGaussianBlur", primitive->name()) == 0) {
-            sp_repr_set_svg_double(primitive, "stdDeviation",
-                                   stdDeviation);
+            primitive->setAttributeSvgDouble("stdDeviation", stdDeviation);
             return filter;
         }
         primitive = primitive->next();
@@ -380,7 +376,7 @@ SPFilter *modify_filter_gaussian_blur_from_item(SPDocument *document, SPItem *it
     //b_repr->setAttribute("inkscape:collect", "always");
     
     //set stdDeviation attribute
-    sp_repr_set_svg_double(b_repr, "stdDeviation", stdDeviation);
+    b_repr->setAttributeSvgDouble("stdDeviation", stdDeviation);
     
     //set feGaussianBlur as child of filter node
     filter->getRepr()->appendChild(b_repr);
@@ -401,7 +397,6 @@ void remove_filter (SPObject *item, bool recursive)
     sp_repr_css_attr_unref(css);
 }
 
-// 1.1 COPYPASTECLONESTAMPLPEBUG
 void remove_hidder_filter (SPObject *item)
 {
     SPFilter *filt = item->style->getFilter();
@@ -412,7 +407,18 @@ void remove_hidder_filter (SPObject *item)
         }
     }
 }
-// END COPYPASTECLONESTAMPLPEBUG
+
+bool has_hidder_filter(SPObject *item)
+{
+    SPFilter *filt = item->style->getFilter();
+    if (filt && filt->getId()) {
+        Glib::ustring filter = filt->getId();
+        if (!filter.rfind("selectable_hidder_filter", 0)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /**
  * Removes the first feGaussianBlur from the filter attached to given item.

@@ -36,22 +36,20 @@
 #include "desktop.h"
 #include "document-undo.h"
 #include "enums.h"
-#include "graphlayout.h"
+#include "layer-manager.h"
 #include "selection.h"
-#include "verbs.h"
 
+#include "object/algorithms/graphlayout.h"
 #include "object/sp-namedview.h"
 #include "object/sp-path.h"
 
 #include "ui/icon-names.h"
 #include "ui/tools/connector-tool.h"
-#include "ui/uxmanager.h"
 #include "ui/widget/canvas.h"
 #include "ui/widget/spin-button-tool-item.h"
 
 #include "xml/node-event-vector.h"
 
-using Inkscape::UI::UXManager;
 using Inkscape::DocumentUndo;
 
 static Inkscape::XML::NodeEventVector connector_tb_repr_events = {
@@ -230,8 +228,7 @@ ConnectorToolbar::orthogonal_toggled()
         SPItem *item = *i;
 
         if (Inkscape::UI::Tools::cc_item_is_connector(item)) {
-            item->setAttribute( "inkscape:connector-type",
-                    value, nullptr);
+            item->setAttribute( "inkscape:connector-type", value);
             item->getAvoidRef().handleSettingChange();
             modmade = true;
         }
@@ -242,8 +239,7 @@ ConnectorToolbar::orthogonal_toggled()
         prefs->setBool("/tools/connector/orthogonal", is_orthog);
     } else {
 
-        DocumentUndo::done(doc, SP_VERB_CONTEXT_CONNECTOR,
-                       is_orthog ? _("Set connector type: orthogonal"): _("Set connector type: polyline"));
+        DocumentUndo::done(doc, is_orthog ? _("Set connector type: orthogonal"): _("Set connector type: polyline"), INKSCAPE_ICON("draw-connector"));
     }
 
     _freeze = false;
@@ -277,8 +273,7 @@ ConnectorToolbar::curvature_changed()
         SPItem *item = *i;
 
         if (Inkscape::UI::Tools::cc_item_is_connector(item)) {
-            item->setAttribute( "inkscape:connector-curvature",
-                    value, nullptr);
+            item->setAttribute( "inkscape:connector-curvature", value);
             item->getAvoidRef().handleSettingChange();
             modmade = true;
         }
@@ -289,8 +284,7 @@ ConnectorToolbar::curvature_changed()
         prefs->setDouble(Glib::ustring("/tools/connector/curvature"), newValue);
     }
     else {
-        DocumentUndo::done(doc, SP_VERB_CONTEXT_CONNECTOR,
-                       _("Change connector curvature"));
+        DocumentUndo::done(doc, _("Change connector curvature"), INKSCAPE_ICON("draw-connector"));
     }
 
     _freeze = false;
@@ -323,12 +317,12 @@ ConnectorToolbar::spacing_changed()
     // in turn, prevent listener from responding
     _freeze = true;
 
-    sp_repr_set_css_double(repr, "inkscape:connector-spacing", _spacing_adj->get_value());
+    repr->setAttributeCssDouble("inkscape:connector-spacing", _spacing_adj->get_value());
     _desktop->namedview->updateRepr();
     bool modmade = false;
 
     std::vector<SPItem *> items;
-    items = get_avoided_items(items, _desktop->currentRoot(), _desktop);
+    items = get_avoided_items(items, _desktop->layerManager().currentRoot(), _desktop);
     for (auto item : items) {
         Geom::Affine m = Geom::identity();
         avoid_item_move(&m, item);
@@ -336,8 +330,7 @@ ConnectorToolbar::spacing_changed()
     }
 
     if(modmade) {
-        DocumentUndo::done(doc, SP_VERB_CONTEXT_CONNECTOR,
-                       _("Change connector spacing"));
+        DocumentUndo::done(doc, _("Change connector spacing"), INKSCAPE_ICON("draw-connector"));
     }
     _freeze = false;
 }
@@ -361,7 +354,7 @@ ConnectorToolbar::graph_layout()
 
     prefs->setInt("/options/clonecompensation/value", saved_compensation);
 
-    DocumentUndo::done(_desktop->getDocument(), SP_VERB_DIALOG_ALIGN_DISTRIBUTE, _("Arrange connector network"));
+    DocumentUndo::done(_desktop->getDocument(), _("Arrange connector network"), INKSCAPE_ICON("dialog-align-and-distribute"));
 }
 
 void
@@ -412,8 +405,7 @@ ConnectorToolbar::event_attr_changed(Inkscape::XML::Node *repr,
 
     if ( !toolbar->_freeze
          && (strcmp(name, "inkscape:connector-spacing") == 0) ) {
-        gdouble spacing = defaultConnSpacing;
-        sp_repr_get_double(repr, "inkscape:connector-spacing", &spacing);
+        gdouble spacing = repr->getAttributeDouble("inkscape:connector-spacing", defaultConnSpacing);
 
         toolbar->_spacing_adj->set_value(spacing);
 

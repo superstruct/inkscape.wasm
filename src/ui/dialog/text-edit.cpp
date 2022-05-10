@@ -46,7 +46,6 @@
 #include "inkscape.h"
 #include "style.h"
 #include "text-editing.h"
-#include "verbs.h"
 
 #include <libnrtype/FontFactory.h>
 #include <libnrtype/font-instance.h>
@@ -59,6 +58,7 @@
 #include "io/resource.h"
 #include "svg/css-ostringstream.h"
 #include "ui/icon-names.h"
+#include "ui/shortcuts.h"
 #include "ui/toolbar/text-toolbar.h"
 #include "ui/widget/font-selector.h"
 
@@ -70,7 +70,7 @@ namespace UI {
 namespace Dialog {
 
 TextEdit::TextEdit()
-    : DialogBase("/dialogs/textandfont", SP_VERB_DIALOG_TEXT),
+    : DialogBase("/dialogs/textandfont", "Text"),
       selectChangedConn(),
       subselChangedConn(),
       selectModifiedConn(),
@@ -128,6 +128,7 @@ TextEdit::TextEdit()
     add(*contents);
 
     /* Signal handlers */
+    text_view->signal_key_press_event().connect(sigc::mem_fun(*this, &TextEdit::pauseUndo));
     text_buffer->signal_changed().connect(sigc::mem_fun(*this, &TextEdit::onChange));
     setasdefault_button->signal_clicked().connect(sigc::mem_fun(*this, &TextEdit::onSetDefault));
     apply_button->signal_clicked().connect(sigc::mem_fun(*this, &TextEdit::onApply));
@@ -149,17 +150,29 @@ TextEdit::~TextEdit()
     fontFeaturesChangedConn.disconnect();
 }
 
-void TextEdit::onSelectionModified(guint flags )
+bool TextEdit::pauseUndo(GdkEventKey *key)
 {
-    gboolean style, content;
+    auto app = InkscapeApplication::instance()->gtk_app();
+    std::vector<Glib::ustring> undo_shortcut_names = app->get_accels_for_action("doc.undo");
+    std::vector<Glib::ustring> redo_shortcut_names = app->get_accels_for_action("doc.redo");
 
-    style =  ((flags & ( SP_OBJECT_CHILD_MODIFIED_FLAG |
-                    SP_OBJECT_STYLE_MODIFIED_FLAG  )) != 0 );
+    auto &shortcuts = Inkscape::Shortcuts::getInstance();
+    auto accelerator = shortcuts.get_from_event(key, false);
 
-    content = ((flags & ( SP_OBJECT_CHILD_MODIFIED_FLAG |
-                    SP_TEXT_CONTENT_MODIFIED_FLAG  )) != 0 );
+    auto pred = [&accelerator](const Gtk::AccelKey &shortcut) {return accelerator.get_key() == shortcut.get_key() && accelerator.get_mod() == shortcut.get_mod();};
 
-    onReadSelection (style, content);
+    bool undo_redo_event = ((std::find_if(undo_shortcut_names.begin(), undo_shortcut_names.end(), pred) != undo_shortcut_names.end()) ||
+                            (std::find_if(redo_shortcut_names.begin(), redo_shortcut_names.end(), pred) != redo_shortcut_names.end()));
+
+    if(undo_redo_event) {
+        /*
+         * TODO: Handle these events separately after switching to GTKMM4
+	 * Fixes: https://gitlab.com/inkscape/inkscape/-/issues/744
+         */
+        return true;
+    }
+
+    return false;
 }
 
 void TextEdit::onReadSelection ( gboolean dostyle, gboolean /*docontent*/ )
@@ -330,10 +343,25 @@ unsigned TextEdit::getSelectedTextCount ()
     return items;
 }
 
-void TextEdit::onSelectionChange()
+void TextEdit::documentReplaced()
 {
-    onReadSelection (TRUE, TRUE);
+    onReadSelection(true, true);
 }
+
+void TextEdit::selectionChanged(Selection *selection)
+{
+    onReadSelection(true, true);
+}
+
+void TextEdit::selectionModified(Selection *selection, guint flags)
+{
+    bool style = ((flags & (SP_OBJECT_CHILD_MODIFIED_FLAG |
+                            SP_OBJECT_STYLE_MODIFIED_FLAG  )) != 0 );
+    bool content = ((flags & (SP_OBJECT_CHILD_MODIFIED_FLAG |
+                              SP_TEXT_CONTENT_MODIFIED_FLAG  )) != 0 );
+    onReadSelection (style, content);
+}
+
 
 void TextEdit::updateObjectText ( SPItem *text )
 {
@@ -441,8 +469,7 @@ void TextEdit::onApply()
     }
 
     // complete the transaction
-    DocumentUndo::done(desktop->getDocument(), SP_VERB_CONTEXT_TEXT,
-                       _("Set text style"));
+    DocumentUndo::done(desktop->getDocument(), _("Set text style"), INKSCAPE_ICON("draw-text"));
     apply_button->set_sensitive ( false );
 
     sp_repr_css_attr_unref (css);
@@ -492,31 +519,8 @@ void TextEdit::onChange()
 
 void TextEdit::onFontChange(Glib::ustring fontspec)
 {
-    // Is not necesary update open type features this done when user click on font features tab
+    // Is not necessary update open type features this done when user click on font features tab
     onChange();
-}
-
-void TextEdit::update()
-{
-    if (!_app) {
-        std::cerr << "TextEdit::update(): _app is null" << std::endl;
-        return;
-    }
-
-    SPDesktop *desktop = getDesktop();
-
-    selectModifiedConn.disconnect();
-    subselChangedConn.disconnect();
-    selectChangedConn.disconnect();
-
-    {
-        if (desktop && desktop->selection) {
-            selectChangedConn = desktop->selection->connectChanged(sigc::hide(sigc::mem_fun(*this, &TextEdit::onSelectionChange)));
-            subselChangedConn = desktop->connectToolSubselectionChanged(sigc::hide(sigc::mem_fun(*this, &TextEdit::onSelectionChange)));
-            selectModifiedConn = desktop->selection->connectModified(sigc::hide<0>(sigc::mem_fun(*this, &TextEdit::onSelectionModified)));
-            onReadSelection(TRUE, TRUE);
-        }
-    }
 }
 
 } //namespace Dialog

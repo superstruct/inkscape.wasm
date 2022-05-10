@@ -1,16 +1,7 @@
 if(WIN32)
   install(FILES
-    AUTHORS
-    COPYING
     NEWS.md
     README.md
-    TRANSLATORS
-	LICENSES/GPL-2.0.txt
-	LICENSES/GPL-3.0.txt
-	LICENSES/LGPL-2.1.txt
-    DESTINATION .)
-
-  install(DIRECTORY doc
     DESTINATION .)
 
   # mingw-w64 dlls
@@ -19,7 +10,9 @@ if(WIN32)
     ${MINGW_BIN}/LIBEAY32.dll
     ${MINGW_BIN}/SSLEAY32.dll
     ${MINGW_BIN}/imagequant.dll
+    ${MINGW_BIN}/libLerc.dll
     ${MINGW_BIN}/libMagick*.dll
+    ${MINGW_BIN}/libaom.dll
     ${MINGW_BIN}/libaspell-[0-9]*.dll
     ${MINGW_BIN}/libatk-1.0-[0-9]*.dll
     ${MINGW_BIN}/libatkmm-1.6-[0-9]*.dll
@@ -34,6 +27,8 @@ if(WIN32)
     ${MINGW_BIN}/libcrypto-1_[0-9]*.dll
     ${MINGW_BIN}/libcurl-[0-9]*.dll
     ${MINGW_BIN}/libdatrie-[0-9]*.dll
+    ${MINGW_BIN}/libdav1d.dll
+    ${MINGW_BIN}/libde265-[0-9]*.dll
     ${MINGW_BIN}/libdeflate.dll
     ${MINGW_BIN}/libdouble-conversion.dll
     ${MINGW_BIN}/libenchant-[0-9]*.dll
@@ -65,21 +60,25 @@ if(WIN32)
     ${MINGW_BIN}/libgtk-3-[0-9]*.dll
     ${MINGW_BIN}/libgtkmm-3.0-[0-9]*.dll
     ${MINGW_BIN}/libharfbuzz-[0-9]*.dll
+    ${MINGW_BIN}/libheif.dll
     ${MINGW_BIN}/libiconv-[0-9]*.dll
     ${MINGW_BIN}/libicudt[0-9]*.dll
     ${MINGW_BIN}/libicuin[0-9]*.dll
     ${MINGW_BIN}/libicuuc[0-9]*.dll
     ${MINGW_BIN}/libidn2-[0-9]*.dll
     ${MINGW_BIN}/libintl-[0-9]*.dll
+    ${MINGW_BIN}/libjbig-[0-9]*.dll
     ${MINGW_BIN}/libjpeg-[0-9]*.dll
     ${MINGW_BIN}/liblcms2-[0-9]*.dll
     ${MINGW_BIN}/liblqr-1-[0-9]*.dll
     ${MINGW_BIN}/liblzma-[0-9]*.dll
     ${MINGW_BIN}/libmpdec-[0-9]*.dll
+    ${MINGW_BIN}/libncursesw6.dll
     ${MINGW_BIN}/libnghttp2-[0-9]*.dll
     ${MINGW_BIN}/libnspr[0-9]*.dll
     ${MINGW_BIN}/libopenblas.dll
     ${MINGW_BIN}/libopenjp2-[0-9]*.dll
+    ${MINGW_BIN}/libpanelw6.dll
     ${MINGW_BIN}/libpango-1.0-[0-9]*.dll
     ${MINGW_BIN}/libpangocairo-1.0-[0-9]*.dll
     ${MINGW_BIN}/libpangoft2-1.0-[0-9]*.dll
@@ -115,13 +114,17 @@ if(WIN32)
     ${MINGW_BIN}/libwebpdemux-[0-9]*.dll
     ${MINGW_BIN}/libwebpmux-[0-9]*.dll
     ${MINGW_BIN}/libwinpthread-[0-9]*.dll
+    ${MINGW_BIN}/libwmf-0-2-[0-9]*.dll
+    ${MINGW_BIN}/libwmflite-0-2-[0-9]*.dll
     ${MINGW_BIN}/libwpd-0.[0-9]*.dll
     ${MINGW_BIN}/libwpg-0.[0-9]*.dll
     ${MINGW_BIN}/libxml2-[0-9]*.dll
     ${MINGW_BIN}/libxslt-[0-9]*.dll
+    ${MINGW_BIN}/libx265.dll
     ${MINGW_BIN}/libzstd.dll
     ${MINGW_BIN}/nss[0-9]*.dll
     ${MINGW_BIN}/nssutil[0-9]*.dll
+    ${MINGW_BIN}/rav1e.dll
     ${MINGW_BIN}/smime[0-9]*.dll
     ${MINGW_BIN}/tcl[0-9]*.dll
     ${MINGW_BIN}/tk[0-9]*.dll
@@ -288,13 +291,27 @@ if(WIN32)
   set(site_packages "lib/python${python_version}/site-packages")
   # Python packages installed via pacman
   set(packages
-      "python-lxml" "python-numpy" "python-pillow" "python-six" "python-cairo"
-      "python-gobject" "python-coverage" "python-pyserial" "scour")
+      "python-lxml" "python-numpy" "python-pillow" "python-six" "python-cairo" "python-cssselect"
+      "python-gobject" "python-coverage" "python-pyserial" "python-packaging" "scour")
   foreach(package ${packages})
     list_files_pacman(${package} paths)
     install_list(FILES ${paths}
       ROOT ${MINGW_PATH}
       COMPONENT python
+      INCLUDE ${site_packages} # only include content from "site-packages" (we might consider to install everything)
+      EXCLUDE ".pyc$"
+    )
+  endforeach()
+
+  # Python packages for the extensions manager, and clipart importer extensions
+  set(packages
+      "python-appdirs" "python-msgpack" "python-lockfile" "python-cachecontrol"
+      "python-idna" "python-urllib3" "python-chardet" "python-certifi" "python-requests")
+  foreach(package ${packages})
+    list_files_pacman(${package} paths)
+    install_list(FILES ${paths}
+      ROOT ${MINGW_PATH}
+      COMPONENT extension_manager
       INCLUDE ${site_packages} # only include content from "site-packages" (we might consider to install everything)
       EXCLUDE ".pyc$"
     )

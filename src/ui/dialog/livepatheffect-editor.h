@@ -28,7 +28,6 @@
 #include "ui/widget/combo-enums.h"
 #include "ui/widget/frame.h"
 
-class SPDesktop;
 class SPLPEItem;
 
 namespace Inkscape {
@@ -49,21 +48,15 @@ public:
 
     static LivePathEffectEditor &getInstance() { return *new LivePathEffectEditor(); }
 
-    void onSelectionChanged(Inkscape::Selection *sel);
-    void onSelectionModified(Inkscape::Selection *sel);
-    virtual void on_effect_selection_changed();
-    void setDesktop(SPDesktop *desktop);
+    void selectionChanged(Inkscape::Selection *selection) override;
+    void selectionModified(Inkscape::Selection *selection, guint flags) override;
 
-    void update() override;
+    void onSelectionChanged(Inkscape::Selection *selection);
+
+    virtual void on_effect_selection_changed();
 
 private:
-
-    sigc::connection selection_changed_connection;
-    sigc::connection selection_modified_connection;
-
-    // void add_entry(const char* name );
     void effect_list_reload(SPLPEItem *lpeitem);
-
     void set_sensitize_all(bool sensitive);
     void showParams(LivePathEffect::Effect& effect);
     void showText(Glib::ustring const &str);
@@ -74,6 +67,7 @@ private:
     void onRemove();
     void onUp();
     void onDown();
+    void onOriginal();
 
     class ModelColumns : public Gtk::TreeModel::ColumnRecord
     {
@@ -87,7 +81,7 @@ private:
         ~ModelColumns() override = default;
 
         Gtk::TreeModelColumn<Glib::ustring> col_name;
-        Gtk::TreeModelColumn<LivePathEffect::LPEObjectReference *> lperef;
+        Gtk::TreeModelColumn<std::shared_ptr<LivePathEffect::LPEObjectReference>> lperef;
         Gtk::TreeModelColumn<bool> col_visible;
     };
 
@@ -113,21 +107,19 @@ private:
     Gtk::ButtonBox toolbar_hbox;
     Gtk::Button button_add;
     Gtk::Button button_remove;
+    Gtk::Button button_original;
     Gtk::Button button_up;
     Gtk::Button button_down;
 
-    SPDesktop * current_desktop;
-    Inkscape::Selection *_getSelection() { return current_desktop ? current_desktop->getSelection() : nullptr; }
-
     SPLPEItem * current_lpeitem;
 
-    LivePathEffect::LPEObjectReference * current_lperef;
+    std::shared_ptr<LivePathEffect::LPEObjectReference> current_lperef;
 
     friend void lpeeditor_selection_changed (Inkscape::Selection * selection, gpointer data);
     friend void lpeeditor_selection_modified (Inkscape::Selection * selection, guint /*flags*/, gpointer data);
 
-    LivePathEffectEditor(LivePathEffectEditor const &d);
-    LivePathEffectEditor& operator=(LivePathEffectEditor const &d);
+    LivePathEffectEditor(LivePathEffectEditor const &d) = delete;
+    LivePathEffectEditor& operator=(LivePathEffectEditor const &d) = delete;
 };
 
 } // namespace Dialog

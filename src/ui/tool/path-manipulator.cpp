@@ -31,6 +31,7 @@
 #include "object/sp-path.h"
 #include "style.h"
 
+#include "ui/icon-names.h"
 #include "ui/tool/control-point-selection.h"
 #include "ui/tool/curve-drag-point.h"
 #include "ui/tool/event-utils.h"
@@ -188,21 +189,26 @@ void PathManipulator::writeXML()
         _updateOutline();
 
     _setGeometry();
-
-    if (_path) {
-        _observer->block();
-        if (!empty()) {
-            _path->updateRepr();
-            _getXMLNode()->setAttribute(_nodetypesKey(), _createTypeString());
-        }
-        else {
-            // this manipulator will have to be destroyed right after this call
-            _getXMLNode()->removeObserver(*_observer);
-            _path->deleteObject(true, true);
-            _path = nullptr;
-        }
-        _observer->unblock();
+    if (!_path) {
+        return;
     }
+
+    XML::Node *node = _getXMLNode();
+    if (!node) {
+        return;
+    }
+
+    _observer->block();
+    if (!empty()) {
+        _path->updateRepr();
+        node->setAttribute(_nodetypesKey(), _createTypeString());
+    } else {
+        // this manipulator will have to be destroyed right after this call
+        node->removeObserver(*_observer);
+        _path->deleteObject(true, true);
+        _path = nullptr;
+    }
+    _observer->unblock();
 }
 
 /** Remove all nodes from the path. */
@@ -397,8 +403,7 @@ void PathManipulator::duplicateNodes()
 void PathManipulator::copySelectedPath(Geom::PathBuilder *builder)
 {
     // Ignore LivePathEffect paths
-    SPPath *path = dynamic_cast<SPPath *>(_path);
-    if (!path)
+    if (!_path || dynamic_cast<LivePathEffectObject *>(_path))
         return;
     // Rebuild the selected parts of each subpath
     for (auto &subpath : _subpaths) {
@@ -1282,7 +1287,8 @@ int PathManipulator::_bsplineGetSteps() const {
     SPLPEItem * path = dynamic_cast<SPLPEItem *>(_path);
     if (path){
         if(path->hasPathEffect()){
-            Inkscape::LivePathEffect::Effect const *this_effect = path->getPathEffectOfType(Inkscape::LivePathEffect::BSPLINE);
+            Inkscape::LivePathEffect::Effect const *this_effect =
+                path->getFirstPathEffectOfType(Inkscape::LivePathEffect::BSPLINE);
             if(this_effect){
                 lpe_bsp = dynamic_cast<LivePathEffect::LPEBSpline const*>(this_effect->getLPEObj()->get_lpe());
             }
@@ -1299,7 +1305,8 @@ int PathManipulator::_bsplineGetSteps() const {
 void PathManipulator::_recalculateIsBSpline(){
     SPPath *path = dynamic_cast<SPPath *>(_path);
     if (path && path->hasPathEffect()) {
-        Inkscape::LivePathEffect::Effect const *this_effect = path->getPathEffectOfType(Inkscape::LivePathEffect::BSPLINE);
+        Inkscape::LivePathEffect::Effect const *this_effect =
+            path->getFirstPathEffectOfType(Inkscape::LivePathEffect::BSPLINE);
         if(this_effect){
             _is_bspline = true;
             return;
@@ -1422,7 +1429,8 @@ void PathManipulator::_createGeometryFromControlPoints(bool alert_LPE)
         /// \todo note that _path can be an Inkscape::LivePathEffect::Effect* too, kind of confusing, rework member naming?
         SPPath *path = dynamic_cast<SPPath *>(_path);
         if (path && path->hasPathEffect()) {
-            Inkscape::LivePathEffect::Effect* this_effect = path->getPathEffectOfType(Inkscape::LivePathEffect::POWERSTROKE);
+            Inkscape::LivePathEffect::Effect *this_effect =
+                path->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERSTROKE);
             if(this_effect){
                 LivePathEffect::LPEPowerStroke *lpe_pwr = dynamic_cast<LivePathEffect::LPEPowerStroke*>(this_effect->getLPEObj()->get_lpe());
                 if (lpe_pwr) {
@@ -1554,16 +1562,13 @@ void PathManipulator::_setGeometry()
         // Maybe the path become empty and we want to update to empty
         if (empty()) return;
         if (path->curveBeforeLPE()) {
-            if (!_spcurve->is_equal(path->curveBeforeLPE())) {
-                path->setCurveBeforeLPE(_spcurve.get());
-                // this fix the issue inkscape#1990
-                if (!path->hasPathEffectOfTypeRecursive(Inkscape::LivePathEffect::SLICE)) {
-                    sp_lpe_item_update_patheffect(path, true, false);
-                } else {
-                    path->setCurve(_spcurve.get());
-                }
+            path->setCurveBeforeLPE(_spcurve.get());
+            if (!path->hasPathEffectOfTypeRecursive(Inkscape::LivePathEffect::SLICE)) {
+                sp_lpe_item_update_patheffect(path, true, false);
+            } else {
+                path->setCurve(_spcurve.get());
             }
-        } else if (!_spcurve->is_equal(path->curve())) {
+        } else {
             path->setCurve(_spcurve.get());
         }
     }
@@ -1712,15 +1717,14 @@ void PathManipulator::_commit(Glib::ustring const &annotation)
 {
     writeXML();
     if (_desktop) {
-        DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_NODE, annotation.data());
+        DocumentUndo::done(_desktop->getDocument(), annotation.data(), INKSCAPE_ICON("tool-node-editor"));
     }
 }
 
 void PathManipulator::_commit(Glib::ustring const &annotation, gchar const *key)
 {
     writeXML();
-    DocumentUndo::maybeDone(_desktop->getDocument(), key, SP_VERB_CONTEXT_NODE,
-                                annotation.data());
+    DocumentUndo::maybeDone(_desktop->getDocument(), key, annotation.data(), INKSCAPE_ICON("tool-node-editor"));
 }
 
 /** Update the position of the curve drag point such that it is over the nearest
@@ -1749,9 +1753,11 @@ Geom::Coord PathManipulator::_updateDragPoint(Geom::Point const &evp)
         fracpart != 1.0 &&
         dist < stroke_tolerance)
     {
+        // stroke_tolerance is at least two.
+        int tolerance = std::max(2, (int)stroke_tolerance);
         _dragpoint->setVisible(true);
         _dragpoint->setPosition(_desktop->w2d(nearest_pt));
-        _dragpoint->setSize(2 * (int)stroke_tolerance - 1); // stroke_tolerance is at least two.
+        _dragpoint->setSize(2 * tolerance - 1);
         _dragpoint->setTimeValue(fracpart);
         _dragpoint->setIterator(first);
     } else {

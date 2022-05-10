@@ -36,14 +36,12 @@
 #include "document-undo.h"
 #include "mod360.h"
 #include "selection.h"
-#include "verbs.h"
 
 #include "object/sp-ellipse.h"
 #include "object/sp-namedview.h"
 
 #include "ui/icon-names.h"
 #include "ui/tools/arc-tool.h"
-#include "ui/uxmanager.h"
 #include "ui/widget/canvas.h"
 #include "ui/widget/combo-tool-item.h"
 #include "ui/widget/label-tool-item.h"
@@ -56,7 +54,6 @@
 #include "xml/node-event-vector.h"
 
 using Inkscape::UI::Widget::UnitTracker;
-using Inkscape::UI::UXManager;
 using Inkscape::DocumentUndo;
 using Inkscape::Util::Quantity;
 using Inkscape::Util::unit_table;
@@ -79,7 +76,8 @@ ArcToolbar::ArcToolbar(SPDesktop *desktop) :
         _freeze(false),
         _repr(nullptr)
 {
-    _tracker->setActiveUnit(desktop->getNamedView()->display_units);
+    auto init_units = desktop->getNamedView()->display_units;
+    _tracker->setActiveUnit(init_units);
     auto prefs = Inkscape::Preferences::get();
 
     {
@@ -92,6 +90,8 @@ ArcToolbar::ArcToolbar(SPDesktop *desktop) :
     {
         std::vector<double> values = {1, 2, 3, 5, 10, 20, 50, 100, 200, 500};
         auto rx_val = prefs->getDouble("/tools/shapes/arc/rx", 0);
+        rx_val = Quantity::convert(rx_val, "px", init_units);
+
         _rx_adj = Gtk::Adjustment::create(rx_val, 0, 1e6, SPIN_STEP, SPIN_PAGE_STEP);
         _rx_item = Gtk::manage(new UI::Widget::SpinButtonToolItem("arc-rx", _("Rx:"), _rx_adj));
         _rx_item->set_tooltip_text(_("Horizontal radius of the circle, ellipse, or arc"));
@@ -109,6 +109,8 @@ ArcToolbar::ArcToolbar(SPDesktop *desktop) :
     {
         std::vector<double> values = {1, 2, 3, 5, 10, 20, 50, 100, 200, 500};
         auto ry_val = prefs->getDouble("/tools/shapes/arc/ry", 0);
+        ry_val = Quantity::convert(ry_val, "px", init_units);
+
         _ry_adj = Gtk::Adjustment::create(ry_val, 0, 1e6, SPIN_STEP, SPIN_PAGE_STEP);
         _ry_item = Gtk::manage(new UI::Widget::SpinButtonToolItem("arc-ry", _("Ry:"), _ry_adj));
         _ry_item->set_tooltip_text(_("Vertical radius of the circle, ellipse, or arc"));
@@ -276,16 +278,15 @@ ArcToolbar::value_changed(Glib::RefPtr<Gtk::Adjustment>&  adj,
             }
 
             ge->normalize();
-            (SP_OBJECT(ge))->updateRepr();
-            (SP_OBJECT(ge))->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+            ge->updateRepr();
+            ge->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 
             modmade = true;
         }
     }
 
     if (modmade) {
-        DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_ARC,
-                           _("Ellipse: Change radius"));
+        DocumentUndo::done(_desktop->getDocument(), _("Ellipse: Change radius"), INKSCAPE_ICON("draw-ellipse"));
     }
 
     _freeze = false;
@@ -309,7 +310,7 @@ ArcToolbar::startend_value_changed(Glib::RefPtr<Gtk::Adjustment>&  adj,
     // in turn, prevent listener from responding
     _freeze = true;
 
-    gchar* namespaced_name = g_strconcat("sodipodi:", value_name, NULL);
+    gchar* namespaced_name = g_strconcat("sodipodi:", value_name, nullptr);
 
     bool modmade = false;
     auto itemlist= _desktop->getSelection()->items();
@@ -326,8 +327,8 @@ ArcToolbar::startend_value_changed(Glib::RefPtr<Gtk::Adjustment>&  adj,
             }
 
             ge->normalize();
-            (SP_OBJECT(ge))->updateRepr();
-            (SP_OBJECT(ge))->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+            ge->updateRepr();
+            ge->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 
             modmade = true;
         }
@@ -338,8 +339,7 @@ ArcToolbar::startend_value_changed(Glib::RefPtr<Gtk::Adjustment>&  adj,
     sensitivize( adj->get_value(), other_adj->get_value() );
 
     if (modmade) {
-        DocumentUndo::maybeDone(_desktop->getDocument(), value_name, SP_VERB_CONTEXT_ARC,
-                                _("Arc: Change start/end"));
+        DocumentUndo::maybeDone(_desktop->getDocument(), value_name, _("Arc: Change start/end"), INKSCAPE_ICON("draw-ellipse"));
     }
 
     _freeze = false;
@@ -394,8 +394,7 @@ ArcToolbar::type_changed( int type )
     }
 
     if (modmade) {
-        DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_ARC,
-                           _("Arc: Changed arc type"));
+        DocumentUndo::done(_desktop->getDocument(), _("Arc: Changed arc type"), INKSCAPE_ICON("draw-ellipse"));
     }
 
     _freeze = false;
@@ -516,10 +515,8 @@ ArcToolbar::event_attr_changed(Inkscape::XML::Node *repr, gchar const * /*name*/
         toolbar->_ry_adj->set_value(Quantity::convert(ry, "px", unit));
     }
 
-    gdouble start = 0.;
-    gdouble end = 0.;
-    sp_repr_get_double(repr, "sodipodi:start", &start);
-    sp_repr_get_double(repr, "sodipodi:end", &end);
+    gdouble start = repr->getAttributeDouble("sodipodi:start", 0.0);;
+    gdouble end = repr->getAttributeDouble("sodipodi:end", 0.0);
 
     toolbar->_start_adj->set_value(mod360((start * 180)/M_PI));
     toolbar->_end_adj->set_value(mod360((end * 180)/M_PI));

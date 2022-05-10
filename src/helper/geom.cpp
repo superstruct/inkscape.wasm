@@ -15,6 +15,7 @@
 #include "helper/geom-curves.h"
 #include <2geom/curves.h>
 #include <2geom/sbasis-to-bezier.h>
+#include <2geom/path-intersection.h>
 
 using Geom::X;
 using Geom::Y;
@@ -191,7 +192,36 @@ bounds_exact_transformed(Geom::PathVector const & pv, Geom::Affine const & t)
     return bbox;
 }
 
-
+bool 
+pathv_similar(Geom::PathVector const &apv, Geom::PathVector const &bpv, double precission) 
+{
+    if (apv == bpv) {
+        return true;
+    }
+    size_t totala = apv.curveCount();
+    if (totala != bpv.curveCount()) {
+        return false;
+    }
+    std::vector<Geom::Coord> pos;
+    for (size_t i = 0; i < totala; i++) {
+        Geom::Point pointa = apv.pointAt(float(i)+0.2);
+        Geom::Point pointb = bpv.pointAt(float(i)+0.2);
+        Geom::Point pointc = apv.pointAt(float(i)+0.4);
+        Geom::Point pointd = bpv.pointAt(float(i)+0.4);
+        Geom::Point pointe = apv.pointAt(float(i));
+        Geom::Point pointf = bpv.pointAt(float(i));
+        if (!Geom::are_near(pointa[Geom::X], pointb[Geom::X], precission) ||
+            !Geom::are_near(pointa[Geom::Y], pointb[Geom::Y], precission) ||
+            !Geom::are_near(pointc[Geom::X], pointd[Geom::X], precission) ||
+            !Geom::are_near(pointc[Geom::Y], pointd[Geom::Y], precission) ||
+            !Geom::are_near(pointe[Geom::X], pointf[Geom::X], precission) ||
+            !Geom::are_near(pointe[Geom::Y], pointf[Geom::Y], precission)) 
+        {
+            return false;
+        }
+    }
+    return true;
+}
 
 static void
 geom_line_wind_distance (Geom::Coord x0, Geom::Coord y0, Geom::Coord x1, Geom::Coord y1, Geom::Point const &pt, int *wind, Geom::Coord *best)
@@ -401,6 +431,21 @@ geom_curve_bbox_wind_distance(Geom::Curve const & c, Geom::Affine const &m,
     }
 }
 
+bool 
+pointInTriangle(Geom::Point const &p, Geom::Point const &p1, Geom::Point const &p2, Geom::Point const &p3)
+{
+    //http://totologic.blogspot.com.es/2014/01/accurate-point-in-triangle-test.html
+    using Geom::X;
+    using Geom::Y;
+    double denominator = (p1[X]*(p2[Y] - p3[Y]) + p1[Y]*(p3[X] - p2[X]) + p2[X]*p3[Y] - p2[Y]*p3[X]);
+    double t1 = (p[X]*(p3[Y] - p1[Y]) + p[Y]*(p1[X] - p3[X]) - p1[X]*p3[Y] + p1[Y]*p3[X]) / denominator;
+    double t2 = (p[X]*(p2[Y] - p1[Y]) + p[Y]*(p1[X] - p2[X]) - p1[X]*p2[Y] + p1[Y]*p2[X]) / -denominator;
+    double s = t1 + t2;
+
+    return 0 <= t1 && t1 <= 1 && 0 <= t2 && t2 <= 1 && s <= 1;
+}
+
+
 /* Calculates...
    and returns ... in *wind and the distance to ... in *dist.
    Returns bounding box in *bbox if bbox!=NULL.
@@ -449,6 +494,46 @@ pathv_matrix_point_bbox_wind_distance (Geom::PathVector const & pathv, Geom::Aff
 }
 
 //#################################################################################
+
+/**
+ * Basic check on intersecting path vectors
+ */
+bool is_intersecting(Geom::PathVector const&a, Geom::PathVector const&b) {
+    for (auto &node : b.nodes()) {
+        if (a.winding(node)) {
+            return true;
+        }
+    }
+   for (auto &node : a.nodes()) {
+        if (b.winding(node)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * An exact check for whether the two pathvectors intersect or overlap, including the case of
+ * a line crossing through a solid shape.
+ */
+bool pathvs_have_nonempty_overlap(Geom::PathVector const &a, Geom::PathVector const &b)
+{
+    if (is_intersecting(a, b)) {
+        return true;
+    }
+    // The winding method may not detect nodeless Bézier arcs in one pathvector glancing
+    // the edge of the other pathvector. We must deal with this possibility by also checking for
+    // intersections of boundaries.
+    auto crossings = Geom::SimpleCrosser().crossings(a, b);
+    if (crossings.empty()) {
+        return false;
+    }
+    auto is_empty = [](Geom::Crossings const &xings) -> bool { return xings.empty(); };
+    if (!std::all_of(crossings.begin(), crossings.end(), is_empty)) { // An intersection has been found
+        return true;
+    }
+    return false;
+}
 
 /*
  * Converts all segments in all paths to Geom::LineSegment or Geom::HLineSegment or

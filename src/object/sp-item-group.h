@@ -17,8 +17,6 @@
 #include <map>
 #include "sp-lpe-item.h"
 
-#define SP_IS_LAYER(obj)         (SP_IS_GROUP(obj) && SP_GROUP(obj)->layerMode() == SPGroup::LAYER)
-
 namespace Inkscape {
 
 class Drawing;
@@ -33,7 +31,8 @@ public:
 
     enum LayerMode { GROUP, LAYER, MASK_HELPER };
 
-    bool _expanded;
+    bool isLayer() const { return _layer_mode == LAYER; }
+
     bool _insert_bottom;
     LayerMode _layer_mode;
     std::map<unsigned int, LayerMode> _display_modes;
@@ -41,9 +40,6 @@ public:
     LayerMode layerMode() const { return _layer_mode; }
     void setLayerMode(LayerMode mode);
 
-    bool expanded() const { return _expanded; }
-    void setExpanded(bool isexpanded);
-    
     bool insertBottom() const { return _insert_bottom; }
     void setInsertBottom(bool insertbottom);
 
@@ -82,6 +78,7 @@ public:
 
     Geom::OptRect bbox(Geom::Affine const &transform, SPItem::BBoxType bboxtype) const override;
     void print(SPPrintContext *ctx) override;
+    const char* typeName() const override;
     const char* displayName() const override;
     char *description() const override;
     Inkscape::DrawingItem *show (Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) override;
@@ -90,14 +87,16 @@ public:
     void snappoints(std::vector<Inkscape::SnapCandidatePoint> &p, Inkscape::SnapPreferences const *snapprefs) const override;
 
     void update_patheffect(bool write) override;
-};
 
+    guint32 highlight_color() const override;
+};
 
 /**
  * finds clones of a child of the group going out of the group; and inverse the group transform on its clones
  * Also called when moving objects between different layers
  * @param group current group
  * @param parent original parent
+ * @param clone_original lpe clone handle ungroup
  * @param g transform
  */
 void sp_item_group_ungroup_handle_clones(SPItem *parent, Geom::Affine const g);
@@ -111,6 +110,14 @@ SPObject *sp_item_group_get_child_by_name (SPGroup *group, SPObject *ref, const 
 
 MAKE_SP_OBJECT_DOWNCAST_FUNCTIONS(SP_GROUP, SPGroup)
 MAKE_SP_OBJECT_TYPECHECK_FUNCTIONS(SP_IS_GROUP, SPGroup)
+
+inline bool SP_IS_LAYER(SPObject const *obj)
+{
+    auto group = dynamic_cast<SPGroup const *>(obj);
+    return group && group->layerMode() == SPGroup::LAYER;
+}
+
+void set_default_highlight_colors(std::vector<guint32> colors);
 
 #endif
 

@@ -30,8 +30,14 @@ function(add_cli_test name)
 
     set(testname  cli_${name})
 
+    #disable dithering
+    set(ARG_PARAMETERS ${ARG_PARAMETERS}  "--export-png-use-dithering=false")
+
     if(DEFINED ARG_OUTPUT_FILENAME)
-        set(ARG_PARAMETERS ${ARG_PARAMETERS} "--export-filename=${ARG_OUTPUT_FILENAME}")
+        # for actions: if an export-do is present do not append export-filename option to prevent
+        if(NOT ARG_PARAMETERS MATCHES "export-do")
+            set(ARG_PARAMETERS ${ARG_PARAMETERS} "--export-filename=${ARG_OUTPUT_FILENAME}")
+        endif()
     endif()
     if(DEFINED ARG_INPUT_FILENAME)
         set(ARG_INPUT_FILENAME "${CMAKE_CURRENT_SOURCE_DIR}/testcases/${ARG_INPUT_FILENAME}")
@@ -201,12 +207,12 @@ add_cli_test(export-dpi_eps PARAMETERS --export-dpi=12 --export-type=eps INPUT_F
 add_cli_test(export-width                   PARAMETERS --export-width=380                                      --export-type=png INPUT_FILENAME export_hints.svg OUTPUT_FILENAME export-width.png   REFERENCE_FILENAME export-width_expected.png)
 add_cli_test(export-width_export-dpi        PARAMETERS --export-width=380 --export-dpi=300                     --export-type=png INPUT_FILENAME export_hints.svg OUTPUT_FILENAME export-width2.png  REFERENCE_FILENAME export-width_expected.png)
 add_cli_test(export-width_export-use-hints  PARAMETERS --export-width=380 --export-use-hints --export-id=rect1 --export-type=png INPUT_FILENAME export_hints.svg
-                                            PASS_FOR_OUTPUT "Area 10:10:90:70 exported to 380 x 285 pixels \\(456 dpi\\)"
+    #                                            TEST_SCRIPT identify.sh export_hints_rectangle.png "PNG 385x285"
                                             EXPECTED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/testcases/export_hints_rectangle.png")
 add_cli_test(export-height                  PARAMETERS --export-height=40                                      --export-type=png INPUT_FILENAME export_hints.svg OUTPUT_FILENAME export-height.png  REFERENCE_FILENAME export-height_expected.png)
 add_cli_test(export-height_export-dpi       PARAMETERS --export-height=40 --export-dpi=300                     --export-type=png INPUT_FILENAME export_hints.svg OUTPUT_FILENAME export-height2.png REFERENCE_FILENAME export-height_expected.png)
 add_cli_test(export-height_export-use-hints PARAMETERS --export-height=40 --export-use-hints --export-id=rect1 --export-type=png INPUT_FILENAME export_hints.svg
-                                            PASS_FOR_OUTPUT "Area 10:10:90:70 exported to 53 x 40 pixels \\(64 dpi\\)"
+    #                                            TEST_SCRIPT identify.sh ${CMAKE_CURRENT_SOURCE_DIR}/testcases/export_hints_rectangle.png "PNG 53x40"
                                             EXPECTED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/testcases/export_hints_rectangle.png")
 # SVG, PDF, PS, EPS, EMF, WMF: doesn't make sense
 
@@ -404,6 +410,23 @@ add_cli_test(export-text-to-path_eps PARAMETERS --export-text-to-path --export-t
                                      INPUT_FILENAME text.svg OUTPUT_FILENAME export-text-to-path.eps
                                      TEST_SCRIPT match_regex_fail.sh "export-text-to-path.eps" "^%%BeginResource: font")
 
+# Regression test for https://gitlab.com/inkscape/inkscape/-/issues/1364
+add_cli_test(regression-1364         PARAMETERS --select=large,small --actions=path-intersection
+                                     INPUT_FILENAME regression-1364.svg
+                                     OUTPUT_FILENAME regression-1364_output.svg
+                                     TEST_SCRIPT testcases/regression-1364_script.py)
+
+# Regression test for https://gitlab.com/inkscape/inkscape/-/issues/2602
+add_cli_test(regression-2602         PARAMETERS --export-text-to-path
+                                     INPUT_FILENAME regression-2602.svg
+                                     OUTPUT_FILENAME regression-2602_output.svg
+                                     TEST_SCRIPT testcases/regression-2602_script.py)
+
+# Regression test for https://gitlab.com/inkscape/inkscape/-/issues/2797
+add_cli_test(regression-2797         INPUT_FILENAME regression-2797.svg
+                                     OUTPUT_FILENAME regression-2797_output.svg
+                                     TEST_SCRIPT testcases/regression-2797_script.py)
+
 # --export-latex
 # PDF, PS, EPS only function by design.
 add_cli_test(export-latex PARAMETERS --export-type=pdf,ps,eps --export-latex
@@ -434,10 +457,10 @@ add_cli_test(export-ignore-filters_wmf  PARAMETERS --export-ignore-filters --exp
 
 # --export-use-hints
 add_cli_test(export-use-hints_export-id           PARAMETERS --export-use-hints --export-id=rect1 INPUT_FILENAME export_hints.svg
-                                                  PASS_FOR_OUTPUT "Area 10:10:90:70 exported to 103 x 77 pixels \\(123 dpi\\)"
+    #                                                  TEST_SCRIPT identify.sh ${CMAKE_CURRENT_SOURCE_DIR}/testcases/export_hints_rectangle.png "PNG 103x77"
                                                   EXPECTED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/testcases/export_hints_rectangle.png")
 add_cli_test(export-use-hints_export-area-drawing PARAMETERS --export-use-hints --export-area-drawing INPUT_FILENAME export_hints.svg
-                                                  PASS_FOR_OUTPUT "Area 10:10:180:70 exported to 197 x 69 pixels \\(111 dpi\\)"
+    #                                                  TEST_SCRIPT identify.sh ${CMAKE_CURRENT_SOURCE_DIR}/testcases/export_hints_drawing.png "PNG 197x69"
                                                   EXPECTED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/testcases/export_hints_drawing.png")
 
 # --export-background=COLOR
@@ -517,7 +540,6 @@ add_cli_test(query-height  PARAMETERS --query-id=rect2 --query-height INPUT_FILE
 
 # --action-list / --verb-list
 add_cli_test(action-list   PARAMETERS --action-list PASS_FOR_OUTPUT "file-new")
-add_cli_test(verb-list     PARAMETERS --verb-list   PASS_FOR_OUTPUT "FileNew:")
 
 # --with-gui
 
@@ -526,14 +548,226 @@ add_cli_test(verb-list     PARAMETERS --verb-list   PASS_FOR_OUTPUT "FileNew:")
 # --shell
 
 
+###############
+### actions ###
+###############
 
-#########################
-### actions and verbs ###
-#########################
+# action-list: test = action-list
+add_cli_test(actions-action-list           PARAMETERS --actions=action-list PASS_FOR_OUTPUT "file-new")
 
-# (TODO)
+# convert-dpi-method
+# debug-info
+add_cli_test(actions-debug-info            PARAMETERS --actions=debug-info PASS_FOR_OUTPUT "OS version:")
 
+# export-area
+# export-area-drawing
+# export-area-page
+# export-area-snap
+# export-background
+# export-background-opacity
+# export-do
+# export-dpi
+# export-filename
+# export-height
+# export-id
+# export-id-only
+# export-ignore-filters
+# export-latex
+# export-margin
+# export-overwrite
+# export-pdf-version
+# export-plain-svg
+# export-png-color-mode
+# export-ps-level
+# export-text-to-path
+# export-type
+# export-use-hints
+# export-width
 
+# file-close
+add_cli_test(actions-file-close            PARAMETERS --actions=file-new$<SEMICOLON>file-close$<SEMICOLON>file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/theta.svg$<SEMICOLON>export-filename:actions-file-close.svg$<SEMICOLON>export-do
+                                           TEST_SCRIPT match_regex.sh actions-file-close.svg "id=\"purple-cover\"")
+
+# file-new
+add_cli_test(actions-file-new1             PARAMETERS --actions=file-new$<SEMICOLON>export-filename:actions-file-new1.svg$<SEMICOLON>export-do
+                                           TEST_SCRIPT match_regex.sh actions-file-new1.svg "viewBox=\"0 0 210 297\"")
+add_cli_test(actions-file-new2             PARAMETERS --actions=file-new:${CMAKE_CURRENT_SOURCE_DIR}/testcases/theta.svg$<SEMICOLON>export-filename:actions-file-new2.svg$<SEMICOLON>export-do
+                                           TEST_SCRIPT match_regex.sh actions-file-new2.svg "id=\"purple-cover\"")
+
+# file-open
+add_cli_test(actions-file-open             PARAMETERS --actions=file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/theta.svg$<SEMICOLON>export-filename:actions-file-open.png$<SEMICOLON>export-do
+                                           OUTPUT_FILENAME actions-file-open.png
+                                           REFERENCE_FILENAME actions-file-open_expected.png)
+
+# inkscape-version
+add_cli_test(actions-inkscape-version      PARAMETERS --actions=inkscape-version
+                                           PASS_FOR_OUTPUT "Inkscape [0-9]+\\.[0-9]+")
+
+# no-convert-baseline
+# object-align
+add_cli_test(actions-object-align          INPUT_FILENAME lambda.svg
+                                           PARAMETERS --actions=select-by-id:green$<SEMICOLON>object-align:left\ page
+                                           OUTPUT_FILENAME actions-object-align.png
+                                           REFERENCE_FILENAME actions-object-align_expected.png)
+
+# object-distribute
+add_cli_test(actions-object-distribute     INPUT_FILENAME rects.svg
+                                           PARAMETERS --actions=select-by-element:rect$<SEMICOLON>object-distribute:vgap
+                                           OUTPUT_FILENAME actions-object-distribute.png
+                                           REFERENCE_FILENAME actions-object-distribute_expected.png)
+
+# object-set-attribute
+add_cli_test(actions-object-set-attribute  INPUT_FILENAME rects.svg
+                                           PARAMETERS --actions=select-by-id:rect1$<SEMICOLON>object-set-attribute:rx,15
+                                           OUTPUT_FILENAME actions-object-set-attribute.png
+                                           REFERENCE_FILENAME actions-object-set-attribute_expected.png)
+
+# object-set-property
+add_cli_test(actions-object-set-property   INPUT_FILENAME areas.svg
+                                           PARAMETERS --actions=select-by-id:MyRect$<SEMICOLON>object-set-property:fill,gold
+                                           OUTPUT_FILENAME actions-object-set-property.svg
+                                           TEST_SCRIPT match_regex.sh actions-object-set-property.svg "style=\"fill:gold\"")
+
+# path-simplify
+add_cli_test(actions-path-simplify         INPUT_FILENAME path.svg
+                                           PARAMETERS --actions=select-by-id:gates$<SEMICOLON>path-simplify$<SEMICOLON>export-id:gates$<SEMICOLON>export-id-only
+                                           OUTPUT_FILENAME actions-object-simplify-path.png
+                                           REFERENCE_FILENAME actions-object-simplify-path_expected.png)
+
+# object-stroke-to-path
+add_cli_test(actions-object-stroke-to-path INPUT_FILENAME path.svg
+                                           PARAMETERS --actions=select-by-id:cross$<SEMICOLON>object-stroke-to-path$<SEMICOLON>select-by-selector:path\:nth-of-type\(2\)$<SEMICOLON>object-set-attribute:stroke,red$<SEMICOLON>export-id:cross$<SEMICOLON>export-id-only
+                                           OUTPUT_FILENAME actions-object-stroke-to-path.png
+                                           REFERENCE_FILENAME actions-object-stroke-to-path_expected.png)
+
+add_cli_test(action_stroke-to-path_varied
+                        INPUT_FILENAME stroke-to-path-variations.svg
+                        PARAMETERS --actions=select-all:all$<SEMICOLON>object-stroke-to-path$<SEMICOLON>export-filename:stroke-to-path-variations_out.svg$<SEMICOLON>export-do
+                        EXPECTED_FILES stroke-to-path-variations_out.svg
+                        TEST_SCRIPT match_regex_fail.sh stroke-to-path-variations_out.svg "(#mixed)|(#fillet)|(<text)|(<flow)|(<use)")
+
+# object-to-path
+add_cli_test(actions-object-to-path        INPUT_FILENAME areas.svg
+                                           PARAMETERS --actions=select-by-id:MyRect$<SEMICOLON>object-to-path$<SEMICOLON>export-id:MyRect$<SEMICOLON>export-id-only
+                                           OUTPUT_FILENAME actions-object-to-path.svg
+                                           TEST_SCRIPT match_regex.sh actions-object-to-path.svg "<path")
+
+# object-unlink-clones
+add_cli_test(actions-object-unlink-clones  INPUT_FILENAME path.svg
+                                           PARAMETERS --actions=select-by-id:clone$<SEMICOLON>object-unlink-clones$<SEMICOLON>object-set-attribute:fill,red$<SEMICOLON>export-id:clone$<SEMICOLON>export-id-only
+                                           OUTPUT_FILENAME actions-object-unlink-clones.png
+                                           REFERENCE_FILENAME actions-object-unlink-clones_expected.png)
+# open-page
+add_cli_test(actions-open-page             PARAMETERS --actions=open-page:3$<SEMICOLON>file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/pdf-pages.pdf$<SEMICOLON>export-filename:actions-open-page.png$<SEMICOLON>export-do
+                                           OUTPUT_FILENAME actions-open-page.png
+                                           REFERENCE_FILENAME actions-open-page_expected.png)
+
+# query-all: test = query-all
+add_cli_test(actions-query-all             INPUT_FILENAME rects.svg PARAMETERS --actions=select-by-id:rect2$<SEMICOLON>query-all    PASS_FOR_OUTPUT ${query_all_expected})
+
+# query-height: test = query-height
+add_cli_test(actions-query-height          INPUT_FILENAME rects.svg PARAMETERS --actions=select-by-id:rect2$<SEMICOLON>query-height PASS_FOR_OUTPUT 70)
+
+# query-width: test = query-width
+add_cli_test(actions-query-width           INPUT_FILENAME rects.svg PARAMETERS --actions=select-by-id:rect2$<SEMICOLON>query-width  PASS_FOR_OUTPUT 80)
+
+# query-x: test = query-x
+add_cli_test(actions-query-x               INPUT_FILENAME rects.svg PARAMETERS --actions=select-by-id:rect2$<SEMICOLON>query-x      PASS_FOR_OUTPUT 110)
+
+# query-y: test = query-y
+add_cli_test(actions-query-y               INPUT_FILENAME rects.svg PARAMETERS --actions=select-by-id:rect2$<SEMICOLON>query-y      PASS_FOR_OUTPUT 20)
+
+# quit-inkscape
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-quit-inkscape         PARAMETERS --actions=quit-inkscape FAIL_FOR_OUTPUT ".+")
+
+# select: it is deprecated
+# select-all
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-all            INPUT_FILENAME path.svg PARAMETERS --actions=select-all$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^heart .+\nbottom-left-corner .+\nsquare .+\ntop-right-corner .+\narc-big .+\narc-small .+\ngates .+\ncross .+\nclone .+$")
+
+# select-by-class
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-by-class       INPUT_FILENAME path.svg PARAMETERS --actions=select-by-class:corner$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^bottom-left-corner .+\ntop-right-corner .+$")
+
+# select-by-element
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-by-element     INPUT_FILENAME path.svg PARAMETERS --actions=select-by-element:use$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^clone .+$")
+
+# select-by-id
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-by-id          INPUT_FILENAME path.svg PARAMETERS --actions=select-by-id:top-right-corner$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^top-right-corner .+$")
+
+# select-by-selector = svg > path:nth-child(2n) ~ *[fill=red]:nth-of-type(even)
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-by-selector    INPUT_FILENAME path.svg PARAMETERS --actions=select-by-selector:svg\ >\ path:nth-child\(2n\)\ ~\ *\[fill\=red\]:nth-of-type\(even\)$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^arc-big .+\nclone .+$")
+
+# select-clear
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-clear          INPUT_FILENAME path.svg PARAMETERS --actions=select-by-element:path$<SEMICOLON>select-clear$<SEMICOLON>select-by-id:cross$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^cross .+$")
+
+# select-invert
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-invert         INPUT_FILENAME path.svg PARAMETERS --actions=select-by-selector:path:nth-of-type\(2n\)$<SEMICOLON>select-invert:all$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^heart .+\nsquare .+\narc-big .+\ngates .+\nclone .+$")
+
+# select-list
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-select-list           INPUT_FILENAME path.svg PARAMETERS --actions=select-by-selector:*[stroke-width]:nth-child\(3n+3\)$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^gates cloned: false ref: 1 href: 0 total href: 0\n$")
+
+# system-data-directory: test = system-data-directory
+add_cli_test(actions-system-data-directory PARAMETERS --actions=system-data-directory ENVIRONMENT unset PASS_FOR_OUTPUT "inkscape\n$")
+
+# transform-remove
+add_cli_test(actions-transform-remove      INPUT_FILENAME pyramids.svg
+                                           PARAMETERS --actions=select-by-id:quad_snapped_4$<SEMICOLON>transform-rotate:2$<SEMICOLON>transform-remove
+                                           OUTPUT_FILENAME actions-transform-remove.png
+                                           REFERENCE_FILENAME actions-transform-remove_expected.png)
+
+# transform-rotate
+add_cli_test(actions-transform-rotate      INPUT_FILENAME pyramids.svg
+                                           PARAMETERS --actions=select-by-id:rect_snapped_4$<SEMICOLON>transform-rotate:45
+                                           OUTPUT_FILENAME actions-transform-rotate.png
+                                           REFERENCE_FILENAME actions-transform-rotate_expected.png)
+
+# transform-scale
+add_cli_test(actions-transform-grow        INPUT_FILENAME pyramids.svg
+                                           PARAMETERS --actions=select-by-id:quad_snapped_1$<SEMICOLON>transform-grow:10
+                                           OUTPUT_FILENAME actions-transform-grow.png
+                                           REFERENCE_FILENAME actions-transform-grow_expected.png)
+
+# transform-translate
+add_cli_test(actions-transform-translate   INPUT_FILENAME pyramids.svg
+                                           PARAMETERS --actions=select-by-id:quad_snapped_1$<SEMICOLON>transform-translate:-5,-5
+                                           OUTPUT_FILENAME actions-transform-translate.png
+                                           REFERENCE_FILENAME actions-transform-translate_expected.png)
+
+# unselect: it is deprecated
+# unselect-by-id
+# Failed because of https://gitlab.com/inkscape/inkscape/-/issues/1565
+# add_cli_test(actions-unselect-by-id        INPUT_FILENAME path.svg PARAMETERS --actions=select-by-element:path$<SEMICOLON>unselect-by-id:heart,bottom-left-corner,square,top-right-corner,arc-big,arc-small,gates$<SEMICOLON>select-list
+#                                           PASS_FOR_OUTPUT "^cross .+$")
+
+# user-data-directory: test = user-data-directory
+add_cli_test(actions-user-data-directory   PARAMETERS --actions=user-data-directory ENVIRONMENT unset PASS_FOR_OUTPUT "inkscape\n$")
+
+# vacuum-defs
+# window-close
+# window-open
+
+# tests x/y values are not swapped in tspans.
+add_cli_test(action_test_multiline_anchoring
+                        INPUT_FILENAME multiline-anchoring.svg
+                        PARAMETERS --actions=select-by-id:grouped_text$<SEMICOLON>transform-translate:10,0$<SEMICOLON>transform-translate:-10,0$<SEMICOLON>export-filename:multiline-anchoring_out.svg$<SEMICOLON>export-plain-svg$<SEMICOLON>export-do
+                        EXPECTED_FILES multiline-anchoring_out.svg
+                        TEST_SCRIPT match_regex_fail.sh multiline-anchoring_out.svg "(x=\"[3-9][0-9]{2}\")|(x=\"[12][0-9]{3}\")|(y=\"[0-9]{2}\")|(y=\"1[0-9]{2}\")")
 
 ###########################
 ### file format support ###
@@ -543,7 +777,7 @@ add_cli_test(verb-list     PARAMETERS --verb-list   PASS_FOR_OUTPUT "FileNew:")
 if(WITH_LIBCDR)
   # add_cli_test(import_cdr  PARAMETERS --export-type=png   # fails to open (regression in libcdr 1.6.0)
   #                          INPUT_FILENAME librevenge_formats/corel_draw.cdr OUTPUT_FILENAME format_corel_draw.png
-  #                          REFERENCE_FILENAME librevenge_formats/corel_draw_expected.png)
+  #                          REFERENCE_FILENAME librevenge_formats/corel_draw_expected.png) # check png size is correct
   add_cli_test(import_cdr2 PARAMETERS --export-type=png
                            INPUT_FILENAME librevenge_formats/corel_draw2.cdr OUTPUT_FILENAME format_corel_draw2.png
                            REFERENCE_FILENAME librevenge_formats/corel_draw2_expected.png)

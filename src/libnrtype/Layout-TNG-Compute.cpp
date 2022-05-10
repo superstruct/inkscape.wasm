@@ -529,12 +529,17 @@ double Layout::Calculator::_getChunkLeftWithAlignment(ParagraphInfo const &para,
 
     switch (para.alignment) {
         case FULL:
-            if (!it_chunk->broken_spans.empty()
-                && it_chunk->broken_spans.back().end.iter_span != para.unbroken_spans.end()) {   // don't justify the last chunk in the para
-                if (it_chunk->whitespace_count)
+            // Don't justify the last line chunk in the span
+            if (!it_chunk->broken_spans.empty() && it_chunk->broken_spans.back().end.iter_span != para.unbroken_spans.end()) {
+
+                // Don't justify a single word or a line that ends with a manual line break.
+                PangoLogAttr const &char_attributes = _charAttributes(para, it_chunk->broken_spans.back().end);
+                if (it_chunk->whitespace_count && !char_attributes.is_mandatory_break) {
+
+                    // Set the amount of extra space between each word to a fraction
+                    // of the remaining line space to justify this line.
                     *add_to_each_whitespace = (it_chunk->scanrun_width - it_chunk->text_width) / it_chunk->whitespace_count;
-                //else
-                    //add_to_each_charspace = something
+                }
             }
             return it_chunk->x;
         case LEFT:
@@ -774,14 +779,16 @@ void Layout::Calculator::_outputLine(ParagraphInfo const &para,
                 PangoItem *pango_item = para.pango_items[unbroken_span.pango_item_index].item;
 
                 // Loop over glyphs in span
-                double old_delta_x = 0.0;
+                double x_offset_cluster = 0.0; // Handle wrong glyph positioning post-1.44 Pango.
+                double x_offset_center  = 0.0; // Handle wrong glyph positioning in pre-1.44 Pango.
+                double x_offset_advance = 0.0; // Handle wrong advance in pre-1.44 Pango.
 
 #ifdef DEBUG_GLYPH
-                std::cout << "\nGlyphs in span: x_start: " << new_span.x_start << " y_offset: " << new_span.y_offset
+                std::cerr << "\nGlyphs in span: x_start: " << new_span.x_start << " y_offset: " << new_span.y_offset
                           << "  PangoItem flags: " << (int)pango_item->analysis.flags << " Gravity: " << (int)pango_item->analysis.gravity << std::endl;
-                std::cout << "  Unicode  Glyph  h_advance  v_advance  width  cluster    orientation   new_glyph         delta"     << std::endl;
-                std::cout << "   (hex)     No.                                start                   x       y       x       y"   << std::endl;
-                std::cout << "  -------------------------------------------------------------------------------------------------" << std::endl;
+                std::cerr << "  Unicode  Glyph  h_advance  v_advance  width  cluster    orientation   new_glyph         delta"     << std::endl;
+                std::cerr << "   (hex)     No.                                start                   x       y       x       y"   << std::endl;
+                std::cerr << "  -------------------------------------------------------------------------------------------------" << std::endl;
 #endif
 
                 for (unsigned glyph_index = it_span->start_glyph_index ; glyph_index < it_span->end_glyph_index ; glyph_index++) {
@@ -831,7 +838,7 @@ void Layout::Calculator::_outputLine(ParagraphInfo const &para,
 #ifdef DEBUG_GLYPH
 
                     bool is_cluster_start = unbroken_span_glyph_info->attr.is_cluster_start;
-                    std::cout << "  " << std::hex << std::setw(6) << *iter_source_text << std::dec
+                    std::cerr << "  " << std::hex << std::setw(6) << *iter_source_text << std::dec
                               << "  " << std::setw(6) << new_glyph.glyph
                               << std::fixed << std::showpoint << std::setprecision(2)
                               << "   " << std::setw(6) << glyph_h_advance
@@ -881,7 +888,7 @@ void Layout::Calculator::_outputLine(ParagraphInfo const &para,
                             // Sideways orientation (Latin characters, CJK punctuation), 90deg rotation done at output stage.
 
 #ifdef DEBUG_GLYPH
-                            std::cout << "       Sideways"
+                            std::cerr << "       Sideways"
                                       << "  " << std::setw(6) << new_glyph.x
                                       << "  " << std::setw(6) << new_glyph.y
                                       << "  " << std::setw(6) << delta_x
@@ -902,62 +909,145 @@ void Layout::Calculator::_outputLine(ParagraphInfo const &para,
                         } else {
                             // Upright orientation
 
-                            // This is complicated as Pango (1.44) doesn't do what is expected in
-                            // the 'x' direction (which points downward for vertical text).  If one
-                            // subtracts delta_x, Latin glyphs are aligned so their ink rectangle
-                            // is at the top of the grid, rather than their em box. The initial
-                            // character is positioned so its base is at the alignment
-                            // point. Non-spacing-marks are positioned an em-box too low.
-
-                            // What we do:
-                            // *  Ignore delta_x on first glyph, the baseline will be on grid.
-                            // *  Shift non-spacing-marks up by an embox.
-                            // *  Further shift non-spacing-marks up by the difference in delta_x's of the mark and previous character
-                            //    (the relative difference is correct).
-                            // *  Set the advance for non-spacing-marks to 0 (as many fonts don't include vertical metrics).
+                            auto hb_font = pango_font_get_hb_font(font->pFont);
 
 #ifdef DEBUG_GLYPH
-                            std::cout << "        Upright"
+                            std::cerr << "        Upright"
                                       << "  " << std::setw(6) << new_glyph.x
                                       << "  " << std::setw(6) << new_glyph.y
                                       << "  " << std::setw(6) << delta_x
-                                      << "  " << std::setw(6) << delta_y
-                                      << std::endl;
+                                      << "  " << std::setw(6) << delta_y;
+                            char glyph_name[32];
+                            hb_font_get_glyph_name(hb_font, new_glyph.glyph, glyph_name, sizeof (glyph_name));
+                            std::cerr << "  " << (glyph_name ? glyph_name : "");
+                            std::cerr << std::endl;
 #endif
 
                             if (pango_version_check(1,44,0) != nullptr) {
-                                // Pango < 1.44.0
-                                new_glyph.advance = glyph_v_advance;
+                                // Pango < 1.44.0 (pre HarfBuzz)
                                 new_glyph.x += delta_x;
-                                // Glyph reference point is center (shift left edge to center glyph).
-                                new_glyph.y -= glyph_h_advance/2.0;
-                            }
+                                new_glyph.y -= delta_y;
 
-                            new_glyph.y -= delta_y;
+                                double shift = 0;
+                                double scale_factor = PANGO_SCALE * _font_factory_size_multiplier;
+                                if (!FT_HAS_VERTICAL(font->theFace)) {
 
-                            // Adjust for alignment point (top of em box, horizontal center).
-                            new_glyph.x += new_span.line_height.ascent; // Moves baseline so em-box on grid.
-                            new_glyph.y -= new_span.font_size * (font->GetBaselines()[ dominant_baseline ] -
-                                                                 font->GetBaselines()[ SP_CSS_BASELINE_CENTRAL ] );
+                                    // If there are no vertical metrics, glyphs are vertically
+                                    // centered before base anchor to mark anchor distance is
+                                    // calculated by shaper. We must undo this!
+                                    PangoRectangle ink_rect;
+                                    PangoRectangle logical_rect;
+                                    pango_font_get_glyph_extents (font->pFont,
+                                                                  new_glyph.glyph,
+                                                                  &ink_rect,
+                                                                  &logical_rect);
 
-                            if (g_unichar_type (*iter_source_text) == G_UNICODE_NON_SPACING_MARK) {
-
-                                if (pango_version_check(1,44,0) == nullptr) {
-                                    // Pango >= 1.44
-                                    new_glyph.x -= new_span.line_height.emSize();
-                                    new_glyph.x -= delta_x;
-                                    new_glyph.x += old_delta_x;
+                                    // Shift required to move centered glyph back to proper position
+                                    // relative to baseline.
+                                    shift =
+                                        font->GetTypoAscent() +
+                                        ink_rect.y / scale_factor + // negative
+                                        (ink_rect.height / scale_factor / 2.0) -
+                                        0.5;
                                 }
-                                new_glyph.advance = 0; // Many fonts report a non-zero advance for marks, especially if the 'vmtx' table is missing.
+
+                                // Advance is wrong (horizontal width used instead of vertical)...
+                                if (g_unichar_type(*iter_source_text) != G_UNICODE_NON_SPACING_MARK) {
+
+                                    x_offset_advance = new_glyph.advance - glyph_v_advance;
+                                    new_glyph.advance = glyph_v_advance;
+
+                                    x_offset_center = shift;
+                                } else {
+                                    // Is non-spacing mark!
+                                    if (!FT_HAS_VERTICAL(font->theFace)) {
+
+                                        // If font lacks vertical metrics, all glyphs have em-box advance
+                                        // but non-spacing marks should have zero advance.
+                                        new_glyph.advance = 0;
+
+                                        // Correct for base anchor to mark anchor shift.
+                                        new_glyph.x += (x_offset_center - shift) * new_span.font_size;
+                                    }
+
+                                    // Correct for advance error.
+                                    new_glyph.x += x_offset_advance;
+                                }
+
+                                // Need to shift by horizontal to vertical origin (as we don't load glyph
+                                // with vertical metrics).
+                                new_glyph.x += font->GetTypoAscent() * new_span.font_size;
+                                new_glyph.y -= glyph_h_advance/2.0;
+
+                            } else if (pango_version_check(1,48,1) != nullptr) {
+                                // 1.44.0 <= Pango < 1.48.1 (minus sign error, mismatch between Cairo/Harfbuzz glyph
+                                // placement)
+                                new_glyph.x += (glyph_width - delta_x);
+                                new_glyph.y -= delta_y;
+                            } else if (pango_version_check(1,48,4) != nullptr) {
+                                // 1.48.1 <= Pango < 1.48.4 (minus sign fix, partial fix for Cairo/Harfbuzz mismatch,
+                                // but bad mark positioning)
+                                new_glyph.x += delta_x;
+                                new_glyph.y -= delta_y;
+
+                                // Need to shift by horizontal to vertical origin. Recall Pango lays out vertical text
+                                // as horizontal text then rotates by 90 degress so y_origin -> x, x_origin -> -y.
+                                hb_position_t x_origin = 0.0;
+                                hb_position_t y_origin = 0.0;
+                                hb_font_get_glyph_v_origin(hb_font, new_glyph.glyph, &x_origin, &y_origin);
+                                new_glyph.x += y_origin * font_size_multiplier;
+                                new_glyph.y -= x_origin * font_size_multiplier;
                             } else {
-                                old_delta_x = delta_x;
+                                // 1.48.4 <= Pango (good mark positioning)
+                                new_glyph.x += delta_x;
+                                new_glyph.y -= delta_y;
                             }
+
+                            // If a font has no vertical metrics, HarfBuzz using OpenType functions
+                            // (which Pango uses by default from 1.44.0) to position glyphs so that
+                            // the top of their "ink rectangle" is at the top of the "em-box". This
+                            // section of code moves each cluster (base glyph with marks) down to
+                            // match fonts with vertical metrics.
+                            hb_font_extents_t hb_font_extents_not_used;
+                            if (!hb_font_get_v_extents(hb_font, &hb_font_extents_not_used)) {
+                                // Font does not have vertical metrics!
+
+                                if (g_unichar_type(*iter_source_text) !=
+                                    G_UNICODE_NON_SPACING_MARK) { // Probably should include other marks!
+                                    hb_glyph_extents_t glyph_extents;
+                                    if (hb_font_get_glyph_extents(hb_font, new_glyph.glyph, &glyph_extents)) {
+
+                                        // double baseline_adjust =
+                                        //     font_instance->get_baseline(BASELINE_TEXT_BEFORE_EDGE) -
+                                        //     font_instance->get_baseline(BASELINE_ALPHABETIC);
+                                        // std::cout << "baseline_adjust: " << baseline_adjust << std::endl;
+                                        double baseline_adjust = new_span.line_height.ascent / new_span.font_size;
+                                        int hb_x_scale = 0;
+                                        int hb_y_scale = 0;
+                                        hb_font_get_scale(hb_font, &hb_x_scale, &hb_y_scale);
+                                        x_offset_cluster =
+                                            ((glyph_extents.y_bearing / (double)hb_y_scale) - baseline_adjust) *
+                                            new_span.font_size;
+                                    } else {
+                                        x_offset_cluster = 0.0; // Failed to find extents.
+                                    }
+                                } else {
+                                    // Is non-spacing mark!
+
+                                    // Many fonts report a non-zero vertical advance for marks, especially if the 'vmtx'
+                                    // table is missing.
+                                    new_glyph.advance = 0;
+                                }
+
+                                new_glyph.x -= x_offset_cluster;
+                            }
+
                         }
                     } else {
                         // Horizontal text
 
 #ifdef DEBUG_GLYPH
-                        std::cout << "     Horizontal"
+                        std::cerr << "     Horizontal"
                                   << "  " << std::setw(6) << new_glyph.x
                                   << "  " << std::setw(6) << new_glyph.y
                                   << "  " << std::setw(6) << delta_x
@@ -1242,9 +1332,7 @@ void Layout::Calculator::BrokenSpan::setZero()
 void  Layout::Calculator::_buildPangoItemizationForPara(ParagraphInfo *para) const
 {
     TRACE(("pango version string: %s\n", pango_version_string() ));
-#if PANGO_VERSION_CHECK(1,37,1)
     TRACE((" ... compiled for font features\n"));
-#endif
 
     TRACE(("itemizing para, first input %d\n", para->first_input_index));
 
@@ -1268,20 +1356,16 @@ void  Layout::Calculator::_buildPangoItemizationForPara(ParagraphInfo *para) con
             PangoAttribute *attribute_font_description = pango_attr_font_desc_new(font->descr);
             attribute_font_description->start_index = para->text.bytes();
 
-#if PANGO_VERSION_CHECK(1,37,1)
             PangoAttribute *attribute_font_features =
                 pango_attr_font_features_new( text_source->style->getFontFeatureString().c_str());
             attribute_font_features->start_index = para->text.bytes();
-#endif
             para->text.append(&*text_source->text_begin.base(), text_source->text_length);     // build the combined text
 
             attribute_font_description->end_index = para->text.bytes();
             pango_attr_list_insert(attributes_list, attribute_font_description);
 
-#if PANGO_VERSION_CHECK(1,37,1)
             attribute_font_features->end_index = para->text.bytes();
             pango_attr_list_insert(attributes_list, attribute_font_features);
-#endif
 
             // Set language
             SPObject * object = text_source->source;
@@ -1297,7 +1381,7 @@ void  Layout::Calculator::_buildPangoItemizationForPara(ParagraphInfo *para) con
     }
 
     TRACE(("whole para: \"%s\"\n", para->text.data()));
-    TRACE(("%d input sources used\n", input_index - para->first_input_index));
+//    TRACE(("%d input sources used\n", input_index - para->first_input_index));
 
     // Pango Itemize
     GList *pango_items_glist = nullptr;
@@ -1333,6 +1417,10 @@ void  Layout::Calculator::_buildPangoItemizationForPara(ParagraphInfo *para) con
     // and get the character attributes on everything
     para->char_attributes.resize(para->text.length() + 1);
     pango_get_log_attrs(para->text.data(), para->text.bytes(), -1, nullptr, &*para->char_attributes.begin(), para->char_attributes.size());
+
+    // Fix for Pango 1.49 which changes the end of a paragraph to a mandatory break.
+    // This breaks Inkscape's multiline text (i.e. sodipodi:role line).
+    para->char_attributes[para->text.length()].is_mandatory_break = 0;
 
     TRACE(("end para itemize, direction = %d\n", para->direction));
 }
@@ -1447,7 +1535,7 @@ unsigned Layout::Calculator::_buildSpansForPara(ParagraphInfo *para) const
                 unsigned const text_source_bytes = ( text_source->text_end.base()
                                                      - text_source->text_begin.base()
                                                      - span_start_byte_in_source );
-                TRACE(("New Span\n"));
+                TRACE(("New Unbroken Span\n"));
                 UnbrokenSpan new_span;
                 new_span.text_bytes = std::min(text_source_bytes, pango_item_bytes);
                 new_span.input_stream_first_character = Glib::ustring::const_iterator(text_source->text_begin.base() + span_start_byte_in_source);
@@ -1980,10 +2068,10 @@ bool Layout::Calculator::_buildChunksInScanRun(ParagraphInfo const &para,
  * Input: para->first_input_index, para->pango_items
  */
 void Layout::Calculator::dumpPangoItemsOut(ParagraphInfo *para){
-    std::cout << "Pango items: " << para->pango_items.size() << std::endl;
+    std::cerr << "Pango items: " << para->pango_items.size() << std::endl;
     font_factory * factory = font_factory::Default();
     for(unsigned pidx = 0 ; pidx < para->pango_items.size(); pidx++){
-        std::cout 
+        std::cerr 
         << "idx: " << pidx 
         << " offset: " 
         << para->pango_items[pidx].item->offset
@@ -2001,9 +2089,9 @@ void Layout::Calculator::dumpPangoItemsOut(ParagraphInfo *para){
  * Input: para->first_input_index, para->pango_items
  */
 void Layout::Calculator::dumpUnbrokenSpans(ParagraphInfo *para){
-    std::cout << "Unbroken Spans: " << para->unbroken_spans.size() << std::endl;
+    std::cerr << "Unbroken Spans: " << para->unbroken_spans.size() << std::endl;
     for(unsigned uidx = 0 ; uidx < para->unbroken_spans.size(); uidx++){
-        std::cout 
+        std::cerr 
         << "idx: "                 << uidx 
         << " pango_item_index: "   << para->unbroken_spans[uidx].pango_item_index
         << " input_index: "        << para->unbroken_spans[uidx].input_index

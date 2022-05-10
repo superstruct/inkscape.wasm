@@ -28,7 +28,6 @@
 
 
 namespace Inkscape {
-class LayerModel;
 namespace XML {
 class Node;
 }
@@ -40,7 +39,7 @@ namespace Inkscape {
  * The set of selected SPObjects for a given document and layer model.
  *
  * This class represents the set of selected SPItems for a given
- * document (referenced in LayerModel).
+ * document.
  *
  * An SPObject and its parent cannot be simultaneously selected;
  * selecting an SPObjects has the side-effect of unselecting any of
@@ -67,21 +66,14 @@ public:
      * @param layers the layer model (for the SPDesktop, if GUI)
      * @param desktop the desktop associated with the layer model, or NULL if in console mode
      */
-    Selection(LayerModel *layers, SPDesktop *desktop);
+    Selection(SPDesktop *desktop);
+    Selection(SPDocument *document);
     ~Selection() override;
 
     /** no copy. */
     Selection(Selection const &) = delete;
     /** no assign. */
     void operator=(Selection const &) = delete;
-
-    /**
-     * Returns the layer model the selection is bound to (works in console or GUI mode)
-     *
-     * @return the layer model the selection is bound to, which is the same as the desktop
-     * layer model for GUI mode
-     */
-    LayerModel *layers() { return _layers; }
 
     /**
      * Returns active layer for selection (currentLayer or its parent).
@@ -130,8 +122,17 @@ public:
     /**
      * Returns true if the given item is selected.
      */
-    bool includes(XML::Node *repr) {
-        return includes(_objectForXMLNode(repr));
+    bool includes(XML::Node *repr, bool anyAncestor = false) {
+        return includes(_objectForXMLNode(repr), anyAncestor);
+    }
+
+    using ObjectSet::includesAncestor;
+    
+    /**
+     * Returns ancestor if the given object has ancestor selected.
+     */
+    SPObject * includesAncestor(XML::Node *repr) {
+        return includesAncestor(_objectForXMLNode(repr));
     }
 
     /** Returns the number of layers in which there are selected objects. */
@@ -165,6 +166,25 @@ public:
     {
         return _changed_signal.slots().insert(_changed_signal.slots().begin(), slot);
     }
+
+    /**
+     * Set the anchor point of the selection, used for telling it how transforms
+     * should be anchored against.
+     * @param x, y - Coordinates for the anchor between 0..1 of the bounding box
+     * @param set - If set to false, causes the anchor to become unset (default)
+     */
+    void setAnchor(double x, double y, bool set = true){
+        if (anchor_x != x || anchor_y != y || set != has_anchor) {
+            anchor_x = x;
+            anchor_y = y;
+            has_anchor = set;
+            this->_emitModified(SP_OBJECT_MODIFIED_FLAG);
+        }
+    }
+    // Allow the selection to specify a facus anchor (helps with transforming against this point)
+    bool has_anchor = false;
+    double anchor_x;
+    double anchor_y;
 
     /**
      * Connects a slot to be notified of selected object modifications.
@@ -223,7 +243,6 @@ private:
     /** Releases an active layer object that is being removed. */
     void _releaseContext(SPObject *obj);
 
-    LayerModel *_layers;
     SPObject* _selection_context;
     unsigned int _flags;
     unsigned int _idle;

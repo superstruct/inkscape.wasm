@@ -15,19 +15,19 @@
 
 #include "trace/potrace/inkscape-potrace.h"
 
-#include "inkscape.h"
-#include "desktop.h"
+#include <limits>
 
-#include "document.h"
-#include "document-undo.h"
-#include "message-stack.h"
 #include <glibmm/i18n.h>
 #include <gtkmm/main.h>
-#include "selection.h"
-#include "xml/repr.h"
-#include "xml/attribute-record.h"
+
 #include <2geom/transforms.h>
-#include "verbs.h"
+
+#include "desktop.h"
+#include "document.h"
+#include "document-undo.h"
+#include "inkscape.h"
+#include "message-stack.h"
+#include "selection.h"
 
 #include "display/cairo-utils.h"
 #include "display/drawing.h"
@@ -36,6 +36,11 @@
 #include "object/sp-item.h"
 #include "object/sp-shape.h"
 #include "object/sp-image.h"
+
+#include "ui/icon-names.h"
+
+#include "xml/repr.h"
+#include "xml/attribute-record.h"
 
 #include "siox.h"
 
@@ -434,7 +439,6 @@ void Tracer::traceThread()
         }
 
     msgStack->flash(Inkscape::NORMAL_MESSAGE, _("Trace: Starting trace..."));
-    desktop->updateCanvasNow();
 
     std::vector<TracingEngineResult> results =
                 engine->trace(pixbuf);
@@ -450,25 +454,14 @@ void Tracer::traceThread()
 
     //### Get pointers to the <image> and its parent
     //XML Tree being used directly here while it shouldn't be.
-    Inkscape::XML::Node *imgRepr   = SP_OBJECT(img)->getRepr();
+    Inkscape::XML::Node *imgRepr   = img->getRepr();
     Inkscape::XML::Node *par       = imgRepr->parent();
 
     //### Get some information for the new transform()
-    double x      = 0.0;
-    double y      = 0.0;
-    double width  = 0.0;
-    double height = 0.0;
-    double dval   = 0.0;
-
-    if (sp_repr_get_double(imgRepr, "x", &dval))
-        x = dval;
-    if (sp_repr_get_double(imgRepr, "y", &dval))
-        y = dval;
-
-    if (sp_repr_get_double(imgRepr, "width", &dval))
-        width = dval;
-    if (sp_repr_get_double(imgRepr, "height", &dval))
-        height = dval;
+    double x = imgRepr->getAttributeDouble("x", 0.0);
+    double y = imgRepr->getAttributeDouble("y", 0.0);
+    double width = imgRepr->getAttributeDouble("width", 0.0);
+    double height = imgRepr->getAttributeDouble("height", 0.0);
 
     double iwidth  = (double)pixbuf->get_width();
     double iheight = (double)pixbuf->get_height();
@@ -535,7 +528,7 @@ void Tracer::traceThread()
         }
 
     //## inform the document, so we can undo
-    DocumentUndo::done(doc, SP_VERB_SELECTION_TRACE, _("Trace bitmap"));
+    DocumentUndo::done(doc, _("Trace bitmap"), INKSCAPE_ICON("bitmap-trace"));
 
     engine = nullptr;
 
@@ -557,18 +550,7 @@ void Tracer::trace(TracingEngine *theEngine)
 
     engine = theEngine;
 
-#if HAVE_THREADS
-    //Ensure that thread support is running
-    if (!Glib::thread_supported())
-        Glib::thread_init();
-
-    //Create our thread and run it
-    Glib::Thread::create(
-        sigc::mem_fun(*this, &Tracer::traceThread), false);
-#else
     traceThread();
-#endif
-
 }
 
 

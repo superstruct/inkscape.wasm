@@ -16,7 +16,6 @@
 #include "composite.h"
 
 #include "attributes.h"
-#include "helper-fns.h"
 
 #include "display/nr-filter.h"
 #include "display/nr-filter-composite.h"
@@ -24,6 +23,8 @@
 #include "object/sp-filter.h"
 
 #include "svg/svg.h"
+
+#include "util/numeric/converters.h"
 
 #include "xml/repr.h"
 
@@ -90,26 +91,9 @@ sp_feComposite_read_operator(gchar const *value) {
     	return COMPOSITE_XOR;
     } else if (strcmp(value, "arithmetic") == 0) {
     	return COMPOSITE_ARITHMETIC;
-    }
-#ifdef WITH_CSSCOMPOSITE
-      else if (strcmp(value, "clear") == 0) {
-    	return COMPOSITE_CLEAR;
-    } else if (strcmp(value, "copy") == 0) {
-    	return COMPOSITE_COPY;
-    } else if (strcmp(value, "destination") == 0) {
-    	return COMPOSITE_DESTINATION;
-    } else if (strcmp(value, "destination-over") == 0) {
-    	return COMPOSITE_DESTINATION_OVER;
-    } else if (strcmp(value, "destination-in") == 0) {
-    	return COMPOSITE_DESTINATION_IN;
-    } else if (strcmp(value, "destination-out") == 0) {
-    	return COMPOSITE_DESTINATION_OUT;
-    } else if (strcmp(value, "destination-atop") == 0) {
-    	return COMPOSITE_DESTINATION_ATOP;
     } else if (strcmp(value, "lighter") == 0) {
     	return COMPOSITE_LIGHTER;
     }
-#endif
     std::cout << "Inkscape::Filters::FilterCompositeOperator: Unimplemented operator: " << value << std::endl;
 
     return COMPOSITE_DEFAULT;
@@ -134,7 +118,7 @@ void SPFeComposite::set(SPAttr key, gchar const *value) {
             break;
 
         case SPAttr::K1:
-            k_n = value ? helperfns_read_number(value) : 0;
+            k_n = value ? Inkscape::Util::read_number(value) : 0;
             if (k_n != this->k1) {
                 this->k1 = k_n;
                 if (this->composite_operator == COMPOSITE_ARITHMETIC)
@@ -143,7 +127,7 @@ void SPFeComposite::set(SPAttr key, gchar const *value) {
             break;
 
         case SPAttr::K2:
-            k_n = value ? helperfns_read_number(value) : 0;
+            k_n = value ? Inkscape::Util::read_number(value) : 0;
             if (k_n != this->k2) {
                 this->k2 = k_n;
                 if (this->composite_operator == COMPOSITE_ARITHMETIC)
@@ -152,7 +136,7 @@ void SPFeComposite::set(SPAttr key, gchar const *value) {
             break;
 
         case SPAttr::K3:
-            k_n = value ? helperfns_read_number(value) : 0;
+            k_n = value ? Inkscape::Util::read_number(value) : 0;
             if (k_n != this->k3) {
                 this->k3 = k_n;
                 if (this->composite_operator == COMPOSITE_ARITHMETIC)
@@ -161,7 +145,7 @@ void SPFeComposite::set(SPAttr key, gchar const *value) {
             break;
 
         case SPAttr::K4:
-            k_n = value ? helperfns_read_number(value) : 0;
+            k_n = value ? Inkscape::Util::read_number(value) : 0;
             if (k_n != this->k4) {
                 this->k4 = k_n;
                 if (this->composite_operator == COMPOSITE_ARITHMETIC)
@@ -260,25 +244,8 @@ Inkscape::XML::Node* SPFeComposite::write(Inkscape::XML::Document *doc, Inkscape
             comp_op = "xor"; break;
         case COMPOSITE_ARITHMETIC:
             comp_op = "arithmetic"; break;
-#ifdef WITH_CSSCOMPOSITE
-        // New CSS operators
-        case COMPOSITE_CLEAR:
-            comp_op = "clear"; break;
-        case COMPOSITE_COPY:
-            comp_op = "copy"; break;
-        case COMPOSITE_DESTINATION:
-            comp_op = "destination"; break;
-        case COMPOSITE_DESTINATION_OVER:
-            comp_op = "destination-over"; break;
-        case COMPOSITE_DESTINATION_IN:
-            comp_op = "destination-in"; break;
-        case COMPOSITE_DESTINATION_OUT:
-            comp_op = "destination-out"; break;
-        case COMPOSITE_DESTINATION_ATOP:
-            comp_op = "destination-atop"; break;
         case COMPOSITE_LIGHTER:
             comp_op = "lighter"; break;
-#endif
         default:
             comp_op = nullptr;
     }
@@ -286,10 +253,10 @@ Inkscape::XML::Node* SPFeComposite::write(Inkscape::XML::Document *doc, Inkscape
     repr->setAttribute("operator", comp_op);
 
     if (this->composite_operator == COMPOSITE_ARITHMETIC) {
-        sp_repr_set_svg_double(repr, "k1", this->k1);
-        sp_repr_set_svg_double(repr, "k2", this->k2);
-        sp_repr_set_svg_double(repr, "k3", this->k3);
-        sp_repr_set_svg_double(repr, "k4", this->k4);
+        repr->setAttributeSvgDouble("k1", this->k1);
+        repr->setAttributeSvgDouble("k2", this->k2);
+        repr->setAttributeSvgDouble("k3", this->k3);
+        repr->setAttributeSvgDouble("k4", this->k4);
     } else {
         repr->removeAttribute("k1");
         repr->removeAttribute("k2");

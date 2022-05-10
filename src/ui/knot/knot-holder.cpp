@@ -21,7 +21,6 @@
 #include "document.h"
 #include "knot-holder-entity.h"
 #include "knot.h"
-#include "verbs.h"
 
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject.h"
@@ -35,15 +34,18 @@
 #include "object/sp-shape.h"
 #include "object/sp-spiral.h"
 #include "object/sp-star.h"
+#include "object/sp-marker.h"
 #include "style.h"
 
+#include "ui/icon-names.h"
 #include "ui/shape-editor.h"
-#include "ui/tools-switch.h"
 #include "ui/tools/arc-tool.h"
 #include "ui/tools/node-tool.h"
 #include "ui/tools/rect-tool.h"
 #include "ui/tools/spiral-tool.h"
 #include "ui/tools/tweak-tool.h"
+
+#include "display/control/snap-indicator.h"
 
 // TODO due to internal breakage in glibmm headers, this must be last:
 #include <glibmm/i18n.h>
@@ -106,11 +108,25 @@ bool KnotHolder::knot_mouseover() const {
     for (auto i : entity) {
         const SPKnot *knot = i->knot;
 
-        if (knot && (knot->flags & SP_KNOT_MOUSEOVER)) {
+        if (knot && knot->is_mouseover()) {
             return true;
         }
     }
 
+    return false;
+}
+
+/**
+ * Returns true if at least one of the KnotHolderEntities is selected
+ */
+bool KnotHolder::knot_selected() const {
+    for (auto i : entity) {
+        const SPKnot *knot = i->knot;
+
+        if (knot && knot->is_selected()) {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -125,7 +141,7 @@ KnotHolder::knot_mousedown_handler(SPKnot *knot, guint state)
             e->knot->selectKnot(false);
         }
         if (e->knot == knot) {
-            if (!(e->knot->flags & SP_KNOT_SELECTED) || !(state & GDK_SHIFT_MASK)){
+            if (!(e->knot->is_selected()) || !(state & GDK_SHIFT_MASK)){
                 e->knot->selectKnot(true);
             } else {
                 e->knot->selectKnot(false);
@@ -154,26 +170,28 @@ KnotHolder::knot_clicked_handler(SPKnot *knot, guint state)
 
     this->update_knots();
 
-    unsigned int object_verb = SP_VERB_NONE;
+    Glib::ustring icon_name;
 
     // TODO extract duplicated blocks;
     if (dynamic_cast<SPRect *>(saved_item)) {
-        object_verb = SP_VERB_CONTEXT_RECT;
+        icon_name = INKSCAPE_ICON("draw-rectangle");
     } else if (dynamic_cast<SPBox3D *>(saved_item)) {
-        object_verb = SP_VERB_CONTEXT_3DBOX;
+        icon_name = INKSCAPE_ICON("draw-cuboid");
     } else if (dynamic_cast<SPGenericEllipse *>(saved_item)) {
-        object_verb = SP_VERB_CONTEXT_ARC;
+        icon_name = INKSCAPE_ICON("draw-ellipse");
     } else if (dynamic_cast<SPStar *>(saved_item)) {
-        object_verb = SP_VERB_CONTEXT_STAR;
+        icon_name = INKSCAPE_ICON("draw-polygon-star");
     } else if (dynamic_cast<SPSpiral *>(saved_item)) {
-        object_verb = SP_VERB_CONTEXT_SPIRAL;
+        icon_name = INKSCAPE_ICON("draw-spiral");
+    } else if (dynamic_cast<SPMarker *>(saved_item)) {
+        icon_name = INKSCAPE_ICON("tool-pointer");
     } else {
         SPOffset *offset = dynamic_cast<SPOffset *>(saved_item);
         if (offset) {
             if (offset->sourceHref) {
-                object_verb = SP_VERB_SELECTION_LINKED_OFFSET;
+                icon_name = INKSCAPE_ICON("path-offset-linked");
             } else {
-                object_verb = SP_VERB_SELECTION_DYNAMIC_OFFSET;
+                icon_name = INKSCAPE_ICON("path-offset-dynamic");
             }
         }
     }
@@ -182,11 +200,7 @@ KnotHolder::knot_clicked_handler(SPKnot *knot, guint state)
 
     if (saved_item) { //increasingly aggressive sanity checks
        if (saved_item->document) {
-            // enum is unsigned so can't be less than SP_VERB_INVALID
-            if (object_verb <= SP_VERB_LAST) {
-                DocumentUndo::done(saved_item->document, object_verb,
-                                   _("Change handle"));
-            }
+           DocumentUndo::done(saved_item->document, _("Change handle"), icon_name);
        }
     } // else { abort(); }
 }
@@ -195,7 +209,7 @@ void
 KnotHolder::transform_selected(Geom::Affine transform){
     for (auto & i : entity) {
         SPKnot *knot = i->knot;
-        if (knot->flags & SP_KNOT_SELECTED) {
+        if (knot->is_selected()) {
             knot_moved_handler(knot, knot->pos * transform , 0);
             knot->selectKnot(true);
         }
@@ -212,7 +226,7 @@ KnotHolder::unselect_knots(){
                 KnotHolder * knotholder = shape_editor->knotholder;
                 if (knotholder) {
                     for (auto e : knotholder->entity) {
-                        if (e->knot->flags & SP_KNOT_SELECTED) {
+                        if (e->knot->is_selected()) {
                             e->knot->selectKnot(false);
                         }
                     }
@@ -252,13 +266,14 @@ void
 KnotHolder::knot_ungrabbed_handler(SPKnot *knot, guint state)
 {
     this->dragging = false;
+    desktop->snapindicator->remove_snaptarget();
 
     if (this->released) {
         this->released(this->item);
     } else {
         // if a point is dragged while not selected, it should select itself,
         // even if it was just unselected in the mousedown event handler.
-        if (!(knot->flags & SP_KNOT_SELECTED)) {
+        if (!(knot->is_selected())) {
             knot->selectKnot(true);
         } else {
             for(auto e : this->entity) {
@@ -296,30 +311,32 @@ KnotHolder::knot_ungrabbed_handler(SPKnot *knot, guint state)
             filter->updateRepr();
         }
 
-        unsigned int object_verb = SP_VERB_NONE;
+        Glib::ustring icon_name;
 
-        // TODO extract duplicated blocks:
+        // TODO extract duplicated blocks;
         if (dynamic_cast<SPRect *>(object)) {
-            object_verb = SP_VERB_CONTEXT_RECT;
+            icon_name = INKSCAPE_ICON("draw-rectangle");
         } else if (dynamic_cast<SPBox3D *>(object)) {
-            object_verb = SP_VERB_CONTEXT_3DBOX;
+            icon_name = INKSCAPE_ICON("draw-cuboid");
         } else if (dynamic_cast<SPGenericEllipse *>(object)) {
-            object_verb = SP_VERB_CONTEXT_ARC;
+            icon_name = INKSCAPE_ICON("draw-ellipse");
         } else if (dynamic_cast<SPStar *>(object)) {
-            object_verb = SP_VERB_CONTEXT_STAR;
+            icon_name = INKSCAPE_ICON("draw-polygon-star");
         } else if (dynamic_cast<SPSpiral *>(object)) {
-            object_verb = SP_VERB_CONTEXT_SPIRAL;
+            icon_name = INKSCAPE_ICON("draw-spiral");
+        } else if (dynamic_cast<SPMarker *>(object)) {
+            icon_name = INKSCAPE_ICON("tool-pointer");
         } else {
             SPOffset *offset = dynamic_cast<SPOffset *>(object);
             if (offset) {
                 if (offset->sourceHref) {
-                    object_verb = SP_VERB_SELECTION_LINKED_OFFSET;
+                    icon_name = INKSCAPE_ICON("path-offset-linked");
                 } else {
-                    object_verb = SP_VERB_SELECTION_DYNAMIC_OFFSET;
+                    icon_name = INKSCAPE_ICON("path-offset-dynamic");
                 }
             }
         }
-        DocumentUndo::done(object->document, object_verb, _("Move handle"));
+        DocumentUndo::done(object->document, _("Move handle"), icon_name);
     }
 }
 
@@ -412,16 +429,18 @@ void KnotHolder::add_hatch_knotholder()
 }
 
 void KnotHolder::add_filter_knotholder() {
-    if (item->style->filter.set && !item->style->getFilter()->auto_region) {
-        FilterKnotHolderEntity *entity_tl = new FilterKnotHolderEntity(true);
-        FilterKnotHolderEntity *entity_br = new FilterKnotHolderEntity(false);
-        entity_tl->create(desktop, item, this, Inkscape::CANVAS_ITEM_CTRL_TYPE_POINT, "Filter:TopLeft",
-                          _("<b>Resize</b> the filter effect region"));
-        entity_br->create(desktop, item, this, Inkscape::CANVAS_ITEM_CTRL_TYPE_POINT, "Filter:BottomRight",
-                          _("<b>Resize</b> the filter effect region"));
-        entity.push_back(entity_tl);
-        entity.push_back(entity_br);
+    if (!item->style->filter.set || !item->style->getFilter() || item->style->getFilter()->auto_region) {
+        return;
     }
+
+    FilterKnotHolderEntity *entity_tl = new FilterKnotHolderEntity(true);
+    FilterKnotHolderEntity *entity_br = new FilterKnotHolderEntity(false);
+    entity_tl->create(desktop, item, this, Inkscape::CANVAS_ITEM_CTRL_TYPE_POINT, "Filter:TopLeft",
+                      _("<b>Resize</b> the filter effect region"));
+    entity_br->create(desktop, item, this, Inkscape::CANVAS_ITEM_CTRL_TYPE_POINT, "Filter:BottomRight",
+                      _("<b>Resize</b> the filter effect region"));
+    entity.push_back(entity_tl);
+    entity.push_back(entity_br);
 }
 
 /*

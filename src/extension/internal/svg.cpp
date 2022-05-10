@@ -18,10 +18,11 @@
 #include <gtkmm.h>
 
 #include <giomm/file.h>
-#include <giomm/file.h>
+#include <giomm/action.h>
 
 #include "document.h"
 #include "inkscape.h"
+#include "inkscape-application.h"
 #include "preferences.h"
 #include "extension/output.h"
 #include "extension/input.h"
@@ -252,6 +253,15 @@ static void remove_marker_context_paint (Inkscape::XML::Node *repr,
             marker_fixed_id += "_S" + stroke;
         }
 
+        {
+            // Replace characters from color value that are invalid in ids
+            gchar *normalized_id = g_strdup(marker_fixed_id.c_str());
+            g_strdelimit(normalized_id, "#%", '-');
+            g_strdelimit(normalized_id, "(), \n\t\r", '.');
+            marker_fixed_id = normalized_id;
+            g_free(normalized_id);
+        }
+
         // See if a fixed marker already exists.
         // Could be more robust, assumes markers are direct children of <defs>.
         Inkscape::XML::Node* marker_fixed = sp_repr_lookup_child(defs, "id", marker_fixed_id.c_str());
@@ -370,6 +380,9 @@ static void insert_text_fallback( Inkscape::XML::Node *repr, const SPDocument *o
             }
 
             // We will keep this text node but replace all children.
+	    // Text object must be visible for the text calculatons to work
+	    bool was_hidden = text->isHidden();
+	    text->setHidden(false);
 
             // For text in a shape, We need to unset 'text-anchor' or SVG 1.1 fallback won't work.
             // Note 'text' here refers to original document while 'repr' refers to new document copy.
@@ -394,10 +407,8 @@ static void insert_text_fallback( Inkscape::XML::Node *repr, const SPDocument *o
             // For round-tripping, xml:space (or 'white-space:pre') must be set.
             repr->setAttribute("xml:space", "preserve");
 
-            double text_x = 0.0;
-            double text_y = 0.0;
-            sp_repr_get_double(repr, "x", &text_x);
-            sp_repr_get_double(repr, "y", &text_y);
+            double text_x = repr->getAttributeDouble("x", 0.0);
+            double text_y = repr->getAttributeDouble("y", 0.0);
             // std::cout << "text_x: " << text_x << " text_y: " << text_y << std::endl;
 
             // Loop over all lines in layout.
@@ -418,9 +429,6 @@ static void insert_text_fallback( Inkscape::XML::Node *repr, const SPDocument *o
                 Geom::Point line_anchor_point = text->layout.characterAnchorPoint(it);
                 double line_x = line_anchor_point[Geom::X];
                 double line_y = line_anchor_point[Geom::Y];
-                if (!text->is_horizontal()) {
-                    std::swap(line_x, line_y); // Anchor points rotated & y inverted in vertical layout.
-                }
 
                 // std::cout << "  line_anchor_point: " << line_anchor_point << std::endl;
                 if (line_tspan->childCount() == 0) {
@@ -429,19 +437,19 @@ static void insert_text_fallback( Inkscape::XML::Node *repr, const SPDocument *o
                         if (text->has_inline_size()) {
                             // We use text_x as this is the reference for 'text-anchor'
                             // (line_x is the start of the line which gives wrong position when 'text-anchor' not start).
-                            sp_repr_set_svg_double(line_tspan, "x", text_x);
+                            line_tspan->setAttributeSvgDouble("x", text_x);
                         } else {
                             // shape-inside (we don't have to worry about 'text-anchor').
-                            sp_repr_set_svg_double(line_tspan, "x", line_x);
+                            line_tspan->setAttributeSvgDouble("x", line_x);
                         }
-                        sp_repr_set_svg_double(line_tspan, "y", line_y); // FIXME: this will pick up the wrong end of counter-directional runs
+                        line_tspan->setAttributeSvgDouble("y", line_y); // FIXME: this will pick up the wrong end of counter-directional runs
                     } else {
                         // std::cout << "  vertical:   " << line_anchor_point[Geom::X] << " " << text_y << std::endl;
-                        sp_repr_set_svg_double(line_tspan, "x", line_x); // FIXME: this will pick up the wrong end of counter-directional runs
+                        line_tspan->setAttributeSvgDouble("x", line_x); // FIXME: this will pick up the wrong end of counter-directional runs
                         if (text->has_inline_size()) {
-                            sp_repr_set_svg_double(line_tspan, "y", text_y);
+                            line_tspan->setAttributeSvgDouble("y", text_y);
                         } else {
-                            sp_repr_set_svg_double(line_tspan, "y", line_y);
+                            line_tspan->setAttributeSvgDouble("y", line_y);
                         }
                     }
                 }
@@ -544,9 +552,9 @@ static void insert_text_fallback( Inkscape::XML::Node *repr, const SPDocument *o
                     // Set either 'x' or 'y' to force a new text chunk. To do: this really should
                     // be positioned at the end of the line (overhanging).
                     if (text->is_horizontal()) {
-                        sp_repr_set_svg_double(space_tspan, "y", line_y);
+                        space_tspan->setAttributeSvgDouble("y", line_y);
                     } else {
-                        sp_repr_set_svg_double(space_tspan, "x", line_x);
+                        space_tspan->setAttributeSvgDouble("x", line_x);
                     }
                     Inkscape::XML::Node *space = repr->document()->createTextNode(trailing_whitespace.c_str());
                     space_tspan->appendChild(space);
@@ -561,6 +569,7 @@ static void insert_text_fallback( Inkscape::XML::Node *repr, const SPDocument *o
                 repr->removeChild (i);
             }
 
+	    text->setHidden(was_hidden);
             return; // No need to look at children of <text>
         }
 
@@ -741,7 +750,7 @@ Svg::init()
         "<inkscape-extension xmlns=\"" INKSCAPE_EXTENSION_URI "\">\n"
             "<name>" N_("SVG Output Inkscape") "</name>\n"
             "<id>" SP_MODULE_KEY_OUTPUT_SVG_INKSCAPE "</id>\n"
-            "<output>\n"
+            "<output is_exported='true'>\n"
                 "<extension>.svg</extension>\n"
                 "<mimetype>image/x-inkscape-svg</mimetype>\n"
                 "<filetypename>" N_("Inkscape SVG (*.svg)") "</filetypename>\n"
@@ -755,7 +764,7 @@ Svg::init()
         "<inkscape-extension xmlns=\"" INKSCAPE_EXTENSION_URI "\">\n"
             "<name>" N_("SVG Output") "</name>\n"
             "<id>" SP_MODULE_KEY_OUTPUT_SVG "</id>\n"
-            "<output>\n"
+            "<output is_exported='true'>\n"
                 "<extension>.svg</extension>\n"
                 "<mimetype>image/svg+xml</mimetype>\n"
                 "<filetypename>" N_("Plain SVG (*.svg)") "</filetypename>\n"
@@ -784,6 +793,8 @@ Svg::init()
 SPDocument *
 Svg::open (Inkscape::Extension::Input *mod, const gchar *uri)
 {
+    g_assert(mod != nullptr);
+
     // This is only used at the end... but it should go here once uri stuff is fixed.
     auto file = Gio::File::create_for_commandline_arg(uri);
     const auto path = file->get_path();
@@ -820,8 +831,19 @@ Svg::open (Inkscape::Extension::Input *mod, const gchar *uri)
         prefs->setString("/dialogs/import/scale",           scale );
     }
 
+    bool import = prefs->getBool("/options/onimport", false);
+    bool import_pages = (import_mode_svg == "pages");
+    // Do we open a new svg instead of import?
+    if (uri && import && import_mode_svg == "new") {
+        prefs->setBool("/options/onimport", false); // set back to true in file_import
+        static auto gapp = InkscapeApplication::instance()->gtk_app();
+        auto action = gapp->lookup_action("file-open-window");
+        auto file_dnd = Glib::Variant<Glib::ustring>::create(uri);
+        action->activate(file_dnd);
+        return SPDocument::createNewDoc (nullptr, true, true);
+    }
     // Do we "import" as <image>?
-    if (prefs->getBool("/options/onimport", false) && import_mode_svg != "include") {
+    if (import && import_mode_svg != "include" && !import_pages) {
         // We import!
 
         // New wrapper document.
@@ -923,7 +945,13 @@ Svg::open (Inkscape::Extension::Input *mod, const gchar *uri)
     }
 
     SPDocument *doc = SPDocument::createNewDoc(uri, true);
-    // SPDocument *doc = SPDocument::createNewDoc(file->get_uri().c_str(), true);
+
+    // Convert single page docs into multi page mode, and visa-versa if
+    // we are importing. We never change the mode for opening.
+    if (doc && import) {
+        doc->setPages(import_pages);
+    }
+
     return doc;
 }
 

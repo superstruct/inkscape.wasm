@@ -59,6 +59,7 @@ public:
 
     Geom::OptRect bbox(Geom::Affine const &transform, SPItem::BBoxType type) const override;
     void print(SPPrintContext *ctx) override;
+    const char* typeName() const override;
     const char* displayName() const override;
     char* description() const override;
     Inkscape::DrawingItem* show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) override;
@@ -69,6 +70,9 @@ public:
 
     std::unique_ptr<SPCurve> get_curve() const;
     void refresh_if_outdated();
+private:
+    static Inkscape::Pixbuf *readImage(gchar const *href, gchar const *absref, gchar const *base, double svgdpi = 0);
+    static Inkscape::Pixbuf *getBrokenImage(double width, double height);
 };
 
 /* Return duplicate of curve or NULL */

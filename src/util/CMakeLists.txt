@@ -3,6 +3,8 @@
 set(util_SRC
 	expression-evaluator.cpp
 	share.cpp
+	paper.cpp
+	preview.cpp
 	units.cpp
 	ziptool.cpp
 
@@ -12,16 +14,20 @@ set(util_SRC
 	const_char_ptr.h
 	enums.h
 	expression-evaluator.h
-	find-last-if.h
 	fixed_point.h
 	format.h
 	forward-pointer-iterator.h
 	longest-common-suffix.h
+	pages-skeleton.h
+	paper.h
+	preview.h
 	reference.h
 	share.h
 	signal-blocker.h
+	trim.h
 	units.h
 	ziptool.h
+	numeric/converters.h
 )
 
 add_inkscape_lib(util_LIB "${util_SRC}")

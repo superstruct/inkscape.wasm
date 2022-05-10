@@ -28,7 +28,9 @@
 
 class GrDrag;
 class SPDesktop;
+class SPObject;
 class SPItem;
+class SPGroup;
 class KnotHolder;
 namespace Inkscape {
     class MessageContext;
@@ -45,7 +47,6 @@ namespace Tools {
 class ToolBase;
 
 gboolean sp_event_context_snap_watchdog_callback(gpointer data);
-void sp_event_context_discard_delayed_snap_event(ToolBase *ec);
 
 class DelayedSnapEvent {
 public:
@@ -135,34 +136,31 @@ void sp_event_context_snap_delay_handler(ToolBase *ec, gpointer const dse_item, 
 class ToolBase : public sigc::trackable
 {
 public:
-    ToolBase(std::string cursor_filename, bool uses_snap=true);
+    ToolBase(SPDesktop *desktop, std::string prefs_path, std::string cursor_filename, bool uses_snap = true);
 
     virtual ~ToolBase();
 
     ToolBase(const ToolBase&) = delete;
     ToolBase& operator=(const ToolBase&) = delete;
 
-    virtual void setup();
-    virtual void finish();
     virtual void set(const Inkscape::Preferences::Entry& val);
     virtual bool root_handler(GdkEvent *event);
     virtual bool item_handler(SPItem *item, GdkEvent *event);
+    virtual void menu_popup(GdkEvent *event, SPObject *obj = nullptr);
 
-    bool block_button(GdkEvent *event);
+    void set_on_buttons(GdkEvent *event);
+    bool are_buttons_1_and_3_on() const;
+    bool are_buttons_1_and_3_on(GdkEvent *event);
 
-    virtual const std::string& getPrefsPath() = 0;
+    std::string getPrefsPath() { return _prefs_path; };
     void enableSelectionCue (bool enable=true);
-    void enableGrDrag (bool enable=true);
-    bool deleteSelectedDrag(bool just_one);
 
     Inkscape::MessageContext *defaultMessageContext() const {
         return message_context.get();
     }
 
-    GrDrag *get_drag () { return _grdrag; }
-
-    void setDesktop(SPDesktop *desktop_in) { desktop = desktop_in; }
-    SPDesktop *getDesktop() { return desktop; }
+    SPDesktop *getDesktop() { return _desktop; }
+    SPGroup *currentLayer() const;
 
     // Commonly used CanvasItemCatchall grab/ungrab.
     void grabCanvasEvents(Gdk::EventMask mask =
@@ -191,10 +189,14 @@ public:
         ToolBase * const ec;
     };
 
-// private:
+private:
     Inkscape::Preferences::Observer *pref_observer = nullptr;
-    Glib::RefPtr<Gdk::Cursor> cursor;
-    std::string cursor_filename = "select.svg";
+    std::string _prefs_path;
+
+protected:
+    Glib::RefPtr<Gdk::Cursor> _cursor;
+    std::string _cursor_filename = "select.svg";
+    std::string _cursor_default = "select.svg";
 
     gint xp = 0;           ///< where drag started
     gint yp = 0;           ///< where drag started
@@ -206,6 +208,8 @@ public:
     SPItem *item_to_select = nullptr; ///< the item where mouse_press occurred, to
                                       ///< be selected if this is a click not drag
 
+    Geom::Point setup_for_drag_start(GdkEvent *ev);
+
 private:
     enum
     {
@@ -213,17 +217,23 @@ private:
         PANNING_SPACE_BUTTON1 = 1, // TODO is this mode relevant?
         PANNING_BUTTON2 = 2,       //
         PANNING_BUTTON3 = 3,       //
-        PANNING_SPACE = 4,
+        PANNING_SPACE = 4
     } panning = PANNING_NONE;
 
+    bool rotating = false;
+    double start_angle, current_angle;
+
 public:
+    gint start_root_handler(GdkEvent *event);
+    gint tool_root_handler(GdkEvent *event);
+    gint start_item_handler(SPItem *item, GdkEvent *event);
+    gint virtual_item_handler(SPItem *item, GdkEvent *event);
+
     /// True if we're panning with any method (space bar, middle-mouse, right-mouse+Ctrl)
     bool is_panning() const { return panning != 0; }
 
     /// True if we're panning with the space bar
     bool is_space_panning() const { return panning == PANNING_SPACE || panning == PANNING_SPACE_BUTTON1; }
-
-    bool rotating_mode = false;;
 
     std::unique_ptr<Inkscape::MessageContext> message_context;
     Inkscape::SelCue *_selcue = nullptr;
@@ -237,18 +247,26 @@ public:
     bool _uses_snap = false;
     DelayedSnapEvent *_delayed_snap_event = nullptr;
 
-// private:
-    void sp_event_context_update_cursor();
+    void discard_delayed_snap_event();
+    void set_cursor(std::string filename);
+    void use_cursor(Glib::RefPtr<Gdk::Cursor> cursor);
+    Glib::RefPtr<Gdk::Cursor> get_cursor(Glib::RefPtr<Gdk::Window> window, std::string filename);
+    void use_tool_cursor();
+
+    void enableGrDrag(bool enable = true);
+    bool deleteSelectedDrag(bool just_one);
+    bool hasGradientDrag() const;
+    GrDrag *get_drag() { return _grdrag; }
 
 protected:
     bool sp_event_context_knot_mouseover() const;
 
     void set_high_motion_precision(bool high_precision = true);
 
-    void forced_redraws_start(int count, bool reset = false);
-    void forced_redraws_stop();
+    int gobble_key_events(guint keyval, guint mask) const;
+    void gobble_motion_events(guint mask) const;
 
-    SPDesktop *desktop = nullptr;
+    SPDesktop *_desktop = nullptr;
 
 private:
 
@@ -257,15 +275,8 @@ private:
 
 void sp_event_context_read(ToolBase *ec, gchar const *key);
 
-gint sp_event_context_root_handler(ToolBase *ec, GdkEvent *event);
-gint sp_event_context_virtual_root_handler(ToolBase *ec, GdkEvent *event);
-gint sp_event_context_item_handler(ToolBase *ec, SPItem *item, GdkEvent *event);
-gint sp_event_context_virtual_item_handler(ToolBase *ec, SPItem *item, GdkEvent *event);
 
 void sp_event_root_menu_popup(SPDesktop *desktop, SPItem *item, GdkEvent *event);
-
-gint gobble_key_events(guint keyval, gint mask);
-gint gobble_motion_events(gint mask);
 
 void sp_event_show_modifier_tip(Inkscape::MessageContext *message_context, GdkEvent *event,
                                 gchar const *ctrl_tip, gchar const *shift_tip, gchar const *alt_tip);

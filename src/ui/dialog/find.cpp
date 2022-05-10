@@ -21,10 +21,10 @@
 #include "document-undo.h"
 #include "document.h"
 #include "inkscape.h"
+#include "layer-manager.h"
 #include "message-stack.h"
 #include "selection-chemistry.h"
 #include "text-editing.h"
-#include "verbs.h"
 
 #include "object/sp-defs.h"
 #include "object/sp-ellipse.h"
@@ -44,6 +44,7 @@
 #include "object/sp-tspan.h"
 #include "object/sp-use.h"
 
+#include "ui/icon-names.h"
 #include "ui/dialog-events.h"
 
 #include "xml/attribute-record.h"
@@ -55,7 +56,7 @@ namespace UI {
 namespace Dialog {
 
 Find::Find()
-    : DialogBase("/dialogs/find", SP_VERB_DIALOG_FIND),
+    : DialogBase("/dialogs/find", "Find"),
 
       entry_find(_("F_ind:"), _("Find objects by their content or properties (exact or partial match)")),
       entry_replace(_("R_eplace:"), _("Replace match with this value")),
@@ -359,27 +360,9 @@ Find::Find()
     entry_find.getEntry()->grab_focus();
 }
 
-Find::~Find()
+void Find::desktopReplaced()
 {
-    selectChangedConn.disconnect();
-}
-
-void Find::update()
-{
-    if (!_app) {
-        std::cerr << "Find::update(): _app is null" << std::endl;
-        return;
-    }
-
-    SPDesktop *desktop = getDesktop();
-    selectChangedConn.disconnect();
-
-    if (!desktop)
-        return;
-
-    auto selection = desktop->getSelection();
-
-    if (selection) {
+    if (auto selection = getSelection()) {
         SPItem *item = selection->singleItem();
         if (item && entry_find.getEntry()->get_text_length() == 0) {
             Glib::ustring str = sp_te_get_string_multiline(item);
@@ -387,12 +370,10 @@ void Find::update()
                 entry_find.getEntry()->set_text(str);
             }
         }
-
-        selectChangedConn = selection->connectChanged(sigc::hide(sigc::mem_fun(*this, &Find::onSelectionChange)));
     }
 }
 
-void Find::onSelectionChange()
+void Find::selectionChanged(Selection *selection)
 {
     if (!blocked) {
         status.set_text("");
@@ -407,6 +388,7 @@ Glib::ustring Find::find_replace(const gchar *str, const gchar *find, const gcha
 {
     Glib::ustring ustr = str;
     Glib::ustring ufind = find;
+    gsize replace_length = Glib::ustring(replace).length();
     if (!casematch) {
         ufind = ufind.lowercase();
     }
@@ -417,7 +399,7 @@ Glib::ustring Find::find_replace(const gchar *str, const gchar *find, const gcha
             return ustr;
         }
         // Start the next search after the last replace character to avoid infinite loops (replace "a" with "aaa" etc)
-        n = find_strcmp_pos(ustr.c_str(), ufind.c_str(), exact, casematch, n + strlen(replace) + 1);
+        n = find_strcmp_pos(ustr.c_str(), ufind.c_str(), exact, casematch, n + replace_length);
     }
     return ustr;
 }
@@ -496,19 +478,17 @@ bool Find::item_text_match (SPItem *item, const gchar *find, bool exact, bool ca
                 return found;
             }
 
-            gchar* replace_text  = g_strdup(entry_replace.getEntry()->get_text().c_str());
+            Glib::ustring replace = entry_replace.getEntry()->get_text();
             gsize n = find_strcmp_pos(item_text.c_str(), ufind.c_str(), exact, casematch);
             static Inkscape::Text::Layout::iterator _begin_w;
             static Inkscape::Text::Layout::iterator _end_w;
             while (n != std::string::npos) {
                 _begin_w = layout->charIndexToIterator(n);
-                _end_w = layout->charIndexToIterator(n + strlen(find));
-                sp_te_replace(item, _begin_w, _end_w, replace_text);
+                _end_w = layout->charIndexToIterator(n + ufind.length());
+                sp_te_replace(item, _begin_w, _end_w, replace.c_str());
                 item_text = sp_te_get_string_multiline (item);
-                n = find_strcmp_pos(item_text.c_str(), ufind.c_str(), exact, casematch, n + strlen(replace_text) + 1);
+                n = find_strcmp_pos(item_text.c_str(), ufind.c_str(), exact, casematch, n + replace.length());
             }
-
-            g_free(replace_text);
         }
 
         return found;
@@ -865,7 +845,7 @@ bool Find::item_type_match (SPItem *item)
         return (all || check_texts.get_active());
 
     } else if (dynamic_cast<SPGroup *>(item) &&
-               !getDesktop()->isLayer(item)) { // never select layers!
+               !getDesktop()->layerManager().isLayer(item)) { // never select layers!
         return (all || check_groups.get_active());
 
     } else if (dynamic_cast<SPUse *>(item)) {
@@ -913,11 +893,10 @@ std::vector<SPItem*> &Find::all_items (SPObject *r, std::vector<SPItem*> &l, boo
         return l; // we're not interested in metadata
     }
 
-    auto desktop = dynamic_cast<SPDesktop *>(_app->get_active_view());
-
+    auto desktop = getDesktop();
     for (auto& child: r->children) {
         SPItem *item = dynamic_cast<SPItem *>(&child);
-        if (item && !child.cloned && !desktop->isLayer(item)) {
+        if (item && !child.cloned && !desktop->layerManager().isLayer(item)) {
             if ((hidden || !desktop->itemIsHidden(item)) && (locked || !item->isLocked())) {
                 l.insert(l.begin(),(SPItem*)&child);
             }
@@ -929,14 +908,13 @@ std::vector<SPItem*> &Find::all_items (SPObject *r, std::vector<SPItem*> &l, boo
 
 std::vector<SPItem*> &Find::all_selection_items (Inkscape::Selection *s, std::vector<SPItem*> &l, SPObject *ancestor, bool hidden, bool locked)
 {
-    auto desktop = dynamic_cast<SPDesktop *>(_app->get_active_view());
-
-    auto itemlist= s->items();
+    auto desktop = getDesktop();
+    auto itemlist = s->items();
     for (auto i=boost::rbegin(itemlist); boost::rend(itemlist) != i; ++i) {
         SPObject *obj = *i;
         SPItem *item = dynamic_cast<SPItem *>(obj);
         g_assert(item != nullptr);
-        if (item && !item->cloned && !desktop->isLayer(item)) {
+        if (item && !item->cloned && !desktop->layerManager().isLayer(item)) {
             if (!ancestor || ancestor->isAncestorOf(item)) {
                 if ((hidden || !desktop->itemIsHidden(item)) && (locked || !item->isLocked())) {
                     l.push_back(*i);
@@ -980,8 +958,7 @@ void Find::onReplace()
 
 void Find::onAction()
 {
-    auto desktop = dynamic_cast<SPDesktop *>(_app->get_active_view());
-
+    auto desktop = getDesktop();
     bool hidden = check_include_hidden.get_active();
     bool locked = check_include_locked.get_active();
     bool exact = check_exact_match.get_active();
@@ -991,13 +968,13 @@ void Find::onAction()
     std::vector<SPItem*> l;
     if (check_scope_selection.get_active()) {
         if (check_scope_layer.get_active()) {
-            l = all_selection_items (desktop->selection, l, desktop->currentLayer(), hidden, locked);
+            l = all_selection_items (desktop->selection, l, desktop->layerManager().currentLayer(), hidden, locked);
         } else {
             l = all_selection_items (desktop->selection, l, nullptr, hidden, locked);
         }
     } else {
         if (check_scope_layer.get_active()) {
-            l = all_items (desktop->currentLayer(), l, hidden, locked);
+            l = all_items (desktop->layerManager().currentLayer(), l, hidden, locked);
         } else {
             l = all_items(desktop->getDocument()->getRoot(), l, hidden, locked);
         }
@@ -1034,7 +1011,7 @@ void Find::onAction()
         scroll_to_show_item(desktop, item);
 
         if (_action_replace) {
-            DocumentUndo::done(desktop->getDocument(), SP_VERB_CONTEXT_TEXT, _("Replace text or property"));
+            DocumentUndo::done(desktop->getDocument(), _("Replace text or property"), INKSCAPE_ICON("draw-text"));
         }
 
     } else {

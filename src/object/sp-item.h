@@ -27,11 +27,10 @@
 #include <vector>
 
 #include "sp-object.h"
-#include "snap-preferences.h"
-#include "snap-candidate.h"
 
 #include "xml/repr.h"
 
+class SPGroup;
 class SPClipPath;
 class SPClipPathReference;
 class SPMask;
@@ -46,6 +45,8 @@ namespace Inkscape {
 class Drawing;
 class DrawingItem;
 class URIReference;
+class SnapCandidatePoint;
+class SnapPreferences;
 
 namespace UI {
 namespace View {
@@ -182,12 +183,10 @@ public:
         return sensitive;
     };
 
+    void setHighlight(guint32 color);
     bool isHighlightSet() const;
-    guint32 highlight_color() const;
+    virtual guint32 highlight_color() const;
 
-    void setHighlightColor(guint32 color);
-
-    void unsetHighlightColor();
     //====================
 
     bool isEvaluated() const;
@@ -228,6 +227,8 @@ public:
     bool lowerOne();
     void raiseToTop();
     void lowerToBottom();
+
+    SPGroup *getParentGroup() const;
 
     /**
      * Move this SPItem into or after another SPItem in the doc.
@@ -275,6 +276,15 @@ public:
 
     Geom::OptRect documentBounds(BBoxType type) const;
     Geom::OptRect documentPreferredBounds() const;
+
+    /**
+     * Get an exact geometric shape representing the visual bounds of the item in the document
+     * coordinates. This is different than a simple bounding rectangle aligned to the coordinate axes:
+     * the returned pathvector may effectively describe any shape and coincides with an appropriately
+     * transformed path-vector for paths. Even for rectangular items such as SPImage, the bounds may be
+     * a parallelogram resulting from transforming the bounding rectangle by an affine transformation.
+     */
+    virtual std::optional<Geom::PathVector> documentExactBounds() const;
 
     /**
      * Get item's geometric bbox in desktop coordinate system.
@@ -348,6 +358,12 @@ public:
                                 PaintServerType type = GRADIENT);
 
     /**
+     * Checks for visual collision with another item
+     */
+    bool collidesWith(Geom::PathVector const &shape) const;
+    bool collidesWith(SPItem const &other) const;
+
+    /**
      * Set a new transform on an object.
      *
      * Compensate for stroke scaling and gradient/pattern fill transform, if
@@ -389,7 +405,7 @@ public:
      */
     Geom::Affine dt2i_affine() const;
 
-    char *_highlightColor;
+    guint32 _highlightColor;
 
 private:
     enum EvaluatedStatus
@@ -420,7 +436,8 @@ public:
 
 	virtual Geom::OptRect bbox(Geom::Affine const &transform, SPItem::BBoxType type) const;
 	virtual void print(SPPrintContext *ctx);
-    virtual const char* displayName() const;
+        virtual const char* typeName() const;
+        virtual const char* displayName() const;
 	virtual char* description() const;
 	virtual Inkscape::DrawingItem* show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags);
 	virtual void hide(unsigned int key);

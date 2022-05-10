@@ -14,21 +14,6 @@
  */
 
 #include "styledialog.h"
-#include "attribute-rel-svg.h"
-#include "attributes.h"
-#include "document-undo.h"
-#include "inkscape.h"
-#include "io/resource.h"
-#include "selection.h"
-#include "style-internal.h"
-#include "style.h"
-#include "svg/svg-color.h"
-#include "ui/icon-loader.h"
-#include "ui/widget/iconrenderer.h"
-#include "verbs.h"
-#include "xml/attribute-record.h"
-#include "xml/node-observer.h"
-#include "xml/sp-css-attr.h"
 
 #include <map>
 #include <regex>
@@ -37,19 +22,28 @@
 #include <gdk/gdkkeysyms.h>
 #include <glibmm/i18n.h>
 
+#include "attribute-rel-svg.h"
+#include "attributes.h"
+#include "document-undo.h"
+#include "inkscape.h"
+#include "io/resource.h"
+#include "selection.h"
+#include "style-internal.h"
+#include "style.h"
+
+#include "svg/svg-color.h"
+#include "ui/icon-loader.h"
+#include "ui/widget/iconrenderer.h"
+#include "util/trim.h"
+#include "xml/attribute-record.h"
+#include "xml/node-observer.h"
+#include "xml/sp-css-attr.h"
+
 // G_MESSAGES_DEBUG=DEBUG_STYLEDIALOG  gdb ./inkscape
 // #define DEBUG_STYLEDIALOG
 // #define G_LOG_DOMAIN "STYLEDIALOG"
 
 using Inkscape::DocumentUndo;
-
-/**
- * This macro is used to remove spaces around selectors or any strings when
- * parsing is done to update XML style element or row labels in this dialog.
- */
-#define REMOVE_SPACES(x)                                                                                               \
-    x.erase(0, x.find_first_not_of(' '));                                                                              \
-    x.erase(x.find_last_not_of(' ') + 1);
 
 namespace Inkscape {
 
@@ -164,14 +158,6 @@ class StyleDialog::NodeWatcher : public Inkscape::XML::NodeObserver {
     {
             _styledialog->_nodeRemoved(child);
     }
-    /*     void notifyContentChanged(Inkscape::XML::Node &node,
-                                          Inkscape::Util::ptr_shared old_content,
-                                          Inkscape::Util::ptr_shared new_content) override{
-            if ( _styledialog && _repr && _textNode == node) {
-                _styledialog->_stylesheetChanged( node );
-            }
-        };
-     */
     void notifyAttributeChanged(Inkscape::XML::Node &node, GQuark qname, Util::ptr_shared /*old_value*/,
                                 Util::ptr_shared /*new_value*/) override
     {
@@ -189,11 +175,17 @@ class StyleDialog::NodeWatcher : public Inkscape::XML::NodeObserver {
 
 void StyleDialog::_nodeAdded(Inkscape::XML::Node &node)
 {
+    if (!getShowing()) {
+        return;
+    }
     readStyleElement();
 }
 
 void StyleDialog::_nodeRemoved(Inkscape::XML::Node &repr)
 {
+    if (!getShowing()) {
+        return;
+    }
     if (_textNode == &repr) {
         _textNode = nullptr;
     }
@@ -203,15 +195,12 @@ void StyleDialog::_nodeRemoved(Inkscape::XML::Node &repr)
 
 void StyleDialog::_nodeChanged(Inkscape::XML::Node &object)
 {
+    if (!getShowing()) {
+        return;
+    }
     g_debug("StyleDialog::_nodeChanged");
     readStyleElement();
 }
-
-/* void
-StyleDialog::_stylesheetChanged( Inkscape::XML::Node &repr ) {
-    std::cout << "Style tag modified" << std::endl;
-    readStyleElement();
-} */
 
 /**
  * Constructor
@@ -220,10 +209,10 @@ StyleDialog::_stylesheetChanged( Inkscape::XML::Node &repr ) {
  * Any addition/deletion of the selectors updates XML style element accordingly.
  */
 StyleDialog::StyleDialog()
-    : DialogBase("/dialogs/style", SP_VERB_DIALOG_STYLE)
+    : DialogBase("/dialogs/style", "Style")
     , _updating(false)
     , _textNode(nullptr)
-    , _scroolpos(0)
+    , _scrollpos(0)
     , _deleted_pos(0)
     , _deletion(false)
 {
@@ -238,37 +227,41 @@ StyleDialog::StyleDialog()
     _styleBox.set_orientation(Gtk::ORIENTATION_VERTICAL);
     _styleBox.set_valign(Gtk::ALIGN_START);
     _scrolledWindow.add(_styleBox);
+    _scrolledWindow.set_overlay_scrolling(false);
     _vadj = _scrolledWindow.get_vadjustment();
-    _vadj->signal_value_changed().connect(sigc::mem_fun(*this, &StyleDialog::_vscrool));
+    _vadj->signal_value_changed().connect(sigc::mem_fun(*this, &StyleDialog::_vscroll));
     _mainBox.set_orientation(Gtk::ORIENTATION_VERTICAL);
 
     pack_start(_mainBox, Gtk::PACK_EXPAND_WIDGET);
 }
 
-void StyleDialog::_vscrool()
+StyleDialog::~StyleDialog()
 {
-    if (!_scroollock) {
-        _scroolpos = _vadj->get_value();
+    removeObservers();
+}
+
+void StyleDialog::_vscroll()
+{
+    if (!_scrollock) {
+        _scrollpos = _vadj->get_value();
     } else {
-        _vadj->set_value(_scroolpos);
-        _scroollock = false;
+        _vadj->set_value(_scrollpos);
+        _scrollock = false;
     }
 }
 
 Glib::ustring StyleDialog::fixCSSSelectors(Glib::ustring selector)
 {
     g_debug("SelectorsDialog::fixCSSSelectors");
-    REMOVE_SPACES(selector);
+    Util::trim(selector);
     std::vector<Glib::ustring> tokens = Glib::Regex::split_simple("[,]+", selector);
-    Glib::ustring my_selector = selector + " {"; // Parsing fails sometimes without '{'. Fix me
-    CRSelector *cr_selector = cr_selector_parse_from_buf((guchar *)my_selector.c_str(), CR_UTF_8);
+    CRSelector *cr_selector = cr_selector_parse_from_buf((guchar const *)selector.c_str(), CR_UTF_8);
     for (auto token : tokens) {
-        REMOVE_SPACES(token);
+        Util::trim(token);
         std::vector<Glib::ustring> subtokens = Glib::Regex::split_simple("[ ]+", token);
         for (auto subtoken : subtokens) {
-            REMOVE_SPACES(subtoken);
-            Glib::ustring my_selector = subtoken + " {"; // Parsing fails sometimes without '{'. Fix me
-            CRSelector *cr_selector = cr_selector_parse_from_buf((guchar *)my_selector.c_str(), CR_UTF_8);
+            Util::trim(subtoken);
+            CRSelector *cr_selector = cr_selector_parse_from_buf((guchar const *)subtoken.c_str(), CR_UTF_8);
             gchar *selectorchar = reinterpret_cast<gchar *>(cr_selector_to_string(cr_selector));
             if (selectorchar) {
                 Glib::ustring toadd = Glib::ustring(selectorchar);
@@ -295,16 +288,6 @@ Glib::ustring StyleDialog::fixCSSSelectors(Glib::ustring selector)
         return selector;
     }
     return "";
-}
-
-/**
- * Class destructor
- */
-StyleDialog::~StyleDialog()
-{
-    g_debug("StyleDialog::~StyleDialog");
-    _document_replaced_connection.disconnect();
-    _selection_changed_connection.disconnect();
 }
 
 void StyleDialog::_reload() { readStyleElement(); }
@@ -399,12 +382,12 @@ void StyleDialog::readStyleElement()
 {
     g_debug("StyleDialog::readStyleElement");
 
-    if (_updating)
+    auto document = getDocument();
+    if (_updating || !document)
         return; // Don't read if we wrote style element.
     _updating = true;
-    _scroollock = true;
+    _scrollock = true;
     Inkscape::XML::Node *textNode = _getStyleTextNode();
-    SPDocument *document = SP_ACTIVE_DOCUMENT;
 
     // Get content from style text node.
     std::string content = (textNode && textNode->content()) ? textNode->content() : "";
@@ -464,13 +447,13 @@ void StyleDialog::readStyleElement()
         _styleBox.remove(*child);
         delete child;
     }
-    Inkscape::Selection *selection = _desktop->getSelection();
+    Inkscape::Selection *selection = getSelection();
     SPObject *obj = nullptr;
     if (selection->objects().size() == 1) {
         obj = selection->objects().back();
     }
     if (!obj) {
-        obj = _desktop->getDocument()->getXMLDialogSelectedObject();
+        obj = document->getXMLDialogSelectedObject();
         if (obj && !obj->getRepr()) {
             obj = nullptr; // treat detached object as no selection
         }
@@ -592,7 +575,7 @@ void StyleDialog::readStyleElement()
     }
     for (unsigned i = 0; i < tokens.size() - 1; i += 2) {
         Glib::ustring selector = tokens[i];
-        REMOVE_SPACES(selector); // Remove leading/trailing spaces
+        Util::trim(selector); // Remove leading/trailing spaces
         // Get list of objects selector matches
         std::vector<Glib::ustring> selectordata = Glib::Regex::split_simple(";", selector);
         Glib::ustring selector_orig = selector;
@@ -670,7 +653,7 @@ void StyleDialog::readStyleElement()
         css_tree->get_style_context()->add_class("style_sheet");
         Glib::RefPtr<Gtk::TreeStore> store = Gtk::TreeStore::create(_mColumns);
         css_tree->set_model(store);
-        // I comment this feature, is working but seems obscure to undertand
+        // I comment this feature, is working but seems obscure to understand
         // the user can edit selector name in current implementation
         /* css_selector_event_box->signal_button_release_event().connect(
             sigc::bind(sigc::mem_fun(*this, &StyleDialog::_selectorStartEdit), css_selector, css_edit_selector));
@@ -966,9 +949,12 @@ bool StyleDialog::_on_foreach_iter(const Gtk::TreeModel::iterator &iter)
     Glib::ustring owner = row[_mColumns._colOwner];
     if (owner.empty()) {
         Glib::ustring value = _owner_style[row[_mColumns._colName]];
-        Glib::ustring tooltiptext = Glib::ustring(_("Invalid property set"));
+        Glib::ustring tooltiptext = Glib::ustring(_("Current value"));
         if (!value.empty()) {
             tooltiptext = Glib::ustring::compose(_("Used in %1"), _owner_style[row[_mColumns._colName]]);
+            row[_mColumns._colStrike] = true;
+        } else {
+            row[_mColumns._colStrike] = false;
         }
         row[_mColumns._colOwner] = tooltiptext;
     }
@@ -983,8 +969,8 @@ void StyleDialog::_onLinkObj(Glib::ustring path, Glib::RefPtr<Gtk::TreeStore> st
     if (row && row[_mColumns._colLinked]) {
         SPObject *linked = row[_mColumns._colHref];
         if (linked) {
-            Inkscape::Selection *selection = _desktop->getSelection();
-            _desktop->getDocument()->setXMLDialogSelectedObject(linked);
+            auto selection = getSelection();
+            getDocument()->setXMLDialogSelectedObject(linked);
             selection->clear();
             selection->set(linked);
         }
@@ -1033,11 +1019,11 @@ std::map<Glib::ustring, Glib::ustring> StyleDialog::parseStyle(Glib::ustring sty
 
     std::map<Glib::ustring, Glib::ustring> ret;
 
-    REMOVE_SPACES(style_string); // We'd use const, but we need to trip spaces
+    Util::trim(style_string); // We'd use const, but we need to trip spaces
     std::vector<Glib::ustring> props = r_props->split(style_string);
 
     for (auto token : props) {
-        REMOVE_SPACES(token);
+        Util::trim(token);
 
         if (token.empty())
             break;
@@ -1058,17 +1044,16 @@ void StyleDialog::_writeStyleElement(Glib::RefPtr<Gtk::TreeStore> store, Glib::u
                                      Glib::ustring new_selector)
 {
     g_debug("StyleDialog::_writeStyleElemen");
-    if (_updating) {
+    auto selection = getSelection();
+    if (_updating && selection)
         return;
-    }
-    _scroollock = true;
-    Inkscape::Selection *selection = _desktop->getSelection();
+    _scrollock = true;
     SPObject *obj = nullptr;
     if (selection->objects().size() == 1) {
         obj = selection->objects().back();
     }
     if (!obj) {
-        obj = _desktop->getDocument()->getXMLDialogSelectedObject();
+        obj = getDocument()->getXMLDialogSelectedObject();
     }
     if (selection->objects().size() < 2 && !obj) {
         readStyleElement();
@@ -1163,12 +1148,11 @@ void StyleDialog::_writeStyleElement(Glib::RefPtr<Gtk::TreeStore> store, Glib::u
     }
     _updating = false;
     readStyleElement();
-    SPDocument *document = SP_ACTIVE_DOCUMENT;
-    for (auto iter : document->getObjectsBySelector(selector)) {
+    for (auto iter : getDocument()->getObjectsBySelector(selector)) {
         iter->style->readFromObject(iter);
         iter->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
     }
-    DocumentUndo::done(SP_ACTIVE_DOCUMENT, SP_VERB_DIALOG_STYLE, _("Edited style element."));
+    DocumentUndo::done(SP_ACTIVE_DOCUMENT, _("Edited style element."), "");
 
     g_debug("StyleDialog::_writeStyleElement(): | %s |", styleContent.c_str());
 }
@@ -1220,7 +1204,7 @@ void StyleDialog::_setAutocompletion(Gtk::Entry *entry, SPStyleEnum const cssenu
     }
     entry->set_completion(entry_completion);
 }
-/*Harcode values non in enum*/
+/*Hardcode values non in enum*/
 void StyleDialog::_setAutocompletion(Gtk::Entry *entry, Glib::ustring name)
 {
     g_debug("StyleDialog::_setAutocompletion");
@@ -1253,7 +1237,7 @@ StyleDialog::_startValueEdit(Gtk::CellEditable* cell, const Glib::ustring& path,
 {
     g_debug("StyleDialog::_startValueEdit");
     _deletion = false;
-    _scroollock = true;
+    _scrollock = true;
     Gtk::TreeModel::Row row = *store->get_iter(path);
     if (row) {
         Gtk::Entry *entry = dynamic_cast<Gtk::Entry *>(cell);
@@ -1316,7 +1300,7 @@ void StyleDialog::_startNameEdit(Gtk::CellEditable *cell, const Glib::ustring &p
 {
     _deletion = false;
     g_debug("StyleDialog::_startNameEdit");
-    _scroollock = true;
+    _scrollock = true;
     Glib::RefPtr<Gtk::ListStore> completionModel = Gtk::ListStore::create(_mCSSData);
     Glib::RefPtr<Gtk::EntryCompletion> entry_completion = Gtk::EntryCompletion::create();
     entry_completion->set_model(completionModel);
@@ -1361,7 +1345,7 @@ void StyleDialog::_nameEdited(const Glib::ustring &path, const Glib::ustring &na
 {
     g_debug("StyleDialog::_nameEdited");
 
-    _scroollock = true;
+    _scrollock = true;
     Gtk::TreeModel::Row row = *store->get_iter(path);
     _current_path = (Gtk::TreeModel::Path)*store->get_iter(path);
 
@@ -1394,7 +1378,7 @@ void StyleDialog::_nameEdited(const Glib::ustring &path, const Glib::ustring &na
         if (write && old_name != name) {
             _writeStyleElement(store, selector);
             /*
-            I think is better comment this, is enoght update on value change
+            I think is better comment this, is enough update on value change
             if (selector != "style_properties" && selector != "attributes") {
             std::vector<SPObject *> objs = _getObjVec(selector);
             for (auto obj : objs){
@@ -1426,7 +1410,7 @@ void StyleDialog::_valueEdited(const Glib::ustring &path, const Glib::ustring &v
 {
     g_debug("StyleDialog::_valueEdited");
 
-    _scroollock = true;
+    _scrollock = true;
 
     Gtk::TreeModel::Row row = *store->get_iter(path);
     if (row) {
@@ -1467,7 +1451,7 @@ void StyleDialog::_activeToggled(const Glib::ustring &path, Glib::RefPtr<Gtk::Tr
 {
     g_debug("StyleDialog::_activeToggled");
 
-    _scroollock = true;
+    _scrollock = true;
     Gtk::TreeModel::Row row = *store->get_iter(path);
     if (row) {
         row[_mColumns._colActive] = !row[_mColumns._colActive];
@@ -1554,31 +1538,6 @@ bool StyleDialog::_onValueKeyReleased(GdkEventKey *event, Gtk::Entry *entry)
 }
 
 /**
- * Update the watchers on objects.
- */
-void StyleDialog::_updateWatchers(SPDesktop *desktop)
-
-{
-    g_debug("StyleDialog::_updateWatchers");
-
-    if (_textNode) {
-        _textNode->removeObserver(*m_styletextwatcher);
-        _textNode = nullptr;
-    }
-
-    if (m_root) {
-        m_root->removeSubtreeObserver(*m_nodewatcher);
-        m_root = nullptr;
-    }
-
-    if (desktop) {
-        m_root = desktop->getDocument()->getReprRoot();
-        m_root->addSubtreeObserver(*m_nodewatcher);
-    }
-}
-
-
-/**
  * @param selector: a valid CSS selector string.
  * @return objVec: a vector of pointers to SPObject's the selector matches.
  * Return a vector of all objects that selector matches.
@@ -1589,66 +1548,44 @@ std::vector<SPObject *> StyleDialog::_getObjVec(Glib::ustring selector)
 
     g_assert(selector.find(";") == Glib::ustring::npos);
 
-    return _desktop->getDocument()->getObjectsBySelector(selector);
+    return getDocument()->getObjectsBySelector(selector);
 }
 
 void StyleDialog::_closeDialog(Gtk::Dialog *textDialogPtr) { textDialogPtr->response(Gtk::RESPONSE_OK); }
 
 
+void StyleDialog::removeObservers()
+{
+    if (_textNode) {
+        _textNode->removeObserver(*m_styletextwatcher);
+        _textNode = nullptr;
+    }
+    if (m_root) {
+        m_root->removeSubtreeObserver(*m_nodewatcher);
+        m_root = nullptr;
+    }
+}
+
 /**
  * Handle document replaced. (Happens when a default document is immediately replaced by another
  * document in a new window.)
  */
-void StyleDialog::_handleDocumentReplaced(SPDesktop *desktop, SPDocument * /* document */)
+void StyleDialog::documentReplaced()
 {
-    g_debug("StyleDialog::handleDocumentReplaced()");
-
-    _selection_changed_connection.disconnect();
-    _updateWatchers(desktop);
-
-    if (!desktop)
-        return;
-
-    _selection_changed_connection =
-        desktop->getSelection()->connectChanged(sigc::hide(sigc::mem_fun(this, &StyleDialog::_handleSelectionChanged)));
-
+    removeObservers();
+    if (auto document = getDocument()) {
+        m_root = document->getReprRoot();
+        m_root->addSubtreeObserver(*m_nodewatcher);
+    }
     readStyleElement();
-}
-
-
-/*
- * When a dialog is floating, it is connected to the active desktop.
- */
-void StyleDialog::update()
-{
-    if (!_app) {
-        std::cerr << "UndoHistory::update(): _app is null" << std::endl;
-        return;
-    }
-
-    SPDesktop *desktop = getDesktop();
-    if (!desktop || _desktop == desktop) {
-        return;
-    }
-
-    _desktop = desktop;
-    _document_replaced_connection.disconnect();
-
-    if (desktop) {
-        _document_replaced_connection =
-        desktop->connectDocumentReplaced(sigc::mem_fun(this, &StyleDialog::_handleDocumentReplaced));
-    }
-
-    _handleDocumentReplaced(desktop, nullptr);
 }
 
 /*
  * Handle a change in which objects are selected in a document.
  */
-void StyleDialog::_handleSelectionChanged()
+void StyleDialog::selectionChanged(Selection * /*selection*/)
 {
-    g_debug("StyleDialog::_handleSelectionChanged()");
-    _scroolpos = 0;
+    _scrollpos = 0;
     _vadj->set_value(0);
     // Sometimes the selection changes because inkscape is closing.
     if (getDesktop()) {

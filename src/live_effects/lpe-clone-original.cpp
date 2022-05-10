@@ -5,24 +5,24 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "live_effects/lpe-clone-original.h"
-#include "live_effects/lpe-spiro.h"
-#include "live_effects/lpe-bspline.h"
-#include "live_effects/lpeobject.h"
-#include "live_effects/lpeobject-reference.h"
-#include "display/curve.h"
-#include "svg/path-string.h"
-#include "svg/svg.h"
+#include "lpe-clone-original.h"
 
-#include "ui/tools-switch.h"
-#include "ui/tools/node-tool.h"
+#include "actions/actions-tools.h"
+#include "display/curve.h"
+#include "live_effects/parameter/satellite-reference.h"
+#include "lpe-bspline.h"
+#include "lpe-spiro.h"
+#include "lpeobject-reference.h"
+#include "lpeobject.h"
 #include "object/sp-clippath.h"
 #include "object/sp-mask.h"
 #include "object/sp-path.h"
 #include "object/sp-shape.h"
 #include "object/sp-text.h"
-#include "display/curve.h"
-
+#include "object/sp-use.h"
+#include "svg/path-string.h"
+#include "svg/svg.h"
+#include "ui/tools/node-tool.h"
 #include "xml/sp-css-attr.h"
 
 // TODO due to internal breakage in glibmm headers, this must be last:
@@ -51,18 +51,18 @@ LPECloneOriginal::LPECloneOriginal(LivePathEffectObject *lpeobject)
     , allow_transforms(_("Allow Transforms"), _("Allow transforms"), "allow_transforms", &wr, this, true)
 {
     //0.92 compatibility
-    const gchar * linkedpath = this->getRepr()->attribute("linkedpath");
+    const gchar *linkedpath = getLPEObj()->getAttribute("linkedpath");
     if (linkedpath && strcmp(linkedpath, "") != 0){
-        this->getRepr()->setAttribute("linkeditem", linkedpath);
-        this->getRepr()->removeAttribute("linkedpath");
-        this->getRepr()->setAttribute("method", "bsplinespiro");
-        this->getRepr()->setAttribute("allow_transforms", "false");
+        getLPEObj()->setAttribute("linkeditem", linkedpath);
+        getLPEObj()->removeAttribute("linkedpath");
+        getLPEObj()->setAttribute("method", "bsplinespiro");
+        getLPEObj()->setAttribute("allow_transforms", "false");
     };
-    listening = false;
+
     sync = false;
     linked = "";
-    if (this->getRepr()->attribute("linkeditem")) {
-        linked = this->getRepr()->attribute("linkeditem");
+    if (getLPEObj()->getAttribute("linkeditem")) {
+        linked = getLPEObj()->getAttribute("linkeditem");
     }
     registerParameter(&linkeditem);
     registerParameter(&method);
@@ -73,20 +73,34 @@ LPECloneOriginal::LPECloneOriginal(LivePathEffectObject *lpeobject)
     css_properties.param_hide_canvas_text();
 }
 
-void 
+LPECloneOriginal::~LPECloneOriginal()
+{
+    doOnRemove(nullptr);
+}
+
+bool LPECloneOriginal::doOnOpen(SPLPEItem const *lpeitem)
+{
+    // we need to inform when all items are ready to read svg relink clones
+    // previously couldn't be because clones are not ready (load later)
+    linkeditem.start_listening(linkeditem.getObject());
+    linkeditem.connect_selection_changed();
+    return false;
+}
+
+void
 LPECloneOriginal::syncOriginal()
 {
     if (method != CLM_NONE) {
         sync = true;
-        // TODO remove the tools_switch atrocity.
         sp_lpe_item_update_patheffect (sp_lpe_item, false, true);
         method.param_set_value(CLM_NONE);
         refresh_widgets = true;
         SPDesktop *desktop = SP_ACTIVE_DESKTOP;
         sp_lpe_item_update_patheffect (sp_lpe_item, false, true);
         if (desktop && dynamic_cast<Inkscape::UI::Tools::NodeTool *>(desktop->event_context)) {
-            tools_switch(desktop, TOOLS_SELECT);
-            tools_switch(desktop, TOOLS_NODES);
+            // Why is this switching tools twice? Probably to reinitialize Node Tool.
+            set_active_tool(desktop, "Select");
+            set_active_tool(desktop, "Node");
         }
     }
 }
@@ -127,37 +141,28 @@ LPECloneOriginal::newWidget()
 }
 
 void
-LPECloneOriginal::cloneAttrbutes(SPObject *origin, SPObject *dest, const gchar * attributes, const gchar * css_properties, bool init) 
+LPECloneOriginal::cloneAttributes(SPObject *origin, SPObject *dest, const gchar * attributes, const gchar * css_properties, bool init) 
 {
     SPDocument *document = getSPDoc();
     if (!document || !origin || !dest) {
         return;
     }
+    bool root = dest == sp_lpe_item;
     SPGroup * group_origin = dynamic_cast<SPGroup *>(origin);
     SPGroup * group_dest = dynamic_cast<SPGroup *>(dest);
-    if (group_origin && group_dest && group_origin->getItemCount() != group_dest->getItemCount()) {
-        sp_lpe_item_enable_path_effects(sp_lpe_item, false);
-        std::vector< SPObject * > childs = group_origin->childList(true);
-        std::vector< SPObject * > childsdest = group_dest->childList(true);
-        for (auto & child : childsdest) {
-            child->deleteObject(true);
-        }
-        for (auto & child : childs) {
-            Inkscape::XML::Document *xml_doc = document->getReprDoc();
-            Inkscape::XML::Node* dup = child->getRepr()->duplicate(xml_doc);
-            dest->getRepr()->appendChild(dup);
-            Inkscape::GC::release(dup);
-        }   
-        sp_lpe_item_enable_path_effects(sp_lpe_item, true);                 
-    }
-    if (group_origin && group_dest) {
+    if (group_origin && group_dest && group_origin->getItemCount() == group_dest->getItemCount()) {
         std::vector< SPObject * > childs = group_origin->childList(true);
         size_t index = 0;
         for (auto & child : childs) {
-            SPObject *dest_child = group_dest->nthChild(index); 
-            cloneAttrbutes(child, dest_child, attributes, css_properties, init); 
+            SPObject *dest_child = group_dest->nthChild(index);
+            cloneAttributes(child, dest_child, attributes, css_properties, init);
             index++;
         }
+    } else if ((!group_origin &&  group_dest) ||
+               ( group_origin && !group_dest)) 
+    {
+        g_warning("LPE Clone Original: for this path effect to work properly, the same type and the same number of children are required");
+        return;
     }
     //Attributes
     SPShape * shape_origin = dynamic_cast<SPShape *>(origin);
@@ -173,12 +178,12 @@ LPECloneOriginal::cloneAttrbutes(SPObject *origin, SPObject *dest, const gchar *
             size_t i = 0;
             for (auto mask_data : mask_list) {
                 SPObject * mask_dest_data = mask_list_dest[i];
-                cloneAttrbutes(mask_data, mask_dest_data, attributes, css_properties, init);
+                cloneAttributes(mask_data, mask_dest_data, attributes, css_properties, init);
                 i++;
             }
         }
     }
-    
+
     SPClipPath *clippath_origin = SP_ITEM(origin)->getClipObject();
     SPClipPath *clippath_dest = SP_ITEM(dest)->getClipObject();
     if(clippath_origin && clippath_dest) {
@@ -188,24 +193,27 @@ LPECloneOriginal::cloneAttrbutes(SPObject *origin, SPObject *dest, const gchar *
             size_t i = 0;
             for (auto clippath_data : clippath_list) {
                 SPObject * clippath_dest_data = clippath_list_dest[i];
-                cloneAttrbutes(clippath_data, clippath_dest_data, attributes, css_properties, init);
+                cloneAttributes(clippath_data, clippath_dest_data, attributes, css_properties, init);
                 i++;
             }
         }
     }
+
     gchar ** attarray = g_strsplit(old_attributes.c_str(), ",", 0);
     gchar ** iter = attarray;
-    while (*iter != nullptr) {
-        const char* attribute = (*iter);
+    while (*iter) {
+        const char *attribute = g_strstrip(*iter);
         if (strlen(attribute)) {
-            dest->getRepr()->removeAttribute(attribute);
+            dest->removeAttribute(attribute);
         }
         iter++;
     }
+    g_strfreev(attarray);
+
     attarray = g_strsplit(attributes, ",", 0);
     iter = attarray;
-    while (*iter != nullptr) {
-        const char* attribute = (*iter);
+    while (*iter) {
+        const char *attribute = g_strstrip(*iter);
         if (strlen(attribute) && shape_dest && shape_origin) {
             if (std::strcmp(attribute, "d") == 0) {
                 std::unique_ptr<SPCurve> c;
@@ -238,43 +246,47 @@ LPECloneOriginal::cloneAttrbutes(SPObject *origin, SPObject *dest, const gchar *
                     c->set_pathvector(c_pv);
                     auto str = sp_svg_write_path(c_pv);
                     if (sync){
-                        dest->getRepr()->setAttribute("inkscape:original-d", str);
+                        dest->setAttribute("inkscape:original-d", str);
                     }
                     shape_dest->setCurveInsync(std::move(c));
-                    dest->getRepr()->setAttribute("d", str);
+                    dest->setAttribute("d", str);
                 } else if (method != CLM_NONE) {
-                    dest->getRepr()->removeAttribute(attribute);
+                    dest->removeAttribute(attribute);
                 }
             } else {
-                dest->getRepr()->setAttribute(attribute, origin->getRepr()->attribute(attribute));
+                dest->setAttribute(attribute, origin->getAttribute(attribute));
             }
         }
         iter++;
     }
-    if (!allow_transforms) {
-        dest->getRepr()->setAttribute("transform", origin->getRepr()->attribute("transform"));
+    if (!allow_transforms || !root) {
+        dest->setAttribute("transform", origin->getAttribute("transform"));
+        dest->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
     }
-    g_strfreev (attarray);
+    g_strfreev(attarray);
+
     SPCSSAttr *css_origin = sp_repr_css_attr_new();
-    sp_repr_css_attr_add_from_string(css_origin, origin->getRepr()->attribute("style"));
+    sp_repr_css_attr_add_from_string(css_origin, origin->getAttribute("style"));
     SPCSSAttr *css_dest = sp_repr_css_attr_new();
-    sp_repr_css_attr_add_from_string(css_dest, dest->getRepr()->attribute("style"));
+    sp_repr_css_attr_add_from_string(css_dest, dest->getAttribute("style"));
     if (init) {
         css_dest = css_origin;
     }
     gchar ** styleattarray = g_strsplit(old_css_properties.c_str(), ",", 0);
     gchar ** styleiter = styleattarray;
-    while (*styleiter != nullptr) {
-        const char* attribute = (*styleiter);
+    while (*styleiter) {
+        const char *attribute = g_strstrip(*styleiter);
         if (strlen(attribute)) {
             sp_repr_css_set_property (css_dest, attribute, nullptr);
         }
         styleiter++;
     }
+    g_strfreev(styleattarray);
+
     styleattarray = g_strsplit(css_properties, ",", 0);
     styleiter = styleattarray;
-    while (*styleiter != nullptr) {
-        const char* attribute = (*styleiter);
+    while (*styleiter) {
+        const char *attribute = g_strstrip(*styleiter);
         if (strlen(attribute)) {
             const char* origin_attribute = sp_repr_css_property(css_origin, attribute, "");
             if (!strlen(origin_attribute)) { //==0
@@ -285,24 +297,41 @@ LPECloneOriginal::cloneAttrbutes(SPObject *origin, SPObject *dest, const gchar *
         }
         styleiter++;
     }
-    g_strfreev (styleattarray);
+    g_strfreev(styleattarray);
+
     Glib::ustring css_str;
     sp_repr_css_write_string(css_dest,css_str);
-    dest->getRepr()->setAttributeOrRemoveIfEmpty("style", css_str);
+    dest->setAttributeOrRemoveIfEmpty("style", css_str);
 }
 
 void
 LPECloneOriginal::doBeforeEffect (SPLPEItem const* lpeitem){
-    start_listening();
     SPDocument *document = getSPDoc();
     if (!document) {
         return;
     }
-    if (!deleted_connection) {
-        deleted_connection = sp_lpe_item->connectDelete(sigc::mem_fun(*this, &LPECloneOriginal::lpeitem_deleted));
+
+    
+    bool active = true;
+    if (linkeditem.lperef && linkeditem.lperef->isAttached() && linkeditem.lperef.get()->getObject() == nullptr) {
+        active = false;
+    }
+    if (!active) {
+        linkeditem.unlink();
+        return;
     }
     
     if (linkeditem.linksToItem()) {
+        if (!linkeditem.isConnected() && linkeditem.getObject()) {
+            linkeditem.start_listening(linkeditem.getObject());
+            linkeditem.update_satellites(true);
+            return;
+        }
+        sp_lpe_item = nullptr;
+        auto lpeitems = getCurrrentLPEItems();
+        if (lpeitems.size()) {
+            sp_lpe_item = lpeitems[0];
+        }
         SPItem *orig = dynamic_cast<SPItem *>(linkeditem.getObject());
         if(!orig) {
             return;
@@ -317,11 +346,11 @@ LPECloneOriginal::doBeforeEffect (SPLPEItem const* lpeitem){
         Glib::ustring attr = "d,";
         if (text_origin) {
             std::unique_ptr<SPCurve> curve = text_origin->getNormalizedBpath();
-            dest->getRepr()->setAttribute("inkscape:original-d", sp_svg_write_path(curve->get_pathvector()));
+            dest->setAttribute("inkscape:original-d", sp_svg_write_path(curve->get_pathvector()));
             attr = "";
         }
-        if (!allow_transforms || (g_strcmp0(linked.c_str(), id) && !is_load)) {
-            attr += Glib::ustring("transform") + Glib::ustring(",");
+        if (g_strcmp0(linked.c_str(), id) && !is_load) {
+            dest->setAttribute("transform", nullptr);
         }
         original_bbox(lpeitem, false, true);
         auto attributes_str = attributes.param_getSVGValue();
@@ -335,7 +364,7 @@ LPECloneOriginal::doBeforeEffect (SPLPEItem const* lpeitem){
             style_attr.erase (style_attr.size()-1, 1);
         }
         style_attr += css_properties_str + ",";
-        cloneAttrbutes(orig, dest, attr.c_str(), style_attr.c_str(), init);
+        cloneAttributes(orig, dest, attr.c_str(), style_attr.c_str(), init);
         old_css_properties = css_properties.param_getSVGValue();
         old_attributes = attributes.param_getSVGValue();
         sync = false;
@@ -345,35 +374,40 @@ LPECloneOriginal::doBeforeEffect (SPLPEItem const* lpeitem){
     }
 }
 
-void
-LPECloneOriginal::start_listening()
+void LPECloneOriginal::doOnRemove(SPLPEItem const *lpeitem)
 {
-    if ( !sp_lpe_item || listening ) {
-        return;
+    // this leave a empty path item but keep clone
+    std::vector<SPLPEItem *> lpeitems = getCurrrentLPEItems();
+    if (lpeitems.size() == 1) {
+        sp_lpe_item = lpeitems[0];
+        if (sp_lpe_item && sp_lpe_item->getAttribute("class")) {
+            Glib::ustring fromclone = sp_lpe_item->getAttribute("class");
+            size_t pos = fromclone.find("fromclone");
+            if (pos != Glib::ustring::npos) {
+                gchar *transform =  g_strdup(sp_lpe_item->getAttribute("transform"));
+                linkeditem.quit_listening();
+                SPObject *owner = linkeditem.lperef->getObject();
+                if (owner) {
+                    SPDesktop *desktop = SP_ACTIVE_DESKTOP;
+                    if (desktop) {
+                        desktop->selection->clone();
+                        SPUse *clone;
+                        if (( clone = dynamic_cast<SPUse*>(desktop->selection->singleItem()))) {
+                            gchar *href_str = g_strdup_printf("#%s", owner->getAttribute("id"));
+                            clone->setAttribute("xlink:href", href_str);
+                            clone->setAttribute("transform", transform);
+                            g_free(href_str);
+                        }
+                    }
+                }
+                g_free(transform);
+            }
+        }
     }
-    quit_listening();
-    listening = true;
+    linkeditem.unlink();
 }
 
 void
-LPECloneOriginal::quit_listening()
-{
-    listening = false;
-}
-
-void
-LPECloneOriginal::lpeitem_deleted(SPObject */*deleted*/)
-{
-    quit_listening();
-    deleted_connection.disconnect();
-}
-
-LPECloneOriginal::~LPECloneOriginal()
-{
-    quit_listening();
-}
-
-void 
 LPECloneOriginal::doEffect (SPCurve * curve)
 {
     if (method != CLM_NONE) {

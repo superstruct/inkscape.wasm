@@ -16,25 +16,23 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include <set>
 #include <glibmm/ustring.h>
 #include "util/const_char_ptr.h"
 /* SPObject flags */
 
 class SPObject;
 
-// TODO:
-// - Remove const_cast and return `T const *`
 #define MAKE_SP_OBJECT_DOWNCAST_FUNCTIONS(func, T)                                                                 \
     inline T *func(SPObject *obj) { return dynamic_cast<T *>(obj); }                                               \
-    inline T /* TODO const */ *func(SPObject const *obj) { return const_cast<T *>(dynamic_cast<T const *>(obj)); } \
-    inline T *func(T *derived) { return derived; }                                                                 \
-    inline T /* TODO const */ *func(T const *derived) { return const_cast<T *>(derived); }
+    inline T const *func(SPObject const *obj) { return dynamic_cast<T const *>(obj); } \
+    inline T *func(T *derived) = delete;                                               \
+    inline T const *func(T const *derived) = delete;
 
 #define MAKE_SP_OBJECT_TYPECHECK_FUNCTIONS(func, T)                                                       \
     inline bool func(SPObject const *obj) { return dynamic_cast<T const *>(obj); }
 
-#define SP_OBJECT(obj) (dynamic_cast<SPObject*>((SPObject*)obj))
-#define SP_IS_OBJECT(obj) (dynamic_cast<const SPObject*>((SPObject*)obj) != NULL)
+#define SP_IS_OBJECT(obj) (dynamic_cast<const SPObject*>(obj) != nullptr)
 
 /* Async modification flags */
 #define SP_OBJECT_MODIFIED_FLAG (1 << 0)
@@ -70,6 +68,7 @@ class SPObject;
 #include <sigc++/signal.h>
 #include <vector>
 #include <boost/intrusive/list.hpp>
+#include "2geom/point.h" // Used for dpi only
 #include "version.h"
 #include "util/forward-pointer-iterator.h"
 
@@ -88,33 +87,6 @@ struct Document;
 namespace Glib {
     class ustring;
 }
-
-enum SPExceptionType {
-    SP_NO_EXCEPTION,
-    SP_INDEX_SIZE_ERR,
-    SP_DOMSTRING_SIZE_ERR,
-    SP_HIERARCHY_REQUEST_ERR,
-    SP_WRONG_DOCUMENT_ERR,
-    SP_INVALID_CHARACTER_ERR,
-    SP_NO_DATA_ALLOWED_ERR,
-    SP_NO_MODIFICATION_ALLOWED_ERR,
-    SP_NOT_FOUND_ERR,
-    SP_NOT_SUPPORTED_ERR,
-    SP_INUSE_ATTRIBUTE_ERR,
-    SP_INVALID_STATE_ERR,
-    SP_SYNTAX_ERR,
-    SP_INVALID_MODIFICATION_ERR,
-    SP_NAMESPACE_ERR,
-    SP_INVALID_ACCESS_ERR
-};
-
-/// An attempt to implement exceptions, unused?
-struct SPException {
-    SPExceptionType code;
-};
-
-#define SP_EXCEPTION_INIT(ex) {(ex)->code = SP_NO_EXCEPTION;}
-#define SP_EXCEPTION_IS_OK(ex) (!(ex) || ((ex)->code == SP_NO_EXCEPTION))
 
 /// Unused
 struct SPCtx {
@@ -218,6 +190,13 @@ public:
      */
     char const* getId() const;
 
+    void getIds(std::set<std::string> &ret) const;
+
+    /**
+     * Get the id in a URL format.
+     */
+    std::string getUrl() const;
+
     /**
      * Returns the XML representation of tree
      */
@@ -318,6 +297,13 @@ public:
      */
     std::vector<SPObject*> childList(bool add_ref, Action action = ActionGeneral);
 
+
+    /**
+     * Retrieves a list of ancestors of the object, as an easy to use vector
+     * @param root_to_tip - If set, orders the list from the svg root to the tip.
+     */
+    std::vector<SPObject*> ancestorList(bool root_to_tip);
+
     /**
      * Append repr as child of this object.
      * \pre this is not a cloned object
@@ -371,6 +357,18 @@ public:
      * The second argument is optional - @see setTitleOrDesc() below for details.
      */
     bool setDesc(char const *desc, bool verbatim=false);
+
+    /**
+     * Get and set the exportable filename on this object. Usually sp-item or sp-page
+     */
+    Glib::ustring getExportFilename() const;
+    void setExportFilename(Glib::ustring filename);
+
+    /**
+     * Get and set the exported DPI for this objet, if available.
+     */
+    Geom::Point getExportDpi() const;
+    void setExportDpi(Geom::Point dpi);
 
     /**
      * Set the policy under which this object will be orphan-collected.
@@ -484,7 +482,8 @@ public:
     /**
      * Removes all children except for the given object, it's children and it's ancesstors.
      */
-     void cropToObject(SPObject *except);
+    void cropToObject(SPObject *except);
+    void cropToObjects(std::vector<SPObject *> except_objects);
 
     /**
      * Connects a slot to be called when an object is deleted.
@@ -707,7 +706,7 @@ public:
 
     unsigned getPosition();
 
-    char const * getAttribute(char const *name,SPException *ex=nullptr) const;
+    char const * getAttribute(char const *name) const;
 
     void appendChild(Inkscape::XML::Node *child);
 
@@ -720,14 +719,14 @@ public:
 
 
     void setAttribute(Inkscape::Util::const_char_ptr key,
-                      Inkscape::Util::const_char_ptr value,
-                      SPException *ex=nullptr);
+                      Inkscape::Util::const_char_ptr value);
+
+    void setAttributeDouble(Inkscape::Util::const_char_ptr key, double value);
 
     void setAttributeOrRemoveIfEmpty(Inkscape::Util::const_char_ptr key,
-                                     Inkscape::Util::const_char_ptr value,
-                                     SPException *ex=nullptr) {
+                                     Inkscape::Util::const_char_ptr value) {
         this->setAttribute(key.data(),
-                          (value.data() == nullptr || value.data()[0]=='\0') ? nullptr : value.data(), ex);
+                          (value.data() == nullptr || value.data()[0]=='\0') ? nullptr : value.data());
     }
 
     /**
@@ -736,9 +735,9 @@ public:
     void readAttr(char const *key);
     void readAttr(SPAttr keyid);
 
-    char const *getTagName(SPException *ex) const;
+    char const *getTagName() const;
 
-    void removeAttribute(char const *key, SPException *ex=nullptr);
+    void removeAttribute(char const *key);
 
     void setCSS(SPCSSAttr *css, char const *attr);
 
@@ -824,7 +823,6 @@ public:
      */
     static void repr_order_changed(Inkscape::XML::Node *repr, Inkscape::XML::Node *child, Inkscape::XML::Node *old, Inkscape::XML::Node *newer, void* data);
 
-
     friend class SPObjectImpl;
 
 protected:
@@ -845,6 +843,7 @@ protected:
 
     typedef boost::intrusive::list_member_hook<> ListHook;
     ListHook _child_hook;
+
 public:
     typedef boost::intrusive::list<
             SPObject,
@@ -857,8 +856,16 @@ public:
 	virtual void read_content();
 
     void recursivePrintTree(unsigned level = 0);  // For debugging
-    static unsigned indent_level;
-    void objectTrace( std::string const &, bool in=true, unsigned flags=0 );
+    void objectTrace(std::string const&, bool in = true, unsigned flags = 0);
+
+    /**
+     * @brief Generate a document-wide unique id for this object.
+     *
+     * Returns an id string not in use by any object within the object's document.
+     * If default_id is specified, it will be returned if possible.
+     * Otherwise, an id will be generated based on the object's name.
+     */
+    std::string generate_unique_id(char const *default_id = nullptr) const;
 };
 
 std::ostream &operator<<(std::ostream &out, const SPObject &o);
@@ -874,10 +881,8 @@ std::ostream &operator<<(std::ostream &out, const SPObject &o);
  */
 int sp_object_compare_position(SPObject const *first, SPObject const *second);
 bool sp_object_compare_position_bool(SPObject const *first, SPObject const *second);
-gchar * sp_object_get_unique_id(SPObject    *object, gchar const *defid);
 
 #endif // SP_OBJECT_H_SEEN
-
 
 /*
   Local Variables:

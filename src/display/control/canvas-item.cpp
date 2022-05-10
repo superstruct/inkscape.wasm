@@ -40,10 +40,10 @@ CanvasItem::~CanvasItem()
     }
 
     // Clear canvas of item.
-    _canvas->redraw_area(_bounds);
+    request_redraw();
 
     // Clear any pointers to this object in canvas.
-    _canvas->canvas_item_clear(this);
+    _canvas->canvas_item_destructed(this);
 }
 
 bool CanvasItem::is_descendant_of(CanvasItem *ancestor)
@@ -141,12 +141,18 @@ void CanvasItem::show()
     }
 
     _visible = true;
-    _canvas->redraw_area(_bounds);
-    _canvas->set_need_repick();
+    // update bounds when visibility changes
+    request_update();
+    request_redraw();
+}
+
+int CanvasItem::grab(Gdk::EventMask event_mask, GdkCursor *cursor)
+{
+    return grab(event_mask, Glib::wrap(cursor));
 }
 
 // Grab all events! TODO: Return boolean
-int CanvasItem::grab(Gdk::EventMask event_mask, GdkCursor *cursor)
+int CanvasItem::grab(Gdk::EventMask event_mask, Glib::RefPtr<Gdk::Cursor> cursor)
 {
 #ifdef CANVAS_ITEM_DEBUG
     std::cout << "CanvasItem::grab: " << _name << std::endl;
@@ -156,11 +162,7 @@ int CanvasItem::grab(Gdk::EventMask event_mask, GdkCursor *cursor)
         return -1;
     }
 
-    auto const display = Gdk::Display::get_default();
-    auto const seat    = display->get_default_seat();
-    auto const window  = _canvas->get_window();
-    auto cursor2 = Glib::wrap(cursor);
-    seat->grab(window, Gdk::SEAT_CAPABILITY_ALL_POINTING, false, cursor2, nullptr);
+    gtk_grab_add(GTK_WIDGET(_canvas->gobj()));
 
     _canvas->set_grabbed_canvas_item(this, event_mask);
     _canvas->set_current_canvas_item(this); // So that all events go to grabbed item.
@@ -178,9 +180,7 @@ void CanvasItem::ungrab()
 
     _canvas->set_grabbed_canvas_item(nullptr, (Gdk::EventMask)0); // Zero mask
 
-    auto const display = Gdk::Display::get_default();
-    auto const seat    = display->get_default_seat();
-    seat->ungrab();
+    gtk_grab_remove(GTK_WIDGET(_canvas->gobj()));
 }
 
 void CanvasItem::hide()
@@ -190,15 +190,16 @@ void CanvasItem::hide()
     }
 
     _visible = false;
-    _canvas->redraw_area(_bounds);
-    _canvas->set_need_repick();
+    // update bounds when visibility changes
+    request_update();
+    request_redraw();
 }
 
 void CanvasItem::set_fill(guint32 rgba)
 {
     if (_fill != rgba) {
         _fill = rgba;
-        _canvas->redraw_area(_bounds);
+        request_redraw();
     }
 }
 
@@ -206,6 +207,13 @@ void CanvasItem::set_stroke(guint32 rgba)
 {
     if (_stroke != rgba) {
         _stroke = rgba;
+        request_redraw();
+    }
+}
+
+void CanvasItem::request_redraw() {
+    if (_canvas) {
+        // Queue redraw request
         _canvas->redraw_area(_bounds);
     }
 }
@@ -235,7 +243,6 @@ void canvas_item_print_tree(Inkscape::CanvasItem *item)
         --level;
     }
 }
-
 
 /*
   Local Variables:

@@ -252,7 +252,7 @@ void Inkscape::XML::EventChgOrder::_replayOne(
 void Inkscape::XML::EventChgElementName::_replayOne(
     Inkscape::XML::NodeObserver &observer
 ) const {
-    observer.notifyElementNameChanged(*this->repr, this->new_name, this->old_name);
+    observer.notifyElementNameChanged(*this->repr, this->old_name, this->new_name);
 }
 
 Inkscape::XML::Event *
@@ -456,7 +456,11 @@ public:
             g_assert_not_reached();
         }
         char buffer[40];
-        result.append("#<");
+        result.append("#");
+        if (node.attribute("id")) {
+            result.append(node.attribute("id"));
+        }
+        result.append("<");
         result.append(type_name);
         result.append(":");
         snprintf(buffer, 40, "0x%p", &node);

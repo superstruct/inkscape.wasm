@@ -43207,6 +43207,7 @@ msgstr "Nome do arquivo:"
 #: ../share/extensions/polyhedron_3d.inx:27
 msgid "Object Type:"
 msgstr "Tipo de Objeto:"
+<<<<<<< HEAD
 
 #: ../share/extensions/polyhedron_3d.inx:28
 msgid "Face-Specified"
@@ -43824,6 +43825,625 @@ msgstr "Número de dentes:"
 msgid "Circular pitch (tooth size):"
 msgstr "Volume circular (tamanho do dente):"
 
+=======
+
+#: ../share/extensions/polyhedron_3d.inx:28
+msgid "Face-Specified"
+msgstr "Face-Especificado"
+
+#: ../share/extensions/polyhedron_3d.inx:29
+msgid "Edge-Specified"
+msgstr "Borda-Especificada"
+
+#: ../share/extensions/polyhedron_3d.inx:30
+msgid "Clockwise wound object"
+msgstr "Objeto chega no sentido horário"
+
+#: ../share/extensions/polyhedron_3d.inx:33
+msgid "Rotate around:"
+msgstr "Rotacionar em volta:"
+
+#: ../share/extensions/polyhedron_3d.inx:34
+#: ../share/extensions/polyhedron_3d.inx:39
+#: ../share/extensions/polyhedron_3d.inx:44
+#: ../share/extensions/polyhedron_3d.inx:49
+#: ../share/extensions/polyhedron_3d.inx:54
+#: ../share/extensions/polyhedron_3d.inx:59
+msgid "X-Axis"
+msgstr "Eixo-X"
+
+#: ../share/extensions/polyhedron_3d.inx:35
+#: ../share/extensions/polyhedron_3d.inx:40
+#: ../share/extensions/polyhedron_3d.inx:45
+#: ../share/extensions/polyhedron_3d.inx:50
+#: ../share/extensions/polyhedron_3d.inx:55
+#: ../share/extensions/polyhedron_3d.inx:60
+msgid "Y-Axis"
+msgstr "Eixo-Y"
+
+#: ../share/extensions/polyhedron_3d.inx:36
+#: ../share/extensions/polyhedron_3d.inx:41
+#: ../share/extensions/polyhedron_3d.inx:46
+#: ../share/extensions/polyhedron_3d.inx:51
+#: ../share/extensions/polyhedron_3d.inx:56
+#: ../share/extensions/polyhedron_3d.inx:61
+msgid "Z-Axis"
+msgstr "Eixo-X"
+
+#: ../share/extensions/polyhedron_3d.inx:37
+#: ../share/extensions/polyhedron_3d.inx:42
+#: ../share/extensions/polyhedron_3d.inx:47
+#: ../share/extensions/polyhedron_3d.inx:52
+#: ../share/extensions/polyhedron_3d.inx:57
+#: ../share/extensions/polyhedron_3d.inx:62
+#: ../share/extensions/spirograph.inx:12
+#: ../share/extensions/wireframe_sphere.inx:8
+msgid "Rotation (deg):"
+msgstr "Rotação (graus):"
+
+#: ../share/extensions/polyhedron_3d.inx:38
+#: ../share/extensions/polyhedron_3d.inx:43
+#: ../share/extensions/polyhedron_3d.inx:48
+#: ../share/extensions/polyhedron_3d.inx:53
+#: ../share/extensions/polyhedron_3d.inx:58
+msgid "Then rotate around:"
+msgstr "Em seguida, rotacionar ao redor:"
+
+#: ../share/extensions/polyhedron_3d.inx:65
+msgid "Scaling factor:"
+msgstr "Fator de escalonamento:"
+
+#: ../share/extensions/polyhedron_3d.inx:66
+msgid "Fill color, Red:"
+msgstr "Preencher cor, Vermelho:"
+
+#: ../share/extensions/polyhedron_3d.inx:67
+msgid "Fill color, Green:"
+msgstr "Preencher cor, Verde:"
+
+#: ../share/extensions/polyhedron_3d.inx:68
+msgid "Fill color, Blue:"
+msgstr "Preencher cor, Azul:"
+
+#: ../share/extensions/polyhedron_3d.inx:69
+msgid "Fill opacity (%):"
+msgstr "Transparência do preenchimento(%):"
+
+#: ../share/extensions/polyhedron_3d.inx:70
+msgid "Stroke opacity (%):"
+msgstr "Transparência do contorno (%):"
+
+#: ../share/extensions/polyhedron_3d.inx:71
+msgid "Stroke width (px):"
+msgstr "Largura do contorno (px):"
+
+#: ../share/extensions/polyhedron_3d.inx:72
+msgid "Shading"
+msgstr "Sombreamento"
+
+#: ../share/extensions/polyhedron_3d.inx:73
+msgid "Light X:"
+msgstr "Luz X:"
+
+#: ../share/extensions/polyhedron_3d.inx:74
+msgid "Light Y:"
+msgstr "Luz Y:"
+
+#: ../share/extensions/polyhedron_3d.inx:75
+msgid "Light Z:"
+msgstr "Luz Z:"
+
+#: ../share/extensions/polyhedron_3d.inx:79
+msgid "Vertices"
+msgstr "Vértices"
+
+#: ../share/extensions/polyhedron_3d.inx:81
+msgid "Draw back-facing polygons"
+msgstr "Desenhe polígonos voltados para trás"
+
+#
+# File: ../share/extensions/polyhedron_3d.inx, line: 83
+#: ../share/extensions/polyhedron_3d.inx:82
+msgid "Z-sort faces by:"
+msgstr "Z-classificar faces por:"
+
+#: ../share/extensions/polyhedron_3d.inx:83
+msgid "Maximum"
+msgstr "Máximo"
+
+#: ../share/extensions/polyhedron_3d.inx:84
+msgid "Minimum"
+msgstr "Mínimo"
+
+#: ../share/extensions/prepare_file_save_as.inx:3
+msgid "Pre-Process File Save As..."
+msgstr "Pré-processar para Salvar Como..."
+
+#: ../share/extensions/previous_glyph_layer.inx:3
+msgid "View Previous Glyph"
+msgstr "Ver Glifo Anterior"
+
+#: ../share/extensions/print_win32_vector.inx:3
+msgid "Win32 Vector Print"
+msgstr "Impressão de Vetor Win32"
+
+#: ../share/extensions/printing_marks.inx:3
+msgid "Printing Marks"
+msgstr "Marcas de Impressão"
+
+#: ../share/extensions/printing_marks.inx:8
+msgid "Crop Marks"
+msgstr "Marcas de Corte"
+
+#: ../share/extensions/printing_marks.inx:9
+msgid "Bleed Marks"
+msgstr "Marcas de Sangria"
+
+#: ../share/extensions/printing_marks.inx:10
+msgid "Registration Marks"
+msgstr "Marcas de Registro"
+
+#: ../share/extensions/printing_marks.inx:11
+msgid "Star Target"
+msgstr "Estrela Alvo"
+
+#: ../share/extensions/printing_marks.inx:12
+msgid "Color Bars"
+msgstr "Barra de Cores"
+
+#: ../share/extensions/printing_marks.inx:13
+msgid "Page Information"
+msgstr "Informação da Página"
+
+#: ../share/extensions/printing_marks.inx:15
+msgid "Positioning"
+msgstr "Posicionamento"
+
+#: ../share/extensions/printing_marks.inx:16
+msgid "Set crop marks to:"
+msgstr "Definir marcas de corte para:"
+
+#: ../share/extensions/printing_marks.inx:28
+msgid "Bleed Margin"
+msgstr "Margem de Sangria"
+
+#: ../share/extensions/ps_input.inx:3
+msgid "PostScript Input"
+msgstr "Entrada PostScript"
+
+#: ../share/extensions/raster_output_jpg.inx:3
+msgid "Export to JPEG"
+msgstr "Exportar para JPEG"
+
+#: ../share/extensions/raster_output_jpg.inx:7
+msgid "Low Quality Warning"
+msgstr "Aviso de Baixa Qualidade"
+
+#: ../share/extensions/raster_output_jpg.inx:8
+msgid ""
+"The JPEG file format is good for photos, but it creates artifacts and "
+"distortions in logos and other flat vector images. Your artwork will lose "
+"visual quality and any transparency."
+msgstr ""
+"O formato de arquivo JPEG é bom para fotos, mas cria artefatos e distorções "
+"em logotipos e outras imagens vetoriais planas. Sua arte perderá qualidade "
+"visual e qualquer transparência."
+
+#: ../share/extensions/raster_output_jpg.inx:10
+msgid "This is a high compression example for demonstration."
+msgstr "Este é um exemplo de alta compressão para demonstração."
+
+#: ../share/extensions/raster_output_jpg.inx:12
+msgid "You put a lot of talent, time and energy into your work."
+msgstr "Você coloca muito talento, tempo e energia em seu trabalho."
+
+#: ../share/extensions/raster_output_jpg.inx:13
+msgid ""
+"Your work deserves better, so you should consider exporting to PNG or WebP "
+"file formats with lossless compression instead."
+msgstr ""
+"Seu trabalho merece algo melhor, então você deve considerar exportar para os "
+"formatos de arquivo PNG ou WebP com compactação sem perdas."
+
+#: ../share/extensions/raster_output_jpg.inx:15
+msgid "Learn more details about JPEG:"
+msgstr "Saiba mais detalhes sobre JPEG:"
+
+#: ../share/extensions/raster_output_jpg.inx:16
+msgid "https://inkscape.org/learn/jpg/"
+msgstr "https://inkscape.org/learn/jpg/"
+
+#: ../share/extensions/raster_output_jpg.inx:22
+#: ../share/extensions/raster_output_tiff.inx:23
+#: ../share/extensions/raster_output_webp.inx:15
+#: ../share/extensions/webslicer_create_rect.inx:21
+msgid "Quality:"
+msgstr "Qualidade:"
+
+#: ../share/extensions/raster_output_jpg.inx:22
+#: ../share/extensions/raster_output_tiff.inx:23
+msgid "Quality between 0 and 100"
+msgstr "Qualidade entre 0 e 100"
+
+#: ../share/extensions/raster_output_jpg.inx:26
+msgid "Progressive"
+msgstr "Progressivo"
+
+#: ../share/extensions/raster_output_jpg.inx:26
+msgid "Store image as a progressive JPEG file."
+msgstr "Salvar imagem como um arquivo JPEG progressivo."
+
+#: ../share/extensions/raster_output_jpg.inx:33
+msgid "JPEG (*.jpg)"
+msgstr "JPEG (*.jpg)"
+
+#: ../share/extensions/raster_output_jpg.inx:34
+msgid "Render to JPEG file format"
+msgstr "Renderizar para o formato de arquivo JPEG"
+
+#: ../share/extensions/raster_output_png.inx:3
+msgid "Optimized PNG"
+msgstr "PNG Otimizado"
+
+#: ../share/extensions/raster_output_png.inx:7
+msgid "Optimize PNG with 'optipng'"
+msgstr "Otimizar PNG com 'optipng'"
+
+#: ../share/extensions/raster_output_png.inx:9
+msgid "Lossless"
+msgstr "Sem Perdas"
+
+#: ../share/extensions/raster_output_png.inx:10
+msgid "Interlaced"
+msgstr "Entrelaçado"
+
+#: ../share/extensions/raster_output_png.inx:12
+msgid "Level:"
+msgstr "Nível:"
+
+#: ../share/extensions/raster_output_png.inx:13
+msgid "Minimal Effort"
+msgstr "Esforço Mínimo"
+
+#: ../share/extensions/raster_output_png.inx:14
+msgid "Single Compression Trial"
+msgstr "Um Teste de Compressão"
+
+#: ../share/extensions/raster_output_png.inx:15
+msgid "Two Compression Trials"
+msgstr "Dois Testes de Compressão"
+
+#: ../share/extensions/raster_output_png.inx:16
+msgid "Five Compression Trials"
+msgstr "Cinco Testes de Compressão"
+
+#: ../share/extensions/raster_output_png.inx:17
+msgid "Ten Compression Trials"
+msgstr "Dez Testes de Compressão"
+
+#: ../share/extensions/raster_output_png.inx:21
+msgid "Lossy Options"
+msgstr "Opções com Perdas"
+
+#: ../share/extensions/raster_output_png.inx:22
+msgid "Allow bit depth reduction"
+msgstr "Permitir redução de profundidade de bits"
+
+#: ../share/extensions/raster_output_png.inx:23
+msgid "Allow color type reduction"
+msgstr "Permitir redução do tipo de cor"
+
+#: ../share/extensions/raster_output_png.inx:24
+msgid "Allow palette reduction"
+msgstr "Permitir redução da paleta"
+
+#: ../share/extensions/raster_output_png.inx:31
+msgid "Optimized PNG (*.png)"
+msgstr "PNG Otimizado (*.png)"
+
+#: ../share/extensions/raster_output_png.inx:32
+msgid "Optimize PNG output for file size."
+msgstr "Otimizar saída PNG para o tamanho do arquivo."
+
+#: ../share/extensions/raster_output_tiff.inx:3
+msgid "Export to TIFF"
+msgstr "Exportar para TIFF"
+
+#: ../share/extensions/raster_output_tiff.inx:8
+#: ../share/extensions/raster_output_webp.inx:16
+msgid "Speed:"
+msgstr "Compactação:"
+
+#: ../share/extensions/raster_output_tiff.inx:10
+msgid "CCITT"
+msgstr "CCITT"
+
+#: ../share/extensions/raster_output_tiff.inx:11
+msgid "Group 3"
+msgstr "Grupo 3"
+
+#: ../share/extensions/raster_output_tiff.inx:12
+msgid "Group 4"
+msgstr "Grupo 4"
+
+#: ../share/extensions/raster_output_tiff.inx:13
+msgid "JPEG"
+msgstr "JPEG"
+
+#: ../share/extensions/raster_output_tiff.inx:14
+msgid "Deflate"
+msgstr "Esvaziar"
+
+#: ../share/extensions/raster_output_tiff.inx:15
+msgid "SGI Log"
+msgstr "SGI Log"
+
+#: ../share/extensions/raster_output_tiff.inx:16
+msgid "SGI Log 24"
+msgstr "SGI Log"
+
+#: ../share/extensions/raster_output_tiff.inx:17
+msgid "Raw 16"
+msgstr "Raw 16"
+
+#: ../share/extensions/raster_output_tiff.inx:30
+msgid "TIFF (*.tiff)"
+msgstr "TIFF (*.tiff)"
+
+#: ../share/extensions/raster_output_tiff.inx:31
+msgid "Render to TIFF file format"
+msgstr "Renderizar para o formato de arquivo TIFF"
+
+#: ../share/extensions/raster_output_webp.inx:3
+msgid "Export to WebP"
+msgstr "Exportar para WebP"
+
+#: ../share/extensions/raster_output_webp.inx:11
+msgid "Lossless:"
+msgstr "Sem Perdas:"
+
+#: ../share/extensions/raster_output_webp.inx:11
+msgid "Do not use lossy compression."
+msgstr "Não usar compactação com perdas."
+
+#: ../share/extensions/raster_output_webp.inx:15
+msgid "Quality between 1 and 100"
+msgstr "Qualidade entre 1 e 100"
+
+#: ../share/extensions/raster_output_webp.inx:17
+msgid "Fastest"
+msgstr "Veloz"
+
+#: ../share/extensions/raster_output_webp.inx:18
+msgid "Faster"
+msgstr "Acelerada"
+
+#: ../share/extensions/raster_output_webp.inx:19
+msgid "Fast"
+msgstr "Rápida"
+
+#: ../share/extensions/raster_output_webp.inx:20
+msgid "Balanced"
+msgstr "Equilibrada"
+
+#: ../share/extensions/raster_output_webp.inx:21
+msgid "Good"
+msgstr "Boa"
+
+#: ../share/extensions/raster_output_webp.inx:22
+msgid "Better"
+msgstr "Melhor"
+
+#: ../share/extensions/raster_output_webp.inx:23
+msgid "Best"
+msgstr "Ótima"
+
+#: ../share/extensions/raster_output_webp.inx:31
+msgid "WebP (*.webp)"
+msgstr "WebP (*.webp)"
+
+#: ../share/extensions/raster_output_webp.inx:32
+msgid "Export to WebP file format."
+msgstr "Exportar para o formato de arquivo WebP."
+
+#: ../share/extensions/render_alphabetsoup.inx:3
+msgid "Alphabet Soup"
+msgstr "Sopa de Letrinhas"
+
+#: ../share/extensions/render_barcode.inx:3
+msgid "Classic"
+msgstr "Clássico"
+
+#: ../share/extensions/render_barcode.inx:5
+msgid "Barcode Type:"
+msgstr "Tipo de Código de Barras:"
+
+#: ../share/extensions/render_barcode.inx:19
+msgid "Barcode Data:"
+msgstr "Dados de Código de barras:"
+
+#: ../share/extensions/render_barcode.inx:20
+msgid "Bar Height:"
+msgstr "Altura da Barra:"
+
+#: ../share/extensions/render_barcode.inx:25
+#: ../share/extensions/render_barcode_datamatrix.inx:43
+#: ../share/extensions/render_barcode_qrcode.inx:89
+msgid "Barcode"
+msgstr "Código de Barras"
+
+#: ../share/extensions/render_barcode_datamatrix.inx:3
+msgid "Datamatrix"
+msgstr "Datamatrix"
+
+#
+# File: ../share/extensions/render_barcode_datamatrix.inx, line: 7
+# File: ../share/extensions/render_barcode_qrcode.inx, line: 8
+#: ../share/extensions/render_barcode_datamatrix.inx:6
+#: ../share/extensions/render_barcode_qrcode.inx:7
+msgid "Size, in unit squares:"
+msgstr "Tamanho, em quadros unitários:"
+
+#: ../share/extensions/render_barcode_datamatrix.inx:38
+msgid "Square Size (px):"
+msgstr "Tamanho do Quadrado (px):"
+
+#: ../share/extensions/render_barcode_qrcode.inx:3
+msgid "QR Code"
+msgstr "QR Code"
+
+#: ../share/extensions/render_barcode_qrcode.inx:5
+msgid "See http://www.denso-wave.com/qrcode/index-e.html for details"
+msgstr "Acesse http://www.denso-wave.com/qrcode/index-e.html para detalhes"
+
+#: ../share/extensions/render_barcode_qrcode.inx:50
+msgid ""
+"With \"Auto\", the size of the barcode depends on the length of the text and "
+"the error correction level"
+msgstr ""
+"Com \"Automático\", o tamanho do código de barras depende do comprimento do "
+"texto e do nível de correção de erro"
+
+#
+# File: ../share/extensions/render_barcode_qrcode.inx, line: 22
+#: ../share/extensions/render_barcode_qrcode.inx:51
+msgid "Error correction level:"
+msgstr "Nível de correção de erros:"
+
+#: ../share/extensions/render_barcode_qrcode.inx:52
+msgid "L (Approx. 7%)"
+msgstr "L (Aprox. 7%)"
+
+#: ../share/extensions/render_barcode_qrcode.inx:53
+msgid "M (Approx. 15%)"
+msgstr "M (Aprox. 15%)"
+
+#: ../share/extensions/render_barcode_qrcode.inx:54
+msgid "Q (Approx. 25%)"
+msgstr "Q (Aprox. 25%)"
+
+#: ../share/extensions/render_barcode_qrcode.inx:55
+msgid "H (Approx. 30%)"
+msgstr "H (Aprox. 30%)"
+
+#: ../share/extensions/render_barcode_qrcode.inx:57
+msgid "QR Mode:"
+msgstr "Modo QR:"
+
+#: ../share/extensions/render_barcode_qrcode.inx:58
+msgid "Bytes array"
+msgstr "Matriz de bytes"
+
+#: ../share/extensions/render_barcode_qrcode.inx:59
+msgid "Only numbers"
+msgstr "Apenas números"
+
+#: ../share/extensions/render_barcode_qrcode.inx:68
+msgid "Invert QR code:"
+msgstr "Inverter QR code:"
+
+#: ../share/extensions/render_barcode_qrcode.inx:69
+msgid "Square size (px):"
+msgstr "Tamanho do quadrado (px):"
+
+#: ../share/extensions/render_barcode_qrcode.inx:70
+msgid "Drawing type:"
+msgstr "Tipo de desenho:"
+
+#: ../share/extensions/render_barcode_qrcode.inx:71
+msgid "Smooth: neutral"
+msgstr "Suave: neutro"
+
+#: ../share/extensions/render_barcode_qrcode.inx:72
+msgid "Smooth: greedy"
+msgstr "Suave: ganancioso"
+
+#: ../share/extensions/render_barcode_qrcode.inx:73
+msgid "Smooth: proud"
+msgstr "Suave: orgulhoso"
+
+#: ../share/extensions/render_barcode_qrcode.inx:74
+msgid "Path: simple"
+msgstr "Caminho: simples"
+
+#: ../share/extensions/render_barcode_qrcode.inx:75
+msgid "Path: circle"
+msgstr "Caminho: círculo"
+
+#: ../share/extensions/render_barcode_qrcode.inx:76
+msgid "Path: custom"
+msgstr "Caminho: personalizado"
+
+#
+# File: ../share/extensions/render_barcode_qrcode.inx, line: 44
+#: ../share/extensions/render_barcode_qrcode.inx:78
+msgid "Square sharp: obsolete"
+msgstr "Quadrado nítido: obsoleto"
+
+#
+# File: ../share/extensions/render_barcode_qrcode.inx, line: 46
+#: ../share/extensions/render_barcode_qrcode.inx:80
+msgid "Smooth square value (0-1):"
+msgstr "Valor do quadrado suave (0-1):"
+
+#
+# File: ../share/extensions/render_barcode_qrcode.inx, line: 47
+#: ../share/extensions/render_barcode_qrcode.inx:81
+msgid ""
+"For Path: custom set the path in relative coordinates (0,0)=(left,up) square "
+"size 1.0 "
+msgstr ""
+"Para Caminho: personalizado, definir o caminho em coordenadas relativas "
+"(0,0) = (esquerda, para cima) tamanho quadrado 1,0 "
+
+#
+# File: ../share/extensions/render_barcode_qrcode.inx, line: 48
+#: ../share/extensions/render_barcode_qrcode.inx:82
+msgid "Path string (Path: custom) or symbol #url:"
+msgstr "Dados de caminho (Caminho: personalizado) ou Símbolo #url:"
+
+#: ../share/extensions/render_barcode_qrcode.inx:83
+msgid "Manually define the group ID. Leave blank to have it auto-generated."
+msgstr ""
+"Defina manualmente o ID do grupo. Deixe em branco para que seja gerado "
+"automaticamente."
+
+#: ../share/extensions/render_barcode_qrcode.inx:84
+msgid "Group ID:"
+msgstr "ID do Grupo:"
+
+# Cremalheira = Barra Dentada
+#: ../share/extensions/render_gear_rack.inx:3
+msgid "Rack Gear"
+msgstr "Barra Dentada"
+
+#: ../share/extensions/render_gear_rack.inx:5
+msgid "Rack Length:"
+msgstr "Comprimento da Barra:"
+
+#: ../share/extensions/render_gear_rack.inx:6
+msgid "Tooth Spacing:"
+msgstr "Espaçamento Entre Dentes:"
+
+#: ../share/extensions/render_gear_rack.inx:7
+msgid "Contact Angle:"
+msgstr "Ângulo de contato:"
+
+#: ../share/extensions/render_gear_rack.inx:12
+#: ../share/extensions/render_gears.inx:3
+#: ../share/extensions/render_gears.inx:19
+msgid "Gear"
+msgstr "Engrenagem"
+
+#: ../share/extensions/render_gears.inx:5
+msgid "Number of teeth:"
+msgstr "Número de dentes:"
+
+#: ../share/extensions/render_gears.inx:6
+msgid "Circular pitch (tooth size):"
+msgstr "Volume circular (tamanho do dente):"
+
+>>>>>>> upstream/master
 #: ../share/extensions/render_gears.inx:7
 msgid "Pressure angle (degrees):"
 msgstr "Ângulo de pressão (graus):"
@@ -44389,11 +45009,19 @@ msgstr "UTF-32 - Todos os Idiomas"
 #: ../share/extensions/svgcalendar.inx:129
 msgid "UTF-16 - All languages"
 msgstr "UTF-16 - Todos os Idiomas"
+<<<<<<< HEAD
 
 #: ../share/extensions/svgcalendar.inx:130
 msgid "UTF-8 - All languages"
 msgstr "UTF-8 - Todos os Idiomas"
 
+=======
+
+#: ../share/extensions/svgcalendar.inx:130
+msgid "UTF-8 - All languages"
+msgstr "UTF-8 - Todos os Idiomas"
+
+>>>>>>> upstream/master
 #: ../share/extensions/svgcalendar.inx:132
 msgid ""
 "Select your system encoding. More information at http://docs.python.org/"
@@ -44428,11 +45056,19 @@ msgstr "Animação Synfig salva usando a extensão de exportação de arquivo si
 #: ../share/extensions/tar_layers.inx:3
 msgid "Collection of SVG files One per root layer"
 msgstr "Coleção de arquivos SVG. Um para a camada raiz"
+<<<<<<< HEAD
 
 #: ../share/extensions/tar_layers.inx:9
 msgid "Layers as Separate SVG (*.tar)"
 msgstr "Camadas, como SVG separados (* .tar)"
 
+=======
+
+#: ../share/extensions/tar_layers.inx:9
+msgid "Layers as Separate SVG (*.tar)"
+msgstr "Camadas, como SVG separados (* .tar)"
+
+>>>>>>> upstream/master
 #: ../share/extensions/tar_layers.inx:10
 msgid ""
 "Each layer split into it's own svg file and collected as a tape archive (tar "
@@ -44652,6 +45288,7 @@ msgstr "Página em Branco"
 #: ../share/extensions/template_page.inx:6
 msgid "Page size:"
 msgstr "Tamanho da página:"
+<<<<<<< HEAD
 
 #: ../share/extensions/template_page.inx:15
 msgid "Page orientation:"
@@ -44661,6 +45298,17 @@ msgstr "Orientação da página:"
 msgid "Vertical (Portrait)"
 msgstr "Vertical (Retrato)"
 
+=======
+
+#: ../share/extensions/template_page.inx:15
+msgid "Page orientation:"
+msgstr "Orientação da página:"
+
+#: ../share/extensions/template_page.inx:16
+msgid "Vertical (Portrait)"
+msgstr "Vertical (Retrato)"
+
+>>>>>>> upstream/master
 #: ../share/extensions/template_page.inx:17
 msgid "Horizontal (Landscape)"
 msgstr "Horizontal (paisagem)"
@@ -45122,6 +45770,7 @@ msgstr "ao perder foco (on blur)"
 #: ../share/extensions/web_transmit_att.inx:12
 msgid "on activate"
 msgstr "ao ativar (on activate)"
+<<<<<<< HEAD
 
 #: ../share/extensions/web_set_att.inx:13
 #: ../share/extensions/web_transmit_att.inx:13
@@ -45248,6 +45897,134 @@ msgstr "Todos os selecionados transmitem para o último"
 msgid "The first selected transmits to all others"
 msgstr "O primeiro selecionado transmite à todos os outros"
 
+=======
+
+#: ../share/extensions/web_set_att.inx:13
+#: ../share/extensions/web_transmit_att.inx:13
+msgid "on mouse down"
+msgstr "ao pressionar mouse (on mouse down)"
+
+#: ../share/extensions/web_set_att.inx:14
+#: ../share/extensions/web_transmit_att.inx:14
+msgid "on mouse up"
+msgstr "ao soltar o mouse (on mouse up)"
+
+#: ../share/extensions/web_set_att.inx:15
+#: ../share/extensions/web_transmit_att.inx:15
+msgid "on mouse over"
+msgstr "ao passar o mouse (on mouse over)"
+
+#: ../share/extensions/web_set_att.inx:16
+#: ../share/extensions/web_transmit_att.inx:16
+msgid "on mouse move"
+msgstr "ao mover mouse (on mouse move)"
+
+#: ../share/extensions/web_set_att.inx:17
+#: ../share/extensions/web_transmit_att.inx:17
+msgid "on mouse out"
+msgstr "ao retirar o mouse (on mouse out)"
+
+#: ../share/extensions/web_set_att.inx:18
+#: ../share/extensions/web_transmit_att.inx:18
+msgid "on element loaded"
+msgstr "ao carregar elemento (on element loaded)"
+
+#: ../share/extensions/web_set_att.inx:20
+msgid "The list of values must have the same size as the attributes list."
+msgstr "A lista de valores deve ter o mesmo tamanho que a lista de atributos."
+
+#: ../share/extensions/web_set_att.inx:21
+msgid "Value to set:"
+msgstr "Valor a atribuir:"
+
+#: ../share/extensions/web_set_att.inx:22
+#: ../share/extensions/web_transmit_att.inx:20
+msgid "Compatibility with previews code to this event:"
+msgstr "Compatibilidade com pré visualização de código para este evento:"
+
+#: ../share/extensions/web_set_att.inx:23
+#: ../share/extensions/web_transmit_att.inx:21
+msgid "Run it after"
+msgstr "Executar depois"
+
+#: ../share/extensions/web_set_att.inx:24
+#: ../share/extensions/web_transmit_att.inx:22
+msgid "Run it before"
+msgstr "Executar antes"
+
+#: ../share/extensions/web_set_att.inx:27
+#: ../share/extensions/web_transmit_att.inx:25
+msgid "The next parameter is useful when you select more than two elements"
+msgstr ""
+"O próximo parâmetro é útil quando você seleciona mais que dois elementos"
+
+#: ../share/extensions/web_set_att.inx:28
+msgid "Source and destination of setting:"
+msgstr "Origem e Destino da configuração:"
+
+#: ../share/extensions/web_set_att.inx:29
+msgid "All selected ones set an attribute in the last one"
+msgstr "Todos os selecionados definem atributo(s) no último selecionado"
+
+#: ../share/extensions/web_set_att.inx:30
+msgid "The first selected sets an attribute in all others"
+msgstr "O primeiro selecionado define um atributo em todos os outros"
+
+#: ../share/extensions/web_set_att.inx:34
+#: ../share/extensions/web_transmit_att.inx:32
+msgid ""
+"This effect adds a feature visible (or usable) only on a SVG enabled web "
+"browser (like Firefox)."
+msgstr ""
+"Este efeito adiciona uma característica visível (ou usual) apenas em "
+"browsers que permitem visualização SVG."
+
+#: ../share/extensions/web_set_att.inx:35
+msgid ""
+"This effect sets one or more attributes in the second selected element, when "
+"a defined event occurs on the first selected element."
+msgstr ""
+"Este efeito define um ou mais atributos em um segundo elemento quando um "
+"determinado evento acontece em um primeiro elemento selecionado."
+
+#: ../share/extensions/web_set_att.inx:36
+msgid ""
+"If you want to set more than one attribute, you must separate this with a "
+"space, and only with a space."
+msgstr ""
+"Se você quiser definir mais de um atributo, utilize um espaço como "
+"separador, e somente um espaço."
+
+#: ../share/extensions/web_set_att.inx:43
+#: ../share/extensions/web_transmit_att.inx:41
+msgid "JavaScript"
+msgstr "JavaScript"
+
+#: ../share/extensions/web_transmit_att.inx:3
+msgid "Transmit Attributes"
+msgstr "Transmitir Atributos"
+
+#: ../share/extensions/web_transmit_att.inx:7
+msgid "Attribute to transmit:"
+msgstr "Atributo a transmitir:"
+
+#: ../share/extensions/web_transmit_att.inx:8
+msgid "When to transmit:"
+msgstr "Quando transmitir:"
+
+#: ../share/extensions/web_transmit_att.inx:26
+msgid "Source and destination of transmitting:"
+msgstr "Origem e destino da transmissão:"
+
+#: ../share/extensions/web_transmit_att.inx:27
+msgid "All selected ones transmit to the last one"
+msgstr "Todos os selecionados transmitem para o último"
+
+#: ../share/extensions/web_transmit_att.inx:28
+msgid "The first selected transmits to all others"
+msgstr "O primeiro selecionado transmite à todos os outros"
+
+>>>>>>> upstream/master
 #: ../share/extensions/web_transmit_att.inx:33
 msgid ""
 "This effect transmits one or more attributes from the first selected element "
@@ -45501,6 +46278,7 @@ msgstr "Rotacionar no sentido horário"
 #: ../share/extensions/wireframe_sphere.inx:3
 msgid "Wireframe Sphere"
 msgstr "Esfera Aramada"
+<<<<<<< HEAD
 
 #: ../share/extensions/wireframe_sphere.inx:5
 msgid "Lines of latitude:"
@@ -45532,6 +46310,39 @@ msgstr "Inkscape"
 msgid "Vector Graphics Editor"
 msgstr "Editor de Imagens Vetoriais"
 
+=======
+
+#: ../share/extensions/wireframe_sphere.inx:5
+msgid "Lines of latitude:"
+msgstr "Linhas de latitude:"
+
+#: ../share/extensions/wireframe_sphere.inx:6
+msgid "Lines of longitude:"
+msgstr "Linhas de longitude:"
+
+#: ../share/extensions/wireframe_sphere.inx:7
+msgid "Tilt (deg):"
+msgstr "Inclinação (graus):"
+
+#: ../share/extensions/wireframe_sphere.inx:10
+msgid "Hide lines behind the sphere"
+msgstr "Esconder as linhas atrás da esfera"
+
+#: ../share/extensions/xaml2svg.inx:3
+msgid "XAML Input"
+msgstr "Entrada XAML"
+
+#: ../org.inkscape.Inkscape.appdata.xml.in:11
+#: ../org.inkscape.Inkscape.desktop.template:5
+msgid "Inkscape"
+msgstr "Inkscape"
+
+#: ../org.inkscape.Inkscape.appdata.xml.in:12
+#: ../org.inkscape.Inkscape.desktop.template:6
+msgid "Vector Graphics Editor"
+msgstr "Editor de Imagens Vetoriais"
+
+>>>>>>> upstream/master
 #: ../org.inkscape.Inkscape.appdata.xml.in:14
 msgid ""
 "A Free and open source vector graphics editor. It offers a rich set of "
@@ -45911,6 +46722,7 @@ msgstr "Metade da altura da fonte"
 
 #~ msgid "Make vertical gaps between objects equal"
 #~ msgstr "Distribuir a distância vertical igualmente entre os objetos"
+<<<<<<< HEAD
 
 #~ msgid "Distribute top edges equidistantly"
 #~ msgstr "Distribuir topos à mesma distância"
@@ -45948,6 +46760,45 @@ msgstr "Metade da altura da fonte"
 #~ msgid "Checkerboard background"
 #~ msgstr "Pano de fundo tipo tabuleiro de xadrez"
 
+=======
+
+#~ msgid "Distribute top edges equidistantly"
+#~ msgstr "Distribuir topos à mesma distância"
+
+#~ msgid "Distribute centers equidistantly vertically"
+#~ msgstr "Distribuir o centros à mesma distância verticalmente"
+
+#~ msgid "Distribute bottom edges equidistantly"
+#~ msgstr "Distribuir bases à mesma distância"
+
+#~ msgid "Distribute baseline anchors of texts horizontally"
+#~ msgstr "Distribuir âncoras das bases dos textos horizontalmente"
+
+#~ msgid "Distribute baselines of texts vertically"
+#~ msgstr "Distribuir bases do textos verticalmente"
+
+#~ msgid "Exchange positions of selected objects - clockwise rotate"
+#~ msgstr "Trocar posições de objetos selecionados - rodar em sentido horário"
+
+#~ msgid "Layer_s..."
+#~ msgstr "_Gerenciador de Camadas..."
+
+#~ msgid "About _Memory..."
+#~ msgstr "Sobre a _Memória..."
+
+#~ msgid "Style Dialog..."
+#~ msgstr "Diálogo de Estilo ..."
+
+#~ msgid "Labels: automatic"
+#~ msgstr "Rótulos: automático"
+
+#~ msgid "Labels: always off"
+#~ msgstr "Rótulos: sempre desligados"
+
+#~ msgid "Checkerboard background"
+#~ msgstr "Pano de fundo tipo tabuleiro de xadrez"
+
+>>>>>>> upstream/master
 #~ msgid "Back_ground color:"
 #~ msgstr "Cor de pano de fu_ndo:"
 
@@ -46407,6 +47258,7 @@ msgstr "Metade da altura da fonte"
 
 #~ msgid "Measurement tool"
 #~ msgstr "Medidor - Ferramenta de Medida"
+<<<<<<< HEAD
 
 #~ msgctxt "ContextVerb"
 #~ msgid "Dropper"
@@ -47530,6 +48382,1131 @@ msgstr "Metade da altura da fonte"
 #~ msgid "Number of display units each letter takes up."
 #~ msgstr "Número de unidades de exibição que cada letra ocupa."
 
+=======
+
+#~ msgctxt "ContextVerb"
+#~ msgid "Dropper"
+#~ msgstr "Conta-gotas"
+
+#~ msgctxt "ContextVerb"
+#~ msgid "Connector"
+#~ msgstr "Conector"
+
+#~ msgid "Create diagram connectors"
+#~ msgstr "Conector - Crie conectores de diagrama"
+
+#~ msgctxt "ContextVerb"
+#~ msgid "Paint Bucket"
+#~ msgstr "Balde de Tinta"
+
+# Talvez seja melhor "próximas" ao invés de "coladas"
+#~ msgid "Fill bounded areas"
+#~ msgstr "Balde de Tinta - Preencha áreas fechadas"
+
+#~ msgctxt "ContextVerb"
+#~ msgid "LPE Edit"
+#~ msgstr "Editar Efeitos de Caminho"
+
+#~ msgid "Edit Path Effect parameters"
+#~ msgstr "Editar parâmetros dos Efeitos de Caminho"
+
+#~ msgctxt "ContextVerb"
+#~ msgid "Eraser"
+#~ msgstr "Borracha"
+
+#~ msgid "Erase existing paths"
+#~ msgstr "Borracha - Apague caminhos ou áreas dos mesmos"
+
+#~ msgctxt "ContextVerb"
+#~ msgid "LPE Tool"
+#~ msgstr "Ferramenta Efeitos de Caminho"
+
+#~ msgid "Do geometric constructions"
+#~ msgstr "Compasso - Criar construções geométricas"
+
+#~ msgid "Lock rotation"
+#~ msgstr "Bloquear rotação"
+
+#~ msgid "Fullscreen & Focus Mode"
+#~ msgstr "Tela cheia & Modo de Foco"
+
+#~ msgid "Toggle _Focus Mode"
+#~ msgstr "Alternar entre Modos foco/normal"
+
+#~ msgid "Remove excess toolbars to focus on drawing"
+#~ msgstr "Oculta todas as barras para focar apenas o desenho"
+
+#~ msgid "Show or hide all open dialogs"
+#~ msgstr "Exibe ou oculta todas as janelas de diálogo abertas"
+
+#~ msgid "View Layers and Objects"
+#~ msgstr "Ver e Gerenciar os Objetos e Camadas"
+
+#~ msgid "Memory usage information"
+#~ msgstr "Informações sobre uso de memória"
+
+#~ msgid "Add External Script"
+#~ msgstr "Adicionar Script Externo"
+
+#~ msgid "Add an external script"
+#~ msgstr "Adicionar um script externo"
+
+#~ msgid "Add Embedded Script"
+#~ msgstr "Adicionar Script Embutido"
+
+#~ msgid "Add an embedded script"
+#~ msgstr "Adicionar um script incorporado"
+
+#~ msgid "Edit Embedded Script"
+#~ msgstr "Editar Script Embutido"
+
+#~ msgid "Edit an embedded script"
+#~ msgstr "Editar um script incorporado"
+
+#~ msgid "Remove External Script"
+#~ msgstr "Remover Script Externo"
+
+#~ msgid "Remove an external script"
+#~ msgstr "Remover um script externo"
+
+#~ msgid "Remove Embedded Script"
+#~ msgstr "Remover Script Embutido"
+
+#~ msgid "Remove an embedded script"
+#~ msgstr "Remover um script embutido"
+
+#~ msgid "Align top-left corners"
+#~ msgstr "Alinhar os cantos esquerdo superiores"
+
+#~ msgid "Align top-right corners"
+#~ msgstr "Alinhar os cantos direitos superiores"
+
+#~ msgid "Align bottom-right corners"
+#~ msgstr "Alinhar os cantos direitos inferiores"
+
+#~ msgid "Align bottom-left corners"
+#~ msgstr "Alinhar os cantos esquerdo inferiores"
+
+#~ msgid ""
+#~ "Align top-left corners of objects to the bottom-right corner of the anchor"
+#~ msgstr ""
+#~ "Alinhar o canto superior esquerdo dos objetos com o canto inferior "
+#~ "direito da âncora"
+
+#~ msgid ""
+#~ "Align top-right corners of objects to the bottom-left corner of the anchor"
+#~ msgstr ""
+#~ "Alinhar cantos superiores direitos dos objetos com o canto inferior "
+#~ "esquerdo da âncora"
+
+#~ msgid ""
+#~ "Align bottom-right corners of objects to the top-left corner of the anchor"
+#~ msgstr ""
+#~ "Alinhar o canto inferior direito dos objetos com o canto superior "
+#~ "esquerdo da âncora"
+
+#~ msgid ""
+#~ "Align bottom-left corners of objects to the top-right corner of the anchor"
+#~ msgstr ""
+#~ "Alinhar os cantos esquerdo inferior dos objetos com o canto superior "
+#~ "direito da âncora"
+
+#~ msgid "Center on horizontal and vertical axis"
+#~ msgstr "Centralizar no eixos horizontal e vertical"
+
+#~ msgid ""
+#~ "%d ENTITIES of type POLYLINE encountered and ignored. Please try to "
+#~ "convert to Release 13 format using QCad."
+#~ msgstr ""
+#~ "%d ENTIDADES do tipo POLI LINHA encontrados e ignorados. Por favor, tente "
+#~ "converter para Formato da versão 13 usando QCad."
+
+#
+# File: ../share/extensions/interp_att_g.py, line: 92
+#~ msgid "Bad values for a number field: {}, {}."
+#~ msgstr "Valores inadequados para um campo numérico: {}, {}."
+
+#~ msgid "Maximum segment length (px):"
+#~ msgstr "Comprimento máximo do segmento (px):"
+
+#~ msgid "Integer Number"
+#~ msgstr "Número inteiro"
+
+#~ msgid "Float Number"
+#~ msgstr "Números flutuantes"
+
+#~ msgid "Magnitude:"
+#~ msgstr "Magnitude:"
+
+#~ msgid ""
+#~ "This effect scatters or bends a pattern along arbitrary \"skeleton\" "
+#~ "paths. The pattern is the topmost object in the selection. Groups of "
+#~ "paths, shapes or clones are allowed."
+#~ msgstr ""
+#~ "Esse efeito espalha ou dobra um padrão ao longo de caminhos de \"esqueleto"
+#~ "\" arbitrários. O padrão é o objeto mais acima na seleção. Grupos de "
+#~ "caminhos, formas ou clones são permitidos."
+
+#~ msgid "Copied"
+#~ msgstr "Copiado"
+
+#~ msgid "Create a single path or create a group of paths"
+#~ msgstr "Crie um único caminho ou crie um grupo de caminhos"
+
+#~ msgid "Brightness threshold"
+#~ msgstr "Limite de brilho"
+
+#~ msgid "Multiple scans"
+#~ msgstr "Varreduras múltiplas"
+
+#~ msgid "Curves (multiplier)"
+#~ msgstr "Curvas (multiplicador)"
+
+#~ msgid ""
+#~ "Sparse pixels\n"
+#~ "(window radius)"
+#~ msgstr ""
+#~ "Pixels esparsos\n"
+#~ "(raio da janela)"
+
+#~ msgid ""
+#~ "Sparse pixels\n"
+#~ "(multiplier)"
+#~ msgstr ""
+#~ "Pixels esparsos\n"
+#~ "(multiplicador)"
+
+#~ msgid ""
+#~ "\n"
+#~ "Output\n"
+#~ msgstr ""
+#~ "\n"
+#~ "Saída\n"
+
+#~ msgid "SIOX"
+#~ msgstr "SIOX"
+
+#~ msgid ""
+#~ "Selected objects require IDs.\n"
+#~ "The following IDs have been assigned:\n"
+#~ msgstr ""
+#~ "Os objetos selecionados requerem IDs.\n"
+#~ "Os seguintes IDs foram atribuídos:\n"
+
+#~ msgid " %1\n"
+#~ msgstr " %1\n"
+
+#~ msgid "Close Notebook"
+#~ msgstr "Fechar Bloco de Guias"
+
+#~ msgid "This SVG filter effect is not yet implemented in Inkscape."
+#~ msgstr "Esta primitiva de filtro ainda não está implementada no Inkscape."
+
+#~ msgid ""
+#~ "The <b>feColorMatrix</b> filter primitive applies a matrix transformation "
+#~ "to color of each rendered pixel. This allows for effects like turning "
+#~ "object to grayscale, modifying color saturation and changing color hue."
+#~ msgstr ""
+#~ "A primitiva de filtro <b>feColorMatrix</b> aplica uma transformação de "
+#~ "matriz à cor de cada pixel renderizado. Isso permite efeitos como "
+#~ "transformar o objeto em tons de cinza, modificar a saturação da cor e "
+#~ "alterar o tom da cor."
+
+#~ msgid ""
+#~ "The <b>feComposite</b> filter primitive composites two images using one "
+#~ "of the Porter-Duff blending modes or the arithmetic mode described in SVG "
+#~ "standard. Porter-Duff blending modes are essentially logical operations "
+#~ "between the corresponding pixel values of the images."
+#~ msgstr ""
+#~ "A primitiva de filtro <b>feComposite</b> compõe duas imagens usando um "
+#~ "dos modos de combinação Porter-Duff ou o modo aritmético descrito no "
+#~ "padrão SVG. Os modos de mesclagem Porter-Duff são operações "
+#~ "essencialmente lógicas entre os valores de pixel correspondentes das "
+#~ "imagens."
+
+#~ msgid ""
+#~ "The <b>feConvolveMatrix</b> lets you specify a Convolution to be applied "
+#~ "on the image. Common effects created using convolution matrices are blur, "
+#~ "sharpening, embossing and edge detection. Note that while gaussian blur "
+#~ "can be created using this filter primitive, the special gaussian blur "
+#~ "primitive is faster and resolution-independent."
+#~ msgstr ""
+#~ "A primitiva de filtro <b>feConvolveMatrix</b> lhe permite especificar uma "
+#~ "operação de convolução a ser aplicada na imagem. Detecção de borda, "
+#~ "desfoque, alto-relevo são efeitos tipicamente criados com esta primitiva. "
+#~ "Note que apesar de ser possível se criar efeito de desfoque gaussiano "
+#~ "usando esta primitiva, recomenda-se utilizar a primitiva feGaussianBlur "
+#~ "para tal, pois ela é melhor otimizada e independe de resolução."
+
+#~ msgid ""
+#~ "The <b>feOffset</b> filter primitive offsets the image by an user-defined "
+#~ "amount. For example, this is useful for drop shadows, where the shadow is "
+#~ "in a slightly different position than the actual object."
+#~ msgstr ""
+#~ "A primitiva de filtro <b>feOffset</b> desloca a imagem por um valor "
+#~ "definido pelo usuário. Por exemplo, isso é útil para sombras projetadas, "
+#~ "onde a sombra está em uma posição ligeiramente diferente do objeto real."
+
+#~ msgid ""
+#~ "The <b>feDiffuseLighting</b> and <b>feSpecularLighting</b> filter "
+#~ "primitives create \"embossed\" shadings.  The input's alpha channel is "
+#~ "used to provide depth information: higher opacity areas are raised toward "
+#~ "the viewer and lower opacity areas recede away from the viewer."
+#~ msgstr ""
+#~ "As primitivas de filtro <b>feDiffuseLighting</b> e <b>feSpecularLighting</"
+#~ "b> criam sombras \"em relevo\". O canal alfa da entrada é usado para "
+#~ "fornecer informações de profundidade: as áreas de maior transparência são "
+#~ "elevadas em direção ao visualizador e as áreas de menor transparência "
+#~ "recuam do visualizador."
+
+#~ msgid ""
+#~ "The <b>feTurbulence</b> filter primitive renders Perlin noise. This kind "
+#~ "of noise is useful in simulating several nature phenomena like clouds, "
+#~ "fire and smoke and in generating complex textures like marble or granite."
+#~ msgstr ""
+#~ "A primitiva de filtro <b>feTurbulence</b> renderiza ruído Perlin. Este "
+#~ "tipo de ruído é útil na simulação de vários fenômenos da natureza como "
+#~ "nuvens, fogo e fumaça e na geração de texturas complexas como mármore ou "
+#~ "granito."
+
+#~ msgid "Icons only"
+#~ msgstr "Apenas ícones"
+
+#~ msgid "Text only"
+#~ msgstr "Apenas texto"
+
+#~ msgid "Icons and text"
+#~ msgstr "Ícones e texto"
+
+#~ msgid "Dockbar style (requires restart):"
+#~ msgstr "Estilo da Barra de Ancoragem (requer inicialização):"
+
+#~ msgid ""
+#~ "Selects whether the vertical bars on the dockbar will show text labels, "
+#~ "icons, or both"
+#~ msgstr ""
+#~ "Selecione se as barras verticais na barra de encaixe mostrarão rótulos de "
+#~ "texto, ícones ou ambos"
+
+#~ msgid "Switcher style (requires restart):"
+#~ msgstr "Estilo do Interruptor (requer reinicialização):"
+
+#~ msgid ""
+#~ "Selects whether the dockbar switcher will show text labels, icons, or both"
+#~ msgstr ""
+#~ "Seleciona se o seletor da barra de encaixe mostrará rótulos de texto, "
+#~ "ícones ou ambos"
+
+#~ msgid "Cursor size"
+#~ msgstr "Tamanho do Cursor"
+
+#~ msgid "Dockable"
+#~ msgstr "Acoplável"
+
+#~ msgid "Unhide objects"
+#~ msgstr "Reexibir objetos"
+
+#~ msgid "Hide objects"
+#~ msgstr "Ocultar objetos"
+
+#~ msgid "Lock objects"
+#~ msgstr "Bloquear objetos"
+
+#~ msgid "Unlock objects"
+#~ msgstr "Desbloquear objetos"
+
+#~ msgid "Set object opacity"
+#~ msgstr "Definir a transparência do objeto"
+
+#~ msgid "Set object isolation"
+#~ msgstr "Definir isolamento de objeto"
+
+#~ msgid "Set object blend mode"
+#~ msgstr "Definir modo de mesclagem de objetos"
+
+#~ msgid "Set object blur"
+#~ msgstr "Definir desfoque de objeto"
+
+#~ msgctxt "Visibility"
+#~ msgid "V"
+#~ msgstr "V"
+
+#~ msgctxt "Lock"
+#~ msgid "L"
+#~ msgstr "L"
+
+#~ msgctxt "Type"
+#~ msgid "T"
+#~ msgstr "T"
+
+#~ msgctxt "Clip and mask"
+#~ msgid "CM"
+#~ msgstr "CM"
+
+#~ msgctxt "Highlight"
+#~ msgid "HL"
+#~ msgstr "HS"
+
+#~ msgid "Toggle visibility of Layer, Group, or Object."
+#~ msgstr "Alterne a visibilidade de Camada, Grupo ou Objeto."
+
+#~ msgid "Toggle lock of Layer, Group, or Object."
+#~ msgstr "Alterne o bloqueio de Camada, Grupo ou Objeto."
+
+#~ msgid ""
+#~ "Type: Layer, Group, or Object. Clicking on Layer or Group icon, toggles "
+#~ "between the two types."
+#~ msgstr ""
+#~ "Tipo: Camada, Grupo ou Objeto. Clicar no ícone Camada ou Grupo alterna "
+#~ "entre os dois tipos."
+
+#~ msgid "Is object clipped and/or masked?"
+#~ msgstr "O objeto está clipado e/ou mascarado?"
+
+#~ msgid ""
+#~ "Highlight color of outline in Node tool. Click to set. If alpha is zero, "
+#~ "use inherited color."
+#~ msgstr ""
+#~ "Destaque a cor do contorno na ferramenta Node. Clique para definir. Se "
+#~ "alfa for zero, use a cor herdada."
+
+#~ msgid ""
+#~ "Layer/Group/Object label (inkscape:label). Double-click to set. Default "
+#~ "value is object 'id'."
+#~ msgstr ""
+#~ "Rótulo de Camada/Grupo/Objeto (inkscape:label). Clique duas vezes para "
+#~ "definir. O valor padrão é o objeto 'id'."
+
+#~ msgid "Move To Bottom"
+#~ msgstr "Enviar para a Base"
+
+#~ msgid "Move To Top"
+#~ msgstr "Mover para o Topo"
+
+#~ msgid "Collapse All"
+#~ msgstr "Recolher Todos"
+
+#~ msgid "Select Highlight Color"
+#~ msgstr "Selecionar Cor do Destaque"
+
+#~ msgid "Horiz. Origin X:"
+#~ msgstr "Origem Horiz. X:"
+
+#~ msgid "Horiz. Origin Y:"
+#~ msgstr "Origem Horiz. Y:"
+
+#~ msgid "Add Glyph"
+#~ msgstr "Adicionar glifo"
+
+#~ msgid "1st Glyph:"
+#~ msgstr "1° glifo:"
+
+#~ msgid "List"
+#~ msgstr "Lista"
+
+#~ msgctxt "Swatches"
+#~ msgid "Size"
+#~ msgstr "Altura"
+
+#~ msgctxt "Swatches height"
+#~ msgid "Tiny"
+#~ msgstr "Baixíssima"
+
+#~ msgctxt "Swatches height"
+#~ msgid "Small"
+#~ msgstr "Baixa"
+
+#~ msgctxt "Swatches height"
+#~ msgid "Medium"
+#~ msgstr "Médio"
+
+#~ msgctxt "Swatches height"
+#~ msgid "Large"
+#~ msgstr "Alta"
+
+#~ msgctxt "Swatches height"
+#~ msgid "Huge"
+#~ msgstr "Enorme"
+
+#~ msgctxt "Swatches"
+#~ msgid "Width"
+#~ msgstr "Largura"
+
+#~ msgctxt "Swatches width"
+#~ msgid "Narrower"
+#~ msgstr "Estreitíssima"
+
+#~ msgctxt "Swatches width"
+#~ msgid "Narrow"
+#~ msgstr "Estreita"
+
+#~ msgctxt "Swatches width"
+#~ msgid "Medium"
+#~ msgstr "Média"
+
+#~ msgctxt "Swatches width"
+#~ msgid "Wide"
+#~ msgstr "Larga"
+
+#~ msgctxt "Swatches width"
+#~ msgid "Wider"
+#~ msgstr "Ampla"
+
+#~ msgctxt "Swatches border"
+#~ msgid "None"
+#~ msgstr "Nenhuma"
+
+#~ msgctxt "Swatches border"
+#~ msgid "Solid"
+#~ msgstr "Sólida"
+
+#~ msgctxt "Swatches border"
+#~ msgid "Wide"
+#~ msgstr "Com Margem"
+
+#~ msgctxt "Swatches"
+#~ msgid "Wrap"
+#~ msgstr "Exibir em Linhas"
+
+#~ msgctxt "Arrange dialog"
+#~ msgid "Rectangular grid"
+#~ msgstr "Grade retangular"
+
+#~ msgctxt "Arrange dialog"
+#~ msgid "Polar Coordinates"
+#~ msgstr "Coordenadas Polares"
+
+#~ msgid "<b>Radial gradient</b>"
+#~ msgstr "<b>Gradiente radial</b>"
+
+#~ msgid "_Arrange..."
+#~ msgstr "_Arranjar..."
+
+#~ msgid "Selector Preferences"
+#~ msgstr "Preferências do Seletor"
+
+#~ msgid "Open Preferences for the Selector tool"
+#~ msgstr "Abrir preferências da ferramenta Seletor"
+
+#~ msgid "Node Tool Preferences"
+#~ msgstr "Preferências do Editor de nós"
+
+#~ msgid "Open Preferences for the Node tool"
+#~ msgstr "Abrir preferências da ferramenta Editor de nós"
+
+#~ msgid "Tweak Tool Preferences"
+#~ msgstr "Preferências do Ajustador"
+
+#~ msgid "Open Preferences for the Tweak tool"
+#~ msgstr "Abrir preferências da ferramenta Ajustador"
+
+#~ msgid "Spray Tool Preferences"
+#~ msgstr "Preferências da Ferramenta Spray"
+
+#~ msgid "Open Preferences for the Spray tool"
+#~ msgstr "Preferências abertas para a ferramenta Spray"
+
+#~ msgid "Rectangle Preferences"
+#~ msgstr "Preferências da ferramenta Retângulo"
+
+#~ msgid "Open Preferences for the Rectangle tool"
+#~ msgstr "Abrir as preferências da ferramenta Retângulo"
+
+#~ msgid "3D Box Preferences"
+#~ msgstr "Preferências da ferramenta Caixa 3D"
+
+#~ msgid "Open Preferences for the 3D Box tool"
+#~ msgstr "Abrir as preferências da ferramenta Caixa 3D"
+
+#~ msgid "Ellipse Preferences"
+#~ msgstr "Preferências da Ferramenta Elipse"
+
+#~ msgid "Open Preferences for the Ellipse tool"
+#~ msgstr "Abrir preferências da ferramenta Elipse"
+
+#~ msgid "Star Preferences"
+#~ msgstr "Preferências da ferramenta Polígono"
+
+#~ msgid "Open Preferences for the Star tool"
+#~ msgstr "Abrir preferências da ferramenta Polígono"
+
+#~ msgid "Spiral Preferences"
+#~ msgstr "Preferências da ferramenta Espiral"
+
+#~ msgid "Open Preferences for the Spiral tool"
+#~ msgstr "Abrir preferências da ferramenta Espiral"
+
+#~ msgid "Pencil Preferences"
+#~ msgstr "Preferências da ferramenta Lápis"
+
+#~ msgid "Open Preferences for the Pencil tool"
+#~ msgstr "Abrir preferências da ferramenta Lápis"
+
+#~ msgid "Open Preferences for the Pen tool"
+#~ msgstr "Abrir preferências da ferramenta Caneta"
+
+#~ msgid "Calligraphic Preferences"
+#~ msgstr "Preferências da ferramenta Caligráfico"
+
+#~ msgid "Open Preferences for the Calligraphy tool"
+#~ msgstr "Abrir preferências da ferramenta Caligráfico"
+
+#~ msgid "Text Preferences"
+#~ msgstr "Preferências da ferramenta Texto"
+
+#~ msgid "Open Preferences for the Text tool"
+#~ msgstr "Abrir preferências da ferramenta Texto"
+
+#~ msgid "Gradient Preferences"
+#~ msgstr "Preferências da ferramenta Gradiente"
+
+#~ msgid "Open Preferences for the Gradient tool"
+#~ msgstr "Abrir preferências da ferramenta Gradiente"
+
+#~ msgid "Mesh Preferences"
+#~ msgstr "Preferências de Malha"
+
+#~ msgid "Open Preferences for the Mesh tool"
+#~ msgstr "Preferências abertas para a ferramenta Malha"
+
+#~ msgid "Zoom Preferences"
+#~ msgstr "Preferências de Zoom"
+
+#~ msgid "Open Preferences for the Zoom tool"
+#~ msgstr "Abrir preferências da ferramenta Zoom"
+
+#~ msgid "Measure Preferences"
+#~ msgstr "Preferências de Medição"
+
+#~ msgid "Open Preferences for the Measure tool"
+#~ msgstr "Preferências abertas para a ferramenta Medidor"
+
+#~ msgid "Dropper Preferences"
+#~ msgstr "Preferências da ferramenta Conta-gotas"
+
+#~ msgid "Open Preferences for the Dropper tool"
+#~ msgstr "Abrir preferências da ferramenta Conta-gotas"
+
+#~ msgid "Connector Preferences"
+#~ msgstr "Preferências da ferramenta Conector"
+
+#~ msgid "Open Preferences for the Connector tool"
+#~ msgstr "Abrir preferências da ferramenta Conector"
+
+#~ msgid "Paint Bucket Preferences"
+#~ msgstr "Preferências da ferramenta Balde de tinta"
+
+#~ msgid "Open Preferences for the Paint Bucket tool"
+#~ msgstr "Abrir preferências da ferramenta Balde de tinta"
+
+#~ msgid "Eraser Preferences"
+#~ msgstr "Preferências da ferramenta Borracha"
+
+#~ msgid "Open Preferences for the Eraser tool"
+#~ msgstr "Abrir preferências da ferramenta Borracha"
+
+#~ msgid "LPE Tool Preferences"
+#~ msgstr "Preferências da ferramenta Efeitos de caminho"
+
+#~ msgid "Open Preferences for the LPETool tool"
+#~ msgstr "Abrir preferências da ferramenta Efeitos de caminho"
+
+#~ msgid "About E_xtensions"
+#~ msgstr "Sobre as E_xtensões"
+
+#~ msgid "Information on Inkscape extensions"
+#~ msgstr "Informações sobre as extensões do Inkscape"
+
+#~ msgid "Mobile-fruit Phone 5"
+#~ msgstr "Celular - Tela do 5"
+
+#~ msgid "Mobile-fruit Phone X"
+#~ msgstr "Celular - Tela do X"
+
+#~ msgid "Tablet-fruit Pad Pro"
+#~ msgstr "Tablet - Tela Profissional"
+
+#~ msgid "Select a <b>symbol</b> to extract objects from."
+#~ msgstr "Selecione um <b>símbolo</b> para extrair objetos dele."
+
+#~ msgid "Select only one <b>symbol</b> in Symbol dialog to convert to group."
+#~ msgstr ""
+#~ "Selecione apenas um <b>símbolo</b> da caixa de diálogo Símbolo para "
+#~ "convertê-lo em grupo."
+
+#
+# File: ../share/extensions/gcodetools_tools_library.inx, line: 35
+#~ msgid ""
+#~ "\n"
+#~ "Gcodetools plug-in: converts paths to Gcode (using circular "
+#~ "interpolation), makes offset paths and engraves sharp corners using cone "
+#~ "cutters.\n"
+#~ "This plug-in calculates Gcode for paths using circular interpolation or "
+#~ "linear motion when needed.\n"
+#~ "\n"
+#~ "Tutorials, manuals and support can be found at\n"
+#~ "English support forum:\n"
+#~ "    http://www.cnc-club.ru/gcodetools\n"
+#~ "\n"
+#~ "and Russian support forum:\n"
+#~ "    http://www.cnc-club.ru/gcodetoolsru\n"
+#~ "\n"
+#~ "Credits: Nick Drobchenko, Vladimir Kalyaev, John Brooker, Henry Nicolas, "
+#~ "Chris Lusby Taylor.\n"
+#~ "\n"
+#~ "Ferramentas Gcode ver. 1.7\n"
+#~ msgstr ""
+#~ "\n"
+#~ "Plug-in de ferramentas Gcode: converte caminhos em Gcode (usando "
+#~ "interpolação circular), faz caminhos de deslocamento e grava cantos "
+#~ "agudos usando cortadores de cone.\n"
+#~ "Este plug-in calcula Gcode para caminhos usando interpolação circular ou "
+#~ "movimento linear quando necessário.\n"
+#~ "\n"
+#~ "Tutoriais, manuais e suporte podem ser encontrados em\n"
+#~ "Fórum de suporte em inglês:\n"
+#~ "     http://www.cnc-club.ru/gcodetools\n"
+#~ "\n"
+#~ "e fórum de suporte russo:\n"
+#~ "     http://www.cnc-club.ru/gcodetoolsru\n"
+#~ "\n"
+#~ "Créditos: Nick Drobchenko, Vladimir Kalyaev, John Brooker, Henry Nicolas, "
+#~ "Chris Lusby Taylor.\n"
+#~ "\n"
+#~ "Ferramentas Gcode ver. 1,7\n"
+
+#~ msgid ""
+#~ "<b>Squeeze or stretch</b> selection; with <b>Ctrl</b> to scale uniformly; "
+#~ "with <b>Shift</b> to scale around rotation center"
+#~ msgstr ""
+#~ "<b>Espremer ou esticar</b> a seleção; com <b>Ctrl</b> para dimensionar "
+#~ "uniformemente; com <b>Shift</b> para dimensionar ao redor do centro de "
+#~ "rotação"
+
+#~ msgid "Link Profile"
+#~ msgstr "Associar perfil"
+
+#~ msgid "Invalid property set"
+#~ msgstr "Conjunto de propriedades inválido"
+
+#~ msgid "action.full-name"
+#~ msgstr "action.full-name"
+
+#~ msgid "Drawing you to freedom"
+#~ msgstr "Trazendo você para a liberdade"
+
+#~ msgid "Draw Freely."
+#~ msgstr "Desenhe livremente."
+
+#~ msgid ""
+#~ "<span weight=\"bold\" size=\"larger\">One or more extensions failed to "
+#~ "load</span>\n"
+#~ "\n"
+#~ "The failed extensions have been skipped.  Inkscape will continue to run "
+#~ "normally but those extensions will be unavailable.  For details to "
+#~ "troubleshoot this problem, please refer to the error log located at: "
+#~ msgstr ""
+#~ "<span weight=\"bold\" size=\"larger\">Uma ou mais extensões não puderam "
+#~ "ser carregadas</span>\n"
+#~ "\n"
+#~ "As extensões não carregadas foram puladas. O Inkscape irá continuar a "
+#~ "rodar normalmente, mas estas extensões não estarão disponíveis. Para "
+#~ "maiores detalhes sobre este problema, por favor verifique o log do erro "
+#~ "localizado em: "
+
+#~ msgid "the extension is designed for Windows only."
+#~ msgstr "esta extensão foi desenvolvida apenas para Windows."
+
+#~ msgid "Import Clip Art"
+#~ msgstr "Importar Clip Art"
+
+#
+# File: ../src/inkscape-application.cpp, line: 604
+#~ msgid "Console interface only (no visible GUI)"
+#~ msgstr "Interface do console apenas (sem GUI visível)"
+
+#~ msgid "Autosave failed! Cannot open directory %1."
+#~ msgstr "Salvar Automático Falhou! Não foi possível abrir a pasta %1."
+
+#~ msgid "Autosaving documents..."
+#~ msgstr "Salvando automaticamente documentos..."
+
+#~ msgid "Autosave complete."
+#~ msgstr "Salvamento Automático completo."
+
+#~ msgid "<b>Move</b> the pattern stroke inside the object"
+#~ msgstr "<b>Mover</b> o padrão do contorno dentro do objeto"
+
+#~ msgid "<b>Scale</b> the pattern stroke; uniformly if with <b>Ctrl</b>"
+#~ msgstr ""
+#~ "<b>Dimensionar</b> o padrão do contorno; uniformemente se com <b>Ctrl </b>"
+
+#~ msgid "<b>Rotate</b> the pattern stroke; with <b>Ctrl</b> to snap angle"
+#~ msgstr ""
+#~ "<b>Rotacionar</b> o padrão do contorno; com <b>Ctrl</b> para encaixar o "
+#~ "ângulo"
+
+#~ msgid ""
+#~ "Please specify a parameter path for the LPE '%s' with %d mouse clicks"
+#~ msgstr ""
+#~ "Especifique um caminho de parâmetro para o Efeito de Caminho '%s' com%d "
+#~ "cliques do mouse"
+
+#~ msgid "<b>Default value:</b> <s>"
+#~ msgstr "<b>Valor padrão:</b> <s>"
+
+#~ msgid "<b>Default value overridden:</b> None\n"
+#~ msgstr "<b>Valor padrão substituído:</b> Nenhum\n"
+
+#~ msgid "cut"
+#~ msgstr "cortar"
+
+#~ msgid "cut inside"
+#~ msgstr "cortar interno"
+
+#~ msgid "cut outside"
+#~ msgstr "cortar externo"
+
+#~ msgid "Hide Linked:"
+#~ msgstr "Ocultar Vinculado:"
+
+#~ msgid "Hide linked path"
+#~ msgstr "Ocultar caminho vinculado"
+
+#~ msgid "Shape linked"
+#~ msgstr "Forma vinculada"
+
+#
+# File: ../src/live_effects/lpe-copy_rotate.cpp, line: 71
+#~ msgid "360° Copies"
+#~ msgstr "Cópias 360°"
+
+#
+# File: ../src/live_effects/lpe-copy_rotate.cpp, line: 71
+#~ msgid "No rotation angle, fixed to 360°"
+#~ msgstr "Sem ângulo de rotação, fixo em 360°"
+
+#~ msgid "Unify dashes"
+#~ msgstr "Unificar traços"
+
+#~ msgid ""
+#~ "Approximately unify the dashes length using the minimal length segment"
+#~ msgstr ""
+#~ "Aproximadamente unifique o comprimento dos traços usando o segmento de "
+#~ "comprimento mínimo"
+
+#~ msgid "If not 0, linearize path with given step length"
+#~ msgstr "Se não for 0, linearize o caminho com o comprimento do passo dado"
+
+#~ msgid "Combine steps shorter than this [%]"
+#~ msgstr "Combinar passos mais curtos que isso [%]"
+
+#~ msgid ""
+#~ "Show stitches as small gaps (just for inspection - don't use for output)"
+#~ msgstr ""
+#~ "Mostre os pontos como pequenas lacunas (apenas para inspeção - não use "
+#~ "para saída)"
+
+#~ msgid "LPE's on linked:"
+#~ msgstr "Efeito de Caminho está ligado:"
+
+#~ msgid "LPE's on linked"
+#~ msgstr "Efeito de Caminho está ligado"
+
+#~ msgid "Fuse coincident points"
+#~ msgstr "Pontos coincidentes fusíveis"
+
+#~ msgid "_Both gaps"
+#~ msgstr "_Ambas as lacunas"
+
+#~ msgid "Use gap in both intersection elements"
+#~ msgstr "Usar a lacuna em ambos os elementos de interseção"
+
+#~ msgid "Width scale:"
+#~ msgstr "Escala de largura:"
+
+#~ msgid "Width scale all points"
+#~ msgstr "Escala de largura de todos os pontos"
+
+#~ msgid "Slice the arc"
+#~ msgstr "Corte o arco"
+
+#~ msgid "Start point of the taper"
+#~ msgstr "Ponto do cone inícial"
+
+#~ msgid "End point of the taper"
+#~ msgstr "Ponto do cone final"
+
+#~ msgid "Simplifying paths (separately):"
+#~ msgstr "Simplificando caminhos (separadamente):"
+
+#~ msgid "%s <b>%d</b> of <b>%d</b> paths simplified..."
+#~ msgstr "%s <b>%d</b> de <b>%d</b> caminhos simplificados..."
+
+# "imagens gráficas" estava feio e redundante!
+#~ msgid ""
+#~ "Open Source Scalable Vector Graphics Editor\n"
+#~ "Draw Freely."
+#~ msgstr ""
+#~ "Editor de Gráficos Vetoriais Escaláveis de Código Aberto\n"
+#~ "Desenhe livremente."
+
+#~ msgid "about.svg"
+#~ msgstr "sobre.svg"
+
+#~ msgid "translator-credits"
+#~ msgstr ""
+#~ "\"Contribuíram com esta versão:\\n\"\n"
+#~ "\"Antônio Fernandes C. Neto\\n\"\n"
+#~ "\"Frank Souza\\n\"\n"
+#~ "\"Fábio Sousa\\n\"\n"
+#~ "\"Frederico G. Guimarães\\n\"\n"
+#~ "\"Relsi Hur Maron\\n\"\n"
+#~ "\"Samy M. Nascimento\\n\"\n"
+#~ "\"e toda comunidade InkscapeBrasil.org, 2006-2009.\"\n"
+#~ "João Lima Neto - contato@joaolimaneto.com.br - 2021"
+
+#~ msgid "Script id"
+#~ msgstr "ID do Script"
+
+#~ msgid "Information"
+#~ msgstr "Informação"
+
+#~ msgid "Parameters"
+#~ msgstr "Parâmetros"
+
+#~ msgid "Bamum. "
+#~ msgstr "Bamum. "
+
+#~ msgid "Kjohki"
+#~ msgstr "Kjohki"
+
+#~ msgid "Width is in absolute units"
+#~ msgstr "Largura em unidades absolutas"
+
+#~ msgid ""
+#~ "If on, pen width is in absolute units (px) independent of zoom; otherwise "
+#~ "pen width depends on zoom so that it looks the same at any zoom"
+#~ msgstr ""
+#~ "Se ativado, a largura da caneta é em unidades absolutas (px) independente "
+#~ "do zoom; caso contrário, a largura da caneta depende do zoom para que "
+#~ "pareça o mesmo em qualquer zoom"
+
+#~ msgid "Use legacy Gradient Editor"
+#~ msgstr "Editor de gradiente antigo"
+
+#~ msgid ""
+#~ "When on, the Gradient Edit button in the Fill & Stroke dialog will show "
+#~ "the legacy Gradient Editor dialog, when off the Gradient Tool will be used"
+#~ msgstr ""
+#~ "Quando ativado, o botão Editar Gradiente na caixa de diálogo "
+#~ "Preenchimento & Contorno irá mostrar a caixa de diálogo legada do Editar "
+#~ "Gradiente , quando desligado a ferramenta Gradiente será usada"
+
+#~ msgid "Theme changes"
+#~ msgstr "Mudanças de tema"
+
+#
+# File: ../src/ui/dialog/inkscape-preferences.cpp, line: 1195
+#~ msgid "Base color for icons. Some icons changes need reload"
+#~ msgstr ""
+#~ "Cor base para ícones. Algumas mudanças de ícones precisam ser recarregadas"
+
+#~ msgid "Highlights"
+#~ msgstr "Destaques"
+
+#~ msgid "Dialog Transparency"
+#~ msgstr "Transparência das Janelas de Diálogo"
+
+#~ msgid "_Opacity when focused:"
+#~ msgstr "_Transparência ao focar:"
+
+#~ msgid "Opacity when _unfocused:"
+#~ msgstr "Transparência ao _deixar o foco:"
+
+#~ msgid "_Time of opacity change animation:"
+#~ msgstr "_Tempo da animação de mudança de transparência:"
+
+#~ msgid "Add label comments to printing output"
+#~ msgstr "Adicionar rótulo de comentários à saída de impressão"
+
+#~ msgid ""
+#~ "When on, a comment will be added to the raw print output, marking the "
+#~ "rendered output for an object with its label"
+#~ msgstr ""
+#~ "Se ativado, um comentário será adicionado à saída de impressão padrão, "
+#~ "marcando a saída restituída para um objeto com esta rótulo"
+
+#~ msgid "Insert Mesh Gradient JavaScript polyfill."
+#~ msgstr "Inserir polyfill JavaScript da Malha de Gradiente ."
+
+#
+# File: ../src/ui/dialog/inkscape-preferences.cpp, line: 1555
+#~ msgid "Insert Hatch Paint Server JavaScript polyfill."
+#~ msgstr "Inserir polyfill JavaScript dos padrões e Hachuras."
+
+#~ msgid "Replace markers with 'auto_start_reverse'."
+#~ msgstr "Substitua os marcadores por 'auto_start_reverse'."
+
+#~ msgid "Replace markers using 'context_paint' or 'context_fill'."
+#~ msgstr "Substitua os marcadores usando 'context_paint' ou 'context_fill'."
+
+#~ msgid "SVG 2 allows markers to automatically be reversed at start of path."
+#~ msgstr ""
+#~ "O SVG 2 permite que os marcadores sejam revertidos automaticamente no "
+#~ "início do caminho."
+
+#~ msgid "SVG 2 allows markers to automatically match stroke color."
+#~ msgstr ""
+#~ "O SVG 2 permite que os marcadores correspondam automaticamente à cor do "
+#~ "traço."
+
+#~ msgid "(Note: Color management has been disabled in this build)"
+#~ msgstr "(Nota: o Gerenciamento de Cores foi desabilitado nesta construção)"
+
+#~ msgid "(LittleCMS 1.15 or later required)"
+#~ msgstr "(LittleCMS 1.15 ou mais recente é requerido)"
+
+#~ msgid "Preserve K channel in CMYK -> CMYK transforms"
+#~ msgstr "Preservar o canal K no CMYK -> transformações CMYK"
+
+#~ msgid "Enable autosave (requires restart)"
+#~ msgstr "Ativar Salvamento Automático (requer reinicialização)"
+
+#~ msgid "Open Clip Art Library _Server Name:"
+#~ msgstr "Nome do _Servidor da Biblioteca de Open Clip Art:"
+
+#~ msgid ""
+#~ "The server name of the Open Clip Art Library webdav server; it's used by "
+#~ "the Import and Export to OCAL function"
+#~ msgstr ""
+#~ "O nome do servidor do servidor webdav da Open Clip Art Library; é usado "
+#~ "pela função Importar e Exportar para OCAL"
+
+#~ msgid "Open Clip Art Library _Username:"
+#~ msgstr "_Nome de usuário na Biblioteca de Open ClipArt:"
+
+#~ msgid "The username used to log into Open Clip Art Library"
+#~ msgstr ""
+#~ "O nome de usuário usado para fazer login na Biblioteca Open Clip Art"
+
+#~ msgid "Open Clip Art Library _Password:"
+#~ msgstr "_Senha na Biblioteca de Clip Art:"
+
+#~ msgid "The password used to log into Open Clip Art Library"
+#~ msgstr "A senha usada para fazer login na Biblioteca Open Clip Art"
+
+#~ msgid "Open Clip Art"
+#~ msgstr "Open Clip Art"
+
+#~ msgid "Mouse wheel zooms by default"
+#~ msgstr "Roda do mouse altera zoom por padrão"
+
+#~ msgid ""
+#~ "When on, mouse wheel zooms without Ctrl and scrolls canvas with Ctrl; "
+#~ "when off, it zooms with Ctrl and scrolls without Ctrl"
+#~ msgstr ""
+#~ "Quando ativada, a roda do mouse faz zoom sem Ctrl e rola a tela com Ctrl; "
+#~ "quando desligado, ele aumenta o zoom com Ctrl e rola sem Ctrl"
+
+#~ msgid "Rendering XRay radius:"
+#~ msgstr "Renderizando raio do Raio X:"
+
+#~ msgid "XRay mode radius preview"
+#~ msgstr "Visualização do raio em modo Raio X"
+
+#~ msgid "Shortcut file:"
+#~ msgstr "Arquivo de atalho:"
+
+#~ msgctxt "Spellchecker language"
+#~ msgid "None"
+#~ msgstr "Nenhum"
+
+#~ msgid "Set the main spell check language"
+#~ msgstr "Define o idioma principal para verificação ortográfica"
+
+#~ msgid "Second language:"
+#~ msgstr "Idioma secundário:"
+
+#~ msgid ""
+#~ "Set the second spell check language; checking will only stop on words "
+#~ "unknown in ALL chosen languages"
+#~ msgstr ""
+#~ "Define o idioma secundário para verificação ortográfica; A verificação "
+#~ "somente irá parar ao desconhecer palavras em todos os idiomas escolhidos"
+
+#~ msgid "Third language:"
+#~ msgstr "Idioma terciário:"
+
+#~ msgid ""
+#~ "Set the third spell check language; checking will only stop on words "
+#~ "unknown in ALL chosen languages"
+#~ msgstr ""
+#~ "Define o idioma terciário para verificação ortográfica; A verificação "
+#~ "somente irá parar ao desconhecer palavras em todos os idiomas escolhidos"
+
+#~ msgid "Your search do a empty result, please try again"
+#~ msgstr "Sua pesquisa deu um resultado vazio, por favor tente novamente"
+
+#~ msgid "no-id"
+#~ msgstr "sem-id"
+
+#~ msgid "Clipart found"
+#~ msgstr "Clipart encontrado"
+
+#~ msgid "Downloading image..."
+#~ msgstr "Baixando imagem..."
+
+#~ msgid "Could not download image"
+#~ msgstr "Impossível baixar a imagem"
+
+#~ msgid "Clipart downloaded successfully"
+#~ msgstr "Clipart baixado com sucesso"
+
+#~ msgid "Could not download thumbnail file"
+#~ msgstr "Não foi possível baixar o arquivo de miniatura"
+
+#~ msgid "No description"
+#~ msgstr "Sem descrição"
+
+#~ msgid "Searching clipart..."
+#~ msgstr "Procurando clipart..."
+
+#~ msgid "Could not connect to the Open Clip Art Library"
+#~ msgstr "Não foi possível conectar-se à Biblioteca Open Clip Art"
+
+#~ msgid "Could not parse search results"
+#~ msgstr "Não foi possível analisar os resultados da pesquisa"
+
+#~ msgid "No clipart named <b>%1</b> was found."
+#~ msgstr "Nenhum clipart chamado <b>%1</b> foi encontrado."
+
+#~ msgid ""
+#~ "Please make sure all keywords are spelled correctly, or try again with "
+#~ "different keywords."
+#~ msgstr ""
+#~ "Certifique-se de que todas as palavras-chave estão escritas corretamente "
+#~ "ou tente novamente com palavras-chave diferentes."
+
+#~ msgid "Search"
+#~ msgstr "Procurar"
+
+#~ msgid "Edit Full Stylesheet"
+#~ msgstr "Editar Folha de Estilo Completa"
+
+#~ msgid "Average amount of horizontal space each letter takes up."
+#~ msgstr "Quantidade média de espaço horizontal que cada letra ocupa."
+
+#~ msgid "Average horizontal origin location for each letter."
+#~ msgstr "Localização de origem horizontal média para cada letra."
+
+#~ msgid "Average vertical origin location for each letter."
+#~ msgstr "Localização de origem vertical média para cada letra."
+
+#~ msgid "Number of display units each letter takes up."
+#~ msgstr "Número de unidades de exibição que cada letra ocupa."
+
+>>>>>>> upstream/master
 #~ msgid "No results found"
 #~ msgstr "Nenhum resultado encontrado"
 
@@ -47565,6 +49542,7 @@ msgstr "Metade da altura da fonte"
 
 #~ msgid "Bounding box edges"
 #~ msgstr "Bordas de caixas delimitadoras"
+<<<<<<< HEAD
 
 #~ msgid "Snap to edges of a bounding box"
 #~ msgstr "Alinhar à bordas de caixas delimitadoras"
@@ -47867,6 +49845,310 @@ msgstr "Metade da altura da fonte"
 #~ msgid "Show page info"
 #~ msgstr "Mostrar informações da página"
 
+=======
+
+#~ msgid "Snap to edges of a bounding box"
+#~ msgstr "Alinhar à bordas de caixas delimitadoras"
+
+#~ msgid "Bounding box corners"
+#~ msgstr "Cantos de caixas limitadoras"
+
+#~ msgid "Snap nodes, paths, and handles"
+#~ msgstr "Encaixar nós, caminhos e alças"
+
+#~ msgid "Snap midpoints of line segments"
+#~ msgstr "Alinhar à pontos médios de segmentos de linha"
+
+#~ msgid "Snap other points (centers, guide origins, gradient handles, etc.)"
+#~ msgstr ""
+#~ "Alinhar à outros pontos (centros, origens de guia, alças de gradiente, "
+#~ "etc.)"
+
+#~ msgid "Snap centers of objects"
+#~ msgstr "Alinhar à centros de objetos"
+
+#~ msgid "Snap an item's rotation center"
+#~ msgstr "Alinhar à centro de rotação de um item"
+
+#~ msgid "Snap text anchors and baselines"
+#~ msgstr "Alinhar à âncoras e linhas de base de texto"
+
+#~ msgid "<b>Ctrl</b>: click to select in groups; drag to move hor/vert"
+#~ msgstr ""
+#~ "<b>Ctrl</b>: clique para selecionar em grupos, arraste para mover "
+#~ "horizontalmente/verticalmente"
+
+#~ msgid "<b>Shift</b>: click to toggle select; drag for rubberband selection"
+#~ msgstr ""
+#~ "<b>Shift</b>: clique para selecionar ou remover da seleção, arraste para "
+#~ "seleção elástica"
+
+#~ msgid ""
+#~ "<b>Alt</b>: click to select under; scroll mouse-wheel to cycle-select; "
+#~ "drag to move selected or select by touch"
+#~ msgstr ""
+#~ "<b>Alt</b>: clique para selecionar sob; role a roda do mouse para "
+#~ "selecionar o ciclo; arraste para mover selecionado ou selecione por toque"
+
+#~ msgid "Different"
+#~ msgstr "Diferente"
+
+#~ msgid ""
+#~ "shared by <b>%d</b> box; drag with <b>Shift</b> to separate selected "
+#~ "box(es)"
+#~ msgid_plural ""
+#~ "shared by <b>%d</b> boxes; drag with <b>Shift</b> to separate selected "
+#~ "box(es)"
+#~ msgstr[0] ""
+#~ "compartilhado pela caixa <b>%d</b>; arraste com <b>Shift</b> para separar "
+#~ "as caixas selecionadas"
+#~ msgstr[1] ""
+#~ "compartilhados pelas caixas <b>%d</b>; arraste com<b>Shift</b> para "
+#~ "separar as caixas selecionadas"
+
+#~ msgid "Import Clip Art..."
+#~ msgstr "Importar Clip Art..."
+
+#~ msgid "Import clipart from Open Clip Art Library"
+#~ msgstr "Importar clipart da Biblioteca de Open Clip Art"
+
+#~ msgid "Nex_t Zoom"
+#~ msgstr "Pró_ximo zoom"
+
+#~ msgid "Pre_vious Zoom"
+#~ msgstr "Zoom _anterior"
+
+#~ msgid "Undo any flip"
+#~ msgstr "Desfazer qualquer lançamento"
+
+#~ msgid "_Normal"
+#~ msgstr "_Normal"
+
+#~ msgid "Switch to normal display mode"
+#~ msgstr "Mudar para o modo de exibição normal"
+
+#~ msgid "Switch to normal display without filters"
+#~ msgstr "Mudar para o modo de exibição normal, porém sem filtros"
+
+#~ msgid "_Outline"
+#~ msgstr "_Caminhos"
+
+#~ msgid "Switch to outline (wireframe) display mode"
+#~ msgstr "Mudar para o modo de exibição de caminhos (aramado)"
+
+#~ msgid "Make sure hairlines are always drawn thick enough to see"
+#~ msgstr ""
+#~ "Certifique-se de que os contornos sempre são definidos com espessura "
+#~ "suficiente para serem exibidos"
+
+#~ msgid "Switch to normal color display mode"
+#~ msgstr "Mudar para o modo de exibição de cores normal"
+
+#~ msgid "_Grayscale"
+#~ msgstr "Tons de _Cinza"
+
+#~ msgid "Split canvas in 2 to show outline"
+#~ msgstr "Divida a tela em 2 para mostrar o contorno"
+
+#~ msgid "_XRay Mode"
+#~ msgstr "Modo Raio _X"
+
+#~ msgid "XRay around cursor"
+#~ msgstr "Raio X ao redor do cursor"
+
+#~ msgid "Color-Managed View"
+#~ msgstr "Cores Gerenciadas"
+
+#~ msgid "Open a window to preview objects at different icon resolutions"
+#~ msgstr ""
+#~ "Abre uma janela para pré-visualizar itens em diferentes resoluções de "
+#~ "ícone"
+
+#~ msgid "P_references..."
+#~ msgstr "P_referências..."
+
+#~ msgid "Document _Metadata..."
+#~ msgstr "_Metadados do Desenho..."
+
+#~ msgid "Edit document metadata (to be saved with the document)"
+#~ msgstr "Metadados salvos com o desenho"
+
+#~ msgid "_Spray options..."
+#~ msgstr "_Opções do spray..."
+
+#~ msgid "Some options for the spray"
+#~ msgstr "Algumas opções para o Spray"
+
+#~ msgid "_Extensions..."
+#~ msgstr "_Extensões..."
+
+#~ msgid "Query information about extensions"
+#~ msgstr "Buscar informações sobre extensões"
+
+#~ msgid "Print Colors..."
+#~ msgstr "Imprimir Cores..."
+
+#~ msgid ""
+#~ "Select which color separations to render in Print Colors Preview "
+#~ "rendermode"
+#~ msgstr ""
+#~ "Selecione quais separações de cores renderizar no modo de renderização da "
+#~ "Visualização de Impressão de Cores"
+
+#~ msgid "Add stop"
+#~ msgstr "Inserir intervalo"
+
+#~ msgid "Add another control stop to gradient"
+#~ msgstr "Adiciona um intervalo de cor ao gradiente"
+
+#~ msgid "Delete current control stop from gradient"
+#~ msgstr "Exclui o intervalo de cor atual do gradiente"
+
+#~ msgid "Unnamed"
+#~ msgstr "Não nomeado"
+
+#~ msgid "Set marker color"
+#~ msgstr "Definir cor do marcador"
+
+#~ msgid "_About"
+#~ msgstr "_Sobre"
+
+#~ msgid "Please select an object."
+#~ msgstr "Por favor selecione um objeto."
+
+#~ msgid ""
+#~ "Node with id '{0}' is not a suitable text node and was therefore "
+#~ "ignored.\n"
+#~ "\n"
+#~ msgstr ""
+#~ "O nó com id '{0}' não é um nó de texto adequado e, portanto, foi "
+#~ "ignorado.\n"
+#~ "\n"
+
+#~ msgid "{0}Transition out: {1} ({2!s} s)"
+#~ msgstr "{0}Transição saída: {1} ({2!s} s)"
+
+#~ msgid "{0}Transition out: {1}"
+#~ msgstr "{0}Transição saída: {1}"
+
+#~ msgid "Layer not found.\n"
+#~ msgstr "Camada não encontrada.\n"
+
+#~ msgid "More than one layer with this name found.\n"
+#~ msgstr "Mais de uma camada com este nome encontrada.\n"
+
+#~ msgid "More than one object selected. Please select only one object.\n"
+#~ msgstr "Mais de um objeto selecionado. Selecione apenas um objeto.\n"
+
+#~ msgid "No style attribute found for id: %s"
+#~ msgstr "Nenhum atributo de estilo encontrado pela id: %s"
+
+#~ msgid ""
+#~ "The total length of the pattern is too small :\n"
+#~ "Please choose a larger object or set 'Space between copies' > 0"
+#~ msgstr ""
+#~ "O comprimento total do padrão é muito pequeno:\n"
+#~ "Escolha um objeto maior ou defina 'Espaço entre cópias'> 0"
+
+#~ msgid ""
+#~ "The 'stretch' option requires that the pattern must have non-zero "
+#~ "width :\n"
+#~ "Please edit the pattern width."
+#~ msgstr ""
+#~ "A opção 'esticar' requer que o padrão deve ter largura diferente de "
+#~ "zero:\n"
+#~ "Edite a largura do padrão."
+
+#~ msgid "Please first convert objects to paths!  (Got [%s].)"
+#~ msgstr "Por favor, primeiro converta objetos em caminhos! (Retornou [%s].)"
+
+#~ msgid ""
+#~ "Could not open port. Please check that your plotter is running, connected "
+#~ "and the settings are correct."
+#~ msgstr ""
+#~ "Impossível abrir a porta. Verifique se a Plotter está funcionando, "
+#~ "conectada, e se as configurações estão corretas."
+
+#~ msgid "No face data found in specified file."
+#~ msgstr "Nenhum dado de face encontrado no arquivo especificado."
+
+#~ msgid "Try selecting \"Edge Specified\" in the Model File tab.\n"
+#~ msgstr ""
+#~ "Tente selecionar \"Borda Especificada\" na guia Arquivo de Modelo.\n"
+
+#~ msgid "No edge data found in specified file."
+#~ msgstr "Nenhum dado de borda no arquivo especificado."
+
+#~ msgid "Try selecting \"Face Specified\" in the Model File tab.\n"
+#~ msgstr "Tente selecionar \"Face especificada\" na guia Arquivo de Modelo.\n"
+
+#~ msgid ""
+#~ "Failed to import the numpy module. This module is required by this "
+#~ "extension. Please install it and try again.  On a Debian-like system this "
+#~ "can be done with the command 'sudo apt-get install python-numpy'."
+#~ msgstr ""
+#~ "Falha ao importar o módulo numpy. Esses módulos são requeridos por essa "
+#~ "extensão. Por favor instale, e tente novamente.  Em um sistema baseado no "
+#~ "Debian isto pode ser solucionado com o comando: \"sudo apt-get install "
+#~ "python-numpy\"."
+
+#~ msgid ""
+#~ "Face Data Not Found. Ensure file contains face data, and check the file "
+#~ "is imported as \"Face-Specified\" under the \"Model File\" tab.\n"
+#~ msgstr ""
+#~ "Dado de face não encontrado. Tenha certeza que o arquivo contém dado de "
+#~ "face, e cheque se o arquivo está importado como \"Face especificada\" na "
+#~ "aba \"Arquivo modelo\".\n"
+
+#~ msgid "Internal Error. No view type selected\n"
+#~ msgstr "Erro interno. Tipo de visão não especificado\n"
+
+#~ msgid "There is no selection to restack."
+#~ msgstr "Não existe seleção para reempilhar."
+
+#~ msgid ""
+#~ "This extension requires two selected paths. \n"
+#~ "The second path must be exactly four nodes long."
+#~ msgstr ""
+#~ "Esta extensão requer dois caminhos selecionados. \n"
+#~ "O segundo caminho deve ter exatamente quatro nós."
+
+#~ msgid ""
+#~ "The first selected object is of type '%s'.\n"
+#~ "Try using the procedure Path->Object to Path."
+#~ msgstr ""
+#~ "O primeiro objeto selecionado é do tipo '%s'.\n"
+#~ "Tente usar usar o comando \"Caminhos > Converter em caminho\"."
+
+#~ msgid ""
+#~ "This extension requires that the second selected path be four nodes long."
+#~ msgstr ""
+#~ "Esta extensão requer que o segundo caminho selecionado tenha quatro nós."
+
+#~ msgid ""
+#~ "The second selected object is a group, not a path.\n"
+#~ "Try using the procedure Object->Ungroup."
+#~ msgstr ""
+#~ "O segundo objeto selecionado é um agrupamento, não um caminho.\n"
+#~ "Tente usar o comando \"Objeto->Desagrupar\"."
+
+#~ msgid ""
+#~ "You must create and select some \"Slicer rectangles\" before trying to "
+#~ "group."
+#~ msgstr ""
+#~ "Você deve criar e selecionar alguns \"Seguimentos de retângulos\" antes "
+#~ "de tentar agrupar."
+
+#~ msgid "Replace color (RRGGBB hex):"
+#~ msgstr "Substituir cor (RRGGBB hex):"
+
+#~ msgid "By color (RRGGBB hex):"
+#~ msgstr "Por cor (RRGGBB hex):"
+
+#~ msgid "Show page info"
+#~ msgstr "Mostrar informações da página"
+
+>>>>>>> upstream/master
 #~ msgid ""
 #~ "Choose this tab if you would like to see page info previously to apply "
 #~ "DPI Switcher."

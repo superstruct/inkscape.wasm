@@ -30,6 +30,8 @@
 #include "ui/tool/multi-path-manipulator.h"
 #include "ui/tool/path-manipulator.h"
 #include "ui/tool/control-point-selection.h"
+#include "layer-manager.h"
+#include "page-manager.h"
 #include "object/sp-path.h"
 #include "object/sp-defs.h"
 #include "object/sp-shape.h"
@@ -39,17 +41,27 @@
 
 namespace Inkscape {
 
-Selection::Selection(LayerModel *layers, SPDesktop *desktop):
+Selection::Selection(SPDesktop *desktop):
     ObjectSet(desktop),
-    _layers(layers),
     _selection_context(nullptr),
     _flags(0),
-    _idle(0)
+    _idle(0),
+    anchor_x(0.0),
+    anchor_y(0.0)
+{
+}
+
+Selection::Selection(SPDocument *document):
+    ObjectSet(document),
+    _selection_context(nullptr),
+    _flags(0),
+    _idle(0),
+    anchor_x(0.0),
+    anchor_y(0.0)
 {
 }
 
 Selection::~Selection() {
-    _layers = nullptr;
     if (_idle) {
         g_source_remove(_idle);
         _idle = 0;
@@ -86,14 +98,21 @@ gboolean Selection::_emit_modified(Selection *selection)
 }
 
 void Selection::_emitModified(guint flags) {
-    INKSCAPE.selection_modified(this, flags);
     _modified_signal.emit(this, flags);
+
+    if (_desktop) {
+        if (auto item = singleItem()) {
+            // If the selected items have been moved to a new page...
+            _desktop->getDocument()->getPageManager().selectPage(item, false);
+        }
+    }
 }
 
 void Selection::_emitChanged(bool persist_selection_context/* = false */) {
+    ObjectSet::_emitChanged();
     if (persist_selection_context) {
         if (nullptr == _selection_context) {
-            _selection_context = _layers->currentLayer();
+            _selection_context = _desktop->layerManager().currentLayer();
             sp_object_ref(_selection_context, nullptr);
             _context_release_connection = _selection_context->connectRelease(sigc::mem_fun(*this, &Selection::_releaseContext));
         }
@@ -101,7 +120,20 @@ void Selection::_emitChanged(bool persist_selection_context/* = false */) {
         _releaseContext(_selection_context);
     }
 
-    INKSCAPE.selection_changed(this);
+    /** Change the layer selection to the item selection
+      * TODO: Should it only change if there's a single object?
+      */
+    if (_desktop) {
+        if (auto item = singleItem()) {
+            auto layer = _desktop->layerManager().layerForObject(item);
+            if (layer && layer != _selection_context) {
+                _desktop->layerManager().setCurrentLayer(layer);
+            }
+            // This could be more complex if we want to be smarter.
+            _desktop->getDocument()->getPageManager().selectPage(item, false);
+        }
+    }
+
     _changed_signal.emit(this);
 }
 
@@ -119,7 +151,7 @@ void Selection::_releaseContext(SPObject *obj)
 SPObject *Selection::activeContext() {
     if (nullptr != _selection_context)
         return _selection_context;
-    return _layers->currentLayer();
+    return _desktop->layerManager().currentLayer();
 }
 
 std::vector<Inkscape::SnapCandidatePoint> Selection::getSnapPoints(SnapPreferences const *snapprefs) const {
@@ -146,8 +178,8 @@ std::vector<Inkscape::SnapCandidatePoint> Selection::getSnapPoints(SnapPreferenc
 
 SPObject *Selection::_objectForXMLNode(Inkscape::XML::Node *repr) const {
     g_return_val_if_fail(repr != nullptr, NULL);
-    SPObject *object = _layers->getDocument()->getObjectByRepr(repr);
-    assert(object == _layers->getDocument()->getObjectById(repr->attribute("id")));
+    SPObject *object = _desktop->getDocument()->getObjectByRepr(repr);
+    assert(object == _desktop->getDocument()->getObjectById(repr->attribute("id")));
     return object;
 }
 
@@ -155,7 +187,7 @@ size_t Selection::numberOfLayers() {
     auto items = this->items();
     std::set<SPObject*> layers;
     for (auto iter = items.begin(); iter != items.end(); ++iter) {
-        SPObject *layer = _layers->layerForObject(*iter);
+        SPObject *layer = _desktop->layerManager().layerForObject(*iter);
         layers.insert(layer);
     }
 
@@ -205,6 +237,9 @@ Selection::setBackup ()
     auto items = const_cast<Selection *>(this)->items();
     for (auto iter = items.begin(); iter != items.end(); ++iter) {
         SPItem *item = *iter;
+        if(!item->getId()) {
+            continue;
+        }
         std::string selected_id;
         selected_id += "--id=";
         selected_id += item->getId();
@@ -262,15 +297,20 @@ Selection::restoreBackup()
             tool = static_cast<Inkscape::UI::Tools::NodeTool*>(ec);
         }
     }
-    clear();
+
+    // update selection
     std::vector<std::string>::iterator it = _selected_ids.begin();
+    std::vector<SPItem*> new_selection;
     for (; it!= _selected_ids.end(); ++it){
         SPItem * item = dynamic_cast<SPItem *>(document->getObjectById(it->c_str()));
         SPDefs * defs = document->getDefs();
         if (item && !defs->isAncestorOf(item)) {
-            add(item);
+            new_selection.push_back(item);
         }
     }
+    clear();
+    add(new_selection.begin(), new_selection.end());
+
     if (tool) {
         Inkscape::UI::ControlPointSelection *cps = tool->_selected_nodes;
         cps->selectAll();

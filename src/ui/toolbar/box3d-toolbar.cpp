@@ -34,20 +34,17 @@
 #include "document-undo.h"
 #include "document.h"
 #include "selection.h"
-#include "verbs.h"
 
 #include "object/box3d.h"
 #include "object/persp3d.h"
 
 #include "ui/icon-names.h"
 #include "ui/tools/box3d-tool.h"
-#include "ui/uxmanager.h"
 #include "ui/widget/canvas.h"
 #include "ui/widget/spin-button-tool-item.h"
 
 #include "xml/node-event-vector.h"
 
-using Inkscape::UI::UXManager;
 using Inkscape::DocumentUndo;
 
 static Inkscape::XML::NodeEventVector box3d_persp_tb_repr_events =
@@ -205,7 +202,7 @@ Box3DToolbar::angle_value_changed(Glib::RefPtr<Gtk::Adjustment> &adj,
     persp->updateRepr();
 
     // TODO: use the correct axis here, too
-    DocumentUndo::maybeDone(document, "perspangle", SP_VERB_CONTEXT_3DBOX, _("3D Box: Change perspective (angle of infinite axis)"));
+    DocumentUndo::maybeDone(document, "perspangle", _("3D Box: Change perspective (angle of infinite axis)"), INKSCAPE_ICON("draw-cuboid"));
 
     _freeze = false;
 }
@@ -244,12 +241,18 @@ Box3DToolbar::vp_state_changed(Proj::Axis axis)
 void
 Box3DToolbar::check_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* ec)
 {
-    if (SP_IS_BOX3D_CONTEXT(ec)) {
+    if (dynamic_cast<Inkscape::UI::Tools::Box3dTool*>(ec)) {
         _changed = desktop->getSelection()->connectChanged(sigc::mem_fun(*this, &Box3DToolbar::selection_changed));
         selection_changed(desktop->getSelection());
     } else {
         if (_changed)
             _changed.disconnect();
+
+        if (_repr) { // remove old listener
+            _repr->removeListenerByData(this);
+            Inkscape::GC::release(_repr);
+            _repr = nullptr;
+        }
     }
 }
 
@@ -287,6 +290,10 @@ Box3DToolbar::selection_changed(Inkscape::Selection *selection)
     if (box) {
         // FIXME: Also deal with multiple selected boxes
         Persp3D *persp = box->get_perspective();
+        if (!persp) {
+            g_warning("Box has no perspective set!");
+            return;
+        }
         persp_repr = persp->getRepr();
         if (persp_repr) {
             _repr = persp_repr;
@@ -383,7 +390,9 @@ Box3DToolbar::event_attr_changed(Inkscape::XML::Node *repr,
 //    }
 
     Persp3D *persp = Persp3D::get_from_repr(repr);
-    persp->update_box_reprs();
+    if (persp) {
+        persp->update_box_reprs();
+    }
 
     toolbar->_freeze = false;
 }

@@ -12,13 +12,14 @@
 
 #include "attrdialog.h"
 
-#include "verbs.h"
 #include "selection.h"
 #include "document-undo.h"
 #include "message-context.h"
 #include "message-stack.h"
 #include "style.h"
+
 #include "ui/icon-loader.h"
+#include "ui/icon-names.h"
 #include "ui/widget/iconrenderer.h"
 
 #include "xml/node-event-vector.h"
@@ -84,7 +85,7 @@ static gboolean key_callback(GtkWidget *widget, GdkEventKey *event, AttrDialog *
  * New attribute can be added by clicking '+' at bottom of the attr pane. '-'
  */
 AttrDialog::AttrDialog()
-    : DialogBase("/dialogs/attr", SP_VERB_DIALOG_ATTR_XML)
+    : DialogBase("/dialogs/attr", "AttrDialog")
     , _repr(nullptr)
     , _mainBox(Gtk::ORIENTATION_VERTICAL)
     , status_box(Gtk::ORIENTATION_HORIZONTAL)
@@ -221,7 +222,7 @@ AttrDialog::AttrDialog()
     _popover->get_style_context()->add_class("attrpop");
     attr_reset_context(0);
     pack_start(_mainBox, Gtk::PACK_EXPAND_WIDGET);
-    // I couldent get the signal go well not using C way signals
+    // I couldn't get the signal go well not using C way signals
     g_signal_connect(GTK_WIDGET(_popover->gobj()), "key-press-event", G_CALLBACK(key_callback), this);
     _popover->hide();
     _updating = false;
@@ -377,19 +378,6 @@ void AttrDialog::popClosed()
 }
 
 /**
- * @brief AttrDialog::update
- * @param desktop
- * This function sets the 'desktop' for the CSS pane.
- */
-void AttrDialog::update()
-{
-    if (!_app) {
-        std::cerr << "AttrDialog::update(): _app is null" << std::endl;
-        return;
-    }
-}
-
-/**
  * @brief AttrDialog::setRepr
  * Set the internal xml object that I'm working on right now.
  */
@@ -417,8 +405,7 @@ void AttrDialog::setRepr(Inkscape::XML::Node * repr)
 
 void AttrDialog::setUndo(Glib::ustring const &event_description)
 {
-    SPDocument *document = getDesktop()->doc();
-    DocumentUndo::done(document, SP_VERB_DIALOG_XML_EDITOR, event_description);
+    DocumentUndo::done(getDocument(), event_description, INKSCAPE_ICON("dialog-xml-editor"));
 }
 
 void AttrDialog::_set_status_message(Inkscape::MessageType /*type*/, const gchar *message, GtkWidget *widget)
@@ -688,6 +675,10 @@ void AttrDialog::valueCanceledPop()
  */
 void AttrDialog::valueEdited (const Glib::ustring& path, const Glib::ustring& value)
 {
+    auto selection = getSelection();
+    if (!selection)
+        return;
+
     Gtk::TreeModel::Row row = *_store->get_iter(path);
     if(row && this->_repr) {
         Glib::ustring name = row[_attrColumns._attributeName];
@@ -704,7 +695,6 @@ void AttrDialog::valueEdited (const Glib::ustring& path, const Glib::ustring& va
             Glib::ustring renderval = prepare_rendervalue(value.c_str());
             row[_attrColumns._attributeValueRender] = renderval;
         }
-        Inkscape::Selection *selection = getDesktop()->getSelection();
         SPObject *obj = nullptr;
         if (selection->objects().size() == 1) {
             obj = selection->objects().back();

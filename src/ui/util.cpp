@@ -12,6 +12,8 @@
 
 #include "util.h"
 
+#include <gtkmm.h>
+
 /*
  * Ellipse text if longer than maxlen, "50% start text + ... + ~50% end text"
  * Text should be > length 8 or just return the original text
@@ -25,6 +27,25 @@ Glib::ustring ink_ellipsize_text(Glib::ustring const &src, size_t maxlen)
     }
     return src;
 }
+
+Glib::ustring ink_get_current_os_class_name()
+{
+    #ifdef _WIN32
+    return "os win win32";
+    #elif _WIN64
+    return "os win win64";
+    #elif __APPLE__ || __MACH__
+    return "os mac";
+    #elif __linux__
+    return "os linux";
+    #elif __FreeBSD__
+    return "os freebsd";
+    #elif __unix || __unix__
+    return "os unix";
+    #else
+    return "os";
+    #endif
+} 
 
 /**
  * Show widget, if the widget has a Gtk::Reveal parent, reveal instead.
@@ -42,6 +63,41 @@ void reveal_widget(Gtk::Widget *widget, bool show)
     } else if (!revealer) {
         widget->hide();
     }
+}
+
+
+bool is_widget_effectively_visible(Gtk::Widget* widget) {
+    if (!widget) return false;
+
+    // TODO: what's the right way to determine if widget is visible on the screen?
+    return widget->get_child_visible();
+}
+
+namespace Inkscape {
+namespace UI {
+void resize_widget_children(Gtk::Widget *widget) {
+    if(widget) {
+        Gtk::Allocation allocation;
+        int             baseline;
+        widget->get_allocated_size(allocation, baseline);
+        widget->size_allocate(allocation, baseline);
+    }
+}
+}
+}
+
+
+Gdk::RGBA get_background_color(const Glib::RefPtr<Gtk::StyleContext> &context,
+                               Gtk::StateFlags                  state) {
+    GdkRGBA *c;
+
+    gtk_style_context_get(context->gobj(),
+                          static_cast<GtkStateFlags>(state),
+                          GTK_STYLE_PROPERTY_BACKGROUND_COLOR, &c,
+                          nullptr);
+    auto bg_color = Glib::wrap(c);
+
+    return bg_color;
 }
 
 /*

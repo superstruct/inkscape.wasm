@@ -34,9 +34,9 @@ pacman -Sy
 # install basic development system, compiler toolchain and build tools
 eval pacman -S $PACMAN_OPTIONS \
 git \
-intltool \
 base-devel \
 $ARCH-toolchain \
+$ARCH-autotools \
 $ARCH-cmake \
 $ARCH-ninja
 
@@ -48,6 +48,7 @@ $ARCH-gsl \
 $ARCH-libxslt \
 $ARCH-boost \
 $ARCH-gtk3 \
+$ARCH-gtk-doc \
 $ARCH-gtkmm3 \
 $ARCH-libsoup
 
@@ -83,12 +84,26 @@ $ARCH-python \
 $ARCH-python-pip \
 $ARCH-python-lxml \
 $ARCH-python-numpy \
+$ARCH-python-cssselect \
 $ARCH-python-pillow \
 $ARCH-python-six \
 $ARCH-python-gobject \
 $ARCH-python-pyserial \
 $ARCH-python-coverage \
+$ARCH-python-packaging \
 $ARCH-scour
+
+# install modules needed by extensions manager
+eval pacman -S $PACMAN_OPTIONS \
+$ARCH-python-appdirs \
+$ARCH-python-msgpack \
+$ARCH-python-lockfile \
+$ARCH-python-cachecontrol \
+$ARCH-python-idna \
+$ARCH-python-urllib3 \
+$ARCH-python-chardet \
+$ARCH-python-certifi \
+$ARCH-python-requests
 
 # install Python modules not provided as MSYS2/MinGW packages
 PACKAGES=""
@@ -102,3 +117,24 @@ for arch in $(eval echo $ARCH); do
       ;;
   esac
 done
+
+
+# gettext hack - to remove once gettext has the match
+function hack_libintl(){
+f=/$1/include/libintl.h
+sed -i '/^extern int sprintf/a #ifdef __cplusplus\nnamespace std { using ::libintl_sprintf; }\n#endif' $f
+cat $f
+}
+
+case "$MSYSTEM" in
+  MINGW32)
+    hack_libintl mingw32
+    ;;
+  MINGW64)
+    hack_libintl mingw64
+    ;;
+  *)
+    hack_libintl mingw32
+    hack_libintl mingw64
+    ;;
+esac

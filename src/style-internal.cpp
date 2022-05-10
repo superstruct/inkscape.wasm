@@ -36,6 +36,7 @@
 #include "strneq.h"
 
 #include "object/sp-text.h"
+#include "object/object-set.h"
 
 #include "svg/svg.h"
 #include "svg/svg-color.h"
@@ -157,6 +158,10 @@ void SPIBase::readIfUnset(gchar const *str, SPStyleSrc source)
     if (!str)
         return;
 
+    if (source == SPStyleSrc::ATTRIBUTE && id() == SPAttr::D) {
+        return;
+    }
+
     bool has_important = false;
     std::string stripped;
 
@@ -169,8 +174,8 @@ void SPIBase::readIfUnset(gchar const *str, SPStyleSrc source)
     }
 
     if (!set || (has_important && !important)) {
+        read(str); // clears style_src
         style_src = source;
-        read(str);
         if (set) {
             if (has_important) {
                 important = true;
@@ -1178,10 +1183,6 @@ SPIString::read( gchar const *str ) {
 
     clear();
 
-    if (style_src == SPStyleSrc::ATTRIBUTE && id() == SPAttr::D) {
-        return;
-    }
-
     if (!strcmp(str, "inherit")) {
         set = true;
         inherit = true;
@@ -1302,11 +1303,24 @@ SPIShapes::SPIShapes()
 {
 }
 
+/**
+ * Check if a Shape object exists in the selection
+ * Needed for when user selects multiple objects and
+ * * transforms them all simultaneously
+ * ie. Flowed text and a Rectangle  (See issue 1029)
+ *
+ * \param the ObjectSet to search
+ * \return true if found, else false
+ */
+bool SPIShapes::containsAnyShape(Inkscape::ObjectSet *set) {
+    for (auto ref : hrefs) {
+        if (set->includes(ref->getObject())) {
+            return true;
+        }
+    }
 
-//SPIShapes::~SPIShapes() {
-//    clear(); // Will segfault if called here. Seems to be already cleared.
-//}
-
+    return false;
+}
 
 // Used to add/remove listeners for text wrapped in shapes.
 // Note: this is done differently than for patterns, etc. where presentation attributes can be used.
@@ -1662,6 +1676,7 @@ SPIPaint::reset( bool init ) {
     colorSet = false;
     noneSet = false;
     value.color.set( false );
+    tag = nullptr;
     if (value.href){
         if (value.href->getObject()) {
             value.href->detach();
@@ -1950,7 +1965,7 @@ SPIFilter::read( gchar const *str ) {
             }
             // Do we have href now?
             if ( href ) {
-                href->changedSignal().connect(sigc::bind(sigc::ptr_fun(sp_style_filter_ref_changed), style));
+                style->filter_changed_connection = href->changedSignal().connect(sigc::bind(sigc::ptr_fun(sp_style_filter_ref_changed), style));
             } else {
                 std::cerr << "SPIFilter::read(): Could not allocate 'href'" << std::endl;
                 return;

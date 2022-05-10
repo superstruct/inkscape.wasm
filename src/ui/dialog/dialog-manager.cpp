@@ -4,9 +4,17 @@
 
 #include <gdkmm/monitor.h>
 #include <limits>
+#ifdef G_OS_WIN32
+#include <filesystem>
+namespace filesystem = std::filesystem;
+#else
+// Waiting for compiler on MacOS to catch up to C++x17
+#include <boost/filesystem.hpp>
+namespace filesystem = boost::filesystem;
+#endif
 
 #include "io/resource.h"
-
+#include "inkscape-application.h"
 #include "dialog-base.h"
 #include "dialog-container.h"
 #include "dialog-window.h"
@@ -66,27 +74,60 @@ void DialogManager::store_state(DialogWindow &wnd)
 
             // find dialogs hosted in this window
             for (auto dlg : *container->get_dialogs()) {
-                floating_dialogs[dlg.first] = state;
+                _floating_dialogs[dlg.first] = state;
             }
         }
     }
 }
 
-bool DialogManager::should_open_floating(unsigned int code)
+//
+bool DialogManager::should_open_floating(const Glib::ustring& dialog_type)
 {
-    return floating_dialogs.count(code) > 0;
+    return _floating_dialogs.count(dialog_type) > 0;
 }
 
-DialogBase *DialogManager::find_floating_dialog(unsigned int code)
-{
-    std::vector<Gtk::Window *> windows = InkscapeApplication::instance()->gtk_app()->get_windows();
+void DialogManager::set_floating_dialog_visibility(DialogWindow* wnd, bool show) {
+    if (!wnd) return;
 
+    if (show) {
+        if (wnd->is_visible()) return;
+
+        // wnd->present(); - not sure which one is better, show or present...
+        wnd->show();
+        _hidden_dlg_windows.erase(wnd);
+        // re-add it to application; hiding removed it
+        if (auto app = InkscapeApplication::instance()) {
+            app->gtk_app()->add_window(*wnd);
+        }
+    }
+    else {
+        if (!wnd->is_visible()) return;
+
+        _hidden_dlg_windows.insert(wnd);
+        wnd->hide();
+    }
+}
+
+std::vector<DialogWindow*> DialogManager::get_all_floating_dialog_windows() {
+    std::vector<Gtk::Window*> windows = InkscapeApplication::instance()->gtk_app()->get_windows();
+
+    std::vector<DialogWindow*> result(_hidden_dlg_windows.begin(), _hidden_dlg_windows.end());
     for (auto wnd : windows) {
-        if (auto dlg_wnd = dynamic_cast<DialogWindow *>(wnd)) {
-            if (auto container = dlg_wnd->get_container()) {
-                if (auto dlg = container->get_dialog(code)) {
-                    return dlg;
-                }
+        if (auto dlg_wnd = dynamic_cast<DialogWindow*>(wnd)) {
+            result.push_back(dlg_wnd);
+        }
+    }
+
+    return result;
+}
+
+DialogWindow* DialogManager::find_floating_dialog_window(const Glib::ustring& dialog_type) {
+    auto windows = get_all_floating_dialog_windows();
+
+    for (auto dlg_wnd : windows) {
+        if (auto container = dlg_wnd->get_container()) {
+            if (container->get_dialog(dialog_type)) {
+                return dlg_wnd;
             }
         }
     }
@@ -94,26 +135,43 @@ DialogBase *DialogManager::find_floating_dialog(unsigned int code)
     return nullptr;
 }
 
-std::shared_ptr<Glib::KeyFile> DialogManager::find_dialog_state(unsigned int code)
+DialogBase *DialogManager::find_floating_dialog(const Glib::ustring& dialog_type)
 {
-    auto it = floating_dialogs.find(code);
-    if (it != floating_dialogs.end()) {
+    auto windows = get_all_floating_dialog_windows();
+
+    for (auto dlg_wnd : windows) {
+        if (auto container = dlg_wnd->get_container()) {
+            if (auto dlg = container->get_dialog(dialog_type)) {
+                return dlg;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+std::shared_ptr<Glib::KeyFile> DialogManager::find_dialog_state(const Glib::ustring& dialog_type)
+{
+    auto it = _floating_dialogs.find(dialog_type);
+    if (it != _floating_dialogs.end()) {
         return it->second;
     }
     return nullptr;
 }
 
-const char dialogs_state[] = "dialogs-state.ini";
+const char dialogs_state[] = "dialogs-state-ex.ini";
 const char save_dialog_position[] = "/options/savedialogposition/value";
 const char transient_group[] = "transient";
 
 // list of dialogs sharing the same state
-std::vector<unsigned int> DialogManager::count_dialogs(const Glib::KeyFile *state) const
+std::vector<Glib::ustring> DialogManager::count_dialogs(const Glib::KeyFile *state) const
 {
-    std::vector<unsigned int> dialogs;
-    for (auto dlg : floating_dialogs) {
+    std::vector<Glib::ustring> dialogs;
+    if (!state) return dialogs;
+
+    for (auto dlg : _floating_dialogs) {
         if (dlg.second.get() == state) {
-            dialogs.push_back(dlg.first);
+            dialogs.emplace_back(dlg.first);
         }
     }
     return dialogs;
@@ -121,38 +179,38 @@ std::vector<unsigned int> DialogManager::count_dialogs(const Glib::KeyFile *stat
 
 void DialogManager::save_dialogs_state(DialogContainer *docking_container)
 {
-    if (!docking_container)
-        return;
+    if (!docking_container) return;
 
     // check if we want to save the state
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     int save_state = prefs->getInt(save_dialog_position, PREFS_DIALOGS_STATE_SAVE);
-    if (save_state == PREFS_DIALOGS_STATE_NONE)
-        return;
+    if (save_state == PREFS_DIALOGS_STATE_NONE) return;
 
     // save state of docked dialogs and currently open floating ones
     auto keyfile = docking_container->save_container_state();
 
     // save transient state of floating dialogs that user might have opened interacting with the app
-    std::set<Glib::KeyFile *> files;
-    for (auto dlg : floating_dialogs) {
-        files.insert(dlg.second.get());
-    }
-
     int idx = 1;
-    for (auto state : files) {
+    for (auto dlg : _floating_dialogs) {
+        auto state = dlg.second.get();
+        auto&& type = dlg.first;
         auto index = std::to_string(idx++);
-        keyfile->set_string(transient_group, "state" + index, state->to_data());
+        // state may be empty; all that means it that dialog hasn't been opened yet,
+        // but when it is, then it should be open in a floating state
+        keyfile->set_string(transient_group, "state" + index, state ? state->to_data() : "");
         auto dialogs = count_dialogs(state);
-        keyfile->set_integer_list("transient", "dialogs" + index, dialogs);
+        if (!state) {
+            dialogs.emplace_back(type);
+        }
+        keyfile->set_string_list(transient_group, "dialogs" + index, dialogs);
     }
-    keyfile->set_integer(transient_group, "count", files.size());
+    keyfile->set_integer(transient_group, "count", _floating_dialogs.size());
 
     std::string filename = Glib::build_filename(Inkscape::IO::Resource::profile_path(), dialogs_state);
     try {
         keyfile->save_to_file(filename);
     } catch (Glib::FileError &error) {
-        std::cerr << G_STRFUNC << ": " << error.what() << std::endl;
+        std::cerr << G_STRFUNC << ": " << error.what().raw() << std::endl;
     }
 }
 
@@ -162,13 +220,15 @@ void DialogManager::load_transient_state(Glib::KeyFile *file)
     int count = file->get_integer(transient_group, "count");
     for (int i = 0; i < count; ++i) {
         auto index = std::to_string(i + 1);
-        auto dialogs = file->get_integer_list(transient_group, "dialogs" + index);
+        auto dialogs = file->get_string_list(transient_group, "dialogs" + index);
         auto state = file->get_string(transient_group, "state" + index);
 
         auto keyfile = std::make_shared<Glib::KeyFile>();
-        keyfile->load_from_data(state);
-        for (auto code : dialogs) {
-            floating_dialogs[code] = keyfile;
+        if (!state.empty()) {
+            keyfile->load_from_data(state);
+        }
+        for (auto type : dialogs) {
+            _floating_dialogs[type] = keyfile;
         }
     }
 }
@@ -176,18 +236,23 @@ void DialogManager::load_transient_state(Glib::KeyFile *file)
 // restore state of dialogs; populate docking container and open visible floating dialogs
 void DialogManager::restore_dialogs_state(DialogContainer *docking_container, bool include_floating)
 {
-    if (!docking_container)
-        return;
+    if (!docking_container) return;
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     int save_state = prefs->getInt(save_dialog_position, PREFS_DIALOGS_STATE_SAVE);
-    if (save_state == PREFS_DIALOGS_STATE_NONE)
-        return;
+    if (save_state == PREFS_DIALOGS_STATE_NONE) return;
 
     try {
         auto keyfile = std::make_unique<Glib::KeyFile>();
         std::string filename = Glib::build_filename(Inkscape::IO::Resource::profile_path(), dialogs_state);
-        if (keyfile->load_from_file(filename)) {
+
+#ifdef G_OS_WIN32
+        bool exists = filesystem::exists(filesystem::u8path(filename));
+#else
+        bool exists = filesystem::exists(filesystem::path(filename));
+#endif
+
+        if (exists && keyfile->load_from_file(filename)) {
             // restore visible dialogs first; that state is up-to-date
             docking_container->load_container_state(keyfile.get(), include_floating);
 
@@ -196,22 +261,50 @@ void DialogManager::restore_dialogs_state(DialogContainer *docking_container, bo
                 try {
                     load_transient_state(keyfile.get());
                 } catch (Glib::Error &error) {
-                    std::cerr << G_STRFUNC << ": transient state not loaded - " << error.what() << std::endl;
+                    std::cerr << G_STRFUNC << ": transient state not loaded - " << error.what().raw() << std::endl;
                 }
             }
         }
+        else {
+            // state not available or not valid; prepare defaults
+            dialog_defaults();
+        }
     } catch (Glib::Error &error) {
-        std::cerr << G_STRFUNC << ": dialogs state not loaded - " << error.what() << std::endl;
+        std::cerr << G_STRFUNC << ": dialogs state not loaded - " << error.what().raw() << std::endl;
     }
 }
 
-void DialogManager::remove_dialog_floating_state(unsigned int code) {
-    auto it = floating_dialogs.find(code);
-    if (it != floating_dialogs.end()) {
-        floating_dialogs.erase(it);
+void DialogManager::remove_dialog_floating_state(const Glib::ustring& dialog_type) {
+    auto it = _floating_dialogs.find(dialog_type);
+    if (it != _floating_dialogs.end()) {
+        _floating_dialogs.erase(it);
     }
+}
+
+// apply defaults when dialog state cannot be loaded / doesn't exist:
+// here we can define which dialogs should by default be open floating rather then docked
+void DialogManager::dialog_defaults() {
+    std::shared_ptr<Glib::KeyFile> floating;
+    // strings are dialog types
+    _floating_dialogs["CloneTiler"] = floating;
+    _floating_dialogs["DocumentProperties"] = floating;
+    _floating_dialogs["FilterEffects"] = floating;
+    _floating_dialogs["Input"] = floating;
+    _floating_dialogs["Preferences"] = floating;
+    _floating_dialogs["XMLEditor"] = floating;
 }
 
 } // namespace Dialog
 } // namespace UI
 } // namespace Inkscape
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim: filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99 :

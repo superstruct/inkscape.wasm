@@ -76,6 +76,15 @@ protected:
     void on_toggled() override;
 };
 
+struct PrefItem { Glib::ustring label; int int_value; Glib::ustring tooltip; bool is_default = false; };
+
+class PrefRadioButtons : public Gtk::Box {
+public:
+    PrefRadioButtons(const std::vector<PrefItem>& buttons, const Glib::ustring& prefs_path);
+
+private:
+};
+
 class PrefSpinButton : public SpinButton
 {
 public:
@@ -142,7 +151,7 @@ private:
     void on_unit_changed();
     bool on_mnemonic_activate( bool group_cycling ) override;
 
-    Inkscape::UI::Widget::SpinButton _sb;
+    Inkscape::UI::Widget::SpinButton *_sb;
     UnitMenu        _unit;
     Gtk::Scale*      _slider;
     ZoomCorrRuler   _ruler;
@@ -152,20 +161,22 @@ private:
 class PrefSlider : public Gtk::Box
 {
 public:
-    PrefSlider() : Gtk::Box(Gtk::ORIENTATION_HORIZONTAL) {}
+    PrefSlider(bool spin = true) : Gtk::Box(Gtk::ORIENTATION_HORIZONTAL) { _spin = spin; }
 
     void init(Glib::ustring const &prefs_path,
     		  double lower, double upper, double step_increment, double page_increment, double default_value, int digits);
 
+    Gtk::Scale*  getSlider() {return _slider;};
+    Inkscape::UI::Widget::SpinButton * getSpinButton() {return _sb;};
 private:
     void on_slider_value_changed();
     void on_spinbutton_value_changed();
     bool on_mnemonic_activate( bool group_cycling ) override;
 
     Glib::ustring _prefs_path;
-    Inkscape::UI::Widget::SpinButton _sb;
-
-    Gtk::Scale*     _slider;
+    Inkscape::UI::Widget::SpinButton *_sb = nullptr;
+    bool _spin;
+    Gtk::Scale*     _slider = nullptr;
 
     bool freeze; // used to block recursive updates of slider and spinbutton
 };
@@ -310,7 +321,7 @@ class DialogPage : public Gtk::Grid
 public:
     DialogPage();
     void add_line(bool indent, Glib::ustring const &label, Gtk::Widget& widget, Glib::ustring const &suffix, Glib::ustring const &tip, bool expand = true, Gtk::Widget *other_widget = nullptr);
-    void add_group_header(Glib::ustring name);
+    void add_group_header(Glib::ustring name, int columns = 1);
     void add_group_note(Glib::ustring name);
     void set_tip(Gtk::Widget &widget, Glib::ustring const &tip);
 };

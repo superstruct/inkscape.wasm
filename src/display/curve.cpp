@@ -19,6 +19,7 @@
 #include <2geom/sbasis-geometric.h>
 #include <2geom/sbasis-to-bezier.h>
 #include <2geom/point.h>
+#include <helper/geom.h>
 
 #include <utility>
 
@@ -136,6 +137,33 @@ SPCurve::split() const
     }
 
     return l;
+}
+
+/**
+ * Returns a list of new curves of non-overlapping subpath in \a curve.
+ */
+std::list<SPCurve::smart_pointer>
+SPCurve::split_non_overlapping() const
+{
+    std::list<smart_pointer> result;
+
+    for (const auto & path_it : _pathv) {
+        Geom::PathVector newpathv;
+        newpathv.push_back(path_it);
+
+        for (auto &existing : result) {
+            if (is_intersecting(existing->_pathv, newpathv)) {
+                existing->append(newpathv, false);
+                newpathv.clear();
+            }
+        }
+        if (!newpathv.empty()) {
+            SPCurve * newcurve = new SPCurve(newpathv);
+            result.emplace_back(newcurve);
+        }
+    }
+
+    return result;
 }
 
 /**
@@ -320,6 +348,18 @@ bool SPCurve::is_equal(SPCurve const *other) const
     }
     
     return false;
+}
+
+/**
+ * True if both curves are near
+ */
+bool SPCurve::is_similar(SPCurve const *other, double precission) const
+{
+    if(other == nullptr) {
+        return false;
+    } 
+
+    return pathv_similar(_pathv, other->get_pathvector(), precission);
 }
 
 /**
@@ -513,7 +553,7 @@ void SPCurve::append(Geom::PathVector const &pathv, bool use_lineto)
  * then the startpoint of c1 is moved to the end of this curve and the first subpath of c1 is appended to the last subpath of this curve.
  * When one of the curves is empty, this curves path becomes the non-empty path.
  *
- * @param tolerance Tolerance for enpoint fusion (applied to x and y separately)
+ * @param tolerance Tolerance for endpoint fusion (applied to x and y separately)
  * @return False if one of the curves (this curve or the argument curve) is closed, true otherwise.
  */
 bool SPCurve::append_continuous(SPCurve const &c1, double tolerance)

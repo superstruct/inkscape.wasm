@@ -41,8 +41,9 @@
 #include "filter-effects-dialog.h"
 #include "filter-enums.h"
 #include "inkscape.h"
+#include "layer-manager.h"
 #include "selection-chemistry.h"
-#include "verbs.h"
+#include "style.h"
 
 #include "include/gtkmm_version.h"
 
@@ -56,11 +57,12 @@
 #include "object/filters/mergenode.h"
 #include "object/filters/pointlight.h"
 #include "object/filters/spotlight.h"
-#include "style.h"
 
 #include "svg/svg-color.h"
 
 #include "ui/dialog/filedialog.h"
+#include "ui/icon-names.h"
+#include "ui/util.h"
 #include "ui/widget/filter-effect-chooser.h"
 #include "ui/widget/spinbutton.h"
 
@@ -513,11 +515,11 @@ public:
         : AttrWidget(SPAttr::VALUES),
           // TRANSLATORS: this dialog is accessible via menu Filters - Filter editor
           _matrix(SPAttr::VALUES, _("This matrix determines a linear transform on color space. Each line affects one of the color components. Each column determines how much of each color component from the input is passed to the output. The last column does not depend on input colors, so can be used to adjust a constant component value.")),
-          _saturation("", 0, 0, 1, 0.1, 0.01, 2, SPAttr::VALUES),
+          _saturation("", 1, 0, 1, 0.1, 0.01, 2, SPAttr::VALUES),
           _angle("", 0, 0, 360, 0.1, 0.01, 1, SPAttr::VALUES),
           _label(C_("Label", "None"), Gtk::ALIGN_START),
           _use_stored(false),
-          _saturation_store(0),
+          _saturation_store(1.0),
           _angle_store(0)
     {
         _matrix.signal_attr_changed().connect(signal_attr_changed().make_slot());
@@ -536,6 +538,7 @@ public:
 
     void set_from_attribute(SPObject* o) override
     {
+        std::string values_string;
         if(SP_IS_FECOLORMATRIX(o)) {
             SPFeColorMatrix* col = SP_FECOLORMATRIX(o);
             remove();
@@ -546,6 +549,7 @@ public:
                         _saturation.set_value(_saturation_store);
                     else
                         _saturation.set_from_attribute(o);
+                    values_string = Glib::Ascii::dtostr(_saturation.get_value());
                     break;
                 case COLORMATRIX_HUEROTATE:
                     add(_angle);
@@ -553,6 +557,7 @@ public:
                         _angle.set_value(_angle_store);
                     else
                         _angle.set_from_attribute(o);
+                    values_string = Glib::Ascii::dtostr(_angle.get_value());
                     break;
                 case COLORMATRIX_LUMINANCETOALPHA:
                     add(_label);
@@ -564,8 +569,23 @@ public:
                         _matrix.set_values(_matrix_store);
                     else
                         _matrix.set_from_attribute(o);
+                    for (auto v : _matrix.get_values()) {
+                        values_string += Glib::Ascii::dtostr(v) + " ";
+                    }
+                    values_string.pop_back();
                     break;
             }
+
+            // The filter effects widgets derived from AttrWidget automatically update the
+            // attribute on use. In this case, however, we must also update "values" whenever
+            // "type" is changed.
+            auto repr = o->getRepr();
+            if (values_string.empty()) {
+                repr->removeAttribute("values");
+            } else {
+                repr->setAttribute("values", values_string);
+            }
+
             _use_stored = true;
         }
     }
@@ -617,8 +637,9 @@ static Inkscape::UI::Dialog::FileOpenDialog * selectFeImageFileInstance = nullpt
 class FileOrElementChooser : public Gtk::Box, public AttrWidget
 {
 public:
-    FileOrElementChooser(const SPAttr a)
+    FileOrElementChooser(FilterEffectsDialog& d, const SPAttr a)
         : AttrWidget(a)
+        , _dialog(d)
         , Gtk::Box(Gtk::ORIENTATION_HORIZONTAL)
     {
         pack_start(_entry, false, false);
@@ -654,13 +675,9 @@ public:
         }
     }
 
-    void set_desktop(SPDesktop* d){
-        _desktop = d;
-    }
-
 private:
-    void select_svg_element(){
-        Inkscape::Selection* sel = _desktop->getSelection();
+    void select_svg_element() {
+        Inkscape::Selection* sel = _dialog.getDesktop()->getSelection();
         if (sel->isEmpty()) return;
         Inkscape::XML::Node* node = sel->xmlNodes().front();
         if (!node || !node->matchAttributeName("id")) return;
@@ -695,10 +712,10 @@ private:
         if (!selectFeImageFileInstance) {
             selectFeImageFileInstance =
                   Inkscape::UI::Dialog::FileOpenDialog::create(
-                     *_desktop->getToplevel(),
+                     *_dialog.getDesktop()->getToplevel(),
                      open_path,
                      Inkscape::UI::Dialog::SVG_TYPES,/*TODO: any image, not just svg*/
-                     (char const *)_("Select an image to be used as feImage input"));
+                     (char const *)_("Select an image to be used as input."));
         }
 
         //# Show the dialog
@@ -730,7 +747,7 @@ private:
     Gtk::Entry _entry;
     Gtk::Button _fromFile;
     Gtk::Button _fromSVGElement;
-    SPDesktop* _desktop;
+    FilterEffectsDialog &_dialog;
 };
 
 class FilterEffectsDialog::Settings
@@ -792,12 +809,6 @@ public:
     void add_no_params()
     {
         Gtk::Label* lbl = Gtk::manage(new Gtk::Label(_("This SVG filter effect does not require any parameters.")));
-        add_widget(lbl, "");
-    }
-
-    void add_notimplemented()
-    {
-        Gtk::Label* lbl = Gtk::manage(new Gtk::Label(_("This SVG filter effect is not yet implemented in Inkscape.")));
         add_widget(lbl, "");
     }
 
@@ -944,8 +955,7 @@ public:
     // FileOrElementChooser
     FileOrElementChooser* add_fileorelement(const SPAttr attr, const Glib::ustring& label)
     {
-        FileOrElementChooser* foech = new FileOrElementChooser(attr);
-        foech->set_desktop(_dialog.getDesktop());
+        FileOrElementChooser* foech = new FileOrElementChooser(_dialog, attr);
         add_widget(foech, label);
         add_attr_widget(foech);
         return foech;
@@ -1128,7 +1138,7 @@ private:
             SPFilter* filter = _dialog._filter_modifier.get_selected_filter();
             filter->requestModified(SP_OBJECT_MODIFIED_FLAG);
 
-            DocumentUndo::done(prim->document, SP_VERB_DIALOG_FILTER_EFFECTS, _("New transfer function type"));
+            DocumentUndo::done(prim->document, _("New transfer function type"), INKSCAPE_ICON("dialog-filters"));
             update();
         }
     }
@@ -1262,7 +1272,7 @@ private:
                     Inkscape::GC::release(repr);
                 }
 
-                DocumentUndo::done(prim->document, SP_VERB_DIALOG_FILTER_EFFECTS, _("New light source"));
+                DocumentUndo::done(prim->document, _("New light source"), INKSCAPE_ICON("dialog-filters"));
                 update();
             }
 
@@ -1331,7 +1341,6 @@ static Gtk::Menu * create_popup_menu(Gtk::Widget& parent,
 /*** FilterModifier ***/
 FilterEffectsDialog::FilterModifier::FilterModifier(FilterEffectsDialog& d)
     :    Gtk::Box(Gtk::ORIENTATION_VERTICAL),
-         _desktop(nullptr),
          _dialog(d),
          _add(_("_New"), true),
          _observer(new Inkscape::XML::SignalObserver)
@@ -1394,70 +1403,6 @@ FilterEffectsDialog::FilterModifier::FilterModifier(FilterEffectsDialog& d)
     _observer->signal_changed().connect(signal_filter_changed().make_slot());
 }
 
-FilterEffectsDialog::FilterModifier::~FilterModifier()
-{
-   _selectChangedConn.disconnect();
-   _selectModifiedConn.disconnect();
-   _resource_changed.disconnect();
-   _doc_replaced.disconnect();
-}
-
-void FilterEffectsDialog::FilterModifier::setTargetDesktop(SPDesktop *desktop)
-{
-    if (_desktop != desktop) {
-        if (_desktop) {
-            _selectChangedConn.disconnect();
-            _selectModifiedConn.disconnect();
-            _doc_replaced.disconnect();
-            _resource_changed.disconnect();
-        }
-        _desktop = desktop;
-        if (desktop) {
-            if (desktop->selection) {
-                _selectChangedConn = desktop->selection->connectChanged(sigc::hide(sigc::mem_fun(*this, &FilterModifier::on_change_selection)));
-                _selectModifiedConn = desktop->selection->connectModified(sigc::hide<0>(sigc::mem_fun(*this, &FilterModifier::on_modified_selection)));
-            }
-            _doc_replaced = desktop->connectDocumentReplaced( sigc::mem_fun(*this, &FilterModifier::on_document_replaced));
-            _resource_changed = desktop->getDocument()->connectResourcesChanged("filter",sigc::mem_fun(*this, &FilterModifier::update_filters));
-
-            update_filters();
-        }
-    }
-}
-
-// When the document changes, update connection to resources
-void FilterEffectsDialog::FilterModifier::on_document_replaced(SPDesktop * /*desktop*/, SPDocument *document)
-{
-    if (_resource_changed) {
-        _resource_changed.disconnect();
-    }
-    if (document)
-    {
-        _resource_changed = document->connectResourcesChanged("filter",sigc::mem_fun(*this, &FilterModifier::update_filters));
-    }
-
-    update_filters();
-}
-
-// When the selection changes, show the active filter(s) in the dialog
-void FilterEffectsDialog::FilterModifier::on_change_selection()
-{
-    if (!_desktop)
-        return;
-
-    Inkscape::Selection *selection = _desktop->getSelection();
-    update_selection(selection);
-}
-
-void FilterEffectsDialog::FilterModifier::on_modified_selection( guint flags )
-{
-    if (flags & ( SP_OBJECT_MODIFIED_FLAG |
-                   SP_OBJECT_PARENT_MODIFIED_FLAG |
-                   SP_OBJECT_STYLE_MODIFIED_FLAG) ) {
-        on_change_selection();
-    }
-}
-
 // Update each filter's sel property based on the current object selection;
 //  If the filter is not used by any selected object, sel = 0,
 //  otherwise sel is set to the total number of filters in use by selected objects
@@ -1514,7 +1459,7 @@ void FilterEffectsDialog::FilterModifier::on_name_edited(const Glib::ustring& pa
     if(iter) {
         SPFilter* filter = (*iter)[_columns.filter];
         filter->setLabel(text.c_str());
-        DocumentUndo::done(filter->document, SP_VERB_DIALOG_FILTER_EFFECTS, _("Rename filter"));
+        DocumentUndo::done(filter->document, _("Rename filter"), INKSCAPE_ICON("dialog-filters"));
         if(iter)
             (*iter)[_columns.label] = text;
     }
@@ -1543,20 +1488,18 @@ void FilterEffectsDialog::FilterModifier::on_selection_toggled(const Glib::ustri
     if(iter) {
         SPDesktop *desktop = _dialog.getDesktop();
         SPDocument *doc = desktop->getDocument();
-        SPFilter* filter = (*iter)[_columns.filter];
         Inkscape::Selection *sel = desktop->getSelection();
+        SPFilter* filter = (*iter)[_columns.filter];
 
         /* If this filter is the only one used in the selection, unset it */
         if((*iter)[_columns.sel] == 1)
             filter = nullptr;
 
-        auto itemlist= sel->items();
-        for(auto i=itemlist.begin(); itemlist.end() != i; ++i) {
-            SPItem * item = *i;
+        for (auto item : sel->items()) {
             SPStyle *style = item->style;
             g_assert(style != nullptr);
 
-            if (filter) {
+            if (filter && filter->valid_for(item)) {
                 sp_style_set_property_url(item, "filter", filter, false);
             } else {
                 ::remove_filter(item, false);
@@ -1566,7 +1509,7 @@ void FilterEffectsDialog::FilterModifier::on_selection_toggled(const Glib::ustri
         }
 
         update_selection(sel);
-        DocumentUndo::done(doc, SP_VERB_DIALOG_FILTER_EFFECTS,  _("Apply filter"));
+        DocumentUndo::done(doc, _("Apply filter"), INKSCAPE_ICON("dialog-filters"));
     }
 }
 
@@ -1574,7 +1517,7 @@ void FilterEffectsDialog::FilterModifier::on_selection_toggled(const Glib::ustri
 void FilterEffectsDialog::FilterModifier::update_counts()
 {
     for(const auto & i : _model->children()) {
-        SPFilter* f = SP_FILTER(i[_columns.filter]);
+        SPFilter* f = i[_columns.filter];
         i[_columns.count] = f->getRefCount();
         }
 }
@@ -1583,10 +1526,7 @@ void FilterEffectsDialog::FilterModifier::update_counts()
    Keeps the same selection if possible, otherwise selects the first element */
 void FilterEffectsDialog::FilterModifier::update_filters()
 {
-    SPDesktop* desktop = _dialog.getDesktop();
-    SPDocument* document = desktop->getDocument();
-
-    std::vector<SPObject *> filters = document->getResourceList( "filter" );
+    std::vector<SPObject *> filters = _dialog.getDocument()->getResourceList("filter");
 
     _model->clear();
 
@@ -1599,7 +1539,7 @@ void FilterEffectsDialog::FilterModifier::update_filters()
         row[_columns.label] = lbl ? lbl : (id ? id : "filter");
     }
 
-    update_selection(desktop->selection);
+    update_selection(_dialog.getSelection());
     _dialog.update_filter_general_settings_view();
 }
 
@@ -1643,7 +1583,7 @@ void FilterEffectsDialog::FilterModifier::filter_list_button_release(GdkEventBut
 
 void FilterEffectsDialog::FilterModifier::add_filter()
 {
-    SPDocument* doc = _dialog.getDesktop()->getDocument();
+    SPDocument* doc = _dialog.getDocument();
     SPFilter* filter = new_filter(doc);
 
     const int count = _model->children().size();
@@ -1655,7 +1595,7 @@ void FilterEffectsDialog::FilterModifier::add_filter()
 
     select_filter(filter);
 
-    DocumentUndo::done(doc, SP_VERB_DIALOG_FILTER_EFFECTS, _("Add filter"));
+    DocumentUndo::done(doc, _("Add filter"), INKSCAPE_ICON("dialog-filters"));
 }
 
 void FilterEffectsDialog::FilterModifier::remove_filter()
@@ -1663,11 +1603,12 @@ void FilterEffectsDialog::FilterModifier::remove_filter()
     SPFilter *filter = get_selected_filter();
 
     if(filter) {
+        auto desktop = _dialog.getDesktop();
         SPDocument* doc = filter->document;
 
         // Delete all references to this filter
         std::vector<SPItem*> x,y;
-        std::vector<SPItem*> all = get_all_items(x, _desktop->currentRoot(), _desktop, false, false, true, y);
+        std::vector<SPItem*> all = get_all_items(x, desktop->layerManager().currentRoot(), desktop, false, false, true, y);
         for(std::vector<SPItem*>::const_iterator i=all.begin(); all.end() != i; ++i) {
             if (!SP_IS_ITEM(*i)) {
                 continue;
@@ -1689,7 +1630,7 @@ void FilterEffectsDialog::FilterModifier::remove_filter()
         //XML Tree being used directly here while it shouldn't be.
         sp_repr_unparent(filter->getRepr());
 
-        DocumentUndo::done(doc, SP_VERB_DIALOG_FILTER_EFFECTS, _("Remove filter"));
+        DocumentUndo::done(doc, _("Remove filter"), INKSCAPE_ICON("dialog-filters"));
 
         update_filters();
     }
@@ -1705,7 +1646,7 @@ void FilterEffectsDialog::FilterModifier::duplicate_filter()
         repr = repr->duplicate(repr->document());
         parent->appendChild(repr);
 
-        DocumentUndo::done(filter->document, SP_VERB_DIALOG_FILTER_EFFECTS, _("Duplicate filter"));
+        DocumentUndo::done(filter->document, _("Duplicate filter"), INKSCAPE_ICON("dialog-filters"));
 
         update_filters();
     }
@@ -1719,13 +1660,14 @@ void FilterEffectsDialog::FilterModifier::rename_filter()
 void FilterEffectsDialog::FilterModifier::select_filter_elements()
 {
     SPFilter *filter = get_selected_filter();
+    auto desktop = _dialog.getDesktop();
 
     if(!filter)
         return;
 
     std::vector<SPItem*> x,y;
     std::vector<SPItem*> items;
-    std::vector<SPItem*> all = get_all_items(x, _desktop->currentRoot(), _desktop, false, false, true, y);
+    std::vector<SPItem*> all = get_all_items(x, desktop->layerManager().currentRoot(), desktop, false, false, true, y);
     for(SPItem *item: all) {
         if (!item->style) {
             continue;
@@ -1739,8 +1681,7 @@ void FilterEffectsDialog::FilterModifier::select_filter_elements()
             }
         }
     }
-    Inkscape::Selection *selection = _desktop->getSelection();
-    selection->setList(items);
+    desktop->getSelection()->setList(items);
 }
 
 FilterEffectsDialog::CellRendererConnection::CellRendererConnection()
@@ -1951,8 +1892,7 @@ void FilterEffectsDialog::PrimitiveList::remove_selected()
         //XML Tree being used directly here while it shouldn't be.
         sp_repr_unparent(prim->getRepr());
 
-        DocumentUndo::done(_dialog.getDesktop()->getDocument(), SP_VERB_DIALOG_FILTER_EFFECTS,
-                           _("Remove filter primitive"));
+        DocumentUndo::done(_dialog.getDocument(), _("Remove filter primitive"), INKSCAPE_ICON("dialog-filters"));
 
         update();
     }
@@ -1972,7 +1912,7 @@ bool FilterEffectsDialog::PrimitiveList::on_draw_signal(const Cairo::RefPtr<Cair
 
     // TODO: In Gtk+ 4, the state is not used in get_color
     auto state = sc->get_state();
-    auto bg_color = sc->get_background_color(state);
+    auto bg_color = get_background_color(sc, state);
     auto orig_color = sc->get_color(state);
     Gdk::RGBA fg_color;
     Gdk::RGBA mid_color;
@@ -2459,8 +2399,7 @@ bool FilterEffectsDialog::PrimitiveList::on_button_release_event(GdkEventButton*
 
                             //XML Tree being used directly here while it shouldn't be.
                             sp_repr_unparent(o.getRepr());
-                            DocumentUndo::done(prim->document, SP_VERB_DIALOG_FILTER_EFFECTS,
-                                               _("Remove merge node"));
+                            DocumentUndo::done(prim->document, _("Remove merge node"), INKSCAPE_ICON("dialog-filters"));
                             (*get_selection()->get_selected())[_columns.primitive] = prim;
                         } else {
                             _dialog.set_attr(&o, SPAttr::IN_, in_val);
@@ -2583,7 +2522,7 @@ void FilterEffectsDialog::PrimitiveList::on_drag_end(const Glib::RefPtr<Gdk::Dra
 
     filter->requestModified(SP_OBJECT_MODIFIED_FLAG);
 
-    DocumentUndo::done(filter->document, SP_VERB_DIALOG_FILTER_EFFECTS, _("Reorder filter primitive"));
+    DocumentUndo::done(filter->document, _("Reorder filter primitive"), INKSCAPE_ICON("dialog-filters"));
 }
 
 // If a connection is dragged towards the top or bottom of the list, the list should scroll to follow.
@@ -2636,7 +2575,7 @@ int FilterEffectsDialog::PrimitiveList::get_input_type_width() const
 /*** FilterEffectsDialog ***/
 
 FilterEffectsDialog::FilterEffectsDialog()
-    : DialogBase("/dialogs/filtereffects", SP_VERB_DIALOG_FILTER_EFFECTS)
+    : DialogBase("/dialogs/filtereffects", "FilterEffects")
     , _add_primitive_type(FPConverter)
     , _add_primitive(_("Add Effect:"))
     , _empty_settings(_("No effect selected"), Gtk::ALIGN_START)
@@ -2737,16 +2676,29 @@ FilterEffectsDialog::~FilterEffectsDialog()
     delete _filter_general_settings;
 }
 
-void FilterEffectsDialog::update()
+void FilterEffectsDialog::documentReplaced()
 {
-    if (!_app) {
-        std::cerr << "FilterEffectsDialog::update(): _app is null" << std::endl;
-        return;
+   _resource_changed.disconnect();
+   if (auto document = getDocument()) {
+       _resource_changed = document->connectResourcesChanged("filter", sigc::mem_fun(_filter_modifier, &FilterModifier::update_filters));
+       _filter_modifier.update_filters();
+   }
+}
+
+void FilterEffectsDialog::selectionChanged(Inkscape::Selection *selection)
+{
+    if (selection) {
+        _filter_modifier.update_selection(selection);
     }
+}
 
-    SPDesktop *desktop = getDesktop();
-
-    _filter_modifier.setTargetDesktop(desktop);
+void FilterEffectsDialog::selectionModified(Inkscape::Selection *selection, guint flags)
+{
+    if (flags & ( SP_OBJECT_MODIFIED_FLAG |
+                   SP_OBJECT_PARENT_MODIFIED_FLAG |
+                   SP_OBJECT_STYLE_MODIFIED_FLAG) ) {
+        _filter_modifier.update_selection(selection);
+    }
 }
 
 void FilterEffectsDialog::set_attrs_locked(const bool l)
@@ -2775,9 +2727,10 @@ void FilterEffectsDialog::init_settings_widgets()
     _settings_initialized = true;
 
     _filter_general_settings->type(0);
-    _filter_general_settings->add_checkbutton(true, SPAttr::AUTO_REGION, _("Automatic Region"), "true", "false", _("If unset, the coordinates and dimensions won't be updated automatically."));
-    _filter_general_settings->add_multispinbutton(/*default x:*/ (double) -0.1, /*default y:*/ (double) -0.1, SPAttr::X, SPAttr::Y, _("Coordinates:"), -100, 100, 0.01, 0.1, 2, _("X coordinate of the left corners of filter effects region"), _("Y coordinate of the upper corners of filter effects region"));
-    _filter_general_settings->add_multispinbutton(/*default width:*/ (double) 1.2, /*default height:*/ (double) 1.2, SPAttr::WIDTH, SPAttr::HEIGHT, _("Dimensions:"), 0, 1000, 0.01, 0.1, 2, _("Width of filter effects region"), _("Height of filter effects region"));
+    auto _region_auto = _filter_general_settings->add_checkbutton(true, SPAttr::AUTO_REGION, _("Automatic Region"), "true", "false", _("If unset, the coordinates and dimensions won't be updated automatically."));
+    _region_pos = _filter_general_settings->add_multispinbutton(/*default x:*/ (double) -0.1, /*default y:*/ (double) -0.1, SPAttr::X, SPAttr::Y, _("Coordinates:"), -100, 100, 0.01, 0.1, 2, _("X coordinate of the left corners of filter effects region"), _("Y coordinate of the upper corners of filter effects region"));
+    _region_size = _filter_general_settings->add_multispinbutton(/*default width:*/ (double) 1.2, /*default height:*/ (double) 1.2, SPAttr::WIDTH, SPAttr::HEIGHT, _("Dimensions:"), 0, 1000, 0.01, 0.1, 2, _("Width of filter effects region"), _("Height of filter effects region"));
+    _region_auto->signal_attr_changed().connect( sigc::bind(sigc::mem_fun(*this, &FilterEffectsDialog::update_automatic_region), _region_auto));
 
     _settings->type(NR_FILTER_BLEND);
     _settings->add_combo(SP_CSS_BLEND_NORMAL, SPAttr::MODE, _("Mode:"), SPBlendModeConverter);
@@ -2832,7 +2785,7 @@ void FilterEffectsDialog::init_settings_widgets()
     _settings->add_spinscale(1, SPAttr::FLOOD_OPACITY, _("Opacity:"), 0, 1, 0.1, 0.01, 2);
 
     _settings->type(NR_FILTER_GAUSSIANBLUR);
-    _settings->add_dualspinscale(SPAttr::STDDEVIATION, _("Standard Deviation:"), 0.01, 100, 1, 0.01, 2, _("The standard deviation for the blur operation."));
+    _settings->add_dualspinscale(SPAttr::STDDEVIATION, _("Standard Deviation:"), 0, 100, 1, 0.01, 2, _("The standard deviation for the blur operation."));
 
     _settings->type(NR_FILTER_MERGE);
     _settings->add_no_params();
@@ -2845,7 +2798,7 @@ void FilterEffectsDialog::init_settings_widgets()
     _settings->add_fileorelement(SPAttr::XLINK_HREF, _("Source of Image:"));
     _image_x = _settings->add_entry(SPAttr::X,_("X"),_("X"));
     _image_x->signal_attr_changed().connect(sigc::mem_fun(*this, &FilterEffectsDialog::image_x_changed));
-    //This commented because we want the default empty value of X or Y and couldent get it from SpinButton
+    //This is commented out because we want the default empty value of X or Y and couldn't get it from SpinButton
     //_image_y = _settings->add_spinbutton(0, SPAttr::Y, _("Y:"), -DBL_MAX, DBL_MAX, 1, 1, 5, _("Y"));
     _image_y = _settings->add_entry(SPAttr::Y,_("Y"),_("Y"));
     _image_y->signal_attr_changed().connect(sigc::mem_fun(*this, &FilterEffectsDialog::image_y_changed));
@@ -2868,7 +2821,7 @@ void FilterEffectsDialog::init_settings_widgets()
     _settings->type(NR_FILTER_TURBULENCE);
 //    _settings->add_checkbutton(false, SPAttr::STITCHTILES, _("Stitch Tiles"), "stitch", "noStitch");
     _settings->add_combo(TURBULENCE_TURBULENCE, SPAttr::TYPE, _("Type:"), TurbulenceTypeConverter, _("Indicates whether the filter primitive should perform a noise or turbulence function."));
-    _settings->add_dualspinscale(SPAttr::BASEFREQUENCY, _("Base Frequency:"), 0, 1, 0.001, 0.01, 3);
+    _settings->add_dualspinscale(SPAttr::BASEFREQUENCY, _("Base Frequency:"), 0, 100, 0.1, 2, 2);
     _settings->add_spinscale(1, SPAttr::NUMOCTAVES, _("Octaves:"), 1, 10, 1, 1, 0);
     _settings->add_spinscale(0, SPAttr::SEED, _("Seed:"), 0, 1000, 1, 1, 0, _("The starting number for the pseudo random number generator."));
 }
@@ -2882,7 +2835,7 @@ void FilterEffectsDialog::add_primitive()
 
         _primitive_list.select(prim);
 
-        DocumentUndo::done(filter->document, SP_VERB_DIALOG_FILTER_EFFECTS, _("Add filter primitive"));
+        DocumentUndo::done(filter->document, _("Add filter primitive"), INKSCAPE_ICON("dialog-filters"));
     }
 }
 
@@ -2897,67 +2850,67 @@ void FilterEffectsDialog::update_primitive_infobox()
     switch(_add_primitive_type.get_active_data()->id){
         case(NR_FILTER_BLEND):
             _infobox_icon.set_from_icon_name("feBlend-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feBlend</b> filter primitive provides different image blending modes, such as screen, multiply, darken and lighten."));
+            _infobox_desc.set_markup(_("Provides image blending modes, such as screen, multiply, darken and lighten."));
             break;
         case(NR_FILTER_COLORMATRIX):
             _infobox_icon.set_from_icon_name("feColorMatrix-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feColorMatrix</b> filter primitive applies a matrix transformation to color of each rendered pixel. This allows for effects like turning object to grayscale, modifying color saturation and changing color hue."));
+            _infobox_desc.set_markup(_("Modifies pixel colors based on a transformation matrix. Useful for adjusting color hue and saturation."));
             break;
         case(NR_FILTER_COMPONENTTRANSFER):
             _infobox_icon.set_from_icon_name("feComponentTransfer-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feComponentTransfer</b> filter primitive manipulates the input's color components (red, green, blue, and alpha) according to particular transfer functions, allowing operations like brightness and contrast adjustment, color balance, and thresholding."));
+            _infobox_desc.set_markup(_("Manipulates color components according to particular transfer functions. Useful for brightness and contrast adjustment, color balance, and thresholding."));
             break;
         case(NR_FILTER_COMPOSITE):
             _infobox_icon.set_from_icon_name("feComposite-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feComposite</b> filter primitive composites two images using one of the Porter-Duff blending modes or the arithmetic mode described in SVG standard. Porter-Duff blending modes are essentially logical operations between the corresponding pixel values of the images."));
+            _infobox_desc.set_markup(_("Composites two images using one of the Porter-Duff blending modes or the arithmetic mode described in SVG standard."));
             break;
         case(NR_FILTER_CONVOLVEMATRIX):
             _infobox_icon.set_from_icon_name("feConvolveMatrix-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feConvolveMatrix</b> lets you specify a Convolution to be applied on the image. Common effects created using convolution matrices are blur, sharpening, embossing and edge detection. Note that while gaussian blur can be created using this filter primitive, the special gaussian blur primitive is faster and resolution-independent."));
+            _infobox_desc.set_markup(_("Performs a convolution on the input image enabling effects like blur, sharpening, embossing and edge detection."));
             break;
         case(NR_FILTER_DIFFUSELIGHTING):
             _infobox_icon.set_from_icon_name("feDiffuseLighting-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feDiffuseLighting</b> and feSpecularLighting filter primitives create \"embossed\" shadings.  The input's alpha channel is used to provide depth information: higher opacity areas are raised toward the viewer and lower opacity areas recede away from the viewer."));
+            _infobox_desc.set_markup(_("Creates \"embossed\" shadings.  The input's alpha channel is used to provide depth information: higher opacity areas are raised toward the viewer and lower opacity areas recede away from the viewer."));
             break;
         case(NR_FILTER_DISPLACEMENTMAP):
             _infobox_icon.set_from_icon_name("feDisplacementMap-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feDisplacementMap</b> filter primitive displaces the pixels in the first input using the second input as a displacement map, that shows from how far the pixel should come from. Classical examples are whirl and pinch effects."));
+            _infobox_desc.set_markup(_("Displaces pixels from the first input using the second as a map of displacement intensity. Classical examples are whirl and pinch effects."));
             break;
         case(NR_FILTER_FLOOD):
             _infobox_icon.set_from_icon_name("feFlood-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feFlood</b> filter primitive fills the region with a given color and opacity.  It is usually used as an input to other filters to apply color to a graphic."));
+            _infobox_desc.set_markup(_("Fills the region with a given color and opacity. Often used as input to other filters to apply color to a graphic."));
             break;
         case(NR_FILTER_GAUSSIANBLUR):
             _infobox_icon.set_from_icon_name("feGaussianBlur-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feGaussianBlur</b> filter primitive uniformly blurs its input.  It is commonly used together with feOffset to create a drop shadow effect."));
+            _infobox_desc.set_markup(_("Uniformly blurs its input. Commonly used together with Offset to create a drop shadow effect."));
             break;
         case(NR_FILTER_IMAGE):
             _infobox_icon.set_from_icon_name("feImage-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feImage</b> filter primitive fills the region with an external image or another part of the document."));
+            _infobox_desc.set_markup(_("Fills the region with graphics from an external file or from another portion of the document."));
             break;
         case(NR_FILTER_MERGE):
             _infobox_icon.set_from_icon_name("feMerge-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feMerge</b> filter primitive composites several temporary images inside the filter primitive to a single image. It uses normal alpha compositing for this. This is equivalent to using several feBlend primitives in 'normal' mode or several feComposite primitives in 'over' mode."));
+            _infobox_desc.set_markup(_("Merges multiple inputs using normal alpha compositing. Equivalent to using several Blend primitives in 'normal' mode or several Composite primitives in 'over' mode."));
             break;
         case(NR_FILTER_MORPHOLOGY):
             _infobox_icon.set_from_icon_name("feMorphology-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feMorphology</b> filter primitive provides erode and dilate effects. For single-color objects erode makes the object thinner and dilate makes it thicker."));
+            _infobox_desc.set_markup(_("Provides erode and dilate effects. For single-color objects erode makes the object thinner and dilate makes it thicker."));
             break;
         case(NR_FILTER_OFFSET):
             _infobox_icon.set_from_icon_name("feOffset-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feOffset</b> filter primitive offsets the image by an user-defined amount. For example, this is useful for drop shadows, where the shadow is in a slightly different position than the actual object."));
+            _infobox_desc.set_markup(_("Offsets the input by an user-defined amount. Commonly used for drop shadow effects."));
             break;
         case(NR_FILTER_SPECULARLIGHTING):
             _infobox_icon.set_from_icon_name("feSpecularLighting-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feDiffuseLighting</b> and <b>feSpecularLighting</b> filter primitives create \"embossed\" shadings.  The input's alpha channel is used to provide depth information: higher opacity areas are raised toward the viewer and lower opacity areas recede away from the viewer."));
+            _infobox_desc.set_markup(_("Creates \"embossed\" shadings.  The input's alpha channel is used to provide depth information: higher opacity areas are raised toward the viewer and lower opacity areas recede away from the viewer."));
             break;
         case(NR_FILTER_TILE):
             _infobox_icon.set_from_icon_name("feTile-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feTile</b> filter primitive tiles a region with an input graphic. The source tile is defined by the filter primitive subregion of the input."));
+            _infobox_desc.set_markup(_("Tiles a region with an input graphic. The source tile is defined by the filter primitive subregion of the input."));
             break;
         case(NR_FILTER_TURBULENCE):
             _infobox_icon.set_from_icon_name("feTurbulence-icon", Gtk::ICON_SIZE_DIALOG);
-            _infobox_desc.set_markup(_("The <b>feTurbulence</b> filter primitive renders Perlin noise. This kind of noise is useful in simulating several nature phenomena like clouds, fire and smoke and in generating complex textures like marble or granite."));
+            _infobox_desc.set_markup(_("Renders Perlin noise, which is useful to generate textures such as clouds, fire, smoke, marble or granite."));
             break;
         default:
             g_assert(false);
@@ -2977,7 +2930,7 @@ void FilterEffectsDialog::duplicate_primitive()
         repr = origprim->getRepr()->duplicate(origprim->getRepr()->document());
         filter->getRepr()->appendChild(repr);
 
-        DocumentUndo::done(filter->document, SP_VERB_DIALOG_FILTER_EFFECTS, _("Duplicate filter primitive"));
+        DocumentUndo::done(filter->document, _("Duplicate filter primitive"), INKSCAPE_ICON("dialog-filters"));
 
         _primitive_list.update();
     }
@@ -2994,7 +2947,7 @@ bool number_or_empy(const Glib::ustring& text) {
     if (text.empty()) {
         return true;
     }
-    double n = atof( text.c_str() );
+    double n = g_strtod(text.c_str(), nullptr);
     if (n == 0.0 && strcmp(text.c_str(), "0") != 0 && strcmp(text.c_str(), "0.0") != 0) {
         return false;
     }
@@ -3056,8 +3009,7 @@ void FilterEffectsDialog::set_attr(SPObject* o, const SPAttr attr, const gchar* 
 
             Glib::ustring undokey = "filtereffects:";
             undokey += name;
-            DocumentUndo::maybeDone(filter->document, undokey.c_str(), SP_VERB_DIALOG_FILTER_EFFECTS,
-                                    _("Set filter primitive attribute"));
+            DocumentUndo::maybeDone(filter->document, undokey.c_str(), _("Set filter primitive attribute"), INKSCAPE_ICON("dialog-filters"));
         }
 
         _attr_lock = false;
@@ -3146,6 +3098,14 @@ void FilterEffectsDialog::update_settings_sensitivity()
 void FilterEffectsDialog::update_color_matrix()
 {
     _color_matrix_values->set_from_attribute(_primitive_list.get_selected());
+}
+
+void FilterEffectsDialog::update_automatic_region(Gtk::CheckButton *btn)
+{
+    bool automatic = btn->get_active();
+    _region_pos->set_sensitive(!automatic);
+    _region_size->set_sensitive(!automatic);
+
 }
 
 } // namespace Dialog

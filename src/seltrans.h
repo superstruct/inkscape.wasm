@@ -132,7 +132,7 @@ private:
     SPDesktop *_desktop;
 
     std::vector<SPItem *> _items;
-    std::vector<SPItem const *> _items_const;
+    std::vector<SPObject const *> _objects_const;
     std::vector<Geom::Affine> _items_affines;
     std::vector<Geom::Point> _items_centers;
 
@@ -154,7 +154,7 @@ private:
     SPItem::BBoxType _snap_bbox_type;
 
     Geom::OptRect _bbox;
-    Geom::OptRect _visual_bbox;
+    Geom::OptRect _stroked_bbox;
     Geom::OptRect _geometric_bbox;
     double _strokewidth;
 
@@ -184,7 +184,7 @@ private:
     Inkscape::CanvasItemCtrl *_grip;
     Inkscape::CanvasItemCurve *_l[4];
     std::vector<SPItem*> _stamp_cache;
-
+    bool _stamped = false;
     Geom::Point _origin; ///< position of origin for transforms
     Geom::Point _point; ///< original position of the knot being used for the current transform
     Geom::Point _point_geom; ///< original position of the knot being used for the current transform

@@ -25,7 +25,6 @@
 #include "message-stack.h"
 #include "text-chemistry.h"
 #include "text-editing.h"
-#include "verbs.h"
 
 #include "object/sp-flowdiv.h"
 #include "object/sp-flowregion.h"
@@ -34,6 +33,7 @@
 #include "object/sp-textpath.h"
 #include "object/sp-tspan.h"
 #include "style.h"
+#include "ui/icon-names.h"
 
 #include "xml/repr.h"
 
@@ -171,8 +171,7 @@ text_put_on_path()
     text->removeAttribute("x");
     text->removeAttribute("y");
 
-    DocumentUndo::done(desktop->getDocument(), SP_VERB_CONTEXT_TEXT,
-                       _("Put text on path"));
+    DocumentUndo::done(desktop->getDocument(), _("Put text on path"), INKSCAPE_ICON("draw-text"));
 }
 
 void
@@ -204,8 +203,7 @@ text_remove_from_path()
     if (!did) {
         desktop->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No texts-on-paths</b> in the selection."));
     } else {
-        DocumentUndo::done(desktop->getDocument(), SP_VERB_CONTEXT_TEXT,
-                           _("Remove text from path"));
+        DocumentUndo::done(desktop->getDocument(), _("Remove text from path"), INKSCAPE_ICON("draw-text"));
         std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());
         selection->setList(vec); // reselect to update statusbar description
     }
@@ -269,8 +267,40 @@ text_remove_all_kerns()
     if (!did) {
         desktop->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("Select <b>text(s)</b> to remove kerns from."));
     } else {
-        DocumentUndo::done(desktop->getDocument(), SP_VERB_CONTEXT_TEXT,
-                           _("Remove manual kerns"));
+        DocumentUndo::done(desktop->getDocument(), _("Remove manual kerns"), INKSCAPE_ICON("draw-text"));
+    }
+}
+
+void
+text_flow_shape_subtract()
+{
+    SPDesktop *desktop = SP_ACTIVE_DESKTOP;
+    if (!desktop)
+        return;
+
+    SPDocument *doc = desktop->getDocument();
+    Inkscape::Selection *selection = desktop->getSelection();
+    SPItem *text = text_or_flowtext_in_selection(selection);
+
+    if (SP_IS_TEXT(text)) {
+        // Make list of all shapes.
+        Glib::ustring shapes;
+        auto items = selection->items();
+        for (auto item : items) {
+            if (SP_IS_SHAPE(item)) {
+                if (!shapes.empty()) shapes += " ";
+                shapes += item->getUrl();
+            }
+        }
+
+        // Set 'shape-subtract' property.
+        text->style->shape_subtract.read(shapes.c_str());
+        text->updateRepr();
+
+        DocumentUndo::done(doc, _("Flow text subtract shape"), INKSCAPE_ICON("draw-text"));
+    } else {
+        // SVG 1.2 Flowed Text
+        desktop->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Subtraction not available for SVG 1.2 Flowed text."));
     }
 }
 
@@ -290,7 +320,7 @@ text_flow_into_shape()
     SPItem *shape = shape_in_selection(selection);
 
     if (!text || !shape || boost::distance(selection->items()) < 2) {
-        desktop->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>a text</b> and one or more <b>paths or shapes</b> to flow text into frame."));
+        desktop->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>a text</b> and one or more <b>paths or shapes</b> to flow text."));
         return;
     }
 
@@ -299,48 +329,34 @@ text_flow_into_shape()
         // SVG 2 Text
 
         if (SP_IS_TEXT(text)) {
-            unsigned shape_count = 0;
-
             // Make list of all shapes.
-            Glib::ustring shape_inside;
+            Glib::ustring shapes;
             auto items = selection->items();
             for (auto item : items) {
                 if (SP_IS_SHAPE(item)) {
-                    shape_inside += "url(#";
-                    shape_inside += item->getId();
-                    shape_inside += ") ";
+                    if (!shapes.empty()) {
+                        shapes += " ";
+                    } else {
+                        // can only take one shape into account for transform compensation
+                        // compensate transform
+                        auto const new_transform = i2i_affine(item->parent, text->parent);
+                        auto const ex = text->transform.descrim() / new_transform.descrim();
+                        static_cast<SPText *>(text)->_adjustFontsizeRecursive(text, ex);
+                        text->transform = new_transform;
+                    }
 
-                    // can only take one shape into account for transform compensation
-                    if (++shape_count > 1)
-                        continue;
-
-                    // compensate transform
-                    auto const new_transform = i2i_affine(item->parent, text->parent);
-                    auto const ex = text->transform.descrim() / new_transform.descrim();
-                    static_cast<SPText *>(text)->_adjustFontsizeRecursive(text, ex);
-                    text->transform = new_transform;
+                    shapes += item->getUrl();
                 }
             }
 
-            // Remove extra space at end.
-            if (shape_inside.length() > 1) {
-                shape_inside.erase (shape_inside.length() - 1);
-            }
-
             // Set 'shape-inside' property.
-            text->style->shape_inside.read(shape_inside.c_str());
+            text->style->shape_inside.read(shapes.c_str());
             text->style->white_space.read("pre"); // Respect new lines.
-
             text->updateRepr();
+
+            DocumentUndo::done(doc, _("Flow text into shape"), INKSCAPE_ICON("draw-text"));
         }
-
-        DocumentUndo::done(doc, SP_VERB_CONTEXT_TEXT,
-                           _("Flow text into shape"));
-
-
     } else {
-        // SVG 1.2 Flowed Text
-
         if (SP_IS_TEXT(text) || SP_IS_FLOWTEXT(text)) {
             // remove transform from text, but recursively scale text's fontsize by the expansion
             auto ex = i2i_affine(text, shape->parent).descrim();
@@ -402,18 +418,16 @@ text_flow_into_shape()
                     Inkscape::GC::release(para_repr);
                 }
             }
-    }
+        }
 
-    text->deleteObject(true);
+        text->deleteObject(true);
 
-    DocumentUndo::done(doc, SP_VERB_CONTEXT_TEXT,
-                       _("Flow text into shape"));
+        DocumentUndo::done(doc, _("Flow text into shape"), INKSCAPE_ICON("draw-text"));
 
-    desktop->getSelection()->set(SP_ITEM(root_object));
+        desktop->getSelection()->set(SP_ITEM(root_object));
 
-    Inkscape::GC::release(root_repr);
-    Inkscape::GC::release(region_repr);
-
+        Inkscape::GC::release(root_repr);
+        Inkscape::GC::release(region_repr);
     }
 }
 
@@ -465,8 +479,8 @@ text_unflow ()
             Geom::OptRect bbox = flowtext->geometricBounds(flowtext->i2doc_affine());
             if (bbox) {
                 Geom::Point xy = bbox->min();
-                sp_repr_set_svg_double(rtext, "x", xy[Geom::X]);
-                sp_repr_set_svg_double(rtext, "y", xy[Geom::Y]);
+                rtext->setAttributeSvgDouble("x", xy[Geom::X]);
+                rtext->setAttributeSvgDouble("y", xy[Geom::Y]);
             }
 
             /* Create <tspan> */
@@ -491,18 +505,18 @@ text_unflow ()
             Inkscape::GC::release(rtspan);
             Inkscape::GC::release(text_repr);
 
-        } else if (text){
-
+        } else if (text) {
             if (text->has_shape_inside()) {
 
+                auto old_point = text->getBaselinePoint();
                 Inkscape::XML::Node *rtext = text->getRepr();
 
                 // Position unflowed text near shape.
                 Geom::OptRect bbox = text->geometricBounds(text->i2doc_affine());
                 if (bbox) {
                     Geom::Point xy = bbox->min();
-                    sp_repr_set_svg_double(rtext, "x", xy[Geom::X]);
-                    sp_repr_set_svg_double(rtext, "y", xy[Geom::Y]);
+                    rtext->setAttributeSvgDouble("x", xy[Geom::X]);
+                    rtext->setAttributeSvgDouble("y", xy[Geom::Y]);
                 }
 
                 // Remove 'shape-inside' property.
@@ -523,6 +537,13 @@ text_unflow ()
                         tspan->getRepr()->removeAttribute("sodipodi:role");
                     }
                 }
+                // Reposition the text so the baselines don't change.
+                text->rebuildLayout();
+                auto new_point = text->getBaselinePoint();
+                if (old_point && new_point) {
+                    auto move = Geom::Translate(*old_point - *new_point) * text->transform;
+                    text->doWriteTransform(move, &move, false);
+                }
             }
         }
     }
@@ -541,8 +562,7 @@ text_unflow ()
         }
     }
 
-    DocumentUndo::done(doc, SP_VERB_CONTEXT_TEXT,
-                       _("Unflow flowed text"));
+    DocumentUndo::done(doc, _("Unflow flowed text"), INKSCAPE_ICON("draw-text"));
 }
 
 void
@@ -593,9 +613,7 @@ flowtext_to_text()
     }
 
     if (did) {
-        DocumentUndo::done(desktop->getDocument(),
-                           SP_VERB_OBJECT_FLOWTEXT_TO_TEXT,
-                           _("Convert flowed text to text"));
+        DocumentUndo::done(desktop->getDocument(), _("Convert flowed text to text"), INKSCAPE_ICON("text-convert-to-regular"));
         selection->setReprList(reprs);
     } else if (ignored) {
         // no message for (did && ignored) because it is immediately overwritten

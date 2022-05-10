@@ -24,6 +24,7 @@
 #include "pdf-parser.h"
 
 #include "document.h"
+#include "object/sp-namedview.h"
 #include "png.h"
 
 #include "xml/document.h"
@@ -84,7 +85,6 @@ SvgBuilder::SvgBuilder(SPDocument *document, gchar *docname, XRef *xref)
     _xref = xref;
     _xml_doc = _doc->getReprDoc();
     _container = _root = _doc->getReprRoot();
-    _root->setAttribute("xml:space", "preserve");
     _init();
 
     // Set default preference settings
@@ -108,7 +108,6 @@ SvgBuilder::~SvgBuilder() = default;
 
 void SvgBuilder::_init() {
     _font_style = nullptr;
-    _current_font = nullptr;
     _font_specification = nullptr;
     _font_scaling = 1;
     _need_font_update = true;
@@ -136,11 +135,41 @@ void SvgBuilder::_init() {
     _ttm_is_set = false;
 }
 
+/**
+ * We're creating a multi-page document, push page number.
+ */
+void SvgBuilder::pushPage() {
+    // Move page over by the last page width
+    if (_page && this->_width) {
+        int gap = 20;
+        _page_left += this->_width + gap;
+        // TODO: A more interesting page layout could be implemented here.
+    }
+    _page_num += 1;
+    _page_offset = true;
+
+    if (_page) {
+        Inkscape::GC::release(_page);
+    }
+    _page = _xml_doc->createElement("inkscape:page");
+    _page->setAttributeSvgDouble("x", _page_left);
+    _page->setAttributeSvgDouble("y", _page_top);
+    auto _nv = _doc->getNamedView()->getRepr();
+    _nv->appendChild(_page);
+}
+
 void SvgBuilder::setDocumentSize(double width, double height) {
-    sp_repr_set_svg_double(_root, "width", width);
-    sp_repr_set_svg_double(_root, "height", height);
     this->_width = width;
     this->_height = height;
+
+    if (_page_num < 2) {
+        _root->setAttributeSvgDouble("width", width);
+        _root->setAttributeSvgDouble("height", height);
+    }
+    if (_page) {
+        _page->setAttributeSvgDouble("width", width);
+        _page->setAttributeSvgDouble("height", height);
+    }
 }
 
 /**
@@ -157,7 +186,7 @@ void SvgBuilder::setAsLayer(char *layer_name) {
  * \brief Sets the current container's opacity
  */
 void SvgBuilder::setGroupOpacity(double opacity) {
-    sp_repr_set_svg_double(_container, "opacity", CLAMP(opacity, 0.0, 1.0));
+    _container->setAttributeSvgDouble("opacity", CLAMP(opacity, 0.0, 1.0));
 }
 
 void SvgBuilder::saveState() {
@@ -204,12 +233,18 @@ Inkscape::XML::Node *SvgBuilder::pushGroup() {
     // Set as a layer if this is a top-level group
     if ( _container->parent() == _root && _is_top_level ) {
         static int layer_count = 1;
-        if ( layer_count > 1 ) {
+        if (_page_num) {
+            gchar *layer_name = g_strdup_printf("Page %d", _page_num);
+            setAsLayer(layer_name);
+            g_free(layer_name);
+        } else if ( layer_count > 1 ) {
             gchar *layer_name = g_strdup_printf("%s%d", _docname, layer_count);
             setAsLayer(layer_name);
             g_free(layer_name);
+            layer_count++;
         } else {
             setAsLayer(_docname);
+            layer_count++;
         }
     }
     if (_container->parent()->attribute("inkscape:groupmode") != nullptr) {
@@ -251,9 +286,7 @@ static gchar *svgConvertGfxRGB(GfxRGB *color) {
     return svgConvertRGBToText(r, g, b);
 }
 
-static void svgSetTransform(Inkscape::XML::Node *node, double c0, double c1,
-                            double c2, double c3, double c4, double c5) {
-    Geom::Affine matrix(c0, c1, c2, c3, c4, c5);
+static void svgSetTransform(Inkscape::XML::Node *node, Geom::Affine matrix) {
     node->setAttributeOrRemoveIfEmpty("transform", sp_svg_transform_write(matrix));
 }
 
@@ -580,6 +613,15 @@ bool SvgBuilder::getTransform(double *transform) {
  */
 void SvgBuilder::setTransform(double c0, double c1, double c2, double c3,
                               double c4, double c5) {
+
+    auto matrix = Geom::Affine(c0, c1, c2, c3, c4, c5);
+
+    // Add page transformation only once (see scaledCTM in pdf-parser.cpp)
+    if ( _container->parent() == _root && _is_top_level && _page_offset) {
+        matrix = matrix * Geom::Translate(_page_left, _page_top);
+        _page_offset = false;
+    }
+
     // do not remember the group which is a layer
     if ((_container->attribute("inkscape:groupmode") == nullptr) && !_ttm_is_set) {
         _ttm[0] = c0;
@@ -596,7 +638,7 @@ void SvgBuilder::setTransform(double c0, double c1, double c2, double c3,
         pushGroup();
     }
     TRACE(("setTransform: %f %f %f %f %f %f\n", c0, c1, c2, c3, c4, c5));
-    svgSetTransform(_container, c0, c1, c2, c3, c4, c5);
+    svgSetTransform(_container, matrix);
 }
 
 void SvgBuilder::setTransform(double const *transform) {
@@ -709,10 +751,10 @@ gchar *SvgBuilder::_createTilingPattern(GfxTilingPattern *tiling_pattern,
     // Set pattern tiling
     // FIXME: don't ignore XStep and YStep
     const double *bbox = tiling_pattern->getBBox();
-    sp_repr_set_svg_double(pattern_node, "x", 0.0);
-    sp_repr_set_svg_double(pattern_node, "y", 0.0);
-    sp_repr_set_svg_double(pattern_node, "width", bbox[2] - bbox[0]);
-    sp_repr_set_svg_double(pattern_node, "height", bbox[3] - bbox[1]);
+    pattern_node->setAttributeSvgDouble("x", 0.0);
+    pattern_node->setAttributeSvgDouble("y", 0.0);
+    pattern_node->setAttributeSvgDouble("width", bbox[2] - bbox[0]);
+    pattern_node->setAttributeSvgDouble("height", bbox[3] - bbox[1]);
 
     // Convert BBox for PdfParser
     PDFRectangle box;
@@ -770,10 +812,10 @@ gchar *SvgBuilder::_createGradient(GfxShading *shading, double *matrix, bool for
         GfxAxialShading *axial_shading = static_cast<GfxAxialShading*>(shading);
         double x1, y1, x2, y2;
         axial_shading->getCoords(&x1, &y1, &x2, &y2);
-        sp_repr_set_svg_double(gradient, "x1", x1);
-        sp_repr_set_svg_double(gradient, "y1", y1);
-        sp_repr_set_svg_double(gradient, "x2", x2);
-        sp_repr_set_svg_double(gradient, "y2", y2);
+        gradient->setAttributeSvgDouble("x1", x1);
+        gradient->setAttributeSvgDouble("y1", y1);
+        gradient->setAttributeSvgDouble("x2", x2);
+        gradient->setAttributeSvgDouble("y2", y2);
         extend0 = axial_shading->getExtend0();
         extend1 = axial_shading->getExtend1();
         num_funcs = axial_shading->getNFuncs();
@@ -784,11 +826,11 @@ gchar *SvgBuilder::_createGradient(GfxShading *shading, double *matrix, bool for
         double x1, y1, r1, x2, y2, r2;
         radial_shading->getCoords(&x1, &y1, &r1, &x2, &y2, &r2);
         // FIXME: the inner circle's radius is ignored here
-        sp_repr_set_svg_double(gradient, "fx", x1);
-        sp_repr_set_svg_double(gradient, "fy", y1);
-        sp_repr_set_svg_double(gradient, "cx", x2);
-        sp_repr_set_svg_double(gradient, "cy", y2);
-        sp_repr_set_svg_double(gradient, "r", r2);
+        gradient->setAttributeSvgDouble("fx", x1);
+        gradient->setAttributeSvgDouble("fy", y1);
+        gradient->setAttributeSvgDouble("cx", x2);
+        gradient->setAttributeSvgDouble("cy", y2);
+        gradient->setAttributeSvgDouble("r", r2);
         extend0 = radial_shading->getExtend0();
         extend1 = radial_shading->getExtend1();
         num_funcs = radial_shading->getNFuncs();
@@ -849,7 +891,7 @@ void SvgBuilder::_addStopToGradient(Inkscape::XML::Node *gradient, double offset
 
     sp_repr_css_change(stop, css, "style");
     sp_repr_css_attr_unref(css);
-    sp_repr_set_css_double(stop, "offset", offset);
+    stop->setAttributeCssDouble("offset", offset);
 
     gradient->appendChild(stop);
     Inkscape::GC::release(stop);
@@ -1021,11 +1063,8 @@ void SvgBuilder::updateFont(GfxState *state) {
     _need_font_update = false;
     updateTextMatrix(state);    // Ensure that we have a text matrix built
 
-    if (_font_style) {
-        //sp_repr_css_attr_unref(_font_style);
-    }
     _font_style = sp_repr_css_attr_new();
-    GfxFont *font = state->getFont();
+    auto font = state->getFont();
     // Store original name
     if (font->getName()) {
         _font_specification = font->getName()->getCString();
@@ -1057,8 +1096,7 @@ void SvgBuilder::updateFont(GfxState *state) {
     if (font->getFamily()) { // if font family is explicitly given use it.
         sp_repr_css_set_property(_font_style, "font-family", font->getFamily()->getCString());
     } else { 
-        int attr_value = 1;
-        sp_repr_get_int(_preferences, "localFonts", &attr_value);
+        int attr_value = _preferences->getAttributeInt("localFonts", 1);
         if (attr_value != 0) {
             // Find the font that best matches the stripped down (orig)name (Bug LP #179589).
             sp_repr_css_set_property(_font_style, "font-family", _BestMatchingFont(font_family).c_str());
@@ -1171,7 +1209,6 @@ void SvgBuilder::updateFont(GfxState *state) {
         sp_repr_css_set_property(_font_style, "writing-mode", "tb");
     }
 
-    _current_font = font;
     _invalidated_style = true;
 }
 
@@ -1245,6 +1282,10 @@ void SvgBuilder::_flushText() {
     }
 
     Inkscape::XML::Node *text_node = _xml_doc->createElement("svg:text");
+
+    // we preserve spaces in the text objects we create, this applies to any descendant
+    text_node->setAttribute("xml:space", "preserve");
+
     // Set text matrix
     Geom::Affine text_transform(_text_matrix);
     text_transform[4] = first_glyph.position[0];
@@ -1282,12 +1323,12 @@ void SvgBuilder::_flushText() {
             if (tspan_node) {
                 // Set the x and y coordinate arrays
                 if ( same_coords[0] ) {
-                    sp_repr_set_svg_double(tspan_node, "x", last_delta_pos[0]);
+                    tspan_node->setAttributeSvgDouble("x", last_delta_pos[0]);
                 } else {
                     tspan_node->setAttributeOrRemoveIfEmpty("x", x_coords);
                 }
                 if ( same_coords[1] ) {
-                    sp_repr_set_svg_double(tspan_node, "y", last_delta_pos[1]);
+                    tspan_node->setAttributeSvgDouble("y", last_delta_pos[1]);
                 } else {
                     tspan_node->setAttributeOrRemoveIfEmpty("y", y_coords);
                 }
@@ -1521,8 +1562,7 @@ Inkscape::XML::Node *SvgBuilder::_createImage(Stream *str, int width, int height
         return nullptr;
     }
     // Decide whether we should embed this image
-    int attr_value = 1;
-    sp_repr_get_int(_preferences, "embedImages", &attr_value);
+    int attr_value = _preferences->getAttributeInt("embedImages", 1);
     bool embed_image = ( attr_value != 0 );
     // Set read/write functions
     std::vector<guchar> png_buffer;
@@ -1667,8 +1707,8 @@ Inkscape::XML::Node *SvgBuilder::_createImage(Stream *str, int width, int height
 
     // Create repr
     Inkscape::XML::Node *image_node = _xml_doc->createElement("svg:image");
-    sp_repr_set_svg_double(image_node, "width", 1);
-    sp_repr_set_svg_double(image_node, "height", 1);
+    image_node->setAttributeSvgDouble("width", 1);
+    image_node->setAttributeSvgDouble("height", 1);
     if( !interpolate ) {
         SPCSSAttr *css = sp_repr_css_attr_new();
         // This should be changed after CSS4 Images widely supported.
@@ -1681,8 +1721,7 @@ Inkscape::XML::Node *SvgBuilder::_createImage(Stream *str, int width, int height
     image_node->setAttribute("preserveAspectRatio", "none");
 
     // Set transformation
-
-        svgSetTransform(image_node, 1.0, 0.0, 0.0, -1.0, 0.0, 1.0);
+    svgSetTransform(image_node, Geom::Affine(1.0, 0.0, 0.0, -1.0, 0.0, 1.0));
 
     // Create href
     if (embed_image) {
@@ -1708,10 +1747,10 @@ Inkscape::XML::Node *SvgBuilder::_createImage(Stream *str, int width, int height
 Inkscape::XML::Node *SvgBuilder::_createMask(double width, double height) {
     Inkscape::XML::Node *mask_node = _xml_doc->createElement("svg:mask");
     mask_node->setAttribute("maskUnits", "userSpaceOnUse");
-    sp_repr_set_svg_double(mask_node, "x", 0.0);
-    sp_repr_set_svg_double(mask_node, "y", 0.0);
-    sp_repr_set_svg_double(mask_node, "width", width);
-    sp_repr_set_svg_double(mask_node, "height", height);
+    mask_node->setAttributeSvgDouble("x", 0.0);
+    mask_node->setAttributeSvgDouble("y", 0.0);
+    mask_node->setAttributeSvgDouble("width", width);
+    mask_node->setAttributeSvgDouble("height", height);
     // Append mask to defs
     if (_is_top_level) {
         _doc->getDefs()->getRepr()->appendChild(mask_node);
@@ -1753,11 +1792,11 @@ void SvgBuilder::addImageMask(GfxState *state, Stream *str, int width, int heigh
 
     // Create a rectangle
     Inkscape::XML::Node *rect = _xml_doc->createElement("svg:rect");
-    sp_repr_set_svg_double(rect, "x", 0.0);
-    sp_repr_set_svg_double(rect, "y", 0.0);
-    sp_repr_set_svg_double(rect, "width", 1.0);
-    sp_repr_set_svg_double(rect, "height", 1.0);
-    svgSetTransform(rect, 1.0, 0.0, 0.0, -1.0, 0.0, 1.0);
+    rect->setAttributeSvgDouble("x", 0.0);
+    rect->setAttributeSvgDouble("y", 0.0);
+    rect->setAttributeSvgDouble("width", 1.0);
+    rect->setAttributeSvgDouble("height", 1.0);
+    svgSetTransform(rect, Geom::Affine(1.0, 0.0, 0.0, -1.0, 0.0, 1.0));
     // Get current fill style and set it on the rectangle
     SPCSSAttr *css = sp_repr_css_attr_new();
     _setFillStyle(css, state, false);

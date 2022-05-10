@@ -133,11 +133,6 @@ private:
     void internalSetup();
 
     /**
-     * Callback for user changing preview checkbox
-     */
-    void _previewEnabledCB();
-
-    /**
      * Callback for seeing if the preview needs to be drawn
      */
     void _updatePreviewCallback();
@@ -181,7 +176,7 @@ public:
 
     /// Add a custom file filter menu item
     /// @param name - Name of the filter (such as "Javscript")
-    /// @param pattern - File filtering patter (such as "*.js")
+    /// @param pattern - File filtering pattern (such as "*.js")
     /// Use the FileDialogType::CUSTOM_TYPE in constructor to not include other file types
     void addFilterMenu(Glib::ustring name, Glib::ustring pattern) override;
 

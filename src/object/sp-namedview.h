@@ -15,13 +15,16 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "attributes.h"
 #include "sp-object-group.h"
 #include "snap.h"
 #include "document.h"
 #include "util/units.h"
+#include "svg/svg-bool.h"
 #include <vector>
 
 namespace Inkscape {
+    class CanvasPage;
     class CanvasGrid;
     namespace Util {
         class Unit;
@@ -42,12 +45,13 @@ public:
     ~SPNamedView() override;
 
     unsigned int editable : 1;
-    unsigned int showguides : 1;
-    unsigned int lockguides : 1;
-    unsigned int pagecheckerboard : 1;
-    unsigned int showborder : 1;
-    unsigned int showpageshadow : 1;
-    unsigned int borderlayer : 2;
+
+    SVGBool showguides;
+    SVGBool lockguides;
+    SVGBool grids_visible;
+
+    guint32 desk_color;
+    SVGBool desk_checkerboard;
 
     double zoom;
     double rotation; // Document rotation in degrees (positive is clockwise)
@@ -61,10 +65,9 @@ public:
 
     SnapManager snap_manager;
     std::vector<Inkscape::CanvasGrid *> grids;
-    bool grids_visible;
 
     Inkscape::Util::Unit const *display_units;   // Units used for the UI (*not* the same as units of SVG coordinates)
-    Inkscape::Util::Unit const *page_size_units; // Only used in "Custom size" part of Document Properties dialog 
+    // Inkscape::Util::Unit const *page_size_units; // Only used in "Custom size" part of Document Properties dialog 
     
     GQuark default_layer_id;
 
@@ -72,9 +75,6 @@ public:
 
     guint32 guidecolor;
     guint32 guidehicolor;
-    guint32 bordercolor;
-    guint32 pagecolor;
-    guint32 pageshadow;
 
     std::vector<SPGuide *> guides;
     std::vector<SPDesktop *> views;
@@ -86,44 +86,64 @@ public:
     void setDefaultAttribute(std::string attribute, std::string preference, std::string fallback);
     void activateGuides(void* desktop, bool active);
     char const *getName() const;
-    unsigned int getViewCount();
     std::vector<SPDesktop *> const getViewList() const;
     Inkscape::Util::Unit const * getDisplayUnit() const;
+    void setDisplayUnit(std::string unit);
+    void setDisplayUnit(Inkscape::Util::Unit const *unit);
 
     void translateGuides(Geom::Translate const &translation);
     void translateGrids(Geom::Translate const &translation);
-    void scrollAllDesktops(double dx, double dy, bool is_scrolling);
+    void scrollAllDesktops(double dx, double dy);
     void writeNewGrid(SPDocument *document,int gridtype);
-    void setGuides(bool v);
-    bool getGuides();
-    void lockGuides();
+
+    void toggleShowGuides();
+    void toggleLockGuides();
+
+    bool getLockGuides();
+    void setLockGuides(bool v);
+
+    void setShowGuides(bool v);
+    bool getShowGuides();
+
+    void updateViewPort();
+
+    // page background, border, desk colors
+    void change_color(unsigned int rgba, SPAttr color_key, SPAttr opacity_key = SPAttr::INVALID);
+    // show border, border on top, anti-aliasing, ...
+    void change_bool_setting(SPAttr key, bool value);
+    // sync desk colors
+    void set_desk_color(SPDesktop* desktop);
 
 private:
+    void updateGuides();
+    void setShowGuideSingle(SPGuide *guide);
+
     double getMarginLength(gchar const * const key,Inkscape::Util::Unit const * const margin_units,Inkscape::Util::Unit const * const return_units,double const width,double const height,bool const use_width);
     friend class SPDocument;
 
+    Inkscape::CanvasPage *_viewport = nullptr;
+
 protected:
-	void build(SPDocument *document, Inkscape::XML::Node *repr) override;
-	void release() override;
-	void set(SPAttr key, char const* value) override;
+    void build(SPDocument *document, Inkscape::XML::Node *repr) override;
+    void release() override;
+    void modified(unsigned int flags) override;
+    void update(SPCtx *ctx, unsigned int flags) override;
+    void set(SPAttr key, char const* value) override;
 
-	void child_added(Inkscape::XML::Node* child, Inkscape::XML::Node* ref) override;
-	void remove_child(Inkscape::XML::Node* child) override;
+    void child_added(Inkscape::XML::Node* child, Inkscape::XML::Node* ref) override;
+    void remove_child(Inkscape::XML::Node* child) override;
+    void order_changed(Inkscape::XML::Node *child, Inkscape::XML::Node *old_repr,
+                       Inkscape::XML::Node *new_repr) override;
 
-	Inkscape::XML::Node* write(Inkscape::XML::Document *xml_doc, Inkscape::XML::Node *repr, unsigned int flags) override;
+    Inkscape::XML::Node* write(Inkscape::XML::Document *xml_doc, Inkscape::XML::Node *repr, unsigned int flags) override;
 };
 
-
-SPNamedView *sp_document_namedview(SPDocument *document, char const *name);
-SPNamedView const *sp_document_namedview(SPDocument const *document, char const *name);
 
 void sp_namedview_window_from_document(SPDesktop *desktop);
 void sp_namedview_zoom_and_view_from_document(SPDesktop *desktop);
 void sp_namedview_document_from_window(SPDesktop *desktop);
 void sp_namedview_update_layers_from_document (SPDesktop *desktop);
 
-void sp_namedview_toggle_guides(SPDocument *doc, SPNamedView *namedview);
-void sp_namedview_guides_toggle_lock(SPDocument *doc, SPNamedView *namedview);
 void sp_namedview_show_grids(SPNamedView *namedview, bool show, bool dirty_document);
 Inkscape::CanvasGrid * sp_namedview_get_first_enabled_grid(SPNamedView *namedview);
 

@@ -61,6 +61,8 @@
 #include "livarot/Shape.h"
 #include "display/curve.h"
 
+#include "layer-manager.h"
+
 /*#####################################################
 #  SPTEXT
 #####################################################*/
@@ -245,6 +247,8 @@ Inkscape::XML::Node *SPText::write(Inkscape::XML::Document *xml_doc, Inkscape::X
     if (flags & SP_OBJECT_WRITE_BUILD) {
         if (!repr) {
             repr = xml_doc->createElement("svg:text");
+	    // we preserve spaces in the text objects we create
+            repr->setAttribute("xml:space", "preserve");
         }
 
         std::vector<Inkscape::XML::Node *> l;
@@ -294,15 +298,7 @@ Inkscape::XML::Node *SPText::write(Inkscape::XML::Document *xml_doc, Inkscape::X
 
 
 Geom::OptRect SPText::bbox(Geom::Affine const &transform, SPItem::BBoxType type) const {
-    Geom::OptRect bbox = SP_TEXT(this)->layout.bounds(transform);
-
-    // FIXME this code is incorrect
-    if (bbox && type == SPItem::VISUAL_BBOX && !this->style->stroke.isNone()) {
-        double scale = transform.descrim();
-        bbox->expandBy(0.5 * this->style->stroke_width.computed * scale);
-    }
-
-    return bbox;
+    return this->layout.bounds(transform, type == SPItem::VISUAL_BBOX);
 }
 
 Inkscape::DrawingItem* SPText::show(Inkscape::Drawing &drawing, unsigned /*key*/, unsigned /*flags*/) {
@@ -324,6 +320,12 @@ void SPText::hide(unsigned int key) {
             this->_clearFlow(g);
         }
     }
+}
+
+const char* SPText::typeName() const {
+    if (has_inline_size() || has_shape_inside())
+        return "text-flow";
+    return "text";
 }
 
 const char* SPText::displayName() const {
@@ -512,63 +514,32 @@ void SPText::_buildLayoutInit()
             // Find union of all exclusion shapes
             Shape *exclusion_shape = nullptr;
             if(style->shape_subtract.set) {
-                exclusion_shape = _buildExclusionShape();
+                exclusion_shape = getExclusionShape();
             }
 
             // Find inside shape curves
             for (auto *href : style->shape_inside.hrefs) {
-                auto shape = href->getObject();
-
-                    if ( shape ) {
-
-                        // This code adapted from sp-flowregion.cpp: GetDest()
-                        if (!shape->curve()) {
-                            shape->set_shape();
-                        }
-                        SPCurve const *curve = shape->curve();
-
-                        if ( curve ) {
-                            Path *temp = new Path;
-                            Path *padded = new Path;
-                            temp->LoadPathVector( curve->get_pathvector(), shape->transform, true );
-                            if( style->shape_padding.set ) {
-                                // std::cout << "  padding: " << style->shape_padding.computed << std::endl;
-                                temp->OutsideOutline ( padded, style->shape_padding.computed, join_round, butt_straight, 20.0 );
-                            } else {
-                                // std::cout << "  no padding" << std::endl;
-                                padded->Copy( temp );
-                            }
-                            padded->Convert( 0.25 );  // Convert to polyline
-                            Shape* sh = new Shape;
-                            padded->Fill( sh, 0 );
-                            // for( unsigned i = 0; i < temp->pts.size(); ++i ) {
-                            //   std::cout << " ........ " << temp->pts[i].p << std::endl;
-                            // }
-                            // std::cout << " ...... shape: " << sh->numberOfPoints() << std::endl;
-                            Shape *uncross = new Shape;
-                            uncross->ConvertToShape( sh );
-
-                            // Subtract exclusion shape
-                            if(style->shape_subtract.set) {
-                                Shape *copy = new Shape;
-                                if (exclusion_shape && exclusion_shape->hasEdges()) {
-                                    copy->Booleen(uncross, const_cast<Shape*>(exclusion_shape), bool_op_diff);
-                                } else {
-                                    copy->Copy(uncross);
-                                }
-                                layout.appendWrapShape( copy );
-                                continue;
-                            }
-
-                            layout.appendWrapShape( uncross );
-
-                            delete temp;
-                            delete padded;
-                            delete sh;
-                            // delete uncross;
-                        } else {
-                            std::cerr << "SPText::_buildLayoutInit(): Failed to get curve." << std::endl;
-                        }
+                auto obj = href->getObject();
+                if (Shape *uncross = getInclusionShape(obj)) {
+                    // Subtrack padding shape
+                    auto padding = style->shape_padding.computed;
+                    if (std::fabs(padding) > 1e-12) {
+                        auto pad_shape = getInclusionShape(obj, true);
+                        Shape *copy = new Shape;
+                        copy->Booleen(uncross, pad_shape, padding > 0.0 ? bool_op_diff : bool_op_union);
+                        delete uncross;
+                        uncross = copy;
+                    }
+                    // Subtract exclusion shape
+                    if (exclusion_shape && exclusion_shape->hasEdges()) {
+                        Shape *copy = new Shape;
+                        copy->Booleen(uncross, const_cast<Shape*>(exclusion_shape), bool_op_diff);
+                        delete uncross;
+                        uncross = copy;
+                    }
+                    layout.appendWrapShape(uncross);
+                } else {
+                    std::cerr << "SPText::_buildLayoutInit(): Failed to get curve." << std::endl;
                 }
             }
             delete exclusion_shape;
@@ -764,7 +735,7 @@ unsigned SPText::_buildLayoutInput(SPObject *object, Inkscape::Text::Layout::Opt
     return length;
 }
 
-Shape* SPText::_buildExclusionShape() const
+Shape* SPText::getExclusionShape() const
 {
     std::unique_ptr<Shape> result(new Shape()); // Union of all exclusion shapes
     std::unique_ptr<Shape> shape_temp(new Shape());
@@ -772,43 +743,73 @@ Shape* SPText::_buildExclusionShape() const
     for (auto *href : style->shape_subtract.hrefs) {
         auto shape = href->getObject();
 
-            if ( shape ) {
-                // This code adapted from sp-flowregion.cpp: GetDest()
-                if (!shape->curve()) {
-                    shape->set_shape();
+        if ( shape ) {
+            // This code adapted from sp-flowregion.cpp: GetDest()
+            if (!shape->curve()) {
+                shape->set_shape();
+            }
+            SPCurve const *curve = shape->curve();
+
+            if ( curve ) {
+                Path *temp = new Path;
+                Path *margin = new Path;
+                temp->LoadPathVector( curve->get_pathvector(), shape->transform, true );
+
+                if( shape->style->shape_margin.set ) {
+                    temp->OutsideOutline ( margin, -shape->style->shape_margin.computed, join_round, butt_straight, 20.0 );
+                } else {
+                    margin->Copy( temp );
                 }
-                SPCurve const *curve = shape->curve();
 
-                if ( curve ) {
-                    Path *temp = new Path;
-                    Path *margin = new Path;
-                    temp->LoadPathVector( curve->get_pathvector(), shape->transform, true );
+                margin->Convert( 0.25 );  // Convert to polyline
+                Shape* sh = new Shape;
+                margin->Fill( sh, 0 );
 
-                    if( shape->style->shape_margin.set ) {
-                        temp->OutsideOutline ( margin, -shape->style->shape_margin.computed, join_round, butt_straight, 20.0 );
-                    } else {
-                        margin->Copy( temp );
-                    }
+                Shape *uncross = new Shape;
+                uncross->ConvertToShape( sh );
 
-                    margin->Convert( 0.25 );  // Convert to polyline
-                    Shape* sh = new Shape;
-                    margin->Fill( sh, 0 );
-
-                    Shape *uncross = new Shape;
-                    uncross->ConvertToShape( sh );
-
-                    if (result->hasEdges()) {
-                        shape_temp->Booleen(result.get(), uncross, bool_op_union);
-                        std::swap(result, shape_temp);
-                    } else {
-                        result->Copy(uncross);
-                    }
+                if (result->hasEdges()) {
+                    shape_temp->Booleen(result.get(), uncross, bool_op_union);
+                    std::swap(result, shape_temp);
+                } else {
+                    result->Copy(uncross);
                 }
             }
+        }
     }
     return result.release();
 }
 
+Shape* SPText::getInclusionShape(SPShape *shape, bool padding) const
+{
+    if (!shape || (padding && !style->shape_padding.set))
+        return nullptr;
+
+    if (!shape->curve()) {
+        shape->set_shape();
+    }
+    auto curve = shape->curve();
+    if (!curve)
+        return nullptr;
+
+    Path *temp = new Path;
+    temp->LoadPathVector(curve->get_pathvector(), shape->transform, true);
+    if (padding) {
+        Path *padded = new Path;
+        temp->Outline(padded, style->shape_padding.computed, join_round, butt_straight, 20.0);
+        delete temp;
+        temp = padded;
+    }
+    temp->ConvertWithBackData(1.0);  // Convert to polyline
+    Shape* sh = new Shape;
+    temp->Fill( sh, 0 );
+    Shape *uncross = new Shape;
+    uncross->ConvertToShape( sh );
+
+    delete temp;
+    delete sh;
+    return uncross;
+}
 
 // SVG requires one to use the first x/y value found on a child element if x/y not given on text
 // element. TODO: Recurse.
@@ -921,6 +922,17 @@ void SPText::_adjustFontsizeRecursive(SPItem *item, double ex, bool is_root)
         if (SP_IS_ITEM(&o))
             _adjustFontsizeRecursive(SP_ITEM(&o), ex, false);
     }
+}
+
+/**
+ * Get the position of the baseline point for this text object.
+ */
+std::optional<Geom::Point> SPText::getBaselinePoint() const
+{
+    if (layout.outputExists()) {
+        return layout.baselineAnchorPoint();
+    }
+    return std::optional<Geom::Point>();
 }
 
 void
@@ -1124,15 +1136,11 @@ Geom::OptRect SPText::get_frame()
         Inkscape::XML::Node* rectangle = get_first_rectangle();
 
         if (rectangle) {
-            double x = 0.0;
-            double y = 0.0;
-            double width = 0.0;
-            double height = 0.0;
-            sp_repr_get_double (rectangle, "x",      &x);
-            sp_repr_get_double (rectangle, "y",      &y);
-            sp_repr_get_double (rectangle, "width",  &width);
-            sp_repr_get_double (rectangle, "height", &height);
-            frame = Geom::Rect::from_xywh( x, y, width, height);
+            double x = rectangle->getAttributeDouble("x", 0.0);
+            double y = rectangle->getAttributeDouble("y", 0.0);
+            double width = rectangle->getAttributeDouble("width", 0.0);
+            double height = rectangle->getAttributeDouble("height", 0.0);
+            frame = Geom::Rect::from_xywh(x, y, width, height);
             opt_frame = frame;
         }
     }
@@ -1185,7 +1193,10 @@ SPItem *create_text_with_inline_size (SPDesktop *desktop, Geom::Point p0, Geom::
     Inkscape::XML::Node *text_repr = xml_doc->createElement("svg:text");
     text_repr->setAttribute("xml:space", "preserve"); // we preserve spaces in the text objects we create
 
-    SPText *text_object = dynamic_cast<SPText *>(desktop->currentLayer()->appendChildRepr(text_repr));
+    auto layer = desktop->layerManager().currentLayer();
+    g_assert(layer != nullptr);
+
+    SPText *text_object = dynamic_cast<SPText *>(layer->appendChildRepr(text_repr));
     g_assert(text_object != nullptr);
 
     // Invert coordinate system?
@@ -1193,11 +1204,11 @@ SPItem *create_text_with_inline_size (SPDesktop *desktop, Geom::Point p0, Geom::
     p1 *= desktop->dt2doc();
 
     // Pixels to user units
-    p0 *= SP_ITEM(desktop->currentLayer())->i2doc_affine().inverse();
-    p1 *= SP_ITEM(desktop->currentLayer())->i2doc_affine().inverse();
+    p0 *= layer->i2doc_affine().inverse();
+    p1 *= layer->i2doc_affine().inverse();
 
-    sp_repr_set_svg_double( text_repr, "x", p0[Geom::X]);
-    sp_repr_set_svg_double( text_repr, "y", p0[Geom::Y]);
+    text_repr->setAttributeSvgDouble("x", p0[Geom::X]);
+    text_repr->setAttributeSvgDouble("y", p0[Geom::Y]);
 
     double inline_size = p1[Geom::X] - p0[Geom::X];
 
@@ -1207,11 +1218,7 @@ SPItem *create_text_with_inline_size (SPDesktop *desktop, Geom::Point p0, Geom::
     Inkscape::XML::Node *text_node = xml_doc->createTextNode("");
     text_repr->appendChild(text_node);
 
-    SPItem *item = dynamic_cast<SPItem *>(desktop->currentLayer());
-    g_assert(item != nullptr);
-
-    // text_object->transform = item->i2doc_affine().inverse();
-
+    //text_object->transform = layer->i2doc_affine().inverse();
     text_object->updateRepr();
 
     Inkscape::GC::release(text_repr);
@@ -1223,7 +1230,7 @@ SPItem *create_text_with_inline_size (SPDesktop *desktop, Geom::Point p0, Geom::
 SPItem *create_text_with_rectangle (SPDesktop *desktop, Geom::Point p0, Geom::Point p1)
 {
     SPDocument *doc = desktop->getDocument();
-    auto const parent = dynamic_cast<SPItem *>(desktop->currentLayer());
+    auto const parent = desktop->layerManager().currentLayer();
     assert(parent);
 
     Inkscape::XML::Document *xml_doc = doc->getReprDoc();
@@ -1231,7 +1238,7 @@ SPItem *create_text_with_rectangle (SPDesktop *desktop, Geom::Point p0, Geom::Po
     text_repr->setAttribute("xml:space", "preserve"); // we preserve spaces in the text objects we create
     text_repr->setAttributeOrRemoveIfEmpty("transform", sp_svg_transform_write(parent->i2doc_affine().inverse()));
 
-    SPText *text_object = dynamic_cast<SPText *>(desktop->currentLayer()->appendChildRepr(text_repr));
+    SPText *text_object = dynamic_cast<SPText *>(parent->appendChildRepr(text_repr));
     g_assert(text_object != nullptr);
 
     // Invert coordinate system?
@@ -1240,10 +1247,10 @@ SPItem *create_text_with_rectangle (SPDesktop *desktop, Geom::Point p0, Geom::Po
 
     // Create rectangle
     Inkscape::XML::Node *rect_repr = xml_doc->createElement("svg:rect");
-    sp_repr_set_svg_double( rect_repr, "x", p0[Geom::X]);
-    sp_repr_set_svg_double( rect_repr, "y", p0[Geom::Y]);
-    sp_repr_set_svg_double( rect_repr, "width",  abs(p1[Geom::X]-p0[Geom::X]));
-    sp_repr_set_svg_double( rect_repr, "height", abs(p1[Geom::Y]-p0[Geom::Y]));
+    rect_repr->setAttributeSvgDouble("x", p0[Geom::X]);
+    rect_repr->setAttributeSvgDouble("y", p0[Geom::Y]);
+    rect_repr->setAttributeSvgDouble("width", abs(p1[Geom::X]-p0[Geom::X]));
+    rect_repr->setAttributeSvgDouble("height", abs(p1[Geom::Y]-p0[Geom::Y]));
 
     // Find defs, if does not exist, create.
     Inkscape::XML::Node *defs_repr = sp_repr_lookup_name (xml_doc->root(), "svg:defs");
@@ -1276,9 +1283,6 @@ SPItem *create_text_with_rectangle (SPDesktop *desktop, Geom::Point p0, Geom::Po
     Inkscape::XML::Node *text_node = xml_doc->createTextNode("");
     rtspan->appendChild(text_node);
     text_repr->appendChild(rtspan);
-
-    SPItem *item = dynamic_cast<SPItem *>(desktop->currentLayer());
-    g_assert(item != nullptr);
 
     Inkscape::GC::release(rtspan);
     Inkscape::GC::release(text_repr);

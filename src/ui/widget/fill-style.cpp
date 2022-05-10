@@ -28,7 +28,6 @@
 #include "gradient-chemistry.h"
 #include "inkscape.h"
 #include "selection.h"
-#include "verbs.h"
 
 #include "object/sp-defs.h"
 #include "object/sp-linear-gradient.h"
@@ -36,9 +35,11 @@
 #include "object/sp-pattern.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-text.h"
+#include "object/sp-stop.h"
+#include "ui/dialog/dialog-base.h"
 #include "style.h"
 
-#include "ui/widget/canvas.h"  // Forced redraws
+#include "ui/icon-names.h"
 
 // These can be deleted once we sort out the libart dependence.
 
@@ -53,9 +54,7 @@ namespace Widget {
 FillNStroke::FillNStroke(FillOrStroke k)
     : Gtk::Box(Gtk::ORIENTATION_VERTICAL)
     , kind(k)
-    , selectChangedConn()
     , subselChangedConn()
-    , selectModifiedConn()
     , eventContextConn()
 {
     // Add and connect up the paint selector widget:
@@ -65,6 +64,9 @@ FillNStroke::FillNStroke(FillOrStroke k)
     _psel->signal_mode_changed().connect(sigc::mem_fun(*this, &FillNStroke::paintModeChangeCB));
     _psel->signal_dragged().connect(sigc::mem_fun(*this, &FillNStroke::dragFromPaint));
     _psel->signal_changed().connect(sigc::mem_fun(*this, &FillNStroke::paintChangedCB));
+    _psel->signal_stop_selected().connect([=](SPStop* stop) {
+       if (_desktop) { _desktop->emit_gradient_stop_selected(this, stop); }
+    });
 
     if (kind == FILL) {
         _psel->signal_fillrule_changed().connect(sigc::mem_fun(*this, &FillNStroke::setFillrule));
@@ -81,9 +83,7 @@ FillNStroke::~FillNStroke()
     }
 
     _psel = nullptr;
-    selectModifiedConn.disconnect();
     subselChangedConn.disconnect();
-    selectChangedConn.disconnect();
     eventContextConn.disconnect();
 }
 
@@ -108,23 +108,22 @@ void FillNStroke::setDesktop(SPDesktop *desktop)
             _drag_id = 0;
         }
         if (_desktop) {
-            selectModifiedConn.disconnect();
             subselChangedConn.disconnect();
-            selectChangedConn.disconnect();
             eventContextConn.disconnect();
+            stop_selected_connection.disconnect();
         }
         _desktop = desktop;
         if (desktop && desktop->selection) {
-            selectChangedConn =
-                desktop->selection->connectChanged(sigc::hide(sigc::mem_fun(*this, &FillNStroke::performUpdate)));
-            subselChangedConn =
-                desktop->connectToolSubselectionChanged(sigc::hide(sigc::mem_fun(*this, &FillNStroke::performUpdate)));
+            // subselChangedConn =
+                // desktop->connectToolSubselectionChanged(sigc::hide(sigc::mem_fun(*this, &FillNStroke::performUpdate)));
             eventContextConn = desktop->connectEventContextChanged(sigc::hide(sigc::bind(
                 sigc::mem_fun(*this, &FillNStroke::eventContextCB), (Inkscape::UI::Tools::ToolBase *)nullptr)));
 
-            // Must check flags, so can't call performUpdate() directly.
-            selectModifiedConn = desktop->selection->connectModified(
-                sigc::hide<0>(sigc::mem_fun(*this, &FillNStroke::selectionModifiedCB)));
+            stop_selected_connection = desktop->connect_gradient_stop_selected([=](void* sender, SPStop* stop){
+                if (sender != this) {
+                    performUpdate();
+                }
+            });
         }
         performUpdate();
     }
@@ -139,7 +138,6 @@ void FillNStroke::eventContextCB(SPDesktop * /*desktop*/, Inkscape::UI::Tools::T
     performUpdate();
 }
 
-
 /**
  * Gets the active fill or stroke style property, then sets the appropriate
  * color, alpha, gradient, pattern, etc. for the paint-selector.
@@ -151,7 +149,11 @@ void FillNStroke::performUpdate()
     if (_update || !_desktop) {
         return;
     }
-
+    auto *widg = get_parent()->get_parent()->get_parent()->get_parent(); 
+    auto dialogbase = dynamic_cast<Inkscape::UI::Dialog::DialogBase*>(widg);
+    if (dialogbase && !dialogbase->getShowing()) {
+        return;
+    }
     if (_drag_id) {
         // local change; do nothing, but reset the flag
         g_source_remove(_drag_id);
@@ -166,9 +168,17 @@ void FillNStroke::performUpdate()
 
     // query style from desktop into it. This returns a result flag and fills query with the style of subselection, if
     // any, or selection
-    int result = sp_desktop_query_style(_desktop, &query,
-                                        (kind == FILL) ? QUERY_STYLE_PROPERTY_FILL : QUERY_STYLE_PROPERTY_STROKE);
-
+    const int property = kind == FILL ? QUERY_STYLE_PROPERTY_FILL : QUERY_STYLE_PROPERTY_STROKE;
+    int result = sp_desktop_query_style(_desktop, &query, property);
+    SPIPaint& paint = *query.getFillOrStroke(kind == FILL);
+    auto stop = dynamic_cast<SPStop*>(paint.getTag());
+    if (stop) {
+       // there's a stop selected, which is part of subselection, now query selection only to find selected gradient
+       if (_desktop->selection != nullptr) {
+          std::vector<SPItem*> vec(_desktop->selection->items().begin(), _desktop->selection->items().end());
+          result = sp_desktop_query_style_from_list(vec, &query, property);
+       }
+    }
     SPIPaint &targPaint = *query.getFillOrStroke(kind == FILL);
     SPIScale24 &targOpacity = *(kind == FILL ? query.fill_opacity.upcast() : query.stroke_opacity.upcast());
 
@@ -195,8 +205,7 @@ void FillNStroke::performUpdate()
             if (targPaint.set && targPaint.isColor()) {
                 _psel->setColorAlpha(targPaint.value.color, SP_SCALE24_TO_FLOAT(targOpacity.value));
             } else if (targPaint.set && targPaint.isPaintserver()) {
-
-                SPPaintServer *server = (kind == FILL) ? query.getFillPaintServer() : query.getStrokePaintServer();
+                SPPaintServer* server = (kind == FILL) ? query.getFillPaintServer() : query.getStrokePaintServer();
 
                 if (server) {
                     if (SP_IS_GRADIENT(server) && SP_GRADIENT(server)->getVector()->isSwatch()) {
@@ -204,15 +213,15 @@ void FillNStroke::performUpdate()
                         _psel->setSwatch(vector);
                     } else if (SP_IS_LINEARGRADIENT(server)) {
                         SPGradient *vector = SP_GRADIENT(server)->getVector();
-                        _psel->setGradientLinear(vector);
-
                         SPLinearGradient *lg = SP_LINEARGRADIENT(server);
+                        _psel->setGradientLinear(vector, lg, stop);
+
                         _psel->setGradientProperties(lg->getUnits(), lg->getSpread());
                     } else if (SP_IS_RADIALGRADIENT(server)) {
                         SPGradient *vector = SP_GRADIENT(server)->getVector();
-                        _psel->setGradientRadial(vector);
-
                         SPRadialGradient *rg = SP_RADIALGRADIENT(server);
+                        _psel->setGradientRadial(vector, rg, stop);
+
                         _psel->setGradientProperties(rg->getUnits(), rg->getSpread());
 #ifdef WITH_MESH
                     } else if (SP_IS_MESHGRADIENT(server)) {
@@ -241,13 +250,13 @@ void FillNStroke::performUpdate()
 /**
  * When the mode is changed, invoke a regular changed handler.
  */
-void FillNStroke::paintModeChangeCB(UI::Widget::PaintSelector::Mode /*mode*/)
+void FillNStroke::paintModeChangeCB(UI::Widget::PaintSelector::Mode /*mode*/, bool switch_style)
 {
 #ifdef SP_FS_VERBOSE
     g_message("paintModeChangeCB()");
 #endif
     if (!_update) {
-        updateFromPaint();
+        updateFromPaint(switch_style);
     }
 }
 
@@ -263,7 +272,7 @@ void FillNStroke::setFillrule(UI::Widget::PaintSelector::FillRule mode)
         sp_repr_css_attr_unref(css);
         css = nullptr;
 
-        DocumentUndo::done(_desktop->doc(), SP_VERB_DIALOG_FILL_STROKE, _("Change fill rule"));
+        DocumentUndo::done(_desktop->doc(), _("Change fill rule"), INKSCAPE_ICON("dialog-fill-and-stroke"));
     }
 }
 
@@ -336,8 +345,8 @@ void FillNStroke::dragFromPaint()
                                 (kind == FILL) ? "fill" : "stroke",
                                 (kind == FILL) ? "fill-opacity" : "stroke-opacity");
             DocumentUndo::maybeDone(_desktop->doc(), (kind == FILL) ? undo_F_label : undo_S_label,
-                                    SP_VERB_DIALOG_FILL_STROKE,
-                                    (kind == FILL) ? _("Set fill color") : _("Set stroke color"));
+                                    (kind == FILL) ? _("Set fill color") : _("Set stroke color"),
+                                    INKSCAPE_ICON("dialog-fill-and-stroke"));
             break;
         }
 
@@ -365,7 +374,7 @@ void FillNStroke::paintChangedCB()
     }
 }
 
-void FillNStroke::updateFromPaint()
+void FillNStroke::updateFromPaint(bool switch_style)
 {
     if (!_desktop) {
         return;
@@ -391,33 +400,21 @@ void FillNStroke::updateFromPaint()
             SPCSSAttr *css = sp_repr_css_attr_new();
             sp_repr_css_set_property(css, (kind == FILL) ? "fill" : "stroke", "none");
 
-            sp_desktop_set_style(_desktop, css);
+            sp_desktop_set_style(_desktop, css, true, true, switch_style);
 
             sp_repr_css_attr_unref(css);
             css = nullptr;
 
-            DocumentUndo::done(document, SP_VERB_DIALOG_FILL_STROKE,
-                               (kind == FILL) ? _("Remove fill") : _("Remove stroke"));
+            DocumentUndo::done(document, (kind == FILL) ? _("Remove fill") : _("Remove stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
             break;
         }
 
         case UI::Widget::PaintSelector::MODE_SOLID_COLOR: {
-            if (kind == FILL) {
-                // FIXME: fix for GTK breakage, see comment in SelectedStyle::on_opacity_changed; here it results in
-                // losing release events
-                _desktop->getCanvas()->forced_redraws_start(0);
-            }
-
             _psel->setFlatColor(_desktop, (kind == FILL) ? "fill" : "stroke",
                                 (kind == FILL) ? "fill-opacity" : "stroke-opacity");
             DocumentUndo::maybeDone(_desktop->getDocument(), (kind == FILL) ? undo_F_label : undo_S_label,
-                                    SP_VERB_DIALOG_FILL_STROKE,
-                                    (kind == FILL) ? _("Set fill color") : _("Set stroke color"));
-
-            if (kind == FILL) {
-                // resume interruptibility
-                _desktop->getCanvas()->forced_redraws_stop();
-            }
+                                    (kind == FILL) ? _("Set fill color") : _("Set stroke color"),
+                                    INKSCAPE_ICON("dialog-fill-and-stroke"));
 
             // on release, toggle undo_label so that the next drag will not be lumped with this one
             if (undo_F_label == undo_F_label_1) {
@@ -509,8 +506,7 @@ void FillNStroke::updateFromPaint()
                     css = nullptr;
                 }
 
-                DocumentUndo::done(document, SP_VERB_DIALOG_FILL_STROKE,
-                                   (kind == FILL) ? _("Set gradient on fill") : _("Set gradient on stroke"));
+                DocumentUndo::done(document, (kind == FILL) ? _("Set gradient on fill") : _("Set gradient on stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
             }
             break;
 
@@ -603,8 +599,7 @@ void FillNStroke::updateFromPaint()
                     css = nullptr;
                 }
 
-                DocumentUndo::done(document, SP_VERB_DIALOG_FILL_STROKE,
-                                   (kind == FILL) ? _("Set mesh on fill") : _("Set mesh on stroke"));
+                DocumentUndo::done(document, (kind == FILL) ? _("Set mesh on fill") : _("Set mesh on stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
             }
             break;
 #endif
@@ -664,8 +659,7 @@ void FillNStroke::updateFromPaint()
 
                 } // end if
 
-                DocumentUndo::done(document, SP_VERB_DIALOG_FILL_STROKE,
-                                   (kind == FILL) ? _("Set pattern on fill") : _("Set pattern on stroke"));
+                DocumentUndo::done(document, (kind == FILL) ? _("Set pattern on fill") : _("Set pattern on stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
             } // end if
 
             break;
@@ -690,8 +684,7 @@ void FillNStroke::updateFromPaint()
                 sp_repr_css_attr_unref(css);
                 css = nullptr;
 
-                DocumentUndo::done(document, SP_VERB_DIALOG_FILL_STROKE,
-                                   (kind == FILL) ? _("Unset fill") : _("Unset stroke"));
+                DocumentUndo::done(document,  (kind == FILL) ? _("Unset fill") : _("Unset stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
             }
             break;
 

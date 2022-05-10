@@ -5,18 +5,25 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "ui/widget/registered-widget.h"
-#include "live_effects/parameter/random.h"
-#include "live_effects/effect.h"
+#include "random.h"
+
 #include <glibmm/i18n.h>
-#include "svg/svg.h"
-#include "ui/widget/random.h"
 
+#include "live_effects/effect.h"
 #include "svg/stringstream.h"
-
-#include "verbs.h"
+#include "svg/svg.h"
+#include "ui/icon-names.h"
+#include "ui/widget/random.h"
+#include "ui/widget/registered-widget.h"
 
 #define noLPERANDOMPARAM_DEBUG
+
+/* RNG stolen from /display/nr-filter-turbulence.cpp */
+#define RAND_m 2147483647 /* 2**31 - 1 */
+#define RAND_a 16807 /* 7**5; primitive root of m */
+#define RAND_q 127773 /* m / a */
+#define RAND_r 2836 /* m % a */
+#define BSize 0x100
 
 namespace Inkscape {
 
@@ -25,7 +32,7 @@ namespace LivePathEffect {
 
 RandomParam::RandomParam( const Glib::ustring& label, const Glib::ustring& tip,
                       const Glib::ustring& key, Inkscape::UI::Widget::Registry* wr,
-                      Effect* effect, gdouble default_value, long default_seed)
+                      Effect* effect, gdouble default_value, long default_seed, bool randomsign)
     : Parameter(label, tip, key, wr, effect)
 {
     defvalue = default_value;
@@ -37,6 +44,7 @@ RandomParam::RandomParam( const Glib::ustring& label, const Glib::ustring& tip,
     defseed = default_seed;
     startseed = defseed;
     seed = startseed;
+    _randomsign = randomsign;
 }
 
 RandomParam::~RandomParam()
@@ -110,6 +118,15 @@ RandomParam::param_set_value(gdouble val, long newseed)
         value = min;
 
     startseed = setup_seed(newseed);
+    // we reach maximum value so randomize over to fix duple in next cycle
+    Glib::ustring version = param_effect->lpeversion.param_getSVGValue();
+    if (startseed == RAND_m - 1 && ((
+        effectType() != ROUGH_HATCHES &&
+        effectType() != ROUGHEN) || 
+        version >= "1.2")) 
+    {
+        startseed = rand() * startseed;
+    }
     seed = startseed;
 }
 
@@ -153,7 +170,7 @@ RandomParam::param_newWidget()
     regrandom->setProgrammatically = false;
     regrandom->signal_button_release_event().connect(sigc::mem_fun (*this, &RandomParam::on_button_release));
 
-    regrandom->set_undo_parameters(SP_VERB_DIALOG_LIVE_PATH_EFFECT, _("Change random parameter"));
+    regrandom->set_undo_parameters(_("Change random parameter"), INKSCAPE_ICON("dialog-path-effects"));
 
     return dynamic_cast<Gtk::Widget *> (regrandom);
 }
@@ -165,15 +182,13 @@ bool RandomParam::on_button_release(GdkEventButton* button_event) {
 
 RandomParam::operator gdouble()
 {
-    return rand() * value;
+    if (_randomsign) {
+        return (rand() * value) - (rand() * value);
+    } else {
+        return rand() * value;
+    }
 };
 
-/* RNG stolen from /display/nr-filter-turbulence.cpp */
-#define RAND_m 2147483647 /* 2**31 - 1 */
-#define RAND_a 16807 /* 7**5; primitive root of m */
-#define RAND_q 127773 /* m / a */
-#define RAND_r 2836 /* m % a */
-#define BSize 0x100
 
 long
 RandomParam::setup_seed(long lSeed)

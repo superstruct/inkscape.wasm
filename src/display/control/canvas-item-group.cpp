@@ -76,8 +76,18 @@ void CanvasItemGroup::update(Geom::Affine const &affine)
 
     // Update all children and calculate new bounds.
     for (auto & item : items) {
+        // We don't need to update what is not visible
+        if (!item.is_visible()) continue;
         item.update(_affine);
         _bounds.unionWith(item.get_bounds());
+    }
+}
+
+void CanvasItemGroup::visit_page_rects(std::function<void(const Geom::Rect&)> f) const
+{
+    for (auto & item : items) {
+        if (!item.is_visible()) continue;
+        item.visit_page_rects(f);
     }
 }
 

@@ -18,7 +18,9 @@
 #include <glibmm/i18n.h>
 
 #include "bad-uri-exception.h"
+#include "helper/geom.h"
 #include "svg/svg.h"
+#include "svg/svg-color.h"
 #include "print.h"
 #include "display/drawing-item.h"
 #include "attributes.h"
@@ -46,12 +48,10 @@
 #include "sp-use.h"
 
 #include "style.h"
-
-
-#include "util/find-last-if.h"
+#include "snap-preferences.h"
+#include "snap-candidate.h"
 
 #include "extract-uri.h"
-
 #include "live_effects/lpeobject.h"
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject-reference.h"
@@ -71,8 +71,7 @@ SPItem::SPItem() : SPObject() {
     sensitive = TRUE;
     bbox_valid = FALSE;
 
-    _highlightColor = nullptr;
-
+    _highlightColor = 0;
     transform_center_x = 0;
     transform_center_y = 0;
 
@@ -186,26 +185,26 @@ bool SPItem::isHidden(unsigned display_key) const {
     return true;
 }
 
+void SPItem::setHighlight(guint32 color) {
+    _highlightColor = color;
+    updateRepr();
+}
+
 bool SPItem::isHighlightSet() const {
-    return _highlightColor != nullptr;
+    return _highlightColor != 0;
 }
 
 guint32 SPItem::highlight_color() const {
-    if (_highlightColor)
-    {
-        return atoi(_highlightColor) | 0x00000000;
+    if (isHighlightSet()) {
+        return _highlightColor;
     }
-    else {
-        SPItem const *item = dynamic_cast<SPItem const *>(parent);
-        if (parent && (parent != this) && item)
-        {
-            return item->highlight_color();
-        }
-        else
-        {
-            static Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-            return prefs->getInt("/tools/nodes/highlight_color", 0xff0000ff);
-        }
+
+    SPItem const *item = dynamic_cast<SPItem const *>(parent);
+    if (parent && (parent != this) && item) {
+        return item->highlight_color();
+    } else {
+        static Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+        return prefs->getInt("/tools/nodes/highlight_color", 0xaaaaaaff);
     }
 }
 
@@ -326,11 +325,12 @@ bool is_item(SPObject const &object) {
 }
 
 void SPItem::raiseToTop() {
-    using Inkscape::Algorithms::find_last_if;
-
-    auto topmost = find_last_if(++parent->children.iterator_to(*this), parent->children.end(), &is_item);
-    if (topmost != parent->children.end()) {
-        getRepr()->parent()->changeOrder( getRepr(), topmost->getRepr() );
+    auto& list = parent->children;
+    auto end = SPObject::ChildrenList::reverse_iterator(list.iterator_to(*this));
+    auto topmost = std::find_if(list.rbegin(), end, &is_item);
+    // auto topmost = find_last_if(++parent->children.iterator_to(*this), parent->children.end(), &is_item);
+    if (topmost != list.rend()) {
+        getRepr()->parent()->changeOrder(getRepr(), topmost->getRepr());
     }
 }
 
@@ -345,16 +345,19 @@ bool SPItem::raiseOne() {
 }
 
 bool SPItem::lowerOne() {
-    using Inkscape::Algorithms::find_last_if;
-
-    auto next_lower = find_last_if(parent->children.begin(), parent->children.iterator_to(*this), &is_item);
-    if (next_lower != parent->children.iterator_to(*this)) {
-        Inkscape::XML::Node *ref = nullptr;
-        if (next_lower != parent->children.begin()) {
-            next_lower--;
-            ref = next_lower->getRepr();
+    auto& list = parent->children;
+    auto self = list.iterator_to(*this);
+    auto start = SPObject::ChildrenList::reverse_iterator(self);
+    auto next_lower = std::find_if(start, list.rend(), &is_item);
+    if (next_lower != list.rend()) {
+        auto next = list.iterator_to(*next_lower);
+        if (next == list.begin()) {
+            getRepr()->parent()->changeOrder(getRepr(), nullptr);
+        } else {
+            --next;
+            auto ref = next->getRepr();
+            getRepr()->parent()->changeOrder(getRepr(), ref);
         }
-        getRepr()->parent()->changeOrder(getRepr(), ref);
         return true;
     }
     return false;
@@ -370,6 +373,14 @@ void SPItem::lowerToBottom() {
         }
         parent->getRepr()->changeOrder(getRepr(), ref);
     }
+}
+
+/**
+ * Return the parent, only if it's a group object.
+ */
+SPGroup *SPItem::getParentGroup() const
+{
+    return dynamic_cast<SPGroup *>(parent);
 }
 
 void SPItem::moveTo(SPItem *target, bool intoafter) {
@@ -407,8 +418,11 @@ void SPItem::moveTo(SPItem *target, bool intoafter) {
 }
 
 void SPItem::build(SPDocument *document, Inkscape::XML::Node *repr) {
-	SPItem* object = this;
+#ifdef OBJECT_TRACE
+    objectTrace( "SPItem::build");
+#endif
 
+    SPItem* object = this;
     object->readAttr(SPAttr::STYLE);
     object->readAttr(SPAttr::TRANSFORM);
     object->readAttr(SPAttr::CLIP_PATH);
@@ -421,6 +435,9 @@ void SPItem::build(SPDocument *document, Inkscape::XML::Node *repr) {
     object->readAttr(SPAttr::INKSCAPE_HIGHLIGHT_COLOR);
 
     SPObject::build(document, repr);
+#ifdef OBJECT_TRACE
+    objectTrace( "SPItem::build", false);
+#endif
 }
 
 void SPItem::release() {
@@ -455,6 +472,11 @@ void SPItem::release() {
 }
 
 void SPItem::set(SPAttr key, gchar const* value) {
+#ifdef OBJECT_TRACE
+    std::stringstream temp;
+    temp << "SPItem::set: " << sp_attribute_name(key)  << " " << (value?value:"null");
+    objectTrace( temp.str() );
+#endif
     SPItem *item = this;
     SPItem* object = item;
 
@@ -492,11 +514,9 @@ void SPItem::set(SPAttr key, gchar const* value) {
         }
         case SPAttr::INKSCAPE_HIGHLIGHT_COLOR:
         {
-            g_free(item->_highlightColor);
+            item->_highlightColor = 0;
             if (value) {
-                item->_highlightColor = g_strdup(value);
-            } else {
-                item->_highlightColor = nullptr;
+                item->_highlightColor = sp_svg_read_color(value, 0x0) | 0xff;
             }
             break;
         }
@@ -531,13 +551,20 @@ void SPItem::set(SPAttr key, gchar const* value) {
             }
         default:
             if (SP_ATTRIBUTE_IS_CSS(key)) {
-                style->clear(key);
+                // FIXME: See if this is really necessary. Also, check after modifying SPIPaint to preserve
+                // non-#abcdef color formats.
+
+                // Propergate the property change to all clones
+                style->readFromObject(object);
                 object->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
             } else {
                 SPObject::set(key, value);
             }
             break;
     }
+#ifdef OBJECT_TRACE
+    objectTrace( "SPItem::set", false);
+#endif
 }
 
 void SPItem::clip_ref_changed(SPObject *old_clip, SPObject *clip, SPItem *item)
@@ -751,13 +778,13 @@ Inkscape::XML::Node* SPItem::write(Inkscape::XML::Document *xml_doc, Inkscape::X
     if (flags & SP_OBJECT_WRITE_EXT) {
         repr->setAttribute("sodipodi:insensitive", ( item->sensitive ? nullptr : "true" ));
         if (item->transform_center_x != 0)
-            sp_repr_set_svg_double (repr, "inkscape:transform-center-x", item->transform_center_x);
+            repr->setAttributeSvgDouble("inkscape:transform-center-x", item->transform_center_x);
         else
             repr->removeAttribute("inkscape:transform-center-x");
         if (item->transform_center_y != 0) {
             auto y = item->transform_center_y;
             y *= -document->yaxisdir();
-            sp_repr_set_svg_double (repr, "inkscape:transform-center-y", y);
+            repr->setAttributeSvgDouble("inkscape:transform-center-y", y);
         } else
             repr->removeAttribute("inkscape:transform-center-y");
     }
@@ -774,8 +801,8 @@ Inkscape::XML::Node* SPItem::write(Inkscape::XML::Document *xml_doc, Inkscape::X
             repr->setAttributeOrRemoveIfEmpty("mask", value);
         }
     }
-    if (item->_highlightColor){
-        repr->setAttribute("inkscape:highlight-color", item->_highlightColor);
+    if (item->isHighlightSet()){
+        repr->setAttribute("inkscape:highlight-color", SPColor(item->_highlightColor).toString());
     } else {
         repr->removeAttribute("inkscape:highlight-color");
     }
@@ -917,6 +944,15 @@ Geom::OptRect SPItem::documentBounds(BBoxType type) const
     }
 }
 
+std::optional<Geom::PathVector> SPItem::documentExactBounds() const
+{
+    std::optional<Geom::PathVector> result;
+    if (auto bounding_rect = visualBounds()) {
+        result = Geom::Path(*bounding_rect) * i2doc_affine();
+    }
+    return result;
+}
+
 Geom::OptRect SPItem::desktopGeometricBounds() const
 {
     return geometricBounds(i2dt_affine());
@@ -1038,6 +1074,20 @@ void SPItem::invoke_print(SPPrintContext *ctx)
     }
 }
 
+/**
+ * The item's type name, not node tag name. NOT translated.
+ *
+ * @return The item's type name (default: 'item')
+ */
+const char* SPItem::typeName() const {
+    return "item";
+}
+
+/**
+ * The item's type name as a translated human string.
+ *
+ * Translated string for UI display.
+ */
 const char* SPItem::displayName() const {
     return _("Object");
 }
@@ -1455,6 +1505,18 @@ void SPItem::adjust_paint_recursive(Geom::Affine advertized_transform, Geom::Aff
     }
 }
 
+bool SPItem::collidesWith(Geom::PathVector const &shape) const
+{
+    auto our_shape = documentExactBounds();
+    return our_shape ? pathvs_have_nonempty_overlap(*our_shape, shape) : false;
+}
+
+bool SPItem::collidesWith(SPItem const &other) const
+{
+    auto other_shape = other.documentExactBounds();
+    return other_shape ? collidesWith(*other_shape) : false;
+}
+
 // CPPIFY:: make pure virtual?
 // Not all SPItems must necessarily have a set transform method!
 Geom::Affine SPItem::set_transform(Geom::Affine const &transform) {
@@ -1564,8 +1626,8 @@ void SPItem::doWriteTransform(Geom::Affine const &transform, Geom::Affine const 
     // values if called in code handling the transformed signal.
     updateRepr();
 
-    if (lpeitem && lpeitem->hasPathEffectRecursive()) {
-        sp_lpe_item_update_patheffect(lpeitem, true, false);
+    if (lpeitem) {
+        sp_lpe_item_update_patheffect(lpeitem, true, true);
     }
 
     // send the relative transform with a _transformed_signal

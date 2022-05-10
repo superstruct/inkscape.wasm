@@ -43,8 +43,13 @@
 // C++17 std::filesystem (with #include <filesystem> ) then we drop this dep
 // (Dev meeting, 2020-09-25)
 
+#ifdef G_OS_WIN32
+#include <filesystem>
+namespace filesystem = std::filesystem;
+#else
 #include <boost/filesystem.hpp>
 namespace filesystem = boost::filesystem;
+#endif
 
 InkFileExportCmd::InkFileExportCmd()
     : export_overwrite(false)
@@ -75,7 +80,11 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
 
     // Get export type from filename supplied with --export-filename
     if (!export_filename.empty() && export_filename != "-") {
+#ifdef G_OS_WIN32
+        auto fn = filesystem::u8path(export_filename);
+#else
         auto fn = filesystem::path(export_filename);
+#endif
         if (!fn.has_extension()) {
             if (export_type.empty() && export_extension.empty()) {
                 std::cerr << "InkFileExportCmd::do_export: No export type specified. "
@@ -179,7 +188,7 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
         bool extension_for_fn_exists = false;
         bool exported = false;
         // if no extension is found, the entire list of extensions is walked through,
-        // so we can use the same loop to construct the list of available formats for the error messsage
+        // so we can use the same loop to construct the list of available formats for the error message
         std::list<std::string> filetypes({".svg", ".png", ".ps", ".eps", ".pdf"});
         std::list<std::string> exts_for_fn;
         for (auto oext : extension_list) {
@@ -319,23 +328,7 @@ int InkFileExportCmd::do_export_svg(SPDocument *doc, std::string const &filename
 {
     // Start with options that are once per document.
     if (export_text_to_path) {
-        std::vector<SPItem*> items;
-        SPRoot *root = doc->getRoot();
-        doc->ensureUpToDate();
-        for (auto& iter: root->children) {
-            SPItem* item = (SPItem*) &iter;
-            if (! (SP_IS_TEXT(item) || SP_IS_FLOWTEXT(item) || SP_IS_GROUP(item))) {
-                continue;
-            }
-
-            te_update_layout_now_recursive(item);
-            items.push_back(item);
-        }
-
-        std::vector<SPItem*> selected;  // Not used
-        std::vector<Inkscape::XML::Node*> to_select;  // Not used
-
-        sp_item_list_to_curves(items, selected, to_select);
+        Inkscape::convert_text_to_curves(doc);
     }
 
     if (export_margin != 0) {
@@ -343,11 +336,11 @@ int InkFileExportCmd::do_export_svg(SPDocument *doc, std::string const &filename
         doc->ensureUpToDate();
         SPNamedView *nv;
         Inkscape::XML::Node *nv_repr;
-        if ((nv = sp_document_namedview(doc, nullptr)) && (nv_repr = nv->getRepr())) {
-            sp_repr_set_svg_double(nv_repr, "fit-margin-top", margin);
-            sp_repr_set_svg_double(nv_repr, "fit-margin-left", margin);
-            sp_repr_set_svg_double(nv_repr, "fit-margin-right", margin);
-            sp_repr_set_svg_double(nv_repr, "fit-margin-bottom", margin);
+        if ((nv = doc->getNamedView()) && (nv_repr = nv->getRepr())) {
+            nv_repr->setAttributeSvgDouble("fit-margin-top", margin);
+            nv_repr->setAttributeSvgDouble("fit-margin-left", margin);
+            nv_repr->setAttributeSvgDouble("fit-margin-right", margin);
+            nv_repr->setAttributeSvgDouble("fit-margin-bottom", margin);
         }
     }
 
@@ -396,7 +389,7 @@ int InkFileExportCmd::do_export_svg(SPDocument *doc, std::string const &filename
         g_assert(std::string(extension.get_extension()) == ".svg");
         try {
             Inkscape::Extension::save(dynamic_cast<Inkscape::Extension::Extension *>(&extension), doc,
-                                      filename_out.c_str(), false, false, false,
+                                      filename_out.c_str(), false, false,
                                       export_plain_svg ? Inkscape::Extension::FILE_SAVE_METHOD_SAVE_COPY
                                                        : Inkscape::Extension::FILE_SAVE_METHOD_INKSCAPE_SVG);
         } catch (Inkscape::Extension::Output::save_failed &e) {
@@ -436,8 +429,7 @@ guint32 InkFileExportCmd::get_bgcolor(SPDocument *doc) {
     } else {
         Inkscape::XML::Node *nv = doc->getReprNamedView();
         if (nv && nv->attribute("inkscape:pageopacity")){
-            double opacity = 1.0;
-            sp_repr_get_double (nv, "inkscape:pageopacity", &opacity);
+            double opacity = nv->getAttributeDouble("inkscape:pageopacity", 1.0);
             bgcolor |= SP_COLOR_F_TO_U(opacity);
         } // else it's transparent
     }
@@ -456,6 +448,10 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &filename_in)
     bool filename_from_hint = false;
     gdouble dpi = 0.0;
     guint32 bgcolor = get_bgcolor(doc);
+
+    auto prefs = Inkscape::Preferences::get();
+    bool old_dither = prefs->getBool("/options/dithering/value", true);
+    prefs->setBool("/options/dithering/value", export_png_use_dithering);
 
     // Export each object in list (or root if empty).  Use ';' so in future it could be possible to selected multiple objects to export together.
     std::vector<Glib::ustring> objects = Glib::Regex::split_simple("\\s*;\\s*", export_id);
@@ -519,7 +515,7 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &filename_in)
                               << "(--export-dpi, --export-width, or --export-height). "
                               << "DPI hint " << dpi_hint << " is ignored." << std::endl;
                 } else {
-                    dpi = atof(dpi_hint);
+                    dpi = g_ascii_strtod(dpi_hint, nullptr);
                 }
             } else {
                 std::cerr << "InkFileExport::do_export_png: "
@@ -687,13 +683,13 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &filename_in)
         }
 
         // ----------------------  Generate the PNG -------------------------------
-
-        // Do we really need to print this?
+#ifdef DEBUG
         std::cerr << "Background RRGGBBAA: " << std::hex << bgcolor << std::dec << std::endl;
         std::cerr << "Area "
                   << area[Geom::X][0] << ":" << area[Geom::Y][0] << ":"
                   << area[Geom::X][1] << ":" << area[Geom::Y][1] << " exported to "
                   << width << " x " << height << " pixels (" << dpi << " dpi)" << std::endl;
+#endif
 
         reverse(items.begin(),items.end()); // But there was only one item!
 
@@ -706,6 +702,7 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &filename_in)
         }
 
     } // End loop over objects.
+    prefs->setBool("/options/dithering/value", old_dither);
     return 0;
 }
 

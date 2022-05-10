@@ -19,10 +19,11 @@
 #include "offset.h"
 
 #include "attributes.h"
-#include "helper-fns.h"
 
 #include "display/nr-filter.h"
 #include "display/nr-filter-offset.h"
+
+#include "util/numeric/converters.h"
 
 #include "svg/svg.h"
 
@@ -62,7 +63,7 @@ void SPFeOffset::set(SPAttr key, gchar const *value) {
 
     switch(key) {
         case SPAttr::DX:
-            read_num = value ? helperfns_read_number(value) : 0;
+            read_num = value ? Inkscape::Util::read_number(value) : 0;
 
             if (read_num != this->dx) {
                 this->dx = read_num;
@@ -70,7 +71,7 @@ void SPFeOffset::set(SPAttr key, gchar const *value) {
             }
             break;
         case SPAttr::DY:
-            read_num = value ? helperfns_read_number(value) : 0;
+            read_num = value ? Inkscape::Util::read_number(value) : 0;
 
             if (read_num != this->dy) {
                 this->dy = read_num;
@@ -133,9 +134,9 @@ void SPFeOffset::build_renderer(Inkscape::Filters::Filter* filter) {
  */
 Geom::Rect SPFeOffset::calculate_region(Geom::Rect region)
 {
-    // Because blur caluclates it's drawing space based on the resulting region
-    // An offset will actually harm to blur's ability to draw, even though it shouldn't
-    // A future fix would require the blur to figure out it's region minus any downstream
+    // Because blur calculates its drawing space based on the resulting region
+    // An offset will actually harm blur's ability to draw, even though it shouldn't
+    // A future fix would require the blur to figure out its region minus any downstream
     // offset (this effects drop-shadows)
     // TODO: region *= Geom::Translate(this->dx, this->dy);
     region.unionWith(region * Geom::Translate(this->dx, this->dy));

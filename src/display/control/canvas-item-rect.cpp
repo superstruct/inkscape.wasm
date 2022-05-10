@@ -17,6 +17,7 @@
 #include <cairo/cairo.h>
 
 #include "canvas-item-rect.h"
+#include "display/cairo-utils.h"
 
 #include "color.h"    // SP_RGBA_x_F
 #include "inkscape.h" //
@@ -53,6 +54,14 @@ void CanvasItemRect::set_rect(Geom::Rect const &rect)
 {
     _rect = rect;
     request_update();
+}
+
+/**
+ * Run a callback for each rectangle that should be filled and painted in the background.
+ */
+void CanvasItemRect::visit_page_rects(std::function<void(const Geom::Rect&)> f) const
+{
+    if (_is_page && _fill != 0) f(_rect);
 }
 
 /**
@@ -109,18 +118,20 @@ void CanvasItemRect::update(Geom::Affine const &affine)
     }
 
     // Queue redraw of old area (erase previous content).
-    _canvas->redraw_area(_bounds);
+    request_redraw();
 
     // Get new bounds
     _affine = affine;
 
     // Enlarge bbox by twice shadow size (to allow for shadow on any side with a 45deg rotation).
     _bounds = _rect;
+    // note: add shadow size before applying transformation, since get_shadow_size accounts for scale
+    _bounds.expandBy(2 * get_shadow_size());
     _bounds *= _affine;
-    _bounds.expandBy(2*_shadow_width + 2); // Room for stroke.
+    _bounds.expandBy(2); // Room for stroke.
 
     // Queue redraw of new area
-    _canvas->redraw_area(_bounds);
+    request_redraw();
 
     _need_update = false;
 }
@@ -159,6 +170,21 @@ void CanvasItemRect::render(Inkscape::CanvasItemBuffer *buf)
         rect_transformed[i] = _rect.corner(i) * _affine;
     }
 
+    auto rect = _rect;
+
+    using Geom::X;
+    using Geom::Y;
+
+    if (axis_aligned) {
+        auto temp = _rect * _affine;
+        auto min = temp.min();
+        auto max = temp.max();
+        auto pixgrid = Geom::Rect(
+            Geom::Point(floor(min[X]) + 0.5, floor(min[Y]) + 0.5),
+            Geom::Point(floor(max[X]) + 0.5, floor(max[Y]) + 0.5));
+        rect = pixgrid * _affine.inverse();
+    }
+
     buf->cr->save();
     buf->cr->translate(-buf->rect.left(), -buf->rect.top());
 
@@ -167,49 +193,26 @@ void CanvasItemRect::render(Inkscape::CanvasItemBuffer *buf)
         cairo_set_operator(buf->cr->cobj(), CAIRO_OPERATOR_DIFFERENCE);
     }
 
-    using Geom::X;
-    using Geom::Y;
-
     // Draw shadow first. Shadow extends under rectangle to reduce aliasing effects.
-    if (_shadow_width > 0 && !_dashed) {
+    if (_shadow_width > 0 && !_dashed && !(_is_page && _canvas->get_opengl_enabled())) {
+        // there's only one UI knob to adjust border and shadow color, so instead of using border color
+        // transparency as is, it is boosted by this function, since shadow attenuates it
+        const auto a = (exp(-3 * SP_RGBA32_A_F(_shadow_color)) - 1) / (exp(-3) - 1);
+        buf->cr->save();
 
-        Geom::Point const * corners = rect_transformed;
-        double shadowydir = _affine.det() > 0 ? -1 : 1;
-
-        // Is the desktop y-axis downwards?
-        if (SP_ACTIVE_DESKTOP && SP_ACTIVE_DESKTOP->is_yaxisdown()) {
-            ++corners; // Need corners 1/2/3 instead of 0/1/2.
-            shadowydir *= -1;
+        auto affine = _affine;
+        if (auto desktop = _canvas->get_desktop()) {
+            rect *= desktop->doc2dt();
+            affine = desktop->doc2dt() * affine;
         }
-
-        // Offset by half stroke width (_shadow_width is in window coordinates).
-        // Need to handle change in handedness with flips.
-        Geom::Point shadow( _shadow_width/2.0, shadowydir * _shadow_width/2.0 );
-        shadow *= Geom::Rotate( rotation );
-
-        if (axis_aligned) {
-            // Snap to pixel grid (add 0.5 to center on pixel).
-            buf->cr->move_to(floor(corners[0][X] + shadow[X]+0.5) + 0.5,
-                             floor(corners[0][Y] + shadow[Y]+0.5) + 0.5 );
-            buf->cr->line_to(floor(corners[1][X] + shadow[X]+0.5) + 0.5,
-                             floor(corners[1][Y] + shadow[Y]+0.5) + 0.5 );
-            buf->cr->line_to(floor(corners[2][X] + shadow[X]+0.5) + 0.5,
-                             floor(corners[2][Y] + shadow[Y]+0.5) + 0.5 );
-        } else {
-            buf->cr->move_to(corners[0][X] + shadow[X], corners[0][Y] + shadow[Y] );
-            buf->cr->line_to(corners[1][X] + shadow[X], corners[1][Y] + shadow[Y] );
-            buf->cr->line_to(corners[2][X] + shadow[X], corners[2][Y] + shadow[Y] );
-        }               
-
-        buf->cr->set_source_rgba(SP_RGBA32_R_F(_shadow_color), SP_RGBA32_G_F(_shadow_color),
-                                 SP_RGBA32_B_F(_shadow_color), SP_RGBA32_A_F(_shadow_color));
-        buf->cr->set_line_width(_shadow_width + 1);
-        buf->cr->stroke();
+        Cairo::Matrix m(affine[0], affine[1], affine[2], affine[3], affine[4], affine[5]);
+        buf->cr->transform(m);
+        ink_cairo_draw_drop_shadow(buf->cr, rect, get_shadow_size(), _shadow_color, a);
+        buf->cr->restore();
     }
-    
+
     // Setup rectangle path
     if (axis_aligned) {
-
         // Snap to pixel grid
         Geom::Rect outline( _rect.min() * _affine, _rect.max() * _affine);
         buf->cr->rectangle(floor(outline.min()[X])+0.5,
@@ -225,44 +228,58 @@ void CanvasItemRect::render(Inkscape::CanvasItemBuffer *buf)
         buf->cr->line_to(rect_transformed[3][X], rect_transformed[3][Y] );
         buf->cr->close_path();
     }
-
-    // Draw border (stroke).
-    buf->cr->set_source_rgba(SP_RGBA32_R_F(_stroke), SP_RGBA32_G_F(_stroke),
-                             SP_RGBA32_B_F(_stroke), SP_RGBA32_A_F(_stroke));
-    buf->cr->set_line_width(1);
-
     static std::valarray<double> dashes = {4.0, 4.0};
     if (_dashed) {
-        buf->cr->set_dash(dashes, 0);
+        buf->cr->set_dash(dashes, -0.5);
     }
+    // Draw border (stroke).
+    buf->cr->set_line_width(1);
+    // we maybe have painted the background, back to "normal" compositing
+    
+    buf->cr->set_source_rgba(SP_RGBA32_R_F(_stroke), SP_RGBA32_G_F(_stroke),
+                             SP_RGBA32_B_F(_stroke), SP_RGBA32_A_F(_stroke));
     buf->cr->stroke_preserve();
 
     // Highlight the border by drawing it in _shadow_color.
     if (_shadow_width == 1 && _dashed) {
+        buf->cr->set_dash(dashes, 3.5); // Dash offset by dash length.
         buf->cr->set_source_rgba(SP_RGBA32_R_F(_shadow_color), SP_RGBA32_G_F(_shadow_color),
                                  SP_RGBA32_B_F(_shadow_color), SP_RGBA32_A_F(_shadow_color));
-        buf->cr->set_dash(dashes, 4); // Dash offset by dash length.
         buf->cr->stroke_preserve();
     }
 
-    buf->cr->begin_new_path(); // Clear path or get wierd artifacts.
+    buf->cr->begin_new_path(); // Clear path or get weird artifacts.
 
     // Uncomment to show bounds
     // Geom::Rect bounds = _bounds;
     // bounds.expandBy(-1);
     // bounds -= buf->rect.min();
-    // buf->cr->set_source_rgba(1.0, 0.0, 0.0, 1.0);
+    // buf->cr->set_source_rgba(1.0, 0.0, _shadow_width / 3.0, 1.0);
     // buf->cr->rectangle(bounds.min().x(), bounds.min().y(), bounds.width(), bounds.height());
     // buf->cr->stroke();
 
     buf->cr->restore();
 }
 
+void CanvasItemRect::set_is_page(bool is_page)
+{
+    if (_is_page != is_page) {
+        _is_page = is_page;
+        request_redraw();
+    }
+}
+
+void CanvasItemRect::set_fill(guint32 color)
+{
+    if (color != _fill && _is_page) _canvas->set_page(color);
+    CanvasItem::set_fill(color);
+}
+
 void CanvasItemRect::set_dashed(bool dashed)
 {
     if (_dashed != dashed) {
         _dashed = dashed;
-        _canvas->redraw_area(_bounds);
+        request_redraw();
     }
 }
 
@@ -270,7 +287,7 @@ void CanvasItemRect::set_inverted(bool inverted)
 {
     if (_inverted != inverted) {
         _inverted = inverted;
-        _canvas->redraw_area(_bounds);
+        request_redraw();
     }
 }
 
@@ -279,8 +296,34 @@ void CanvasItemRect::set_shadow(guint32 color, int width)
     if (_shadow_color != color || _shadow_width != width) {
         _shadow_color = color;
         _shadow_width = width;
-        _canvas->redraw_area(_bounds);
+        request_redraw();
+        if (_is_page) _canvas->set_border(_shadow_width > 0 ? color : 0x0);
     }
+}
+
+double CanvasItemRect::get_scale() const {
+    return std::sqrt(std::abs(_affine.det()));
+}
+
+double CanvasItemRect::get_shadow_size() const {
+    // gradient drop shadow needs much more room than solid one, so inflating the size;
+    // fudge factor of 6 used to make sizes baked in svg documents work as steps:
+    // typical value of 2 will work out to 12 pixels which is a narrow shadow (b/c of exponential fall of)
+    auto size = _shadow_width * 6;
+    if (size < 0) {
+        size = 0;
+    }
+    else if (size > 120) {
+        // arbitrarily selected max size, so Cairo gradient doesn't blow up if document has bogus shadow values
+        size = 120;
+    }
+    auto scale = get_scale();
+
+    // calculate space for gradient shadow; if divided by 'scale' it would be zoom independent (fixed in size);
+    // if 'scale' is not used, drop shadow will be getting smaller with document zoom;
+    // here hybrid approach is used: "unscaling" with square root of scale allows shadows to diminish
+    // more slowly at small zoom levels (so it's still perceptible) and grow more slowly at high mag (where it doesn't matter, b/c it's typically off-screen)
+    return size / (scale > 0 ? sqrt(scale) : 1);
 }
 
 } // namespace Inkscape

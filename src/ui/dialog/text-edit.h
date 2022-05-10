@@ -59,6 +59,10 @@ public:
     TextEdit();
     ~TextEdit() override;
 
+    void documentReplaced() override;
+    void selectionChanged(Selection *selection) override;
+    void selectionModified(Selection *selection, guint flags) override;
+
     /**
      * Helper function which returns a new instance of the dialog.
      * getInstance is needed by the dialog manager (Inkscape::UI::Dialog::DialogManager).
@@ -76,8 +80,6 @@ protected:
      * Callback for pressing the apply button.
      */
     void onApply ();
-    void onSelectionChange ();
-    void onSelectionModified (guint flags);
 
     /**
      * Called whenever something 'changes' on canvas.
@@ -89,6 +91,11 @@ protected:
      */
     void onReadSelection (gboolean style, gboolean content);
 
+    /**
+     * This function would disable undo and redo if the text_view widget is in focus
+     * It is to fix the issue: https://gitlab.com/inkscape/inkscape/-/issues/744
+     */
+    bool pauseUndo(GdkEventKey *event);
     /**
      * Callback invoked when the user modifies the text of the selected text object.
      *
@@ -134,11 +141,6 @@ protected:
     void updateObjectText ( SPItem *text );
     SPCSSAttr *fillTextStyle ();
 
-    /**
-     * Can be invoked for setting the desktop. Currently not used.
-     */
-    void update() override;
-
 private:
 
     /*
@@ -173,7 +175,6 @@ private:
     double selected_fontsize;
     bool blocked;
     const Glib::ustring samplephrase;
-
 
     TextEdit(TextEdit const &d) = delete;
     TextEdit operator=(TextEdit const &d) = delete;

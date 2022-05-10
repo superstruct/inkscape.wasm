@@ -9,10 +9,12 @@
  */
 
 #include <iostream>
-#include <functional>
 
 #include <giomm.h>  // Not <gtkmm.h>! To eventually allow a headless version!
 #include <glibmm/i18n.h>
+
+#include "ui/interface.h"
+#include "ui/view/view.h"
 
 #include "actions-canvas-mode.h"
 
@@ -37,6 +39,10 @@ canvas_set_display_mode(Inkscape::RenderMode value, InkscapeWindow *win, Glib::R
 {
     g_assert(value != Inkscape::RenderMode::size);
     saction->change_state((int)value);
+
+    // Save value as a preference
+    Inkscape::Preferences *pref = Inkscape::Preferences::get();
+    pref->setInt("/options/displaymode", (int)value);
 
     SPDesktop* dt = win->get_desktop();
     auto canvas = dt->getCanvas();
@@ -150,6 +156,13 @@ canvas_split_mode(int value, InkscapeWindow *win)
         return;
     }
 
+    // If split mode is already set to the requested mode, turn it off.
+    int old_value = -1;
+    saction->get_state(old_value);
+    if (value == old_value) {
+        value = (int)Inkscape::SplitMode::NORMAL;
+    }
+
     saction->change_state(value);
 
     SPDesktop* dt = win->get_desktop();
@@ -258,11 +271,9 @@ std::vector<std::vector<Glib::ustring>> raw_data_canvas_mode =
     {"win.canvas-split-mode(2)",        N_("Split Mode: X-Ray"),          "Canvas Display",   N_("Render a circular area in outline mode")            },
 
     {"win.canvas-color-mode",           N_("Color Mode"),                 "Canvas Display",   N_("Toggle between normal and grayscale modes")         },
-    {"win.canvas-color-manage",         N_("Color Managed Mode"),         "Canvas Display",   N_("Toggle between normal and color managed modes")     },
+    {"win.canvas-color-manage",         N_("Color Managed Mode"),         "Canvas Display",   N_("Toggle between normal and color managed modes")     }
     // clang-format on
 };
-
-using namespace std::placeholders;
 
 void
 add_actions_canvas_mode(InkscapeWindow* win)
@@ -270,8 +281,9 @@ add_actions_canvas_mode(InkscapeWindow* win)
     // Sync action with desktop variables. TODO: Remove!
     auto prefs = Inkscape::Preferences::get();
 
-    int  display_mode = 0;
-    bool color_manage = prefs->getBool("/options/displayprofile/enable");
+    // Initial States of Actions
+    int  display_mode       = prefs->getIntLimited("/options/displaymode", 0, 0, 4);  // Default, minimum, maximum
+    bool color_manage       = prefs->getBool("/options/displayprofile/enable");
 
     SPDesktop* dt = win->get_desktop();
     if (dt) {
@@ -283,15 +295,12 @@ add_actions_canvas_mode(InkscapeWindow* win)
     }
 
     // clang-format off
-    win->add_action_radio_integer ("canvas-display-mode",        sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_display_mode),           win), display_mode);
-    win->add_action(               "canvas-display-mode-cycle",  sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_display_mode_cycle),     win)              );
-    win->add_action(               "canvas-display-mode-toggle", sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_display_mode_toggle),    win)              );
-
-    win->add_action_radio_integer ("canvas-split-mode",          sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_split_mode),             win), (int)Inkscape::SplitMode::NORMAL);
-
-    win->add_action_bool(          "canvas-color-mode",          sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_color_mode_toggle),      win)              );
-
-    win->add_action_bool(          "canvas-color-manage",        sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_color_manage_toggle),    win), color_manage);
+    win->add_action_radio_integer ("canvas-display-mode",           sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_display_mode),                win), display_mode);
+    win->add_action(               "canvas-display-mode-cycle",     sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_display_mode_cycle),          win));
+    win->add_action(               "canvas-display-mode-toggle",    sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_display_mode_toggle),         win));
+    win->add_action_radio_integer ("canvas-split-mode",             sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_split_mode),                  win), (int)Inkscape::SplitMode::NORMAL);
+    win->add_action_bool(          "canvas-color-mode",             sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_color_mode_toggle),           win));
+    win->add_action_bool(          "canvas-color-manage",           sigc::bind<InkscapeWindow*>(sigc::ptr_fun(&canvas_color_manage_toggle),         win), color_manage);
     // clang-format on
 
     auto app = InkscapeApplication::instance();

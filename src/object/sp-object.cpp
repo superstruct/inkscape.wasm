@@ -19,6 +19,8 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <limits>
+#include <glibmm.h>
 
 #include <boost/range/adaptor/transformed.hpp>
 
@@ -28,10 +30,12 @@
 #include "attribute-rel-util.h"
 #include "color-profile.h"
 #include "document.h"
+#include "io/fix-broken-links.h"
 #include "preferences.h"
 #include "style.h"
 #include "live_effects/lpeobject.h"
 #include "sp-factory.h"
+#include "sp-font.h"
 #include "sp-paint-server.h"
 #include "sp-root.h"
 #include "sp-style-elem.h"
@@ -42,6 +46,7 @@
 #include "debug/event-tracker.h"
 #include "debug/simple-event.h"
 #include "debug/demangle.h"
+#include "svg/css-ostringstream.h"
 #include "util/format.h"
 #include "util/longest-common-suffix.h"
 
@@ -61,7 +66,7 @@
 
 // Define to enable indented tracing of SPObject.
 //#define OBJECT_TRACE
-unsigned SPObject::indent_level = 0;
+static unsigned indent_level = 0;
 
 Inkscape::XML::NodeEventVector object_event_vector = {
     SPObject::repr_child_added,
@@ -224,6 +229,28 @@ gchar const* SPObject::getId() const {
     return id;
 }
 
+/**
+ * Accumulate this id and all it's descendants ids
+ */
+void SPObject::getIds(std::set<std::string> &ret) const {
+    if (id) {
+        ret.insert(std::string(id));
+    }
+    for (auto &child : children) {
+        child.getIds(ret);
+    }
+}
+
+/**
+ * Returns the id as a url param, in the form 'url(#{id})'
+ */
+std::string SPObject::getUrl() const {
+    if (id) {
+        return std::string("url(#") + id + ")";
+    }
+    return "";
+}
+
 Inkscape::XML::Node * SPObject::getRepr() {
     return repr;
 }
@@ -279,13 +306,12 @@ void SPObject::hrefObject(SPObject* owner)
 
 void SPObject::unhrefObject(SPObject* owner)
 {
-    g_return_if_fail(hrefcount > 0);
-
     if (!owner || !owner->cloned) {
-        hrefcount--;
-    }
+        g_return_if_fail(hrefcount > 0);
 
-    _updateTotalHRefCount(-1);
+        hrefcount--;
+        _updateTotalHRefCount(-1);
+    }
 
     if(owner)
         hrefList.remove(owner);
@@ -369,7 +395,6 @@ bool sp_object_compare_position_bool(SPObject const *first, SPObject const *seco
     return sp_object_compare_position(first,second)<0;
 }
 
-
 SPObject *SPObject::appendChildRepr(Inkscape::XML::Node *repr) {
     if ( !cloned ) {
         getRepr()->appendChild(repr);
@@ -401,6 +426,18 @@ std::vector<SPObject*> SPObject::childList(bool add_ref, Action) {
         l.push_back(&child);
     }
     return l;
+}
+
+std::vector<SPObject*> SPObject::ancestorList(bool root_to_tip)
+{
+    std::vector<SPObject *> ancestors;
+    for (SPObject::ParentIterator iter=parent ; iter ; ++iter) {
+        ancestors.push_back(iter);
+    }
+    if (root_to_tip) {
+        std::reverse(ancestors.begin(), ancestors.end());
+    }
+    return ancestors;
 }
 
 gchar const *SPObject::label() const {
@@ -439,6 +476,8 @@ void SPObject::requestOrphanCollection() {
         // leave it
     } else if (dynamic_cast<SPScript *>(this)) {
         // leave it
+    } else if (dynamic_cast<SPFont*>(this)) {
+        // leave it
     } else if ((! prefs->getBool("/options/cleanupswatches/value", false)) && SP_IS_PAINT_SERVER(this) && static_cast<SPPaintServer*>(this)->isSwatch() ) {
         // leave it
     } else if (IS_COLORPROFILE(this)) {
@@ -472,8 +511,8 @@ void SPObject::_sendDeleteSignalRecursive() {
 void SPObject::deleteObject(bool propagate, bool propagate_descendants)
 {
     sp_object_ref(this, nullptr);
-    if ( SP_IS_LPE_ITEM(this) && SP_LPE_ITEM(this)->hasPathEffect()) {
-        SP_LPE_ITEM(this)->removeAllPathEffects(false);
+    if (SP_IS_LPE_ITEM(this)) {
+        SP_LPE_ITEM(this)->removeAllPathEffects(false, propagate_descendants);
     }
     if (propagate) {
         _delete_signal.emit(this);
@@ -495,18 +534,62 @@ void SPObject::deleteObject(bool propagate, bool propagate_descendants)
 
 void SPObject::cropToObject(SPObject *except)
 {
-    std::vector<SPObject*> toDelete;
-    for (auto& child: children) {
+    std::vector<SPObject *> toDelete;
+    for (auto &child : children) {
         if (SP_IS_ITEM(&child)) {
             if (child.isAncestorOf(except)) {
                 child.cropToObject(except);
-            } else if(&child != except) {
+            } else if (&child != except) {
                 sp_object_ref(&child, nullptr);
                 toDelete.push_back(&child);
             }
         }
     }
-    for (auto & i : toDelete) {
+    for (auto &i : toDelete) {
+        i->deleteObject(true, true);
+        sp_object_unref(i, nullptr);
+    }
+}
+
+/**
+ * Removes objects which are not related to given list of objects.
+ *
+ * Use Case: Group[MyRect1 , MyRect2] , MyRect3
+ * List Provided: MyRect1, MyRect3
+ * Output doc: Group[MyRect1], MyRect3
+ * List Provided: MyRect1, Group
+ * Output doc: Group[MyRect1, MyRect2] (notice MyRect2 is not deleted as it is related to Group)
+ */
+void SPObject::cropToObjects(std::vector<SPObject *> except_objects)
+{
+    if (except_objects.empty()) {
+        return;
+    }
+    std::vector<SPObject *> toDelete;
+    for (auto &child : children) {
+        if (SP_IS_ITEM(&child)) {
+            std::vector<SPObject *> except_in_child;
+            bool child_delete_flag = true;
+            for (auto except : except_objects) {
+                if (&child == except) {
+                    child_delete_flag = false;
+                    except_in_child.clear();
+                    break;
+                }
+                if (child.isAncestorOf(except)) {
+                    except_in_child.push_back(except);
+                    child_delete_flag = false;
+                }
+            }
+            if (child_delete_flag) {
+                sp_object_ref(&child, nullptr);
+                toDelete.push_back(&child);
+            } else {
+                child.cropToObjects(except_in_child);
+            }
+        }
+    }
+    for (auto &i : toDelete) {
         i->deleteObject(true, true);
         sp_object_unref(i, nullptr);
     }
@@ -591,7 +674,7 @@ SPObject *SPObject::get_child_by_repr(Inkscape::XML::Node *repr)
  * until it finds a child SPObject node.
  *
  * @param obj Parent object
- * @param ref Refernece node, may be NULL
+ * @param ref Reference node, may be NULL
  * @return Child, or NULL if not found
  */
 static SPObject *get_closest_child_by_repr(SPObject &obj, Inkscape::XML::Node *ref)
@@ -748,18 +831,13 @@ void SPObject::invoke_build(SPDocument *document, Inkscape::XML::Node *repr, uns
             /* If we are not cloned, and not seeking, force unique id */
             gchar const *id = this->repr->attribute("id");
             if (!document->isSeeking()) {
-                {
-                    gchar *realid = sp_object_get_unique_id(this, id);
-                    g_assert(realid != nullptr);
-
-                    this->document->bindObjectToId(realid, this);
-                    SPObjectImpl::setId(this, realid);
-                    g_free(realid);
-                }
+                auto realid = generate_unique_id(id);
+                this->document->bindObjectToId(realid.c_str(), this);
+                SPObjectImpl::setId(this, realid.c_str());
 
                 /* Redefine ID, if required */
-                if ((id == nullptr) || (std::strcmp(id, this->getId()) != 0)) {
-                    this->repr->setAttribute("id", this->getId());
+                if (!id || std::strcmp(id, getId()) != 0) {
+                    this->repr->setAttribute("id", getId());
                 }
             } else if (id) {
                 // bind if id, but no conflict -- otherwise, we can expect
@@ -785,8 +863,7 @@ void SPObject::invoke_build(SPDocument *document, Inkscape::XML::Node *repr, uns
 
 int SPObject::getIntAttribute(char const *key, int def)
 {
-    sp_repr_get_int(getRepr(),key,&def);
-    return def;
+    return getRepr()->getAttributeInt(key, def);
 }
 
 unsigned SPObject::getPosition(){
@@ -883,21 +960,21 @@ SPObject* SPObject::getNext()
 
 void SPObject::repr_child_added(Inkscape::XML::Node * /*repr*/, Inkscape::XML::Node *child, Inkscape::XML::Node *ref, gpointer data)
 {
-    SPObject *object = SP_OBJECT(data);
+    auto object = static_cast<SPObject *>(data);
 
     object->child_added(child, ref);
 }
 
 void SPObject::repr_child_removed(Inkscape::XML::Node * /*repr*/, Inkscape::XML::Node *child, Inkscape::XML::Node * /*ref*/, gpointer data)
 {
-    SPObject *object = SP_OBJECT(data);
+    auto object = static_cast<SPObject *>(data);
 
     object->remove_child(child);
 }
 
 void SPObject::repr_order_changed(Inkscape::XML::Node * /*repr*/, Inkscape::XML::Node *child, Inkscape::XML::Node *old, Inkscape::XML::Node *newer, gpointer data)
 {
-    SPObject *object = SP_OBJECT(data);
+    auto object = static_cast<SPObject *>(data);
 
     object->order_changed(child, old, newer);
 }
@@ -906,7 +983,7 @@ void SPObject::set(SPAttr key, gchar const* value) {
 
 #ifdef OBJECT_TRACE
     std::stringstream temp;
-    temp << "SPObject::set: " << key  << " " << (value?value:"null");
+    temp << "SPObject::set: " << sp_attribute_name(key)  << " " << (value?value:"null");
     objectTrace( temp.str() );
 #endif
 
@@ -933,9 +1010,8 @@ void SPObject::set(SPAttr key, gchar const* value) {
                     if (!document->isSeeking()) {
                         sp_object_ref(conflict, nullptr);
                         // give the conflicting object a new ID
-                        gchar *new_conflict_id = sp_object_get_unique_id(conflict, nullptr);
+                        auto new_conflict_id = conflict->generate_unique_id();
                         conflict->setAttribute("id", new_conflict_id);
-                        g_free(new_conflict_id);
                         sp_object_unref(conflict, nullptr);
                     } else {
                         new_id = nullptr;
@@ -1058,7 +1134,7 @@ void SPObject::readAttr(gchar const *key)
 
 void SPObject::repr_attr_changed(Inkscape::XML::Node * /*repr*/, gchar const *key, gchar const * /*oldval*/, gchar const * /*newval*/, bool is_interactive, gpointer data)
 {
-    SPObject *object = SP_OBJECT(data);
+    auto object = static_cast<SPObject *>(data);
 
     object->readAttr(key);
 
@@ -1071,7 +1147,7 @@ void SPObject::repr_attr_changed(Inkscape::XML::Node * /*repr*/, gchar const *ke
 
 void SPObject::repr_content_changed(Inkscape::XML::Node * /*repr*/, gchar const * /*oldcontent*/, gchar const * /*newcontent*/, gpointer data)
 {
-    SPObject *object = SP_OBJECT(data);
+    auto object = static_cast<SPObject *>(data);
 
     object->read_content();
 }
@@ -1120,8 +1196,7 @@ Inkscape::XML::Node* SPObject::write(Inkscape::XML::Document *doc, Inkscape::XML
 
         if (style) {
             // Write if property set by style attribute in this object
-            Glib::ustring s =
-                style->write(SPStyleSrc::STYLE_PROP);
+            Glib::ustring style_prop = style->write(SPStyleSrc::STYLE_PROP);
 
             // Write style attributes (SPStyleSrc::ATTRIBUTE) back to xml object
             bool any_written = false;
@@ -1146,10 +1221,10 @@ Inkscape::XML::Node* SPObject::write(Inkscape::XML::Document *doc, Inkscape::XML
             if( prefs->getBool("/options/svgoutput/check_on_editing") ) {
 
                 unsigned int flags = sp_attribute_clean_get_prefs();
-                Glib::ustring s_cleaned = sp_attribute_clean_style( repr, s.c_str(), flags ); 
+                style_prop = sp_attribute_clean_style(repr, style_prop.c_str(), flags);
             }
 
-            repr->setAttributeOrRemoveIfEmpty("style", s);
+            repr->setAttributeOrRemoveIfEmpty("style", style_prop);
         } else {
             /** \todo I'm not sure what to do in this case.  Bug #1165868
              * suggests that it can arise, but the submitter doesn't know
@@ -1399,26 +1474,18 @@ void SPObject::emitModified(unsigned int flags)
 #endif
 }
 
-gchar const *SPObject::getTagName(SPException *ex) const
+gchar const *SPObject::getTagName() const
 {
     g_assert(repr != nullptr);
-    /* If exception is not clear, return */
-    if (!SP_EXCEPTION_IS_OK(ex)) {
-        return nullptr;
-    }
 
     /// \todo fixme: Exception if object is NULL? */
     //XML Tree being used here.
     return getRepr()->name();
 }
 
-gchar const *SPObject::getAttribute(gchar const *key, SPException *ex) const
+gchar const *SPObject::getAttribute(gchar const *key) const
 {
     g_assert(this->repr != nullptr);
-    /* If exception is not clear, return */
-    if (!SP_EXCEPTION_IS_OK(ex)) {
-        return nullptr;
-    }
 
     /// \todo fixme: Exception if object is NULL? */
     //XML Tree being used here.
@@ -1426,23 +1493,23 @@ gchar const *SPObject::getAttribute(gchar const *key, SPException *ex) const
 }
 
 void SPObject::setAttribute(Inkscape::Util::const_char_ptr key,
-                            Inkscape::Util::const_char_ptr value, SPException *ex)
+                            Inkscape::Util::const_char_ptr value)
 {
     g_assert(this->repr != nullptr);
-    /* If exception is not clear, return */
-    g_return_if_fail(SP_EXCEPTION_IS_OK(ex));
 
     /// \todo fixme: Exception if object is NULL? */
     //XML Tree being used here.
     getRepr()->setAttribute(key, value);
 }
 
+void SPObject::setAttributeDouble(Inkscape::Util::const_char_ptr key, double value) {
+    Inkscape::CSSOStringStream os;
+    os << value;
+    setAttribute(key, os.str());
+}
 
-void SPObject::removeAttribute(gchar const *key, SPException *ex)
+void SPObject::removeAttribute(gchar const *key)
 {
-    /* If exception is not clear, return */
-    g_return_if_fail(SP_EXCEPTION_IS_OK(ex));
-
     /// \todo fixme: Exception if object is NULL? */
     //XML Tree being used here.
     getRepr()->removeAttribute(key);
@@ -1451,46 +1518,30 @@ void SPObject::removeAttribute(gchar const *key, SPException *ex)
 bool SPObject::storeAsDouble( gchar const *key, double *val ) const
 {
     g_assert(this->getRepr()!= nullptr);
-    return sp_repr_get_double(((Inkscape::XML::Node *)(this->getRepr())),key,val);
+    double nan = std::numeric_limits<double>::quiet_NaN();
+    double temp_val = ((Inkscape::XML::Node *)(this->getRepr()))->getAttributeDouble(key, nan);
+    if (std::isnan(temp_val)) {
+        return false;
+    }
+    *val = temp_val;
+    return true;
 }
 
-/** Helper */
-gchar *
-sp_object_get_unique_id(SPObject    *object,
-                        gchar const *id)
+std::string SPObject::generate_unique_id(char const *default_id) const
 {
-    static unsigned long count = 0;
-
-    g_assert(SP_IS_OBJECT(object));
-
-    count++;
+    if (default_id && !document->getObjectById(default_id)) {
+        return default_id;
+    }
 
     //XML Tree being used here.
-    gchar const *name = object->getRepr()->name();
-    g_assert(name != nullptr);
+    auto name = repr->name();
+    g_assert(name);
 
-    gchar const *local = std::strchr(name, ':');
-    if (local) {
+    if (auto local = std::strchr(name, ':')) {
         name = local + 1;
     }
 
-    if (id != nullptr) {
-        if (object->document->getObjectById(id) == nullptr) {
-            return g_strdup(id);
-        }
-    }
-
-    size_t const name_len = std::strlen(name);
-    size_t const buflen = name_len + (sizeof(count) * 10 / 4) + 1;
-    gchar *const buf = (gchar *) g_malloc(buflen);
-    std::memcpy(buf, name, name_len);
-    gchar *const count_buf = buf + name_len;
-    size_t const count_buflen = buflen - name_len;
-    do {
-        ++count;
-        g_snprintf(count_buf, count_buflen, "%lu", count);
-    } while ( object->document->getObjectById(buf) != nullptr );
-    return buf;
+    return document->generate_unique_id(name);
 }
 
 void SPObject::_requireSVGVersion(Inkscape::Version version) {
@@ -1649,6 +1700,42 @@ Glib::ustring SPObject::textualContent() const
         }
     }
     return text;
+}
+
+Glib::ustring SPObject::getExportFilename() const
+{
+    if (auto filename = repr->attribute("inkscape:export-filename")) {
+        return Glib::ustring(filename);
+    }
+    return "";
+}
+
+void SPObject::setExportFilename(Glib::ustring filename)
+{
+    // Is this svg has been saved before.
+    const char *doc_filename = document->getDocumentFilename();
+    std::string base = Glib::path_get_dirname(doc_filename ? doc_filename : filename);
+
+    filename = Inkscape::convertPathToRelative(filename, base);
+    repr->setAttributeOrRemoveIfEmpty("inkscape:export-filename", filename.c_str());
+}
+
+Geom::Point SPObject::getExportDpi() const
+{
+    return Geom::Point(
+        repr->getAttributeDouble("inkscape:export-xdpi", 0.0),
+        repr->getAttributeDouble("inkscape:export-ydpi", 0.0));
+}
+
+void SPObject::setExportDpi(Geom::Point dpi)
+{
+    if (!dpi.x() || !dpi.y()) {
+        repr->removeAttribute("inkscape:export-xdpi");
+        repr->removeAttribute("inkscape:export-ydpi");
+    } else {
+        repr->setAttributeSvgDouble("inkscape:export-xdpi", dpi.x());
+        repr->setAttributeSvgDouble("inkscape:export-ydpi", dpi.y());
+    }
 }
 
 // For debugging: Print SP tree structure.

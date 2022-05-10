@@ -55,7 +55,8 @@ public:
     void setCurveInsync(std::unique_ptr<SPCurve> &&);
     void setCurveBeforeLPE(SPCurve const *new_curve);
     void setCurveBeforeLPE(std::unique_ptr<SPCurve> &&);
-
+    bool checkBrokenPathEffect();
+    bool prepareShapeForLPE(SPCurve const *c);
     int hasMarkers () const;
     int numberOfMarkers (int type) const;
 
@@ -88,6 +89,7 @@ public:
     Geom::OptRect either_bbox(Geom::Affine const &transform, SPItem::BBoxType bboxtype, bool cache_is_valid,
                               Geom::OptRect bbox_cache, Geom::Affine const &transform_cache) const;
     void print(SPPrintContext* ctx) override;
+    std::optional<Geom::PathVector> documentExactBounds() const override;
 
 	Inkscape::DrawingItem* show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) override;
 	void hide(unsigned int key) override;

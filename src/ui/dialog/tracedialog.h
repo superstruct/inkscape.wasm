@@ -14,7 +14,6 @@
 #define __TRACEDIALOG_H__
 
 #include "ui/dialog/dialog-base.h"
-#include "verbs.h"
 
 namespace Inkscape {
 namespace UI {
@@ -32,7 +31,7 @@ public:
     /**
      * Constructor
      */
-    TraceDialog() : DialogBase("/dialogs/trace", SP_VERB_SELECTION_TRACE) {}
+    TraceDialog() : DialogBase("/dialogs/trace", "Trace") {}
 
 
     /**

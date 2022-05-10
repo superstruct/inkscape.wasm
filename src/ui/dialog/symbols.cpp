@@ -13,6 +13,8 @@
 # include "config.h"  // only include where actually required!
 #endif
 
+#include "symbols.h"
+
 #include <iostream>
 #include <algorithm>
 #include <locale>
@@ -25,16 +27,12 @@
 #include <glibmm/regex.h>
 #include <glibmm/stringutils.h>
 
-#include "desktop.h"
 #include "document.h"
 #include "inkscape.h"
 #include "path-prefix.h"
 #include "selection.h"
-#include "symbols.h"
-#include "verbs.h"
 
 #include "display/cairo-utils.h"
-#include "helper/action.h"
 #include "include/gtkmm_version.h"
 #include "io/resource.h"
 #include "io/sys.h"
@@ -95,14 +93,12 @@ SymbolColumns* SymbolsDialog::getColumns()
  * Constructor
  */
 SymbolsDialog::SymbolsDialog(gchar const *prefsPath)
-    : DialogBase(prefsPath, SP_VERB_DIALOG_SYMBOLS)
+    : DialogBase(prefsPath, "Symbols")
     , store(Gtk::ListStore::create(*getColumns()))
     , all_docs_processed(false)
     , icon_view(nullptr)
-    , current_desktop(nullptr)
-    , current_document(nullptr)
     , preview_document(nullptr)
-    , instanceConns()
+    , gtk_connections()
     , CURRENTDOC(_("Current document"))
     , ALLDOCS(_("All symbol sets"))
 {
@@ -124,9 +120,10 @@ SymbolsDialog::SymbolsDialog(gchar const *prefsPath)
   symbol_set->append(ALLDOCS);
   symbol_set->set_active_text(CURRENTDOC);
   symbol_set->set_hexpand();
+  gtk_connections.emplace_back(
+      symbol_set->signal_changed().connect(sigc::mem_fun(*this, &SymbolsDialog::rebuild)));
 
   table->attach(*Gtk::manage(symbol_set),1,row,1,1);
-
   ++row;
 
   /********************    Separator    *************************/
@@ -164,26 +161,32 @@ SymbolsDialog::SymbolsDialog(gchar const *prefsPath)
   // Giving the iconview a small minimum size will help users understand
   // What the dialog does.
   icon_view->set_size_request( 100, 250 );
-
+  icon_view->set_vexpand(true);
   std::vector< Gtk::TargetEntry > targets;
   targets.emplace_back( "application/x-inkscape-paste");
 
   icon_view->enable_model_drag_source (targets, Gdk::BUTTON1_MASK, Gdk::ACTION_COPY);
-  icon_view->signal_drag_data_get().connect(
-          sigc::mem_fun(*this, &SymbolsDialog::iconDragDataGet));
+  gtk_connections.emplace_back(
+      icon_view->signal_drag_data_get().connect(sigc::mem_fun(*this, &SymbolsDialog::iconDragDataGet)));
+  gtk_connections.emplace_back(
+      icon_view->signal_selection_changed().connect(sigc::mem_fun(*this, &SymbolsDialog::iconChanged)));
 
   scroller = new Gtk::ScrolledWindow();
-  scroller->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_ALWAYS);
+  scroller->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
   scroller->add(*Gtk::manage(icon_view));
   scroller->set_hexpand();
   scroller->set_vexpand();
-
+  scroller->set_overlay_scrolling(false);
+  // here we fix scoller to allow pass the scroll to parent scroll when reach upper or lower limit
+  // this must be added to al scrolleing window in dialogs. We dont do auto because dialogs can be recreated
+  // in the dialog code so think is safer call inside
+  fix_inner_scroll(scroller);
   overlay = new Gtk::Overlay();
   overlay->set_hexpand();
   overlay->set_vexpand();
   overlay->add(* scroller);
   overlay->get_style_context()->add_class("forcebright");
-  scroller->set_size_request(100, 250);
+  scroller->set_size_request(100, -1);
   table->attach(*Gtk::manage(overlay), 0, row, 2, 1);
 
   /*************************Overlays******************************/
@@ -191,26 +194,29 @@ SymbolsDialog::SymbolsDialog(gchar const *prefsPath)
   overlay_opacity->set_halign(Gtk::ALIGN_START);
   overlay_opacity->set_valign(Gtk::ALIGN_START);
   overlay_opacity->get_style_context()->add_class("rawstyle");
-
+  overlay_opacity->set_no_show_all(true);
   // No results
   overlay_icon = sp_get_icon_image("searching", Gtk::ICON_SIZE_DIALOG);
   overlay_icon->set_pixel_size(110);
   overlay_icon->set_halign(Gtk::ALIGN_CENTER);
   overlay_icon->set_valign(Gtk::ALIGN_START);
 
-  overlay_icon->set_margin_top(45);
+  overlay_icon->set_margin_top(25);
+  overlay_icon->set_no_show_all(true);
 
   overlay_title = new Gtk::Label();
   overlay_title->set_halign(Gtk::ALIGN_CENTER );
   overlay_title->set_valign(Gtk::ALIGN_START );
   overlay_title->set_justify(Gtk::JUSTIFY_CENTER);
-  overlay_title->set_margin_top(155);
+  overlay_title->set_margin_top(135);
+  overlay_title->set_no_show_all(true);
 
   overlay_desc = new Gtk::Label();
   overlay_desc->set_halign(Gtk::ALIGN_CENTER);
   overlay_desc->set_valign(Gtk::ALIGN_START);
-  overlay_desc->set_margin_top(180);
+  overlay_desc->set_margin_top(160);
   overlay_desc->set_justify(Gtk::JUSTIFY_CENTER);
+  overlay_desc->set_no_show_all(true);
 
   overlay->add_overlay(*overlay_opacity);
   overlay->add_overlay(*overlay_icon);
@@ -337,11 +343,15 @@ SymbolsDialog::SymbolsDialog(gchar const *prefsPath)
 
 SymbolsDialog::~SymbolsDialog()
 {
-  for (auto & instanceConn : instanceConns) {
-      instanceConn.disconnect();
+  for (auto &connection : gtk_connections) {
+      connection.disconnect();
   }
+  gtk_connections.clear();
   idleconn.disconnect();
-  instanceConns.clear();
+
+  Inkscape::GC::release(preview_document);
+  assert(preview_document->_anchored_refcount() == 0);
+  delete preview_document;
 }
 
 SymbolsDialog& SymbolsDialog::getInstance()
@@ -477,15 +487,16 @@ void SymbolsDialog::hideOverlay() {
 }
 
 void SymbolsDialog::insertSymbol() {
-    Inkscape::Verb *verb = Inkscape::Verb::get( SP_VERB_EDIT_SYMBOL );
-    SPAction *action = verb->get_action(Inkscape::ActionContext( (Inkscape::UI::View::View *) current_desktop) );
-    sp_action_perform (action, nullptr);
+    getDesktop()->selection->toSymbol();
 }
 
 void SymbolsDialog::revertSymbol() {
-    Inkscape::Verb *verb = Inkscape::Verb::get( SP_VERB_EDIT_UNSYMBOL );
-    SPAction *action = verb->get_action(Inkscape::ActionContext( (Inkscape::UI::View::View *) current_desktop ) );
-    sp_action_perform (action, nullptr);
+    if (auto document = getDocument()) {
+        if (auto symbol = dynamic_cast<SPSymbol*> (document->getObjectById(selectedSymbolId()))) {
+            symbol->unSymbol();
+        }
+        Inkscape::DocumentUndo::done(document, _("Group from symbol"), "");
+    }
 }
 
 void SymbolsDialog::iconDragDataGet(const Glib::RefPtr<Gdk::DragContext>& /*context*/, Gtk::SelectionData& data, guint /*info*/, guint /*time*/)
@@ -530,41 +541,16 @@ void SymbolsDialog::selectionChanged(Inkscape::Selection *selection) {
   }
 }
 
-void SymbolsDialog::documentReplaced(SPDesktop *desktop, SPDocument *document)
+void SymbolsDialog::documentReplaced()
 {
-  if (current_desktop) {
-      for (auto &conn : instanceConns) {
-          conn.disconnect();
-      }
-  }
-
-  current_desktop  = desktop;
-  current_document = document;
-
-  if (!current_desktop) {
-      return;
-  }
-
-  instanceConns.emplace_back(symbol_set->signal_changed().connect(sigc::mem_fun(*this, &SymbolsDialog::rebuild)));
-
-  instanceConns.emplace_back(
-      icon_view->signal_selection_changed().connect(sigc::mem_fun(*this, &SymbolsDialog::iconChanged)));
-
-  SPDefs *defs = current_document->getDefs();
-  instanceConns.emplace_back(defs->connectModified(sigc::mem_fun(*this, &SymbolsDialog::defsModified)));
-
-  instanceConns.emplace_back(
-      current_desktop->selection->connectChanged(sigc::mem_fun(*this, &SymbolsDialog::selectionChanged)));
-
-  instanceConns.emplace_back(
-      current_desktop->connectDocumentReplaced(sigc::mem_fun(*this, &SymbolsDialog::documentReplaced)));
-
-  if (symbol_sets[symbol_set->get_active_text()]) {
-      // Symbol set is not from Current document, no need to rebuild
-      return;
-  }
-
-  rebuild();
+    defs_modified.disconnect();
+    if (auto document = getDocument()) {
+        defs_modified = document->getDefs()->connectModified(sigc::mem_fun(*this, &SymbolsDialog::defsModified));
+        if (!symbol_sets[symbol_set->get_active_text()]) {
+            // Symbol set is from Current document, need to rebuild
+            rebuild();
+        }
+    }
 }
 
 SPDocument* SymbolsDialog::selectedSymbols() {
@@ -580,7 +566,7 @@ SPDocument* SymbolsDialog::selectedSymbols() {
     if( !symbol_document ) {
       // Symbol must be from Current Document (this method of
       // checking should be language independent).
-      symbol_document = current_document;
+      symbol_document = getDocument();
       add_symbol->set_sensitive( true );
       remove_symbol->set_sensitive( true );
     } else {
@@ -646,24 +632,20 @@ void SymbolsDialog::iconChanged() {
     SPObject* symbol = symbol_document->getObjectById(symbol_id);
 
     if( symbol ) {
-      if( symbol_document == current_document ) {
-        // Select the symbol on the canvas so it can be manipulated
-        current_desktop->selection->set( symbol, false );
-      }
       // Find style for use in <use>
       // First look for default style stored in <symbol>
       gchar const* style = symbol->getAttribute("inkscape:symbol-style");
       if( !style ) {
         // If no default style in <symbol>, look in documents.
-        if( symbol_document == current_document ) {
-          style = styleFromUse( symbol_id.c_str(), current_document );
+        if(symbol_document == getDocument()) {
+          style = styleFromUse(symbol_id.c_str(), symbol_document);
         } else {
           style = symbol_document->getReprRoot()->attribute("style");
         }
       }
 
       ClipboardManager *cm = ClipboardManager::get();
-      cm->copySymbol(symbol->getRepr(), style, symbol_document == current_document);
+      cm->copySymbol(symbol->getRepr(), style, symbol_document);
     }
   }
 }
@@ -1251,27 +1233,24 @@ SymbolsDialog::drawSymbol(SPObject *symbol)
       symbol_old->deleteObject(false);
   }
 
+  SPDocument::install_reference_document scoped(preview_document, getDocument());
+
   // First look for default style stored in <symbol>
   gchar const* style = repr->attribute("inkscape:symbol-style");
-  if( !style ) {
+  if(!style) {
     // If no default style in <symbol>, look in documents.
-    if( symbol->document == current_document ) {
+    if(symbol->document == getDocument()) {
       gchar const *id = symbol->getRepr()->attribute("id");
       style = styleFromUse( id, symbol->document );
     } else {
       style = symbol->document->getReprRoot()->attribute("style");
     }
   }
-  // Last ditch effort to provide some default styling
-  if( !style ) style = "fill:#bbbbbb;stroke:#808080";
 
   // This is for display in Symbols dialog only
   if( style ) repr->setAttribute( "style", style );
 
-  // BUG: Symbols don't work if defined outside of <defs>. Causes Inkscape
-  // crash when trying to read in such a file.
   root->appendChild(repr);
-  //defsrepr->appendChild(repr);
   Inkscape::GC::release(repr);
 
   // Uncomment this to get the preview_document documents saved (useful for debugging)
@@ -1285,8 +1264,6 @@ SymbolsDialog::drawSymbol(SPObject *symbol)
 
   // Make sure we have symbol in preview_document
   SPObject *object_temp = preview_document->getObjectById( "the_use" );
-  preview_document->getRoot()->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
-  preview_document->ensureUpToDate();
 
   SPItem *item = dynamic_cast<SPItem *>(object_temp);
   g_assert(item != nullptr);
@@ -1358,18 +1335,6 @@ SymbolsDialog::getOverlay(gint width, gint height)
   GdkPixbuf* pixbuf = ink_pixbuf_create_from_cairo_surface(surface);
   cairo_destroy (cr);
   return Glib::wrap(pixbuf);
-}
-
-void SymbolsDialog::update()
-{
-    if (!_app) {
-        std::cerr << "Find::update(): _app is null" << std::endl;
-        return;
-    }
-
-    SPDesktop *desktop = getDesktop();
-    SPDocument *document = _app->get_active_document();
-    documentReplaced(desktop, document);
 }
 
 } //namespace Dialogs

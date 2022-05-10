@@ -22,9 +22,10 @@
 #include "document.h"
 #include "inkscape-version.h"
 #include "sp-defs.h"
+#include "sp-namedview.h"
 #include "sp-root.h"
+#include "sp-use.h"
 #include "display/drawing-group.h"
-#include "svg/stringstream.h"
 #include "svg/svg.h"
 #include "xml/repr.h"
 #include "util/units.h"
@@ -86,7 +87,7 @@ void SPRoot::build(SPDocument *document, Inkscape::XML::Node *repr)
     }
 
     // clear transform, if any was read in - SVG does not allow transform= on <svg>
-    SP_ITEM(this)->transform = Geom::identity();
+    this->transform = Geom::identity();
 }
 
 void SPRoot::release()
@@ -267,7 +268,7 @@ void SPRoot::update(SPCtx *ctx, guint flags)
     }
 
     // Calculate x, y, width, height from parent/initial viewport
-    this->calcDimsFromParentViewport(ictx);
+    this->calcDimsFromParentViewport(ictx, false, cloned ? dynamic_cast<SPUse const *>(parent) : nullptr);
 
     // std::cout << "SPRoot::update: final:"
     //           << " x: " << x.computed
@@ -295,9 +296,9 @@ void SPRoot::modified(unsigned int flags)
 {
     SPGroup::modified(flags);
 
-    /* fixme: (Lauris) */
     if (!this->parent && (flags & SP_OBJECT_VIEWPORT_MODIFIED_FLAG)) {
-        this->document->emitResizedSignal(this->width.computed, this->height.computed);
+        // Size of viewport has changed.
+        document->getNamedView()->updateViewPort();
     }
 }
 
@@ -321,11 +322,11 @@ Inkscape::XML::Node *SPRoot::write(Inkscape::XML::Document *xml_doc, Inkscape::X
     }
 
     if (fabs(this->x.computed) > 1e-9) {
-        sp_repr_set_svg_double(repr, "x", this->x.computed);
+        repr->setAttributeSvgDouble("x", this->x.computed);
     }
 
     if (fabs(this->y.computed) > 1e-9) {
-        sp_repr_set_svg_double(repr, "y", this->y.computed);
+        repr->setAttributeSvgDouble("y", this->y.computed);
     }
 
     /* Unlike all other SPObject, here we want to preserve absolute units too (and only here,
@@ -334,13 +335,8 @@ Inkscape::XML::Node *SPRoot::write(Inkscape::XML::Document *xml_doc, Inkscape::X
     repr->setAttribute("width", sp_svg_length_write_with_units(this->width));
     repr->setAttribute("height", sp_svg_length_write_with_units(this->height));
 
-    if (this->viewBox_set) {
-        Inkscape::SVGOStringStream os;
-        os << this->viewBox.left() << " " << this->viewBox.top() << " "
-           << this->viewBox.width() << " " << this->viewBox.height();
-
-        repr->setAttribute("viewBox", os.str());
-    }
+    this->write_viewBox(repr);
+    this->write_preserveAspectRatio(repr);
 
     SPGroup::write(xml_doc, repr, flags);
 
@@ -375,6 +371,10 @@ void SPRoot::print(SPPrintContext *ctx)
     SPGroup::print(ctx);
 
     ctx->release();
+}
+
+const char *SPRoot::typeName() const {
+    return "image";
 }
 
 const char *SPRoot::displayName() const {

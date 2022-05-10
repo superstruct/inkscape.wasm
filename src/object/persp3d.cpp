@@ -13,22 +13,24 @@
  */
 
 #include "persp3d.h"
-#include "perspective-line.h"
-#include "sp-root.h"
-#include "sp-defs.h"
-#include "box3d.h"
-
-#include "attributes.h"
-#include "document-undo.h"
-#include "vanishing-point.h"
-#include "ui/tools/box3d-tool.h"
-#include "svg/stringstream.h"
-#include "xml/node-event-vector.h"
-#include "desktop.h"
 
 #include <glibmm/i18n.h>
-#include "verbs.h"
+
+
+#include "attributes.h"
+#include "box3d.h"
+#include "desktop.h"
+#include "document-undo.h"
+#include "perspective-line.h"
+#include "sp-defs.h"
+#include "sp-root.h"
+#include "vanishing-point.h"
+
+#include "svg/stringstream.h"
+#include "ui/icon-names.h"
+#include "ui/tools/box3d-tool.h"
 #include "util/units.h"
+#include "xml/node-event-vector.h"
 
 using Inkscape::DocumentUndo;
 
@@ -175,10 +177,14 @@ void Persp3D::set(SPAttr key, gchar const *value) {
         }
     }
 
-    // FIXME: Is this the right place for resetting the draggers?
-    Inkscape::UI::Tools::ToolBase *ec = INKSCAPE.active_event_context();
-    if (SP_IS_BOX3D_CONTEXT(ec)) {
-        Inkscape::UI::Tools::Box3dTool *bc = SP_BOX3D_CONTEXT(ec);
+    // FIXME: Is this the right place for resetting the draggers? PROBABLY NOT!
+    if (!SP_ACTIVE_DESKTOP) {
+        // Maybe in commandline mode.
+        return;
+    }
+
+    auto ec = Inkscape::Application::instance().active_desktop()->getEventContext();
+    if (auto bc = dynamic_cast<Inkscape::UI::Tools::Box3dTool*>(ec)) {
         bc->_vpdrag->updateDraggers();
         bc->_vpdrag->updateLines();
         bc->_vpdrag->updateBoxHandles();
@@ -346,8 +352,7 @@ Persp3D::toggle_VP (Proj::Axis axis, bool set_undo) {
     this->update_box_reprs();
     this->updateRepr(SP_OBJECT_WRITE_EXT);
     if (set_undo) {
-        DocumentUndo::done(SP_ACTIVE_DESKTOP->getDocument(), SP_VERB_CONTEXT_3DBOX,
-                           _("Toggle vanishing point"));
+        DocumentUndo::done(SP_ACTIVE_DESKTOP->getDocument(), _("Toggle vanishing point"), INKSCAPE_ICON("draw-cuboid"));
     }
 }
 
@@ -357,8 +362,7 @@ Persp3D::toggle_VPs (std::list<Persp3D *> list, Proj::Axis axis) {
     for (Persp3D *persp : list) {
         persp->toggle_VP(axis, false);
     }
-    DocumentUndo::done(SP_ACTIVE_DESKTOP->getDocument(), SP_VERB_CONTEXT_3DBOX,
-                       _("Toggle multiple vanishing points"));
+    DocumentUndo::done(SP_ACTIVE_DESKTOP->getDocument(), _("Toggle multiple vanishing points"), INKSCAPE_ICON("draw-cuboid"));
 }
 
 void
@@ -443,7 +447,7 @@ void
 Persp3D::update_box_reprs () {
     Persp3DImpl *persp_impl = this->perspective_impl;
 
-    if (persp_impl->boxes.empty())
+    if (!persp_impl || persp_impl->boxes.empty())
         return;
     for (auto & boxe : persp_impl->boxes) {
         boxe->updateRepr(SP_OBJECT_WRITE_EXT);
@@ -455,7 +459,7 @@ void
 Persp3D::update_z_orders () {
     Persp3DImpl *persp_impl = this->perspective_impl;
 
-    if (persp_impl->boxes.empty())
+    if (!persp_impl || persp_impl->boxes.empty())
         return;
     for (auto & boxe : persp_impl->boxes) {
         boxe->set_z_orders();

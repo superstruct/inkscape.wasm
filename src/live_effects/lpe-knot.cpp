@@ -23,7 +23,6 @@
 #include "lpe-knot.h"
 
 // for change crossing undo
-#include "verbs.h"
 #include "document.h"
 #include "document-undo.h"
 
@@ -36,6 +35,7 @@
 #include "object/sp-path.h"
 #include "object/sp-shape.h"
 
+#include "ui/icon-names.h"
 #include "ui/knot/knot-holder.h"
 #include "ui/knot/knot-holder-entity.h"
 
@@ -553,8 +553,10 @@ LPEKnot::doEffect_path (Geom::PathVector const &path_in)
 //recursively collect gpaths and stroke widths (stolen from "sp-lpe_item.cpp").
 static void
 collectPathsAndWidths (SPLPEItem const *lpeitem, Geom::PathVector &paths, std::vector<double> &stroke_widths){
-    if (SP_IS_GROUP(lpeitem)) {
-    	std::vector<SPItem*> item_list = sp_item_group_item_list(SP_GROUP(lpeitem));
+    auto lpeitem_mutable = const_cast<SPLPEItem *>(lpeitem);
+
+    if (auto group = dynamic_cast<SPGroup *>(lpeitem_mutable)) {
+    	std::vector<SPItem*> item_list = sp_item_group_item_list(group);
         for (auto subitem : item_list) {
             if (SP_IS_LPE_ITEM(subitem)) {
                 collectPathsAndWidths(SP_LPE_ITEM(subitem), paths, stroke_widths);
@@ -711,8 +713,7 @@ KnotHolderEntityCrossingSwitcher::knot_click(guint state)
             //std::cout<<"crossing set to"<<lpe->crossing_points[s].sign<<".\n";
         }
         lpe->crossing_points_vector.param_set_and_write_new_value(lpe->crossing_points.to_vector());
-        DocumentUndo::done(lpe->getSPDoc(), SP_VERB_DIALOG_LIVE_PATH_EFFECT, /// @todo Is this the right verb?
-                           _("Change knot crossing"));
+        DocumentUndo::done(lpe->getSPDoc(), _("Change knot crossing"), INKSCAPE_ICON("dialog-path-effects"));
 
         // FIXME: this should not directly ask for updating the item. It should write to SVG, which triggers updating.
 //        sp_lpe_item_update_patheffect (SP_LPE_ITEM(item), false, true);

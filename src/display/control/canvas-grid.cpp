@@ -33,7 +33,6 @@
 #include "document.h"
 #include "inkscape.h"
 #include "preferences.h"
-#include "verbs.h"
 
 #include "display/cairo-utils.h"
 
@@ -46,6 +45,7 @@
 #include "svg/stringstream.h"
 #include "svg/svg-color.h"
 
+#include "ui/icon-names.h"
 #include "ui/widget/canvas.h"
 
 #include "util/units.h"
@@ -94,6 +94,10 @@ CanvasGrid::~CanvasGrid()
 {
     if (repr) {
         repr->removeListenerByData (this);
+    }
+
+    if (_rcb_enabled) {
+        _rcb_enabled->remove_destroy_notify_callback(this);
     }
 
     for (auto grid : canvas_item_grids) {
@@ -177,7 +181,7 @@ CanvasGrid::writeNewGridToRepr(Inkscape::XML::Node * repr, SPDocument * doc, Gri
     repr->appendChild(newnode);
     Inkscape::GC::release(newnode);
 
-    DocumentUndo::done(doc, SP_VERB_DIALOG_DOCPROPERTIES, _("Create new grid"));
+    DocumentUndo::done(doc, _("Create new grid"), INKSCAPE_ICON("document-properties"));
 }
 
 /*
@@ -255,6 +259,8 @@ CanvasGrid::newWidget()
             _("_Enabled"),
             _("Makes the grid available for working with on the canvas."),
             "enabled", _wr, false, repr, doc) );
+    // _rcb_enabled serves as a canary that tells us that the widgets have been destroyed
+    _rcb_enabled->add_destroy_notify_callback(this, &CanvasGrid::notifyWidgetsDestroyed);
 
     _rcb_snap_visible_only = Gtk::manage( new Inkscape::UI::Widget::RegisteredCheckButton(
             _("Snap to visible _grid lines only"),
@@ -269,7 +275,7 @@ CanvasGrid::newWidget()
     _as_alignment = Gtk::manage( new Inkscape::UI::Widget::AlignmentSelector() );
     _as_alignment->on_alignmentClicked().connect(sigc::mem_fun(*this, &CanvasGrid::align_clicked));
 
-    Gtk::Box *left = new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4);
+    Gtk::Box *left = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4));
     left->pack_start(*_rcb_enabled, false, false);
     left->pack_start(*_rcb_visible, false, false);
     left->pack_start(*_rcb_snap_visible_only, false, false);
@@ -288,7 +294,7 @@ CanvasGrid::newWidget()
     auto right = newSpecificWidget();
     right->set_hexpand(false);
 
-    Gtk::Box *inner = new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4);
+    Gtk::Box *inner = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4));
     inner->pack_start(*left, true, true);
     inner->pack_start(*right, false, false);
     vbox->pack_start(*inner, false, false);
@@ -312,6 +318,22 @@ CanvasGrid::newWidget()
     }
     _wr.setUpdating (false);
     return dynamic_cast<Gtk::Widget *> (vbox);
+}
+
+/**
+ * @brief Zeroes out our pointers to the widgets when the widgets are destroyed
+ * @param data - a pointer to the CanvasGrid object holding the widget pointers
+ * @return always returns nullptr
+ */
+void *CanvasGrid::notifyWidgetsDestroyed(void *data)
+{
+    CanvasGrid *obj = (CanvasGrid *)(data);
+    obj->_rcb_enabled = nullptr;
+    obj->_rcb_snap_visible_only = nullptr;
+    obj->_rcb_visible = nullptr;
+    obj->_rcb_dotted = nullptr;
+    obj->_as_alignment = nullptr;
+    return nullptr;
 }
 
 void
@@ -679,7 +701,7 @@ CanvasXYGrid::newSpecificWidget()
     _rsu_sx->setProgrammatically = false;
     _rsu_sy->setProgrammatically = false;
 
-    Gtk::Box *column = new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4);
+    Gtk::Box *column = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4));
     column->pack_start(*_rumg, true, false);
     column->pack_start(*_rsu_ox, true, false);
     column->pack_start(*_rsu_oy, true, false);
@@ -842,7 +864,7 @@ CanvasXYGrid::Render (Inkscape::CanvasItemBuffer *buf)
 
     bool xrayactive = prefs->getBool("/desktop/xrayactive", false);
     if (xrayactive) {
-        guint32 bg = namedview->pagecolor;
+        guint32 bg = 0xffffffff;
         _color = SP_RGBA32_F_COMPOSE(
                 CLAMP(((1 - SP_RGBA32_A_F(_color)) * SP_RGBA32_R_F(bg)) + (SP_RGBA32_A_F(_color) * SP_RGBA32_R_F(_color)), 0.0, 1.0),
                 CLAMP(((1 - SP_RGBA32_A_F(_color)) * SP_RGBA32_G_F(bg)) + (SP_RGBA32_A_F(_color) * SP_RGBA32_G_F(_color)), 0.0, 1.0),

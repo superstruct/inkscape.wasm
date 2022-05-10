@@ -1,52 +1,53 @@
 #!/usr/bin/env bash
+#
+# SPDX-FileCopyrightText: 2021 René de Hesselle <dehesselle@web.de>
+#
 # SPDX-License-Identifier: GPL-2.0-or-later
-# This file is part of the build pipeline for Inkscape on macOS.
 
 ### description ################################################################
 
-# Build a working version of Inkscape and install it into our tree (install
-# prefix is VER_DIR). Also patch Inkscape's main binary and library as we do
-# not have a valid @rpath at this point.
+# Build and install Inkscape. For non-CI builds, this will build Inkscape
+# master branch. Installation prefix is VER_DIR.
 
-### includes ###################################################################
+### shellcheck #################################################################
 
-# shellcheck disable=SC1090 # can't point to a single source here
-for script in "$(dirname "${BASH_SOURCE[0]}")"/0??-*.sh; do
-  source "$script";
-done
+# Nothing here.
 
-### settings ###################################################################
+### dependencies ###############################################################
 
-# shellcheck disable=SC2034 # this is from ansi_.sh
-ANSI_TERM_ONLY=false   # use ANSI control characters even if not in terminal
+source "$(dirname "${BASH_SOURCE[0]}")"/jhb/etc/jhb.conf.sh
+source "$(dirname "${BASH_SOURCE[0]}")"/src/ink.sh
 
-error_trace_enable
+bash_d_include error
+bash_d_include lib
+
+### variables ##################################################################
+
+# Nothing here.
+
+### functions ##################################################################
+
+# Nothing here.
 
 ### main #######################################################################
 
-#-------------------------------------------------------- (re-) configure ccache
+error_trace_enable
 
-# This is required when using the precompiled toolset.
+#----------------------------------------------------------- (re-) configure jhb
 
-ccache_configure
+# Rerun configuration to adapt to the current system. This will
+#   - allow Inkscape to be build against a different SDK than the toolset has
+#     been built with
+#   - setup ccache
 
-#------------------------------------------------------- (re-) configure JHBuild
-
-# This allows compiling Inkscape with a different setup than the toolset.
-
-jhbuild_configure
+jhb configure
 
 #---------------------------------------------------------------- build Inkscape
 
 if ! $CI_GITLAB; then     # not running GitLab CI
 
-  if [ -d "$INK_DIR"/.git ]; then   # Already cloned?
-    # Special treatment 1/2 for local builds: Leave it up to the
-    # user if they need a fresh clone. This way we enable makeing changes
-    # to the code and running the build again.
-    echo_w "using existing repository in $INK_DIR"
-    echo_w "Do 'rm -rf $INK_DIR' if you want a fresh clone."
-    sleep 5
+  if [ -d "$INK_DIR" ]; then   # Sourcecode directory already there?
+    echo_i "using existing source $INK_DIR"
   else
     git clone \
       --branch "$INK_BRANCH" \
@@ -56,16 +57,15 @@ if ! $CI_GITLAB; then     # not running GitLab CI
       "$INK_URL" "$INK_DIR"
   fi
 
-  if ! $CI && [ -d "$INK_BLD_DIR" ]; then   # Running locally and build exists?
-    # Special treatment 2/2 for local builds: remove the build directory
-    # to ensure clean builds.
+  # Remove files from a previous build if they exist. This is to ensure clean
+  # builds when running locally or on non-ephemeral runners.
+  if [ -d "$INK_BLD_DIR" ]; then
     rm -rf "$INK_BLD_DIR"
   fi
 fi
 
 mkdir -p "$INK_BLD_DIR"
-# shellcheck disable=SC2164 # we have error trapping
-cd "$INK_BLD_DIR"
+cd "$INK_BLD_DIR" || exit 1
 
 cmake \
   -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
@@ -75,36 +75,14 @@ cmake \
   -GNinja \
   "$INK_DIR"
 
-ninja_run
-ninja_run install
-ninja_run tests
+ninja
+ninja install
 
-#--------------------------------------------- make library link paths canonical
+#----------------------------------- make libraries work for unpackaged Inkscape
 
-# Most libraries are linked to with their fully qualified paths. Some of them
-# have been linked to using '@rpath' which does not work out of the box. Since
-# we want Inkscape to work in unpackaged form as well, we adjust all offending
-# paths to use qualified paths.
-#
-# example 'ldd /Users/Shared/work/0.47/lib/inkscape/libinkscape_base.dylib':
-#
-#   /Users/Shared/work/0.47/lib/inkscape/libinkscape_base.dylib:
-#     @rpath/libinkscape_base.dylib (compatibility version 0.0.0, ...     <- fix
-#     @rpath/libboost_filesystem.dylib (compatibility version 0.0....     <- fix
-#     @rpath/lib2geom.1.1.0.dylib (compatibility version 1.1.0, cu...     <- fix
-#     /Users/Shared/work/0.47/lib/libharfbuzz.0.dylib (compatibili...     <- ok
-#     /Users/Shared/work/0.47/lib/libpangocairo-1.0.0.dylib (compa...     <- ok
-#     /Users/Shared/work/0.47/lib/libcairo.2.dylib (compatibility ...     <- ok
-#     ...
+# Most libraries are linked to with their fully qualified paths, a few have been
+# linked to using '@rpath'. The Inkscape binary only provides an LC_RPATH
+# setting for its custom library path 'lib/inkscape' at this point, so we need
+# to add the common library path 'lib'.
 
-for binary in $BIN_DIR/inkscape \
-              $LIB_DIR/inkscape/libinkscape_base.dylib; do
-  for lib in $(otool -L "$binary" |
-               grep "@rpath/" |
-               awk '{ print $1 }'); do
-    # Note that this here is the reason we require GNU's 'find', as the macOS
-    # one doesn't pick up the files from bottom layer of our union mount.
-    lib_canonical=$(find "$LIB_DIR" -maxdepth 2 -name "$(basename "$lib")")
-    lib_change_path "$lib_canonical" "$binary"
-  done
-done
+lib_add_rpath @loader_path/../lib "$BIN_DIR"/inkscape

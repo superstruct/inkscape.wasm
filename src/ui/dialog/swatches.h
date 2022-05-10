@@ -22,7 +22,9 @@ namespace Gtk {
 namespace Inkscape {
 namespace UI {
 
-class PreviewHolder;
+namespace Widget {
+    class ColorPalette;
+}
 
 namespace Dialog {
 
@@ -44,17 +46,14 @@ public:
     SwatchesPanel(gchar const* prefsPath = "/dialogs/swatches");
     ~SwatchesPanel() override;
 
+    void updatePalettes();
+    void documentReplaced() override;
     static SwatchesPanel& getInstance();
-
-    void update() override;
-    virtual void _setDocument( SPDocument *document );
-
     virtual int getSelectedIndex() {return _currentIndex;} // temporary
 
 protected:
     static void handleGradientsChange(SPDocument *document);
 
-    virtual void _updateFromSelection();
     virtual void _rebuild();
 
     virtual std::vector<SwatchPage*> _getSwatchSets() const;
@@ -65,15 +64,16 @@ private:
 
     void _build_menu();
 
+    void selectionChanged(Selection *selection) override;
+    void selectionModified(Selection *selection, guint flags) override;
+    static void _rebuildDocumentSwatch(SwatchPage *docPalette, SPDocument *document);
     static void _trackDocument( SwatchesPanel *panel, SPDocument *document );
     static void handleDefsModified(SPDocument *document);
 
-    PreviewHolder* _holder;
-    ColorItem* _clear;
-    ColorItem* _remove;
+    std::unique_ptr<ColorItem> _clear;
+    std::unique_ptr<ColorItem> _remove;
     int _currentIndex;
-    SPDesktop*  _currentDesktop;
-    SPDocument* _currentDocument;
+    Inkscape::UI::Widget::ColorPalette* _palette;
 
     void _regItem(Gtk::MenuItem* item, int id);
 
@@ -82,8 +82,6 @@ private:
     void _wrapToggled(Gtk::CheckMenuItem *toggler);
 
     Gtk::Menu       *_menu;
-
-    std::vector<sigc::connection> _desktopConnections;
 
     friend class DocTrack;
 };

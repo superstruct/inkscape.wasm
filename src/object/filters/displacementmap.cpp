@@ -16,7 +16,6 @@
 #include "displacementmap.h"
 
 #include "attributes.h"
-#include "helper-fns.h"
 
 #include "display/nr-filter-displacement-map.h"
 #include "display/nr-filter.h"
@@ -24,6 +23,8 @@
 #include "object/sp-filter.h"
 
 #include "svg/svg.h"
+
+#include "util/numeric/converters.h"
 
 #include "xml/repr.h"
 
@@ -121,7 +122,7 @@ void SPFeDisplacementMap::set(SPAttr key, gchar const *value) {
             }
             break;
         case SPAttr::SCALE:
-            read_num = value ? helperfns_read_number(value) : 0;
+            read_num = value ? Inkscape::Util::read_number(value) : 0;
             
             if (read_num != this->scale) {
                 this->scale = read_num;
@@ -217,7 +218,7 @@ Inkscape::XML::Node* SPFeDisplacementMap::write(Inkscape::XML::Document *doc, In
         g_warning("Unable to set in2 for feDisplacementMap");
     }
 
-    sp_repr_set_svg_double(repr, "scale", this->scale);
+    repr->setAttributeSvgDouble("scale", this->scale);
     repr->setAttribute("xChannelSelector",
                        get_channelselector_name(this->xChannelSelector));
     repr->setAttribute("yChannelSelector",

@@ -13,12 +13,13 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "bluredge.h"
+
 #include <vector>
 #include "desktop.h"
 #include "document.h"
 #include "selection.h"
-#include "helper/action.h"
-#include "helper/action-context.h"
+
 #include "preferences.h"
 #include "path-chemistry.h"
 #include "object/sp-item.h"
@@ -26,8 +27,7 @@
 #include "extension/effect.h"
 #include "extension/system.h"
 
-
-#include "bluredge.h"
+#include "path/path-offset.h"
 
 namespace Inkscape {
 namespace Extension {
@@ -52,12 +52,17 @@ BlurEdge::load (Inkscape::Extension::Extension */*module*/)
     \param  desktop What should be edited.
 */
 void
-BlurEdge::effect (Inkscape::Extension::Effect *module, Inkscape::UI::View::View *desktop, Inkscape::Extension::Implementation::ImplementationDocumentCache * /*docCache*/)
+BlurEdge::effect (Inkscape::Extension::Effect *module, Inkscape::UI::View::View *view, Inkscape::Extension::Implementation::ImplementationDocumentCache * /*docCache*/)
 {
-    Inkscape::Selection * selection     = static_cast<SPDesktop *>(desktop)->selection;
+    auto desktop = dynamic_cast<SPDesktop *>(view);
+    if (!desktop) {
+        std::cerr << "BlurEdge::effect: view is not desktop!" << std::endl;
+        return;
+    }
+    Inkscape::Selection * selection     = desktop->selection;
 
-    float width = module->get_param_float("blur-width");
-    int   steps = module->get_param_int("num-steps");
+    double width = module->get_param_float("blur-width");
+    int    steps = module->get_param_int("num-steps");
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     double old_offset = prefs->getDouble("/options/defaultoffsetwidth/value", 1.0, "px");
@@ -89,15 +94,17 @@ BlurEdge::effect (Inkscape::Extension::Effect *module, Inkscape::UI::View::View 
             new_group->appendChild(new_items[i]);
             selection->add(new_items[i]);
             selection->toCurves();
+            selection->removeLPESRecursive(true);
+            selection->unlinkRecursive(true);
 
             if (offset < 0.0) {
                 /* Doing an inset here folks */
                 offset *= -1.0;
                 prefs->setDoubleUnit("/options/defaultoffsetwidth/value", offset, "px");
-                sp_action_perform(Inkscape::Verb::get(SP_VERB_SELECTION_INSET)->get_action(Inkscape::ActionContext(desktop)), nullptr);
+                sp_selected_path_inset(desktop);
             } else if (offset > 0.0) {
                 prefs->setDoubleUnit("/options/defaultoffsetwidth/value", offset, "px");
-                sp_action_perform(Inkscape::Verb::get(SP_VERB_SELECTION_OFFSET)->get_action(Inkscape::ActionContext(desktop)), nullptr);
+                sp_selected_path_offset(desktop);
             }
 
             selection->clear();

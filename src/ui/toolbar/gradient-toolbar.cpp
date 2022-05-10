@@ -26,7 +26,6 @@
 #include "gradient-drag.h"
 #include "gradient-toolbar.h"
 #include "selection.h"
-#include "verbs.h"
 
 #include "object/sp-defs.h"
 #include "object/sp-linear-gradient.h"
@@ -598,8 +597,7 @@ GradientToolbar::gradient_changed(int active)
 
         gr_apply_gradient(selection, ev ? ev->get_drag() : nullptr, gr);
 
-        DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_GRADIENT,
-                   _("Assign gradient to object"));
+        DocumentUndo::done(_desktop->getDocument(), _("Assign gradient to object"), INKSCAPE_ICON("color-gradient"));
     }
 
     blocked = false;
@@ -644,8 +642,7 @@ GradientToolbar::spread_changed(int active)
         gradient->setSpread(spread);
         gradient->updateRepr();
 
-        DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_GRADIENT,
-                   _("Set gradient repeat"));
+        DocumentUndo::done(_desktop->getDocument(), _("Set gradient repeat"), INKSCAPE_ICON("color-gradient"));
     }
 
     blocked = false;
@@ -772,11 +769,9 @@ GradientToolbar::stop_offset_adjustment_changed()
     SPStop *stop = get_selected_stop();
     if (stop) {
         stop->offset = _offset_adj->get_value();
-        sp_repr_set_css_double(stop->getRepr(), "offset", stop->offset);
+        stop->getRepr()->setAttributeCssDouble("offset", stop->offset);
 
-        DocumentUndo::maybeDone(stop->document, "gradient:stop:offset", SP_VERB_CONTEXT_GRADIENT,
-                                _("Change gradient stop offset"));
-
+        DocumentUndo::maybeDone(stop->document, "gradient:stop:offset", _("Change gradient stop offset"), INKSCAPE_ICON("color-gradient"));
     }
 
     blocked = false;
@@ -798,10 +793,8 @@ GradientToolbar::add_stop()
     }
 
     auto ev = _desktop->getEventContext();
-    auto rc = SP_GRADIENT_CONTEXT(ev);
-
-    if (rc) {
-        sp_gradient_context_add_stops_between_selected_stops(rc);
+    if (auto rc = SP_GRADIENT_CONTEXT(ev)) {
+        rc->add_stops_between_selected_stops();
     }
 }
 
@@ -872,7 +865,9 @@ GradientToolbar::check_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* ec)
         // connect to selection modified and changed signals
         _connection_changed  = selection->connectChanged(sigc::mem_fun(*this, &GradientToolbar::selection_changed));
         _connection_modified = selection->connectModified(sigc::mem_fun(*this, &GradientToolbar::selection_modified));
-        _connection_subselection_changed = desktop->connectToolSubselectionChanged(sigc::mem_fun(*this, &GradientToolbar::drag_selection_changed));
+        _connection_subselection_changed = desktop->connect_gradient_stop_selected([=](void* sender, SPStop* stop){
+            drag_selection_changed(nullptr);
+        });
 
         // Is this necessary? Couldn't hurt.
         selection_changed(selection);

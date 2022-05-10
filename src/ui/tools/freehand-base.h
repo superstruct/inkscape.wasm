@@ -15,12 +15,13 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include <memory>
+#include <optional>
+
 #include <sigc++/connection.h>
 
 #include "ui/tools/tool-base.h"
 #include "live_effects/effect-enum.h"
-
-#include <memory>
 
 class SPCurve;
 class SPCanvasItem;
@@ -32,17 +33,6 @@ namespace Inkscape {
     class Selection;
 }
 
-namespace boost {
-    template<class T>
-    class optional;
-}
-
-/* Freehand context */
-
-#define SP_DRAW_CONTEXT(obj) (dynamic_cast<Inkscape::UI::Tools::FreehandBase*>((Inkscape::UI::Tools::ToolBase*)obj))
-#define SP_IS_DRAW_CONTEXT(obj) (dynamic_cast<const Inkscape::UI::Tools::FreehandBase*>((const Inkscape::UI::Tools::ToolBase*)obj) != NULL)
-
-
 namespace Inkscape {
 namespace UI {
 namespace Tools {
@@ -51,7 +41,7 @@ enum shapeType { NONE, TRIANGLE_IN, TRIANGLE_OUT, ELLIPSE, CLIPBOARD, BEND_CLIPB
 
 class FreehandBase : public ToolBase {
 public:
-    FreehandBase(const std::string& cursor_filename);
+    FreehandBase(SPDesktop *desktop, std::string prefs_path, const std::string &cursor_filename);
     ~FreehandBase() override;
 
     Inkscape::Selection *selection;
@@ -63,7 +53,7 @@ public:
     guint32 green_color;
     guint32 highlight_color;
 
-    // Red - Last segement as it's drawn.
+    // Red - Last segment as it's drawn.
     Inkscape::CanvasItemBpath *red_bpath;
     std::unique_ptr<SPCurve> red_curve;
     std::optional<Geom::Point> red_curve_get_last_point();
@@ -75,13 +65,13 @@ public:
     // Green - New path as it's drawn.
     std::vector<Inkscape::CanvasItemBpath *> green_bpaths;
     std::unique_ptr<SPCurve> green_curve;
-    SPDrawAnchor *green_anchor;
+    std::unique_ptr<SPDrawAnchor> green_anchor;
     gboolean green_closed; // a flag meaning we hit the green anchor, so close the path on itself
 
     // White
     SPItem *white_item;
     std::list<std::unique_ptr<SPCurve>> white_curves;
-    std::vector<SPDrawAnchor*> white_anchors;
+    std::vector<std::unique_ptr<SPDrawAnchor>> white_anchors;
 
     // Temporary modified curve when start anchor
     std::unique_ptr<SPCurve> sa_overwrited;
@@ -111,9 +101,6 @@ public:
     void set(const Inkscape::Preferences::Entry& val) override;
 
 protected:
-
-    void setup() override;
-    void finish() override;
     bool root_handler(GdkEvent* event) override;
 };
 

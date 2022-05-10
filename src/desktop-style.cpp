@@ -185,13 +185,13 @@ sp_desktop_apply_css_recursive(SPObject *o, SPCSSAttr *css, bool skip_lines)
  * Apply style on selection on desktop.
  */
 
-void sp_desktop_set_style(SPDesktop *desktop, SPCSSAttr *css, bool change, bool write_current)
+void sp_desktop_set_style(SPDesktop *desktop, SPCSSAttr *css, bool change, bool write_current, bool switch_style)
 {
-    return sp_desktop_set_style(desktop->getSelection(), desktop, css, change, write_current);
+    return sp_desktop_set_style(desktop->getSelection(), desktop, css, change, write_current, switch_style);
 }
 
 void
-sp_desktop_set_style(Inkscape::ObjectSet *set, SPDesktop *desktop, SPCSSAttr *css, bool change, bool write_current)
+sp_desktop_set_style(Inkscape::ObjectSet *set, SPDesktop *desktop, SPCSSAttr *css, bool change, bool write_current, bool switch_style)
 {
     if (write_current) {
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
@@ -220,7 +220,7 @@ sp_desktop_set_style(Inkscape::ObjectSet *set, SPDesktop *desktop, SPCSSAttr *cs
         return;
 
 // 2. Emit signal... See desktop->connectSetStyle in text-tool, tweak-tool, and gradient-drag.
-    bool intercepted = desktop->_set_style_signal.emit(css);
+    bool intercepted = desktop->_set_style_signal.emit(css, switch_style);
 
 /** \todo
  * FIXME: in set_style, compensate pattern and gradient fills, stroke width,
@@ -232,7 +232,7 @@ sp_desktop_set_style(Inkscape::ObjectSet *set, SPDesktop *desktop, SPCSSAttr *cs
     if (!intercepted) {
         // If we have an event context, update its cursor (TODO: it could be neater to do this with the signal sent above, but what if the signal gets intercepted?)
         if (desktop->event_context) {
-            desktop->event_context->sp_event_context_update_cursor();
+            desktop->event_context->use_tool_cursor();
         }
 
         // Remove text attributes if not text...
@@ -449,7 +449,6 @@ sp_desktop_get_font_size_tool(SPDesktop *desktop)
 }
 
 /** Determine average stroke width, simple method */
-// see TODO in dialogs/stroke-style.cpp on how to get rid of this eventually
 gdouble
 stroke_average_width (const std::vector<SPItem*> &objects)
 {
@@ -469,7 +468,7 @@ stroke_average_width (const std::vector<SPItem*> &objects)
         double width = item->style->stroke_width.computed * i2dt.descrim();
 
         // Width becomes NaN when scaling a diagonal line to a horizontal line (lp:825840)
-        if ( std::isnan(width)) {
+        if (item->style->stroke.isNone() || std::isnan(width)) {
             ++n_notstroked;   // do not count nonstroked objects
             continue;
         } else {

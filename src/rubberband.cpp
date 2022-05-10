@@ -57,7 +57,6 @@ void Inkscape::Rubberband::start(SPDesktop *d, Geom::Point const &p)
     _points.push_back(_desktop->d2w(p));
 
     delete_canvas_items();
-    _desktop->getCanvas()->forced_redraws_start(5);
 }
 
 void Inkscape::Rubberband::stop()
@@ -69,10 +68,6 @@ void Inkscape::Rubberband::stop()
     _touchpath_curve->reset();
 
     delete_canvas_items();
-
-    if (_desktop && _desktop->getCanvas()) {
-        _desktop->getCanvas()->forced_redraws_stop();
-    }
 }
 
 void Inkscape::Rubberband::move(Geom::Point const &p)
@@ -106,8 +101,8 @@ void Inkscape::Rubberband::move(Geom::Point const &p)
             if (_rect == nullptr) {
                 _rect = new Inkscape::CanvasItemRect(_desktop->getCanvasControls());
                 _rect->set_stroke(0x808080ff);
-                _rect->set_shadow(0xffffffff, 1); // Not a shadow
-                _rect->set_dashed(true);
+                _rect->set_shadow(0xffffffff, 0); // Not a shadow
+                _rect->set_dashed(false);
                 _rect->set_inverted(true);
             }
             _rect->set_rect(Geom::Rect(_start, _end));
@@ -117,8 +112,8 @@ void Inkscape::Rubberband::move(Geom::Point const &p)
             if (_rect == nullptr) {
                 _rect = new Inkscape::CanvasItemRect(_desktop->getCanvasControls());
                 _rect->set_stroke(0xff0000ff);
-                _rect->set_shadow(0xffffffff, 1); // Not a shadow
-                _rect->set_dashed(true);
+                _rect->set_shadow(0xffffffff, 0); // Not a shadow
+                _rect->set_dashed(false);
                 _rect->set_inverted(false);
             }
             _rect->set_rect(Geom::Rect(_start, _end));

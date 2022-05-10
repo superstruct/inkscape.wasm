@@ -27,7 +27,6 @@
 #include "ui/tool/event-utils.h"
 #include "ui/tool/transform-handle-set.h"
 
-#include "ui/widget/canvas.h" // Forced redraws
 
 namespace Inkscape {
 namespace UI {
@@ -185,7 +184,7 @@ void ControlPoint::_setControlType(Inkscape::CanvasItemCtrlType type)
 
 void ControlPoint::_setAnchor(SPAnchorType anchor)
 {
-//     g_object_set(_canvas_item_ctrl, "anchor", anchor, NULL);
+//     g_object_set(_canvas_item_ctrl, "anchor", anchor, nullptr);
 }
 
 void ControlPoint::_setPixbuf(Glib::RefPtr<Gdk::Pixbuf> p)
@@ -274,11 +273,7 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
                 _drag_origin = _position;
                 transferred = grabbed(&event->motion);
                 // _drag_initiated might change during the above virtual call
-                if (!_drag_initiated) {
-                    // this guarantees smooth redraws while dragging
-                    _desktop->getCanvas()->forced_redraws_start(5);
-                    _drag_initiated = true;
-                }
+                _drag_initiated = true;
             }
 
             if (!transferred) {
@@ -305,9 +300,8 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
             // (This is needed because we might not have snapped on the latest GDK_MOTION_NOTIFY event
             // if the mouse speed was too high. This is inherent to the snap-delay mechanism.
             // We must snap at some point in time though, and this is our last chance)
-            // PS: For other contexts this is handled already in sp_event_context_item_handler or
-            // sp_event_context_root_handler
-            //if (_desktop && _desktop->event_context && _desktop->event_context->_delayed_snap_event) {
+            // PS: For other contexts this is handled already in start_item_handler or start_root_handler
+            // if (_desktop && _desktop->event_context && _desktop->event_context->_delayed_snap_event) {
             if (event_context->_delayed_snap_event) {
                 sp_event_context_snap_watchdog_callback(event_context->_delayed_snap_event);
             }
@@ -318,7 +312,6 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
 
             if (_drag_initiated) {
                 // it is the end of a drag
-                _desktop->getCanvas()->forced_redraws_stop();
                 _drag_initiated = false;
                 ungrabbed(&event->button);
                 return true;
@@ -345,9 +338,6 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
         if (_event_grab && !event->grab_broken.keyboard) {
             {
                 ungrabbed(nullptr);
-                if (_drag_initiated) {
-                    _desktop->getCanvas()->forced_redraws_stop();
-                }
             }
             _setState(STATE_NORMAL);
             _event_grab = false;
@@ -366,7 +356,7 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
             if (!_drag_initiated) break;
 
             // temporarily disable snapping - we might snap to a different place than we were initially
-            sp_event_context_discard_delayed_snap_event(event_context);
+            event_context->discard_delayed_snap_event();
             SnapPreferences &snapprefs = _desktop->namedview->snap_manager.snapprefs;
             bool snap_save = snapprefs.getSnapEnabledGlobally();
             snapprefs.setSnapEnabledGlobally(false);
@@ -394,7 +384,6 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
 
             _canvas_item_ctrl->ungrab();
             _clearMouseover(); // this will also reset state to normal
-            _desktop->getCanvas()->forced_redraws_stop();
             _event_grab = false;
             _drag_initiated = false;
 
@@ -511,10 +500,7 @@ void ControlPoint::transferGrab(ControlPoint *prev_point, GdkEventMotion *event)
     prev_point->_canvas_item_ctrl->ungrab();
     _canvas_item_ctrl->grab(_grab_event_mask, nullptr); // cursor is null
 
-    if (!_drag_initiated) {
-        _desktop->getCanvas()->forced_redraws_start(5);
-        _drag_initiated = true;
-    }
+    _drag_initiated = true;
 
     prev_point->_setState(STATE_NORMAL);
     _setMouseover(this, event->state);

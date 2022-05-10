@@ -4,6 +4,7 @@
  */
 /* Authors:
  *   Valentin Ionita
+ *   Rafael Siejakowski <rs@rs-math.net>
  *
  * Copyright (C) 2019 Valentin Ionita
  *
@@ -15,6 +16,7 @@
 
 #include <glibmm/i18n.h>
 #include <gtkmm.h>
+#include <sigc++/sigc++.h>
 
 #include "display/drawing.h"
 #include "ui/dialog/dialog-base.h"
@@ -25,7 +27,49 @@ namespace Inkscape {
 namespace UI {
 namespace Dialog {
 
-class PaintServersColumns; // For Gtk::ListStore
+class PaintServersColumns : public Gtk::TreeModel::ColumnRecord
+{
+public:
+    Gtk::TreeModelColumn<Glib::ustring> id;
+    Gtk::TreeModelColumn<Glib::ustring> paint;
+    Gtk::TreeModelColumn<Glib::RefPtr<Gdk::Pixbuf>> pixbuf;
+    Gtk::TreeModelColumn<Glib::ustring> document;
+
+    PaintServersColumns()
+    {
+        add(id);
+        add(paint);
+        add(pixbuf);
+        add(document);
+    }
+};
+
+struct PaintDescription
+{
+    /** Pointer to the document from which the paint originates */
+    SPDocument *source_document = nullptr;
+
+    /** Title of the document from which the paint originates, or "Current document" */
+    Glib::ustring doc_title;
+
+    /** ID of the the paint server within the document */
+    Glib::ustring id;
+
+    /** URL of the paint within the document */
+    Glib::ustring url;
+
+    /** Bitmap preview of the paint */
+    Glib::RefPtr<Gdk::Pixbuf> bitmap;
+
+    PaintDescription(SPDocument *source_doc, Glib::ustring title, Glib::ustring const &&paint_url);
+    void write_to_iterator(Gtk::ListStore::iterator &it, PaintServersColumns const *cols) const;
+
+    /** Whether the paint with this description has a valid pixbuf preview */
+    inline bool has_preview() const { return (bool)bitmap; }
+
+    /** Two paints are considered the same if they have the same urls */
+    inline bool operator==(PaintDescription const &other) const { return url == other.url; }
+};
 
 /**
  * This dialog serves as a preview for different types of paint servers,
@@ -35,14 +79,14 @@ class PaintServersColumns; // For Gtk::ListStore
  * Patterns and hatches are loaded from the preferences paths and displayed
  * for each document, for all documents and for the current document.
  */
-
 class PaintServersDialog : public DialogBase
 {
+    using MaybeString = std::optional<Glib::ustring>;
 public:
     ~PaintServersDialog() override;
     static PaintServersDialog &getInstance() { return *new PaintServersDialog(); }
 
-    void update() override;
+    void documentReplaced() override;
 
 private:
     // No default constructor, noncopyable, nonassignable
@@ -50,28 +94,41 @@ private:
     PaintServersDialog(PaintServersDialog const &d) = delete;
     PaintServersDialog operator=(PaintServersDialog const &d) = delete;
 
-    static PaintServersColumns *getColumns();
-    void load_sources();
-    void load_document(SPDocument *document);
-    void load_current_document(SPObject *, guint);
-    Glib::RefPtr<Gdk::Pixbuf> get_pixbuf(SPDocument *, Glib::ustring, Glib::ustring *);
-    void on_target_changed();
-    void on_document_changed();
-    void on_item_activated(const Gtk::TreeModel::Path &path);
-    std::vector<SPObject *> extract_elements(SPObject *item);
+    void _addToStore(PaintDescription &paint);
+    void _buildDialogWindow(char const *const glade_file);
+    void _createPaints(std::vector<PaintDescription> &collection);
+    PaintDescription _descriptionFromIterator(Gtk::ListStore::iterator const &iter) const;
+    void _documentClosed();
+    std::tuple<MaybeString, MaybeString> _findCommonFillAndStroke(std::vector<SPObject *> const &objects) const;
+    static void _findPaints(SPObject *in, std::vector<Glib::ustring> &list);
+    void _generateBitmapPreview(PaintDescription& paint);
+    void _instantiatePaint(PaintDescription &paint);
+    void _loadFromCurrentDocument();
+    void _loadPaintsFromDocument(SPDocument *document, std::vector<PaintDescription> &output);
+    void _loadStockPaints();
+    void _regenerateAll();
+    void _unpackGroups(SPObject *parent, std::vector<SPObject *> &output) const;
+    std::vector<SPObject *> _unpackSelection(Selection *selection) const;
+    void _updateActiveItem();
+    void onPaintClicked(const Gtk::TreeModel::Path &path);
+    void onPaintSourceDocumentChanged();
+    void selectionChanged(Selection *selection) final;
 
-    SPDesktop *desktop;
-    bool target_selected;
+    bool _targetting_fill; ///< whether setting fill (true) or stroke (false)
     const Glib::ustring ALLDOCS;
     const Glib::ustring CURRENTDOC;
     std::map<Glib::ustring, Glib::RefPtr<Gtk::ListStore>> store;
     Glib::ustring current_store;
+    std::vector<std::unique_ptr<SPDocument>> _stock_documents;
     std::map<Glib::ustring, SPDocument *> document_map;
-    SPDocument *preview_document;
+    SPDocument *preview_document = nullptr;
     Inkscape::Drawing renderDrawing;
-    Gtk::ComboBoxText *dropdown;
-    Gtk::IconView *icon_view;
-    Gtk::ComboBoxText *target_dropdown;
+    Gtk::ComboBoxText *dropdown = nullptr;
+    Gtk::IconView *icon_view = nullptr;
+    PaintServersColumns const columns;
+    sigc::connection _defs_changed, _document_closed;
+    MaybeString _common_stroke, _common_fill; ///< Common fill/stroke to all selected elements
+    sigc::connection _item_activated;
 };
 
 } // namespace Dialog

@@ -24,6 +24,8 @@
 #include "object/sp-shape.h"
 #include "preferences.h"
 #include "ui/widget/canvas.h"
+#include "ui/themes.h"
+#include "ui/util.h"
 
 namespace Inkscape {
 namespace UI {
@@ -75,6 +77,9 @@ void sp_add_top_window_classes_callback(Gtk::Widget *widg)
                 current_window = dynamic_cast<Gtk::Window *>(widg->get_toplevel());
             }
             if (current_window) {
+                if (!current_window->get_style_context()->has_class("os")) {
+                    current_window->get_style_context()->add_class(ink_get_current_os_class_name());
+                }
                 if (toplevel_window->get_style_context()->has_class("dark")) {
                     current_window->get_style_context()->add_class("dark");
                     current_window->get_style_context()->remove_class("bright");
@@ -179,8 +184,8 @@ LivePathEffectAdd::LivePathEffectAdd()
             sigc::mem_fun(*this, &LivePathEffectAdd::mouseout), GTK_WIDGET(LPESelectorEffect->gobj())));
         Gtk::Label *LPEName;
         builder_effect->get_widget("LPEName", LPEName);
-        const Glib::ustring label = _(converter.get_label(data->id).c_str());
-        const Glib::ustring untranslated_label = converter.get_untranslated_label(data->id);
+        const Glib::ustring label = g_dpgettext2(nullptr, "path effect", converter.get_label(data->id).c_str());
+        const Glib::ustring untranslated_label = converter.get_label(data->id);
         if (untranslated_label == label) {
             LPEName->set_text(label);
         } else {
@@ -275,7 +280,6 @@ LivePathEffectAdd::LivePathEffectAdd()
     int height;
     window->get_size(width, height);
     _LPEDialogSelector->resize(std::min(width - 300, 1440), std::min(height - 300, 900));
-    _LPEDialogSelector->set_transient_for(*window);
     _LPESelectorFlowBox->set_focus_vadjustment(_LPEScrolled->get_vadjustment());
     _LPEDialogSelector->show_all_children();
     _lasteffect = nullptr;
@@ -295,7 +299,7 @@ LivePathEffectAdd::LivePathEffectAdd()
             viewChanged(2);
     }
     Gtk::Widget *widg = dynamic_cast<Gtk::Widget *>(_LPEDialogSelector);
-    INKSCAPE.signal_change_theme.connect(sigc::bind(sigc::ptr_fun(sp_add_top_window_classes), widg));
+    INKSCAPE.themecontext->getChangeThemeSignal().connect(sigc::bind(sigc::ptr_fun(sp_add_top_window_classes), widg));
     sp_add_top_window_classes(widg);
 }
 const LivePathEffect::EnumEffectData<LivePathEffect::EffectType> *LivePathEffectAdd::getActiveData()
@@ -739,12 +743,12 @@ int LivePathEffectAdd::on_sort(Gtk::FlowBoxChild *child1, Gtk::FlowBoxChild *chi
                 if (icon) {
                     if (mode == 2) {
                         icon->set_pixel_size(40);
-                        icon->set_margin_right(25);
-                        overlay->set_margin_right(5);
+                        icon->set_margin_end(25);
+                        overlay->set_margin_end(5);
                     } else {
                         icon->set_pixel_size(60);
-                        icon->set_margin_right(0);
-                        overlay->set_margin_right(0);
+                        icon->set_margin_end(0);
+                        overlay->set_margin_end(0);
                     }
                 }
                 Gtk::EventBox *LPESelectorEffectEventFavTop = dynamic_cast<Gtk::EventBox *>(contents_overlay[1]);
@@ -856,10 +860,10 @@ int LivePathEffectAdd::on_sort(Gtk::FlowBoxChild *child1, Gtk::FlowBoxChild *chi
                 if (icon) {
                     if (mode == 2) {
                         icon->set_pixel_size(33);
-                        icon->set_margin_right(40);
+                        icon->set_margin_end(40);
                     } else {
                         icon->set_pixel_size(60);
-                        icon->set_margin_right(0);
+                        icon->set_margin_end(0);
                     }
                 }
                 Gtk::EventBox *LPESelectorEffectEventFavTop = dynamic_cast<Gtk::EventBox *>(contents_overlay[1]);
@@ -950,6 +954,8 @@ void LivePathEffectAdd::show(SPDesktop *desktop)
     dial._LPESelectorFlowBox->set_sort_func(sigc::mem_fun(dial, &LivePathEffectAdd::on_sort));
     Glib::RefPtr<Gtk::Adjustment> vadjust = dial._LPEScrolled->get_vadjustment();
     vadjust->set_value(vadjust->get_lower());
+    Gtk::Window *window = desktop->getToplevel();
+    dial._LPEDialogSelector->set_transient_for(*window);
     dial._LPEDialogSelector->show();
     int searchlen = dial._LPEFilter->get_text().length();
     if (searchlen > 0) {

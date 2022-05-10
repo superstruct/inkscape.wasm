@@ -13,6 +13,7 @@
 
 #include "document.h"
 
+#include "io/sys.h"
 #include "implementation/implementation.h"
 
 #include "prefdialog/prefdialog.h"
@@ -49,6 +50,8 @@ Output::Output (Inkscape::XML::Node *in_repr, Implementation::Implementation *in
     filetypename = nullptr;
     filetypetooltip = nullptr;
     dataloss = true;
+    savecopyonly = false;
+    exported = false;
     raster = false;
 
     if (repr != nullptr) {
@@ -61,6 +64,9 @@ Output::Output (Inkscape::XML::Node *in_repr, Implementation::Implementation *in
 
                 if (child_repr->attribute("raster") && !strcmp(child_repr->attribute("raster"), "true")) {
                      raster = true;
+                }
+                if (child_repr->attribute("is_exported") && !strcmp(child_repr->attribute("is_exported"), "true")) {
+                     exported = true;
                 }
 
                 child_repr = child_repr->firstChild();
@@ -88,10 +94,11 @@ Output::Output (Inkscape::XML::Node *in_repr, Implementation::Implementation *in
                         filetypetooltip = g_strdup(child_repr->firstChild()->content());
                     }
                     if (!strcmp(chname, "dataloss")) {
-                        if (!strcmp(child_repr->firstChild()->content(), "false")) {
-							dataloss = FALSE;
-						}
-					}
+                        dataloss = strcmp(child_repr->firstChild()->content(), "false");
+                    }
+                    if (!strcmp(chname, "savecopyonly")) {
+                        savecopyonly = !strcmp(child_repr->firstChild()->content(), "true");
+                    }
 
                     child_repr = child_repr->next();
                 }
@@ -239,9 +246,14 @@ Output::prefs ()
 void
 Output::save(SPDocument *doc, gchar const *filename, bool detachbase)
 {
-    imp->setDetachBase(detachbase);
-    auto new_doc = doc->copy();
-    imp->save(this, new_doc.get(), filename);
+    if (!loaded())
+        set_state(Extension::STATE_LOADED);
+
+    if (loaded()) {
+        imp->setDetachBase(detachbase);
+        auto new_doc = doc->copy();
+        imp->save(this, new_doc.get(), filename);
+    }
 }
 
 /**
@@ -254,11 +266,26 @@ Output::save(SPDocument *doc, gchar const *filename, bool detachbase)
 void
 Output::export_raster(const SPDocument *doc, std::string png_filename, gchar const *filename, bool detachbase)
 {
-    imp->setDetachBase(detachbase);
-    imp->export_raster(this, doc, png_filename, filename);
-    return;
+    if (!loaded())
+        set_state(Extension::STATE_LOADED);
+
+    if (loaded()) {
+        imp->setDetachBase(detachbase);
+        imp->export_raster(this, doc, png_filename, filename);
+    }
 }
 
+/**
+ * Adds a valid extension to the filename if it's missing.
+ */
+void
+Output::add_extension(Glib::ustring &filename)
+{
+    auto current_ext = Inkscape::IO::get_file_extension(filename);
+    if (extension && current_ext != extension) {
+        filename = filename + extension;
+    }
+}
 
 } }  /* namespace Inkscape, Extension */
 

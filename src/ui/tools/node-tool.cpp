@@ -50,9 +50,7 @@
 #include "ui/tool/multi-path-manipulator.h"
 #include "ui/tool/path-manipulator.h"
 #include "ui/tool/selector.h"
-#include "ui/tools-switch.h"
 #include "ui/tools/node-tool.h"
-#include "ui/tools/tool-base.h"
 
 /** @struct NodeTool
  *
@@ -116,17 +114,6 @@ namespace Inkscape {
 namespace UI {
 namespace Tools {
 
-const std::string& NodeTool::getPrefsPath() {
-    return NodeTool::prefsPath;
-}
-
-const std::string NodeTool::prefsPath = "/tools/nodes";
-
-NodeTool::NodeTool()
-    : ToolBase("node.svg")
-{
-}
-
 Inkscape::CanvasItemGroup *create_control_group(SPDesktop *desktop)
 {
     auto group = new Inkscape::CanvasItemGroup(desktop->getCanvasControls());
@@ -134,57 +121,29 @@ Inkscape::CanvasItemGroup *create_control_group(SPDesktop *desktop)
     return group;
 }
 
-NodeTool::~NodeTool() {
-    this->enableGrDrag(false);
-
-    if (this->flash_tempitem) {
-        this->desktop->remove_temporary_canvasitem(this->flash_tempitem);
-    }
-    for (auto hp : this->_helperpath_tmpitem) {
-        this->desktop->remove_temporary_canvasitem(hp);
-    }
-    this->_selection_changed_connection.disconnect();
-    //this->_selection_modified_connection.disconnect();
-    this->_mouseover_changed_connection.disconnect();
-
-    delete this->_multipath;
-    delete this->_selected_nodes;
-    delete this->_selector;
-
-    Inkscape::UI::PathSharedData &data = *this->_path_data;
-    delete data.node_data.node_group;
-    delete data.node_data.handle_group;
-    delete data.node_data.handle_line_group;
-    delete data.outline_group;
-    delete data.dragpoint_group;
-    delete _transform_handle_group;
-
-    forced_redraws_stop();
-}
-
-void NodeTool::setup() {
-    ToolBase::setup();
-
+NodeTool::NodeTool(SPDesktop *desktop)
+    : ToolBase(desktop, "/tools/nodes", "node.svg")
+{
     this->_path_data = new Inkscape::UI::PathSharedData();
 
     Inkscape::UI::PathSharedData &data = *this->_path_data;
-    data.node_data.desktop = this->desktop;
+    data.node_data.desktop = desktop;
 
     // selector has to be created here, so that its hidden control point is on the bottom
-    this->_selector = new Inkscape::UI::Selector(this->desktop);
+    this->_selector = new Inkscape::UI::Selector(desktop);
 
     // Prepare canvas groups for controls. This guarantees correct z-order, so that
     // for example a dragpoint won't obscure a node
-    data.outline_group          = create_control_group(this->desktop);
+    data.outline_group          = create_control_group(desktop);
     data.node_data.handle_line_group = new Inkscape::CanvasItemGroup(desktop->getCanvasControls());
-    data.dragpoint_group        = create_control_group(this->desktop);
-    _transform_handle_group     = create_control_group(this->desktop);
-    data.node_data.node_group   = create_control_group(this->desktop);
-    data.node_data.handle_group = create_control_group(this->desktop);
+    data.dragpoint_group        = create_control_group(desktop);
+    _transform_handle_group     = create_control_group(desktop);
+    data.node_data.node_group   = create_control_group(desktop);
+    data.node_data.handle_group = create_control_group(desktop);
 
     data.node_data.handle_line_group->set_name("CanvasItemGroup:NodeTool:handle_line_group");
 
-    Inkscape::Selection *selection = this->desktop->getSelection();
+    Inkscape::Selection *selection = desktop->getSelection();
 
     this->_selection_changed_connection.disconnect();
     this->_selection_changed_connection =
@@ -195,7 +154,7 @@ void NodeTool::setup() {
         Inkscape::UI::ControlPoint::signal_mouseover_change.connect(sigc::mem_fun(this, &NodeTool::mouseover_changed));
 
     if (this->_transform_handle_group) {
-        this->_selected_nodes = new Inkscape::UI::ControlPointSelection(this->desktop, this->_transform_handle_group);
+        this->_selected_nodes = new Inkscape::UI::ControlPointSelection(desktop, this->_transform_handle_group);
     }
     data.node_data.selection = this->_selected_nodes;
 
@@ -204,12 +163,9 @@ void NodeTool::setup() {
     this->_selector->signal_point.connect(sigc::mem_fun(this, &NodeTool::select_point));
     this->_selector->signal_area.connect(sigc::mem_fun(this, &NodeTool::select_area));
 
-    this->_multipath->signal_coords_changed.connect(
-        sigc::bind(
-            sigc::mem_fun(*this->desktop, &SPDesktop::emitToolSubselectionChanged),
-            (void*)nullptr
-        )
-    );
+    this->_multipath->signal_coords_changed.connect([=](){
+        desktop->emit_control_point_selected(this, _selected_nodes);
+    });
 
     this->_selected_nodes->signal_selection_changed.connect(
         // Hide both signal parameters and bind the function parameter to 0
@@ -253,15 +209,44 @@ void NodeTool::setup() {
         this->enableGrDrag();
     }
 
-    this->desktop->emitToolSubselectionChanged(nullptr); // sets the coord entry fields to inactive
+    desktop->emit_control_point_selected(this, _selected_nodes); // sets the coord entry fields to inactive
     sp_update_helperpath(desktop);
 }
 
-// Clean selection on tool change
-void NodeTool::finish() 
+NodeTool::~NodeTool()
 {
     this->_selected_nodes->clear();
-    ToolBase::finish();
+
+    this->enableGrDrag(false);
+
+    if (this->flash_tempitem) {
+        _desktop->remove_temporary_canvasitem(this->flash_tempitem);
+    }
+    for (auto hp : this->_helperpath_tmpitem) {
+        _desktop->remove_temporary_canvasitem(hp);
+    }
+    this->_selection_changed_connection.disconnect();
+    // this->_selection_modified_connection.disconnect();
+    this->_mouseover_changed_connection.disconnect();
+
+    delete this->_multipath;
+    delete this->_selected_nodes;
+    delete this->_selector;
+
+    Inkscape::UI::PathSharedData &data = *this->_path_data;
+    delete data.node_data.node_group;
+    delete data.node_data.handle_group;
+    delete data.node_data.handle_line_group;
+    delete data.outline_group;
+    delete data.dragpoint_group;
+    delete _transform_handle_group;
+}
+
+void NodeTool::deleteSelected()
+{
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    // This takes care of undo internally
+    _multipath->deleteNodes(prefs->getBool("/tools/nodes/delete_preserves_shape", true));
 }
 
 // show helper paths of the applied LPE, if any
@@ -289,7 +274,7 @@ void sp_update_helperpath(SPDesktop *desktop)
     for (auto item : vec) {
         SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
         if (lpeitem && lpeitem->hasPathEffectRecursive()) {
-            Inkscape::LivePathEffect::Effect *lpe = SP_LPE_ITEM(lpeitem)->getCurrentLPE();
+            Inkscape::LivePathEffect::Effect *lpe = lpeitem->getCurrentLPE();
             if (lpe && lpe->isVisible()/* && lpe->showOrigPath()*/) {
                 std::vector<Geom::Point> selectedNodesPositions;
                 if (nt->_selected_nodes) {
@@ -304,6 +289,7 @@ void sp_update_helperpath(SPDesktop *desktop)
                 auto c = std::make_unique<SPCurve>();
                 std::vector<Geom::PathVector> cs = lpe->getCanvasIndicators(lpeitem);
                 for (auto &p : cs) {
+                    p *= desktop->dt2doc();
                     c->append(p);
                 }
                 if (!c->is_empty()) {
@@ -346,10 +332,10 @@ void NodeTool::set(const Inkscape::Preferences::Entry& value) {
             this->show_transform_handles, this->single_node_transform_handles);
     } else if (entry_name == "edit_clipping_paths") {
         this->edit_clipping_paths = value.getBool();
-        this->selection_changed(this->desktop->selection);
+        this->selection_changed(_desktop->selection);
     } else if (entry_name == "edit_masks") {
         this->edit_masks = value.getBool();
-        this->selection_changed(this->desktop->selection);
+        this->selection_changed(_desktop->selection);
     } else {
         ToolBase::set(value);
     }
@@ -421,7 +407,7 @@ void NodeTool::selection_changed(Inkscape::Selection *sel) {
 
     for (const auto & r : shapes) {
         if (this->_shape_editors.find(SP_ITEM(r.object)) == this->_shape_editors.end()) {
-            auto si = std::make_unique<ShapeEditor>(this->desktop, r.edit_transform);
+            auto si = std::make_unique<ShapeEditor>(_desktop, r.edit_transform);
             SPItem *item = SP_ITEM(r.object);
             si->set_item(item);
             this->_shape_editors.insert({item, std::move(si)});
@@ -433,9 +419,9 @@ void NodeTool::selection_changed(Inkscape::Selection *sel) {
     _current_selection = vec;
     this->_multipath->setItems(shapes);
     this->update_tip(nullptr);
-    sp_update_helperpath(desktop);
+    sp_update_helperpath(_desktop);
     // This not need to be called canvas is updated on selection change on setItems
-    // this->desktop->updateNow();
+    // _desktop->updateNow();
 }
 
 bool NodeTool::root_handler(GdkEvent* event) {
@@ -446,9 +432,7 @@ bool NodeTool::root_handler(GdkEvent* event) {
      */
     using namespace Inkscape::UI; // pull in event helpers
 
-    forced_redraws_start(5);
-
-    Inkscape::Selection *selection = desktop->selection;
+    Inkscape::Selection *selection = _desktop->selection;
     static Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
     if (this->_multipath->event(this, event)) {
@@ -467,20 +451,20 @@ bool NodeTool::root_handler(GdkEvent* event) {
     {
 
     case GDK_MOTION_NOTIFY: {
-        sp_update_helperpath(desktop);
+        sp_update_helperpath(_desktop);
         SPItem *over_item = nullptr;
-        over_item = sp_event_context_find_item(desktop, event_point(event->button), FALSE, TRUE);
-        
-        Geom::Point const motion_w(event->motion.x, event->motion.y);
-        Geom::Point const motion_dt(this->desktop->w2d(motion_w));
+        over_item = sp_event_context_find_item(_desktop, event_point(event->button), FALSE, TRUE);
 
-        SnapManager &m = this->desktop->namedview->snap_manager;
+        Geom::Point const motion_w(event->motion.x, event->motion.y);
+        Geom::Point const motion_dt(_desktop->w2d(motion_w));
+
+        SnapManager &m = _desktop->namedview->snap_manager;
 
         // We will show a pre-snap indication for when the user adds a node through double-clicking
         // Adding a node will only work when a path has been selected; if that's not the case then snapping is useless
-        if (!this->desktop->selection->isEmpty()) {
+        if (!_desktop->selection->isEmpty()) {
             if (!(event->motion.state & GDK_SHIFT_MASK)) {
-                m.setup(this->desktop);
+                m.setup(_desktop);
                 Inkscape::SnapCandidatePoint scp(motion_dt, Inkscape::SNAPSOURCE_OTHER_HANDLE);
                 m.preSnap(scp, true);
                 m.unSetup();
@@ -509,7 +493,7 @@ bool NodeTool::root_handler(GdkEvent* event) {
             }
 
             if (this->flash_tempitem) {
-                desktop->remove_temporary_canvasitem(this->flash_tempitem);
+                _desktop->remove_temporary_canvasitem(this->flash_tempitem);
                 this->flash_tempitem = nullptr;
                 this->flashed_item = nullptr;
             }
@@ -528,11 +512,11 @@ bool NodeTool::root_handler(GdkEvent* event) {
 
             c->transform(over_item->i2dt_affine());
 
-            auto flash = new Inkscape::CanvasItemBpath(desktop->getCanvasTemp(), c.get(), true);
+            auto flash = new Inkscape::CanvasItemBpath(_desktop->getCanvasTemp(), c.get(), true);
             flash->set_stroke(over_item->highlight_color());
             flash->set_fill(0x0, SP_WIND_RULE_NONZERO); // No fill.
             flash_tempitem =
-                desktop->add_temporary_canvasitem(flash, prefs->getInt("/tools/nodes/pathflash_timeout", 500));
+                _desktop->add_temporary_canvasitem(flash, prefs->getInt("/tools/nodes/pathflash_timeout", 500));
         }
         break; // do not return true, because we need to pass this event to the parent context
                // otherwise some features cease to work
@@ -543,7 +527,7 @@ bool NodeTool::root_handler(GdkEvent* event) {
         {
         case GDK_KEY_Escape: // deselect everything
             if (this->_selected_nodes->empty()) {
-                Inkscape::SelectionHelper::selectNone(desktop);
+                Inkscape::SelectionHelper::selectNone(_desktop);
             } else {
                 this->_selected_nodes->clear();
             }
@@ -571,6 +555,15 @@ bool NodeTool::root_handler(GdkEvent* event) {
             }
             break;
 
+        case GDK_KEY_Tab:
+            _multipath->shiftSelection(1);
+            return TRUE;
+            break;
+        case GDK_KEY_ISO_Left_Tab:
+            _multipath->shiftSelection(-1);
+            return TRUE;
+            break;
+
         default:
             break;
         }
@@ -591,10 +584,10 @@ bool NodeTool::root_handler(GdkEvent* event) {
             // to the path. Otherwise the position would not be very well defined.
             if (!(event->motion.state & GDK_SHIFT_MASK)) {
                 Geom::Point const motion_w(event->motion.x, event->motion.y);
-                Geom::Point const motion_dt(this->desktop->w2d(motion_w));
+                Geom::Point const motion_dt(_desktop->w2d(motion_w));
 
-                SnapManager &m = this->desktop->namedview->snap_manager;
-                m.setup(this->desktop);
+                SnapManager &m = _desktop->namedview->snap_manager;
+                m.setup(_desktop);
                 Inkscape::SnapCandidatePoint scp(motion_dt, Inkscape::SNAPSOURCE_OTHER_HANDLE);
                 Inkscape::SnappedPoint sp = m.freeSnap(scp, Geom::OptRect(), true);
                 m.unSetup();
@@ -602,13 +595,13 @@ bool NodeTool::root_handler(GdkEvent* event) {
                 if (sp.getSnapped()) {
                     // The first click of the double click will have cleared the path selection, because
                     // we clicked aside of the path. We need to undo this on double click
-                    Inkscape::Selection *selection = desktop->getSelection();
+                    Inkscape::Selection *selection = _desktop->getSelection();
                     selection->addList(_previous_selection);
 
                     // The selection has been restored, and the signal selection_changed has been emitted,
                     // which has again forced a restore of the _mmap variable of the MultiPathManipulator (this->_multipath)
                     // Now we can insert the new nodes as if nothing has happened!
-                    this->_multipath->insertNode(this->desktop->d2w(sp.getPoint()));
+                    this->_multipath->insertNode(_desktop->d2w(sp.getPoint()));
                 }
             }
         }
@@ -617,7 +610,7 @@ bool NodeTool::root_handler(GdkEvent* event) {
     default:
         break;
     }
-    // we realy dont want to stop any node operation we want to success all even the time consume it
+    // we really dont want to stop any node operation we want to success all even the time consume it
 
     return ToolBase::root_handler(event);
 }
@@ -715,16 +708,29 @@ void NodeTool::select_area(Geom::Rect const &sel, GdkEventButton *event) {
     
     if (this->_multipath->empty()) {
         // if multipath is empty, select rubberbanded items rather than nodes
-        Inkscape::Selection *selection = this->desktop->selection;
-        auto sel_doc = desktop->dt2doc() * sel;
-        std::vector<SPItem*> items = this->desktop->getDocument()->getItemsInBox(this->desktop->dkey, sel_doc);
+        Inkscape::Selection *selection = _desktop->selection;
+        auto sel_doc = _desktop->dt2doc() * sel;
+        std::vector<SPItem *> items = _desktop->getDocument()->getItemsInBox(_desktop->dkey, sel_doc);
         selection->setList(items);
     } else {
-        if (!held_shift(*event)) {
+        bool shift = held_shift(*event);
+        bool ctrl = held_control(*event);
+
+        if (!shift) {
+            // A/C. No modifier, selects all nodes, or selects all other nodes.
             this->_selected_nodes->clear();
         }
-
-        this->_selected_nodes->selectArea(sel);
+        if (shift && ctrl) {
+            // D. Shift+Ctrl pressed, removes nodes under box from existing selection.
+            this->_selected_nodes->selectArea(sel, true);
+        } else {
+            // A/B/C. Adds nodes under box to existing selection.
+            this->_selected_nodes->selectArea(sel);
+            if (ctrl) {
+                // C. Selects the inverse of all nodes under the box.
+                this->_selected_nodes->invertSelection();
+            }
+        }
     }
 }
 
@@ -739,9 +745,9 @@ void NodeTool::select_point(Geom::Point const &/*sel*/, GdkEventButton *event) {
         return;
     }
 
-    Inkscape::Selection *selection = this->desktop->selection;
+    Inkscape::Selection *selection = _desktop->selection;
 
-    SPItem *item_clicked = sp_event_context_find_item (this->desktop, event_point(*event),
+    SPItem *item_clicked = sp_event_context_find_item (_desktop, event_point(*event),
                     (event->state & GDK_MOD1_MASK) && !(event->state & GDK_CONTROL_MASK), TRUE);
 
     if (item_clicked == nullptr) { // nothing under cursor
@@ -762,7 +768,7 @@ void NodeTool::select_point(Geom::Point const &/*sel*/, GdkEventButton *event) {
             selection->set(item_clicked);
         }
         // This not need to be called canvas is updated on selection change
-        // this->desktop->updateNow();
+        // _desktop->updateNow();
     }
 }
 
@@ -772,12 +778,10 @@ void NodeTool::mouseover_changed(Inkscape::UI::ControlPoint *p) {
     CurveDragPoint *cdp = dynamic_cast<CurveDragPoint*>(p);
 
     if (cdp && !this->cursor_drag) {
-        cursor_filename = "node-mouseover.svg";
-        this->sp_event_context_update_cursor();
+        this->set_cursor("node-mouseover.svg");
         this->cursor_drag = true;
     } else if (!cdp && this->cursor_drag) {
-        cursor_filename = "node.svg";
-        this->sp_event_context_update_cursor();
+        this->set_cursor("node.svg");
         this->cursor_drag = false;
     }
 }

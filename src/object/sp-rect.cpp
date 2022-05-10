@@ -22,6 +22,8 @@
 #include "sp-guide.h"
 #include "preferences.h"
 #include "svg/svg.h"
+#include "snap-candidate.h"
+#include "snap-preferences.h"
 #include <glibmm/i18n.h>
 
 #define noRECT_VERBOSE
@@ -56,7 +58,7 @@ void SPRect::set(SPAttr key, gchar const *value) {
 
 #ifdef OBJECT_TRACE
     std::stringstream temp;
-    temp << "SPRect::set: " << key  << " " << (value?value:"null");
+    temp << "SPRect::set: " << sp_attribute_name(key)  << " " << (value?value:"null");
     objectTrace( temp.str() );
 #endif
 
@@ -166,19 +168,19 @@ Inkscape::XML::Node * SPRect::write(Inkscape::XML::Document *xml_doc, Inkscape::
         repr->setCodeUnsafe(g_quark_from_string("svg:path"));
         repr->setAttribute("sodipodi:type", "rect");
     }
-    sp_repr_set_svg_length(repr, "width",  this->width);
-    sp_repr_set_svg_length(repr, "height", this->height);
+    repr->setAttributeSvgLength("width", this->width);
+    repr->setAttributeSvgLength("height", this->height);
 
     if (this->rx._set) {
-    	sp_repr_set_svg_length(repr, "rx", this->rx);
+    	repr->setAttributeSvgLength("rx", this->rx);
     }
 
     if (this->ry._set) {
-    	sp_repr_set_svg_length(repr, "ry", this->ry);
+    	repr->setAttributeSvgLength("ry", this->ry);
     }
 
-    sp_repr_set_svg_length(repr, "x", this->x);
-    sp_repr_set_svg_length(repr, "y", this->y);
+    repr->setAttributeSvgLength("x", this->x);
+    repr->setAttributeSvgLength("y", this->y);
     // write d=
     if (strcmp(repr->name(), "svg:rect") != 0) {
         set_rect_path_attribute(repr); // include set_shape()
@@ -194,6 +196,10 @@ Inkscape::XML::Node * SPRect::write(Inkscape::XML::Document *xml_doc, Inkscape::
     return repr;
 }
 
+const char* SPRect::typeName() const {
+    return "rect";
+}
+
 const char* SPRect::displayName() const {
     return _("Rectangle");
 }
@@ -201,16 +207,7 @@ const char* SPRect::displayName() const {
 #define C1 0.554
 
 void SPRect::set_shape() {
-    if (hasBrokenPathEffect()) {
-        g_warning("The rect shape has unknown LPE on it!");
-
-        if (this->getRepr()->attribute("d")) {
-            // unconditionally read the curve from d, if any, to preserve appearance
-            Geom::PathVector pv = sp_svg_read_pathv(this->getRepr()->attribute("d"));
-            setCurveInsync(std::make_unique<SPCurve>(pv));
-            setCurveBeforeLPE(curve());
-        }
-
+    if (checkBrokenPathEffect()) {
         return;
     }
     if ((this->height.computed < 1e-18) || (this->width.computed < 1e-18)) {
@@ -282,25 +279,7 @@ void SPRect::set_shape() {
 
     c->closepath();
 
-
-    /* Reset the shape's curve to the "original_curve"
-    * This is very important for LPEs to work properly! (the bbox might be recalculated depending on the curve in shape)*/
-
-    auto const before = this->curveBeforeLPE();
-    if (before && before->get_pathvector() != c->get_pathvector()) {
-        setCurveBeforeLPE(std::move(c));
-        sp_lpe_item_update_patheffect(this, true, false);
-        return;
-    }
-    if (this->hasPathEffectOnClipOrMaskRecursive(this)) {
-        setCurveBeforeLPE(std::move(c));
-
-        Inkscape::XML::Node *rectrepr = this->getRepr();
-        if (strcmp(rectrepr->name(), "svg:rect") == 0) {
-            sp_lpe_item_update_patheffect(this, true, false);
-            this->write(rectrepr->document(), rectrepr, SP_OBJECT_MODIFIED_FLAG);
-        }
-
+    if (prepareShapeForLPE(c.get())) {
         return;
     }
 

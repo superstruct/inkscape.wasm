@@ -11,7 +11,6 @@
  *   Stephen Silver <sasilver@users.sourceforge.net>
  *   Jon A. Cruz <jon@joncruz.org>
  *   Abhishek Sharma
- *   David Xiong
  *   Tavmjong Bah
  *
  * Copyright (C) 2006 Johan Engelen <johan@shouraizou.nl>
@@ -44,11 +43,12 @@
 #include "id-clash.h"
 #include "inkscape-version.h"
 #include "inkscape.h"
+#include "layer-manager.h"
 #include "message-stack.h"
+#include "page-manager.h"
 #include "path-prefix.h"
 #include "print.h"
 #include "rdf.h"
-#include "verbs.h"
 
 #include "extension/db.h"
 #include "extension/effect.h"
@@ -67,6 +67,7 @@
 #include "style.h"
 
 #include "ui/dialog/filedialog.h"
+#include "ui/icon-names.h"
 #include "ui/interface.h"
 #include "ui/tools/tool-base.h"
 #include "widgets/desktop-widget.h"
@@ -78,10 +79,6 @@
 using Inkscape::DocumentUndo;
 using Inkscape::IO::Resource::TEMPLATES;
 using Inkscape::IO::Resource::USER;
-
-#ifdef WITH_DBUS
-#include "extension/dbus/dbus-init.h"
-#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -117,10 +114,6 @@ SPDesktop *sp_file_new(const std::string &templ)
 
     SPDesktop* desktop = win->get_desktop();
 
-#ifdef WITH_DBUS
-    Inkscape::Extension::Dbus::dbus_init_desktop_interface(desktop);
-#endif
-
     return desktop;
 }
 
@@ -144,6 +137,8 @@ SPDesktop* sp_file_new_default()
 
 /**
  *  Perform document closures preceding an exit()
+ *
+ *  Only used by OLD DBus interface.
  */
 void sp_file_exit()
 {
@@ -153,8 +148,9 @@ void sp_file_exit()
         g_assert(app);
         app->quit();
     } else {
-        sp_ui_close_all();
-        // no need to call inkscape_exit here; last document being closed will take care of that
+        auto app = InkscapeApplication::instance();
+        g_assert(app);
+        app->destroy_all();
     }
 }
 
@@ -435,8 +431,7 @@ void sp_file_vacuum(SPDocument *doc)
 {
     unsigned int diff = doc->vacuumDocument();
 
-    DocumentUndo::done(doc, SP_VERB_FILE_VACUUM,
-                       _("Clean up document"));
+    DocumentUndo::done(doc, _("Clean up document"), INKSCAPE_ICON("document-cleanup"));
 
     SPDesktop *dt = SP_ACTIVE_DESKTOP;
     if (dt != nullptr) {
@@ -477,7 +472,6 @@ file_save(Gtk::Window &parentWindow, SPDocument *doc, const Glib::ustring &uri,
     doc->getReprRoot()->setAttribute("inkscape:version", Inkscape::version_string);
     try {
         Inkscape::Extension::save(key, doc, uri.c_str(),
-                                  false,
                                   checkoverwrite, official,
                                   save_method);
     } catch (Inkscape::Extension::Output::no_extension_found &e) {
@@ -545,9 +539,6 @@ file_save(Gtk::Window &parentWindow, SPDocument *doc, const Glib::ustring &uri,
     }
 
     if (SP_ACTIVE_DESKTOP) {
-        if (! SP_ACTIVE_DESKTOP->event_log) {
-            g_message("file_save: ->event_log == NULL. please report to bug #967416");
-        }
         if (! SP_ACTIVE_DESKTOP->messageStack()) {
             g_message("file_save: ->messageStack() == NULL. please report to bug #967416");
         }
@@ -555,7 +546,7 @@ file_save(Gtk::Window &parentWindow, SPDocument *doc, const Glib::ustring &uri,
         g_message("file_save: SP_ACTIVE_DESKTOP == NULL. please report to bug #967416");
     }
 
-    SP_ACTIVE_DESKTOP->event_log->rememberFileSave();
+    doc->get_event_log()->rememberFileSave();
     Glib::ustring msg;
     if (doc->getDocumentFilename() == nullptr) {
         msg = Glib::ustring::format(_("Document saved."));
@@ -566,19 +557,6 @@ file_save(Gtk::Window &parentWindow, SPDocument *doc, const Glib::ustring &uri,
     return true;
 }
 
-
-/**
- * Check if a string ends with another string.
- * \todo Find a better code file to put this general purpose method
- */
-static bool hasEnding (Glib::ustring const &fullString, Glib::ustring const &ending)
-{
-    if (fullString.length() > ending.length()) {
-        return (0 == fullString.compare (fullString.length() - ending.length(), ending.length(), ending));
-    } else {
-        return false;
-    }
-}
 
 /**
  *  Display a SaveAs dialog.  Save the document if OK pressed.
@@ -683,14 +661,6 @@ sp_file_save_dialog(Gtk::Window &parentWindow, SPDocument *doc, Inkscape::Extens
         else
             g_warning( "Error converting filename for saving to UTF-8." );
 
-        Inkscape::Extension::Output *omod = dynamic_cast<Inkscape::Extension::Output *>(selectionType);
-        if (omod) {
-            Glib::ustring save_extension = (omod->get_extension()) ? (omod->get_extension()) : "";
-            if ( !hasEnding(fileName, save_extension) ) {
-                fileName += save_extension;
-            }
-        }
-
         // FIXME: does the argument !is_copy really convey the correct meaning here?
         success = file_save(parentWindow, doc, fileName, selectionType, TRUE, !is_copy, save_method);
 
@@ -725,9 +695,8 @@ sp_file_save_document(Gtk::Window &parentWindow, SPDocument *doc)
     if (doc->isModifiedSinceSave()) {
         if ( doc->getDocumentFilename() == nullptr )
         {
-            // Hier sollte in Argument mitgegeben werden, das anzeigt, da� das Dokument das erste
-            // Mal gespeichert wird, so da� als default .svg ausgew�hlt wird und nicht die zuletzt
-            // benutzte "Save as ..."-Endung
+            // In this case, an argument should be given that indicates that the document is the first
+            // time saved, so that .svg is selected as the default and not the last one "Save as ..." extension used
             return sp_file_save_dialog(parentWindow, doc, Inkscape::Extension::FILE_SAVE_METHOD_INKSCAPE_SVG);
         } else {
             Glib::ustring extension = Inkscape::Extension::get_file_save_extension(Inkscape::Extension::FILE_SAVE_METHOD_SAVE_AS);
@@ -928,7 +897,7 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place)
 
     SPDocument *target_document = desktop->getDocument();
     Inkscape::XML::Node *root = clipdoc->getReprRoot();
-    Inkscape::XML::Node *target_parent = desktop->currentLayer()->getRepr();
+    Inkscape::XML::Node *target_parent = desktop->layerManager().currentLayer()->getRepr();
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
@@ -960,6 +929,7 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place)
             clipboard = obj;
             continue;
         }
+
         Inkscape::XML::Node *obj_copy = obj->duplicate(target_document->getReprDoc());
         target_parent->addChild(obj_copy, node_after);
         node_after = obj_copy;
@@ -980,22 +950,23 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place)
     }
 
     std::vector<Inkscape::XML::Node*> pasted_objects_not;
-    if(clipboard) //???? Removed dead code can cause any bug, need to reimplement undead
-    for (Inkscape::XML::Node *obj = clipboard->firstChild() ; obj ; obj = obj->next()) {
-        if(target_document->getObjectById(obj->attribute("id"))) continue;
-        Inkscape::XML::Node *obj_copy = obj->duplicate(target_document->getReprDoc());
-        SPObject * pasted = desktop->currentLayer()->appendChildRepr(obj_copy);
-        Inkscape::GC::release(obj_copy);
-        SPLPEItem * pasted_lpe_item = dynamic_cast<SPLPEItem *>(pasted);
-        if (pasted_lpe_item){
-            pasted_lpe_item->forkPathEffectsIfNecessary(1);
+    auto layer = desktop->layerManager().currentLayer();
+    Geom::Affine doc2parent = layer->i2doc_affine().inverse();
+
+    if (clipboard) {
+        for (Inkscape::XML::Node *obj = clipboard->firstChild(); obj; obj = obj->next()) {
+            if (target_document->getObjectById(obj->attribute("id")))
+                continue;
+            Inkscape::XML::Node *obj_copy = obj->duplicate(target_document->getReprDoc());
+            layer->appendChildRepr(obj_copy);
+            Inkscape::GC::release(obj_copy);
+            pasted_objects_not.push_back(obj_copy);
         }
-        pasted_objects_not.push_back(obj_copy);
     }
+    target_document->ensureUpToDate();
     Inkscape::Selection *selection = desktop->getSelection();
     selection->setReprList(pasted_objects_not);
-    Geom::Affine doc2parent = SP_ITEM(desktop->currentLayer())->i2doc_affine().inverse();
-    selection->applyAffine(desktop->dt2doc() * doc2parent * desktop->doc2dt(), true, false, false);
+
     selection->deleteItems();
 
     // Change the selection to the freshly pasted objects
@@ -1003,7 +974,7 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place)
     for (auto item : selection->items()) {
         SPLPEItem *pasted_lpe_item = dynamic_cast<SPLPEItem *>(item);
         if (pasted_lpe_item) {
-            pasted_lpe_item->forkPathEffectsIfNecessary(1);
+            sp_lpe_item_enable_path_effects(pasted_lpe_item, false);
         }
     }
     // Apply inverse of parent transform
@@ -1022,8 +993,8 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place)
         Inkscape::XML::Node *clipnode = sp_repr_lookup_name(root, "inkscape:clipboard", 1);
         if (clipnode) {
             Geom::Point min, max;
-            sp_repr_get_point(clipnode, "min", &min);
-            sp_repr_get_point(clipnode, "max", &max);
+            min = clipnode->getAttributePoint("min", min);
+            max = clipnode->getAttributePoint("max", max);
             pos_original = Geom::Point(min[Geom::X], max[Geom::Y]);
         }
         Geom::Point offset = pos_original - sel_bbox->corner(3);
@@ -1031,7 +1002,7 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place)
         if (!in_place) {
             SnapManager &m = desktop->namedview->snap_manager;
             m.setup(desktop);
-            sp_event_context_discard_delayed_snap_event(desktop->event_context);
+            desktop->event_context->discard_delayed_snap_event();
 
             // get offset from mouse pointer to bbox center, snap to grid if enabled
             Geom::Point mouse_offset = desktop->point() - sel_bbox->midpoint();
@@ -1040,6 +1011,12 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place)
         }
 
         selection->moveRelative(offset);
+        for (auto po : pasted_objects) {
+            SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(target_document->getObjectByRepr(po));
+            if (lpeitem) {
+                sp_lpe_item_enable_path_effects(lpeitem, true);
+            }
+        }
     }
     target_document->emitReconstructionFinish();
 }
@@ -1054,6 +1031,8 @@ file_import(SPDocument *in_doc, const Glib::ustring &uri,
 {
     SPDesktop *desktop = SP_ACTIVE_DESKTOP;
     bool cancelled = false;
+    auto prefs = Inkscape::Preferences::get();
+    bool onimport = prefs->getBool("/options/onimport", true);
 
     // store mouse pointer location before opening any dialogs, so we can drop the item where initially intended
     auto pointer_location = desktop->point();
@@ -1071,11 +1050,30 @@ file_import(SPDocument *in_doc, const Glib::ustring &uri,
         cancelled = true;
     }
 
-    if (doc != nullptr) {
+    if (onimport && !prefs->getBool("/options/onimport", true)) {
+        // Opened instead of imported (onimport set to false in Svg::open)
+        prefs->setBool("/options/onimport", true);
+        return nullptr;
+    } else if (doc != nullptr) {
+        // Always preserve any imported text kerning / formatting
+        auto root_repr = in_doc->getReprRoot();
+        root_repr->setAttribute("xml:space", "preserve");
+
         Inkscape::XML::rebase_hrefs(doc, in_doc->getDocumentBase(), false);
         Inkscape::XML::Document *xml_in_doc = in_doc->getReprDoc();
+        prevent_id_clashes(doc, in_doc, true);
+        sp_file_fix_lpe(doc);
 
-        prevent_id_clashes(doc, in_doc);
+        in_doc->importDefs(doc);
+
+        // The extension should set it's pages enabled or disabled when opening
+        // in order to indicate if pages are being imported or if objects are.
+        if (doc->getPageManager().hasPages()) {
+            file_import_pages(in_doc, doc);
+            DocumentUndo::done(in_doc, _("Import Pages"), INKSCAPE_ICON("document-import"));
+            // This return is only used by dbus in document-interface.cpp (now removed).
+            return nullptr;
+        }
 
         SPCSSAttr *style = sp_css_attr_from_object(doc->getRoot());
 
@@ -1113,12 +1111,10 @@ file_import(SPDocument *in_doc, const Glib::ustring &uri,
         //        For now, we just use the root in this case.
         SPObject *place_to_insert;
         if (desktop) {
-            place_to_insert = desktop->currentLayer();
+            place_to_insert = desktop->layerManager().currentLayer();
         } else {
             place_to_insert = in_doc->getRoot();
         }
-
-        in_doc->importDefs(doc);
 
         // Construct a new object representing the imported image,
         // and insert it into the current document.
@@ -1173,9 +1169,8 @@ file_import(SPDocument *in_doc, const Glib::ustring &uri,
                 }
             }
         }
-
-        DocumentUndo::done(in_doc, SP_VERB_FILE_IMPORT,
-                           _("Import"));
+        
+        DocumentUndo::done(in_doc, _("Import"), INKSCAPE_ICON("document-import"));
         return new_obj;
     } else if (!cancelled) {
         gchar *text = g_strdup_printf(_("Failed to load the requested file %s"), uri.c_str());
@@ -1186,6 +1181,24 @@ file_import(SPDocument *in_doc, const Glib::ustring &uri,
     return nullptr;
 }
 
+/**
+ * Import the given document as a set of multiple pages and append to this one.
+ *
+ * @param this_doc - Our current document, to be changed
+ * @param that_doc - The documennt that contains our importable pages
+ */
+void file_import_pages(SPDocument *this_doc, SPDocument *that_doc)
+{
+    auto &this_pm = this_doc->getPageManager();
+    auto &that_pm = that_doc->getPageManager();
+
+    // Make sure objects have visualBounds created for import
+    that_doc->ensureUpToDate();
+
+    for (auto &that_page : that_pm.getPages()) {
+        this_pm.newPage(that_page);
+    }
+}
 
 /**
  *  Display an Open dialog, import a resource if OK pressed.

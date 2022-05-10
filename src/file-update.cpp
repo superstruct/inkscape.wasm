@@ -18,36 +18,28 @@
  * su_v
  */
 #include <clocale>
+#include <gtkmm.h>
 #include <string>
 #include <vector>
 
-#include <gtkmm.h>
-
 #include "desktop.h"
+#include "display/control/canvas-grid.h"
 #include "document-undo.h"
 #include "document.h"
-#include "file.h"
-#include "inkscape.h"
-#include "message-stack.h"
-#include "message.h"
-#include "preferences.h"
-#include "print.h"
-#include "proj_pt.h"
-#include "selection-chemistry.h"
-#include "text-editing.h"
-#include "verbs.h"
-
-#include "display/control/canvas-grid.h"
-
-#include "extension/effect.h"
 #include "extension/db.h"
+#include "extension/effect.h"
 #include "extension/input.h"
 #include "extension/output.h"
 #include "extension/system.h"
-
+#include "file.h"
+#include "inkscape.h"
 #include "io/dir-util.h"
 #include "io/sys.h"
-
+#include "live_effects/effect.h"
+#include "live_effects/lpeobject.h"
+#include "message-stack.h"
+#include "message.h"
+#include "object/filters/composite.h"
 #include "object/persp3d.h"
 #include "object/sp-defs.h"
 #include "object/sp-flowdiv.h"
@@ -59,11 +51,14 @@
 #include "object/sp-root.h"
 #include "object/sp-text.h"
 #include "object/sp-tspan.h"
+#include "preferences.h"
+#include "print.h"
+#include "proj_pt.h"
+#include "selection-chemistry.h"
 #include "style.h"
-
+#include "text-editing.h"
 #include "ui/shape-editor.h"
 
- 
 using Inkscape::DocumentUndo;
 
 int sp_file_convert_dpi_method_commandline = -1; // Unset
@@ -643,10 +638,84 @@ void sp_file_convert_dpi(SPDocument *doc)
     } // Look for SPNamedView and SPDefs loop
 
     // desktop->getDocument()->ensureUpToDate();  // Does not update box3d!
-    DocumentUndo::done(doc, SP_VERB_NONE, _("Update Document"));
+    DocumentUndo::done(doc, _("Update Document"), "");
 }
 
 
+// pre-1.1:
+// Do not use canvas API-specific feComposite operators, they do *not* apply to SVG.
+// https://github.com/w3c/csswg-drafts/issues/5267
+void fix_feComposite(SPObject *i){
+    if (!SP_IS_FECOMPOSITE(i)) return;
+    auto oper = i->getAttribute("operator");
+    if (!g_strcmp0(oper, "clear")) {
+        i->setAttribute("operator", "arithmetic");
+        i->setAttribute("k1", "0");
+        i->setAttribute("k2", "0");
+        i->setAttribute("k3", "0");
+        i->setAttribute("k4", "0");
+    } else if (!g_strcmp0(oper, "copy")) {
+        i->setAttribute("operator", "arithmetic");
+        i->setAttribute("k1", "0");
+        i->setAttribute("k2", "1");
+        i->setAttribute("k3", "0");
+        i->setAttribute("k4", "0");
+    } else if (!g_strcmp0(oper, "destination")) {
+        i->setAttribute("operator", "arithmetic");
+        i->setAttribute("k1", "0");
+        i->setAttribute("k2", "0");
+        i->setAttribute("k3", "1");
+        i->setAttribute("k4", "0");
+    } else if (!g_strcmp0(oper, "destination-over")) {
+        auto in1 = i->getAttribute("in");
+        auto in2 = i->getAttribute("in2");
+        i->setAttribute("in", in2);
+        i->setAttribute("in2", in1);
+        i->setAttribute("operator", "over");
+    } else if (!g_strcmp0(oper, "destination-in")) {
+        auto in1 = i->getAttribute("in");
+        auto in2 = i->getAttribute("in2");
+        i->setAttribute("in", in2);
+        i->setAttribute("in2", in1);
+        i->setAttribute("operator", "in");
+    } else if (!g_strcmp0(oper, "destination-out")) {
+        auto in1 = i->getAttribute("in");
+        auto in2 = i->getAttribute("in2");
+        i->setAttribute("in", in2);
+        i->setAttribute("in2", in1);
+        i->setAttribute("operator", "out");
+    } else if (!g_strcmp0(oper, "destination-atop")) {
+        auto in1 = i->getAttribute("in");
+        auto in2 = i->getAttribute("in2");
+        i->setAttribute("in", in2);
+        i->setAttribute("in2", in1);
+        i->setAttribute("operator", "atop");
+    } // else do nothing, we're good
+    i->updateRepr();
+}
+
+void sp_file_fix_feComposite(SPObject *o)
+{
+    fix_feComposite(o);
+    std::vector<SPObject *> cl = o->childList(false);
+    for (auto ci : cl)
+        sp_file_fix_feComposite(ci);
+}
+
+void sp_file_fix_lpe(SPDocument *doc)
+{
+    // need document insensitive to avoid problems on last undo
+    DocumentUndo::ScopedInsensitive _no_undo(doc);
+    for (auto &obj : doc->getObjectsByElement("path-effect", true)) {
+        LivePathEffectObject *lpeobj = dynamic_cast<LivePathEffectObject *>(obj);
+        if (lpeobj) {
+            auto *lpe = lpeobj->get_lpe();
+            if (lpe) {
+                lpe->doOnOpen_impl();
+            }
+        }
+    }
+}
 
 /*
   Local Variables:

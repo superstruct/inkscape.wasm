@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /**
- * A class to represent a control textrilateral. Used to hightlight selected text.
+ * A class to represent a control textrilateral. Used to highlight selected text.
  */
 
 /*
@@ -16,7 +16,9 @@
 
 #include "canvas-item-text.h"
 
+#include <cmath>
 #include <utility> // std::move
+#include <glibmm/i18n.h>
 
 #include "color.h" // SP_RGBA_x_F
 
@@ -61,6 +63,16 @@ void CanvasItemText::set_coord(Geom::Point const &p)
 }
 
 /**
+ * Set a text position. Position is in document coordinates.
+ */
+void CanvasItemText::set_bg_radius(double const &rad)
+{
+    _bg_rad = rad;
+
+    request_update();
+}
+
+/**
  * Returns distance between point in canvas units and nearest point on text.
  */
 double CanvasItemText::closest_distance_to(Geom::Point const &p)
@@ -89,7 +101,7 @@ void CanvasItemText::update(Geom::Affine const &affine)
     }
 
     // Queue redraw of old area (erase previous content).
-    _canvas->redraw_area(_bounds);
+    request_redraw();
 
     // Get new bounds
     _affine = affine;
@@ -98,54 +110,34 @@ void CanvasItemText::update(Geom::Affine const &affine)
     // Measure text size
     auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, 1, 1);
     auto context = Cairo::Context::create(surface);
-    context->select_font_face("sans-serif", Cairo::FONT_SLANT_NORMAL, Cairo::FONT_WEIGHT_NORMAL);
+    context->select_font_face(_fontname, Cairo::FONT_SLANT_NORMAL, Cairo::FONT_WEIGHT_NORMAL);
     context->set_font_size(_fontsize);
-    Cairo::TextExtents extents;
-    context->get_text_extents(_text, extents);
+    context->get_text_extents(_text, _text_size);
 
-
-    // Adjust for anchor.
-    double offset_x =  extents.width/2.0;
-    double offset_y = -extents.height/2.0;
-    switch (_anchor){
-        case CANVAS_ITEM_TEXT_ANCHOR_LEFT:
-            offset_x = 0.0;
-            break;
-        case CANVAS_ITEM_TEXT_ANCHOR_RIGHT:
-            offset_x = extents.width;
-            break;
-        case CANVAS_ITEM_TEXT_ANCHOR_BOTTOM:
-            offset_y = 0;
-            break;
-        case CANVAS_ITEM_TEXT_ANCHOR_TOP:
-            offset_y = -extents.height;
-            break;
-        case CANVAS_ITEM_TEXT_ANCHOR_ZERO:
-            offset_x = 0;
-            offset_y = 0;
-            break;
-        case CANVAS_ITEM_TEXT_ANCHOR_MANUAL:
-            offset_x =  (1 + _anchor_position_manual.x()) * extents.width/2;
-            offset_y = -(1 + _anchor_position_manual.y()) * extents.height/2;
-            break;
-        case CANVAS_ITEM_TEXT_ANCHOR_CENTER:
-        default:
-            break;
+    if (_fixed_line) {
+        // TRANSLATORS: This is a set of letters to test for font accender and decenders.
+        context->get_text_extents(_("lg1p$"), _text_extent);
+    } else {
+        _text_extent = _text_size;
     }
-    _anchor_offset = Geom::Point(offset_x, offset_y);
 
     // See note at bottom.
-    _bounds = Geom::Rect::from_xywh(p.x(),
-                                    p.y() - extents.height,
-                                    extents.width,
-                                    extents.height);
-    _bounds.expandBy(_border);
-    _bounds *= Geom::Translate(-_anchor_offset);
+    _bounds = Geom::Rect::from_xywh(0, 0,
+                                    _text_size.x_advance + (_border * 2),
+                                    _text_extent.height + (_border * 2));
 
-    _bounds = _bounds.roundOutwards(); // Pixel alignment of background. Avoid aliasing artifacts on redraw.
+    // Offset relative to requested point
+    double offset_x = -(_anchor_position.x() * _bounds.width());
+    double offset_y = -(_anchor_position.y() * _bounds.height());
+    offset_x += p.x() + _adjust_offset.x();
+    offset_y += p.y() + _adjust_offset.y();
+    _bounds *= Geom::Translate(Geom::Point(int(offset_x), int(offset_y)));
+
+    // Pixel alignment of background. Avoid aliasing artifacts on redraw.
+    _bounds = _bounds.roundOutwards();
 
     // Queue redraw of new area
-    _canvas->redraw_area(_bounds);
+    request_redraw();
 
     _need_update = false;
 }
@@ -165,44 +157,68 @@ void CanvasItemText::render(Inkscape::CanvasItemBuffer *buf)
         return;
     }
 
-    // Document to canvas
-    Geom::Point p = _p * _affine;
-
-    // Canvas to screen
-    p *= Geom::Translate(-buf->rect.min());
-
-    // Anchor offset
-    p *= Geom::Translate(-_anchor_offset);
-
     buf->cr->save();
+
+    double x = _bounds.min().x() - buf->rect.min().x();
+    double y = _bounds.min().y() - buf->rect.min().y();
 
     // Background
     if (_use_background) {
-        buf->cr->rectangle(_bounds.min().x() - buf->rect.min().x(),
-                           _bounds.min().y() - buf->rect.min().y(),
-                           _bounds.width(),
-                           _bounds.height());
+        if (_bg_rad == 0) {
+            buf->cr->rectangle(x, y, _bounds.width(), _bounds.height());
+        } else {
+            double smallest = std::min(_bounds.width(), _bounds.height());
+            double radius = _bg_rad * (smallest / 2);
+            buf->cr->arc(x + _bounds.width() - radius,
+                         y + radius,
+                         radius,
+                         -M_PI_2,
+                         0);
+
+            buf->cr->arc(x + _bounds.width() - radius,
+                         y + _bounds.height() - radius,
+                         radius,
+                         0,
+                         M_PI_2);
+
+            buf->cr->arc(x + radius, y + _bounds.height() - radius,
+                         radius,
+                         M_PI_2,
+                         M_PI);
+
+            buf->cr->arc(x + radius,
+                         y + radius,
+                         radius,
+                         M_PI,
+                         3*M_PI_2);
+        }
         buf->cr->set_line_width(2);
         buf->cr->set_source_rgba(SP_RGBA32_R_F(_background), SP_RGBA32_G_F(_background),
                                  SP_RGBA32_B_F(_background), SP_RGBA32_A_F(_background));
         buf->cr->fill();
     }
 
-    // Text
-    buf->cr->move_to(p.x(), p.y());
+    // Center the text inside the draw background box
+    auto bx = x + _bounds.width()/2.0;
+    auto by = y + _bounds.height()/2.0;
+    buf->cr->move_to(int(bx - _text_size.x_bearing - _text_size.width/2.0),
+                     int(by - _text_size.y_bearing - _text_extent.height/2.0));
+
+    buf->cr->select_font_face(_fontname, Cairo::FONT_SLANT_NORMAL, Cairo::FONT_WEIGHT_NORMAL);
+    buf->cr->set_font_size(_fontsize);
     buf->cr->text_path(_text);
     buf->cr->set_source_rgba(SP_RGBA32_R_F(_fill), SP_RGBA32_G_F(_fill),
                              SP_RGBA32_B_F(_fill), SP_RGBA32_A_F(_fill));
     buf->cr->fill();
 
-
-    // Uncomment to show bounds
-    // Geom::Rect bounds = _bounds;
-    // bounds.expandBy(-1);
-    // bounds -= buf->rect.min();
-    // buf->cr->set_source_rgba(1.0, 0.0, 0.0, 1.0);
-    // buf->cr->rectangle(bounds.min().x(), bounds.min().y(), bounds.width(), bounds.height());
-    // buf->cr->stroke();
+#ifdef CANVAS_ITEM_DEBUG
+    Geom::Rect bounds = _bounds;
+    bounds.expandBy(-1);
+    bounds -= buf->rect.min();
+    buf->cr->set_source_rgba(1.0, 0.0, 0.0, 1.0);
+    buf->cr->rectangle(bounds.min().x(), bounds.min().y(), bounds.width(), bounds.height());
+    buf->cr->stroke();
+#endif
 
     buf->cr->restore();
 }
@@ -227,25 +243,35 @@ void CanvasItemText::set_background(guint32 background)
 {
     if (_background != background) {
         _background = background;
-        _canvas->redraw_area(_bounds);
+        request_redraw();
     }
     _use_background = true;
 }
 
-void CanvasItemText::set_anchor(CanvasItemTextAnchor anchor)
+/**
+ * Set the anchor point, x and y between 0.0 and 1.0.
+ */
+void CanvasItemText::set_anchor(Geom::Point const &anchor_pt)
 {
-    if (_anchor != anchor) {
-        _anchor = anchor;
-        _canvas->request_update(); // Might be larger than before!
+    if (_anchor_position != anchor_pt) {
+        _anchor_position = anchor_pt;
+        _canvas->request_update();
     }
 }
 
-void CanvasItemText::set_anchor(Geom::Point const &anchor_pt)
+void CanvasItemText::set_adjust(Geom::Point const &adjust_pt)
 {
-    // Used by LPE tool and live_effects/parameter/text.cpp
-    if (_anchor_position_manual != anchor_pt || _anchor != CANVAS_ITEM_TEXT_ANCHOR_MANUAL) {
-        _anchor_position_manual  = anchor_pt;   _anchor  = CANVAS_ITEM_TEXT_ANCHOR_MANUAL;
-        _canvas->request_update(); // Might be larger than before!
+    if (_adjust_offset != adjust_pt) {
+        _adjust_offset = adjust_pt;
+        _canvas->request_update();
+    }
+}
+
+void CanvasItemText::set_fixed_line(bool fixed_line)
+{
+    if (_fixed_line != fixed_line) {
+        _fixed_line = fixed_line;
+        _canvas->request_update();
     }
 }
 

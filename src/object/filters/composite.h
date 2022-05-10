@@ -18,7 +18,7 @@
 #define SP_IS_FECOMPOSITE(obj) (dynamic_cast<const SPFeComposite*>((SPObject*)obj) != NULL)
 
 enum FeCompositeOperator {
-    // Default value is 'over', but let's distinquish specifying the
+    // Default value is 'over', but let's distinguish specifying the
     // default and implicitly using the default
     COMPOSITE_DEFAULT,
     COMPOSITE_OVER,              /* Source Over */
@@ -27,17 +27,7 @@ enum FeCompositeOperator {
     COMPOSITE_ATOP,              /* Source Atop */
     COMPOSITE_XOR,
     COMPOSITE_ARITHMETIC,        /* Not a fundamental PorterDuff operator, nor Cairo */
-#ifdef WITH_CSSCOMPOSITE
-    // New in CSS
-    COMPOSITE_CLEAR,
-    COMPOSITE_COPY,              /* Source      */
-    COMPOSITE_DESTINATION,
-    COMPOSITE_DESTINATION_OVER,
-    COMPOSITE_DESTINATION_IN,
-    COMPOSITE_DESTINATION_OUT,
-    COMPOSITE_DESTINATION_ATOP,
     COMPOSITE_LIGHTER,           /* Plus, Add (Not a fundamental PorterDuff operator  */
-#endif
     COMPOSITE_ENDOPERATOR        /* Cairo Saturate is not included in CSS */
 };
 

@@ -18,8 +18,6 @@
 
 #include <gtkmm/radiobutton.h>
 
-#include "verbs.h"
-
 #include "object/sp-root.h"
 
 #include "svg/svg-color.h"
@@ -417,12 +415,11 @@ RegisteredColorPicker::on_changed (guint32 rgba)
     bool saved = DocumentUndo::getUndoSensitive(local_doc);
     DocumentUndo::setUndoSensitive(local_doc, false);
     local_repr->setAttribute(_ckey, c);
-    sp_repr_set_css_double(local_repr, _akey.c_str(), (rgba & 0xff) / 255.0);
+    local_repr->setAttributeCssDouble(_akey.c_str(), (rgba & 0xff) / 255.0);
     DocumentUndo::setUndoSensitive(local_doc, saved);
 
     local_doc->setModifiedSinceSave();
-    DocumentUndo::done(local_doc, SP_VERB_NONE,
-                       /* TODO: annotate */ "registered-widget.cpp: RegisteredColorPicker::on_changed");
+    DocumentUndo::done(local_doc, "registered-widget.cpp: RegisteredColorPicker::on_changed", ""); // TODO Fix description.
 
     _wr->setUpdating (false);
 }

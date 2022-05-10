@@ -11,12 +11,12 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include <memory>
 #include "snapper.h"
 #include "snap-candidate.h"
 
 class SPDesktop;
 class SPNamedView;
-class SPItem;
 class SPObject;
 class SPPath;
 class SPDesktop;
@@ -49,35 +49,19 @@ public:
     void freeSnap(IntermSnapResults &isr,
                   Inkscape::SnapCandidatePoint const &p,
                   Geom::OptRect const &bbox_to_snap,
-                  std::vector<SPItem const *> const *it,
+                  std::vector<SPObject const *> const *it,
                   std::vector<SnapCandidatePoint> *unselected_nodes) const override;
 
     void constrainedSnap(IntermSnapResults &isr,
                   Inkscape::SnapCandidatePoint const &p,
                   Geom::OptRect const &bbox_to_snap,
                   SnapConstraint const &c,
-                  std::vector<SPItem const *> const *it,
+                  std::vector<SPObject const *> const *it,
                   std::vector<SnapCandidatePoint> *unselected_nodes) const override;
 
 private:
-    //store some lists of candidates, points and paths, so we don't have to rebuild them for each point we want to snap
-    std::vector<SnapCandidateItem> *_candidates;
-    std::vector<SnapCandidatePoint> *_points_to_snap_to;
-    std::vector<SnapCandidatePath > *_paths_to_snap_to;
-
-    /**
-     * Find all items within snapping range.
-     * @param parent Pointer to the document's root, or to a clipped path or mask object.
-     * @param it List of items to ignore.
-     * @param bbox_to_snap Bounding box hulling the whole bunch of points, all from the same selection and having the same transformation.
-     * @param clip_or_mask The parent object being passed is either a clip or mask.
-     */
-    void _findCandidates(SPObject* parent,
-                       std::vector<SPItem const *> const *it,
-                       bool const &first_point,
-                       Geom::Rect const &bbox_to_snap,
-                       bool const _clip_or_mask,
-                       Geom::Affine const additional_affine) const;
+    std::unique_ptr<std::vector<SnapCandidatePoint>> _points_to_snap_to;
+    std::unique_ptr<std::vector<SnapCandidatePath >> _paths_to_snap_to;
 
     void _snapNodes(IntermSnapResults &isr,
                       Inkscape::SnapCandidatePoint const &p, // in desktop coordinates
@@ -100,7 +84,9 @@ private:
     void _snapPathsConstrained(IntermSnapResults &isr,
                  Inkscape::SnapCandidatePoint const &p, // in desktop coordinates
                  SnapConstraint const &c,
-                 Geom::Point const &p_proj_on_constraint) const;
+                 Geom::Point const &p_proj_on_constraint,
+				 std::vector<SnapCandidatePoint> *unselected_nodes,
+				 SPPath const *selected_path) const;
 
     void _snapPathsTangPerp(bool snap_tang,
                             bool snap_perp,
@@ -121,12 +107,15 @@ private:
     void _clear_paths() const;
     Geom::PathVector* _getBorderPathv() const;
     Geom::PathVector* _getPathvFromRect(Geom::Rect const rect) const;
-    void _getBorderNodes(std::vector<SnapCandidatePoint> *points) const;
     bool _allowSourceToSnapToTarget(SnapSourceType source, SnapTargetType target, bool strict_snapping) const;
 
 }; // end of ObjectSnapper class
 
-void getBBoxPoints(Geom::OptRect const bbox, std::vector<SnapCandidatePoint> *points, bool const isTarget, bool const includeCorners, bool const includeLineMidpoints, bool const includeObjectMidpoints);
+void getBBoxPoints(Geom::OptRect const bbox, std::vector<SnapCandidatePoint> *points, bool const isTarget, bool const corners, bool const edges, bool const midpoint);
+void getBBoxPoints(Geom::OptRect const bbox, std::vector<SnapCandidatePoint> *points, bool const isTarget,
+                   Inkscape::SnapSourceType corners, Inkscape::SnapTargetType cornert,
+                   Inkscape::SnapSourceType edges, Inkscape::SnapTargetType edget,
+                   Inkscape::SnapSourceType midpoints, Inkscape::SnapTargetType midpointt);
 
 } // end of namespace Inkscape
 

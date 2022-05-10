@@ -56,7 +56,9 @@ public:
 	void modified(unsigned int flags) override;
 
 	Geom::OptRect bbox(Geom::Affine const &transform, SPItem::BBoxType bboxtype) const override;
-    const char* displayName() const override;
+    std::optional<Geom::PathVector> documentExactBounds() const override;
+        const char* typeName() const override;
+        const char* displayName() const override;
 	char* description() const override;
 	void print(SPPrintContext *ctx) override;
 	Inkscape::DrawingItem* show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) override;
@@ -68,9 +70,10 @@ public:
     int cloneDepth() const;
 
 	SPItem *unlink();
-	SPItem *get_original();
-	Geom::Affine get_parent_transform();
-	Geom::Affine get_root_transform();
+    SPItem *get_original() const;
+    Geom::Affine get_parent_transform() const;
+    Geom::Affine get_root_transform() const;
+    SPItem *trueOriginal() const;
 
 private:
     void href_changed();

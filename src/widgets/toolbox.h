@@ -20,26 +20,10 @@
 
 #include "preferences.h"
 
-#define TOOLBAR_SLIDER_HINT "compact"
-
 class SPDesktop;
 
 namespace Inkscape {
 namespace UI {
-namespace Tools {
-
-class ToolBase;
-
-}
-}
-}
-
-namespace Inkscape {
-namespace UI {
-
-namespace Widget {
-    class UnitTracker;
-}
 
 /**
  * Main toolbox source.
@@ -56,12 +40,19 @@ public:
     static GtkWidget *createCommandsToolbox();
     static GtkWidget *createSnapToolbox();
 
-    static Glib::ustring getToolboxName(GtkWidget* toolbox);
-
-    static GtkIconSize prefToSize(Glib::ustring const &path, int base = 0 );
+    static int prefToPixelSize(Glib::ustring const& path);
     static Gtk::IconSize prefToSize_mm(Glib::ustring const &path, int base = 0);
 
+    static void set_icon_size(GtkWidget* toolbox, int pixel_size);
     ToolboxFactory() = delete;
+
+    static constexpr const char* tools_icon_size = "/toolbox/tools/iconsize";
+    static constexpr const char* tools_visible_buttons = "/toolbox/tools/buttons"; 
+    static constexpr const char* ctrlbars_icon_size = "/toolbox/controlbars/iconsize";
+    static constexpr const char* snap_bar_simple = "/toolbox/simplesnap";
+    static constexpr const int min_pixel_size = 16;
+    static constexpr const int max_pixel_size = 48;
+    static Glib::ustring get_tool_visible_buttons_path(const Glib::ustring& button_action_name);
 };
 
 

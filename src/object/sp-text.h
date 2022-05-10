@@ -32,6 +32,7 @@
 #define SP_TEXT_CONTENT_MODIFIED_FLAG SP_OBJECT_USER_MODIFIED_FLAG_A
 #define SP_TEXT_LAYOUT_MODIFIED_FLAG SP_OBJECT_USER_MODIFIED_FLAG_A
 
+class SPShape;
 
 /* SPText */
 class SPText : public SPItem {
@@ -59,8 +60,8 @@ public:
     static void _adjustFontsizeRecursive(SPItem *item, double ex, bool is_root = true);
     /**
     This two functions are useful because layout calculations need text visible for example
-    Calculating a invisible char position object or pasting text with paragraps that overflow
-    shape defined. I have doubts abot trransform into a toggle function*/
+    Calculating a invisible char position object or pasting text with paragraphs that overflow
+    shape defined. I have doubts about transform into a toggle function*/
     void show_shape_inside();
     void hide_shape_inside();
 
@@ -68,6 +69,13 @@ public:
     void _clearFlow(Inkscape::DrawingGroup *in_arena);
 
     bool _optimizeTextpathText = false;
+
+    /** Union all exclusion shapes. */
+    Shape* getExclusionShape() const;
+    /** Add a single inclusion shape with padding */
+    Shape* getInclusionShape(SPShape *shape, bool padding = false) const;
+
+    std::optional<Geom::Point> getBaselinePoint() const;
 
 private:
 
@@ -80,9 +88,6 @@ private:
     breaks and makes sure both that they are assigned the correct SPObject and
     that we don't get a spurious extra one at the end of the flow. */
     unsigned _buildLayoutInput(SPObject *object, Inkscape::Text::Layout::OptionalTextTagAttrs const &parent_optional_attrs, unsigned parent_attrs_offset, bool in_textpath);
-
-    /** Union all exclusion shapes. */
-    Shape* _buildExclusionShape() const;
 
     /** Find first x/y values which may be in a descendent element. */
     SVGLength* _getFirstXLength();
@@ -104,6 +109,7 @@ private:
 
     Geom::OptRect bbox(Geom::Affine const &transform, SPItem::BBoxType type) const override;
     void print(SPPrintContext *ctx) override;
+    const char* typeName() const override;
     const char* displayName() const override;
     char* description() const override;
     Inkscape::DrawingItem* show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) override;

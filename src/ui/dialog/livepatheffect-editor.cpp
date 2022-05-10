@@ -17,16 +17,13 @@
 
 #include <gtkmm/expander.h>
 
-#include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
 #include "inkscape.h"
 #include "livepatheffect-add.h"
 #include "path-chemistry.h"
 #include "selection-chemistry.h"
-#include "verbs.h"
-
-#include "helper/action.h"
+#include "svg/svg.h"
 #include "ui/icon-loader.h"
 
 #include "live_effects/effect.h"
@@ -36,6 +33,7 @@
 #include "object/sp-item-group.h"
 #include "object/sp-path.h"
 #include "object/sp-use.h"
+#include "object/sp-symbol.h"
 #include "object/sp-text.h"
 
 #include "ui/icon-names.h"
@@ -52,22 +50,19 @@ namespace Dialog {
  */
 
 
-void lpeeditor_selection_changed (Inkscape::Selection * selection, gpointer data)
+void LivePathEffectEditor::selectionChanged(Inkscape::Selection * selection)
 {
-    LivePathEffectEditor *lpeeditor = static_cast<LivePathEffectEditor *>(data);
-    lpeeditor->selection_changed_lock = true;
-    lpeeditor->lpe_list_locked = false;
-    lpeeditor->onSelectionChanged(selection);
-    lpeeditor->_on_button_release(nullptr); //to force update widgets
-    lpeeditor->selection_changed_lock = false;
+    selection_changed_lock = true;
+    lpe_list_locked = false;
+    onSelectionChanged(selection);
+    _on_button_release(nullptr); //to force update widgets
+    selection_changed_lock = false;
 }
 
-void lpeeditor_selection_modified (Inkscape::Selection * selection, guint /*flags*/, gpointer data)
+void LivePathEffectEditor::selectionModified(Inkscape::Selection * selection, guint flags)
 {
-
-    LivePathEffectEditor *lpeeditor = static_cast<LivePathEffectEditor *>(data);
-    lpeeditor->lpe_list_locked = false;
-    lpeeditor->onSelectionChanged(selection);
+    lpe_list_locked = false;
+    onSelectionChanged(selection);
 }
 
 static void lpe_style_button(Gtk::Button& btn, char const* iconName)
@@ -87,16 +82,16 @@ static void lpe_style_button(Gtk::Button& btn, char const* iconName)
  */
 
 LivePathEffectEditor::LivePathEffectEditor()
-    : DialogBase("/dialogs/livepatheffect", SP_VERB_DIALOG_LIVE_PATH_EFFECT)
+    : DialogBase("/dialogs/livepatheffect", "LivePathEffect")
     , lpe_list_locked(false)
     , effectwidget(nullptr)
     , status_label("", Gtk::ALIGN_CENTER)
     , effectcontrol_frame("")
     , button_add()
     , button_remove()
+    , button_original()
     , button_up()
     , button_down()
-    , current_desktop(nullptr)
     , current_lpeitem(nullptr)
     , current_lperef(nullptr)
     , effectcontrol_vbox(Gtk::ORIENTATION_VERTICAL)
@@ -110,6 +105,7 @@ LivePathEffectEditor::LivePathEffectEditor()
     scrolled_window.set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
     scrolled_window.set_shadow_type(Gtk::SHADOW_IN);
     scrolled_window.set_size_request(210, 70);
+    fix_inner_scroll(&scrolled_window);
 
     effectcontrol_vbox.set_spacing(4);
 
@@ -128,6 +124,10 @@ LivePathEffectEditor::LivePathEffectEditor()
     lpe_style_button(button_remove, INKSCAPE_ICON("list-remove"));
     button_remove.set_relief(Gtk::RELIEF_NONE);
 
+    button_original.set_tooltip_text(_("Select origin item"));
+    lpe_style_button(button_original, INKSCAPE_ICON("clone-original"));
+    button_original.set_relief(Gtk::RELIEF_NONE);
+
     button_up.set_tooltip_text(_("Raise the current path effect"));
     lpe_style_button(button_up, INKSCAPE_ICON("go-up"));
     button_up.set_relief(Gtk::RELIEF_NONE);
@@ -142,8 +142,14 @@ LivePathEffectEditor::LivePathEffectEditor()
     toolbar_hbox.set_child_secondary( button_add , true);
     toolbar_hbox.add( button_remove );
     toolbar_hbox.set_child_secondary( button_remove , true);
+    toolbar_hbox.add(button_original);
     toolbar_hbox.add( button_up );
     toolbar_hbox.add( button_down );
+    toolbar_hbox.set_child_non_homogeneous (button_add,true);
+    toolbar_hbox.set_child_non_homogeneous (button_remove,true);
+    toolbar_hbox.set_child_non_homogeneous (button_up,true);
+    toolbar_hbox.set_child_non_homogeneous (button_down,true);
+    toolbar_hbox.set_child_non_homogeneous(button_original, true);
 
     //Create the Tree model:
     effectlist_store = Gtk::ListStore::create(columns);
@@ -177,6 +183,7 @@ LivePathEffectEditor::LivePathEffectEditor()
     // connect callback functions to buttons
     button_add.signal_clicked().connect(sigc::mem_fun(*this, &LivePathEffectEditor::onAdd));
     button_remove.signal_clicked().connect(sigc::mem_fun(*this, &LivePathEffectEditor::onRemove));
+    button_original.signal_clicked().connect(sigc::mem_fun(*this, &LivePathEffectEditor::onOriginal));
     button_up.signal_clicked().connect(sigc::mem_fun(*this, &LivePathEffectEditor::onUp));
     button_down.signal_clicked().connect(sigc::mem_fun(*this, &LivePathEffectEditor::onDown));
 
@@ -190,11 +197,6 @@ LivePathEffectEditor::~LivePathEffectEditor()
         delete effectwidget;
         effectwidget = nullptr;
     }
-
-    if (current_desktop) {
-        selection_changed_connection.disconnect();
-        selection_modified_connection.disconnect();
-    }
 }
 
 bool LivePathEffectEditor::_on_button_release(GdkEventButton* button_event) {
@@ -203,7 +205,7 @@ bool LivePathEffectEditor::_on_button_release(GdkEventButton* button_event) {
         return true;
     }
     Gtk::TreeModel::iterator it = sel->get_selected();
-    LivePathEffect::LPEObjectReference * lperef = (*it)[columns.lperef];
+    std::shared_ptr<LivePathEffect::LPEObjectReference> lperef = (*it)[columns.lperef];
     if (lperef && current_lpeitem && current_lperef != lperef) {
         if (lperef->getObject()) {
             LivePathEffect::Effect * effect = lperef->lpeobject->get_lpe();
@@ -290,10 +292,11 @@ LivePathEffectEditor::onSelectionChanged(Inkscape::Selection *sel)
     }
     current_lpeitem = nullptr;
     effectlist_store->clear();
-
+    button_original.set_sensitive(false);
     if ( sel && !sel->isEmpty() ) {
         SPItem *item = sel->singleItem();
         if ( item ) {
+            button_original.set_sensitive(true);
             SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
             if ( lpeitem ) {
                 effect_list_reload(lpeitem);
@@ -316,14 +319,17 @@ LivePathEffectEditor::onSelectionChanged(Inkscape::Selection *sel)
                 }
             } else {
                 SPUse *use = dynamic_cast<SPUse *>(item);
-                if ( use ) {
+                if (use) {
                     // test whether linked object is supported by the CLONE_ORIGINAL LPE
+                    SPItem *root = use->root();
                     SPItem *orig = use->get_original();
-                    if ( dynamic_cast<SPShape *>(orig) ||
-                         dynamic_cast<SPGroup *>(orig) ||
-                         dynamic_cast<SPText *>(orig) )
-                    {
-                        // Note that an SP_USE cannot have an LPE applied, so we only need to worry about the "add effect" case.
+                    if (dynamic_cast<SPSymbol *>(root)) {
+                        showText(_("Path effect cannot be applied to symbols"));
+                        set_sensitize_all(false);
+                    } else if (dynamic_cast<SPShape *>(orig) || dynamic_cast<SPGroup *>(orig) ||
+                               dynamic_cast<SPText *>(orig)) {
+                        // Note that an SP_USE cannot have an LPE applied, so we only need to worry about the "add
+                        // effect" case.
                         set_sensitize_all(true);
                         showText(_("Click add button to convert clone"));
                         button_remove.set_sensitive(false);
@@ -378,80 +384,37 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
     }
 }
 
-
-void
-LivePathEffectEditor::setDesktop(SPDesktop *desktop)
-{
-    if ( desktop == current_desktop ) {
-        return;
-    }
-
-    if (current_desktop) {
-        selection_changed_connection.disconnect();
-        selection_modified_connection.disconnect();
-    }
-
-    lpe_list_locked = false;
-    current_desktop = desktop;
-    if (desktop) {
-        Inkscape::Selection *selection = desktop->getSelection();
-        selection_changed_connection = selection->connectChanged(
-            sigc::bind (sigc::ptr_fun(&lpeeditor_selection_changed), this ) );
-        selection_modified_connection = selection->connectModified(
-            sigc::bind (sigc::ptr_fun(&lpeeditor_selection_modified), this ) );
-
-        onSelectionChanged(selection);
-    } else {
-        onSelectionChanged(nullptr);
-    }
-}
-
-void LivePathEffectEditor::update()
-{
-    if (!_app) {
-        std::cerr << "LivePathEffectEditor::update(): _app is null" << std::endl;
-        return;
-    }
-
-    setDesktop(getDesktop());
-}
-
 /*########################################################################
 # BUTTON CLICK HANDLERS    (callbacks)
 ########################################################################*/
 
 // TODO:  factor out the effect applying code which can be called from anywhere. (selection-chemistry.cpp also needs it)
-void
-LivePathEffectEditor::onAdd()
+void LivePathEffectEditor::onAdd()
 {
-    Inkscape::Selection *sel = _getSelection();
-    if ( sel && !sel->isEmpty() ) {
-        SPItem *item = sel->singleItem();
+    auto selection = getSelection();
+    if (selection && !selection->isEmpty() ) {
+        SPItem *item = selection->singleItem();
         if (item) {
             if ( dynamic_cast<SPLPEItem *>(item) ) {
                 // show effectlist dialog
                 using Inkscape::UI::Dialog::LivePathEffectAdd;
-                LivePathEffectAdd::show(current_desktop);
+                LivePathEffectAdd::show(getDesktop());
                 if ( !LivePathEffectAdd::isApplied()) {
                     return;
                 }
-
-                SPDocument *doc = current_desktop->doc();
 
                 const LivePathEffect::EnumEffectData<LivePathEffect::EffectType> *data =
                     LivePathEffectAdd::getActiveData();
                 if (!data) {
                     return;
                 }
-                item = sel->singleItem(); // get new item
+                item = selection->singleItem(); // get new item
 
-                LivePathEffect::Effect::createAndApply(data->key.c_str(), doc, item);
-
-                DocumentUndo::done(doc, SP_VERB_DIALOG_LIVE_PATH_EFFECT,
-                                   _("Create and apply path effect"));
+                LivePathEffect::Effect::createAndApply(data->key.c_str(), getDocument(), item);
+                DocumentUndo::done(getDocument(), _("Create and apply path effect"), INKSCAPE_ICON("dialog-path-effects"));
 
                 lpe_list_locked = false;
-                onSelectionChanged(sel);
+                onSelectionChanged(selection);
             } else {
                 SPUse *use = dynamic_cast<SPUse *>(item);
                 if ( use ) {
@@ -465,34 +428,38 @@ LivePathEffectEditor::onAdd()
                          dynamic_cast<SPText *>(orig) )
                     {
                         // select original
-                        sel->set(orig);
+                        selection->set(orig);
 
                         // delete clone but remember its id and transform
-                        gchar *id = g_strdup(item->getRepr()->attribute("id"));
-                        gchar *transform = g_strdup(item->getRepr()->attribute("transform"));
+                        gchar *id = g_strdup(item->getAttribute("id"));
+                        gchar *transform = g_strdup(item->getAttribute("transform"));
                         item->deleteObject(false);
                         item = nullptr;
 
                         // run sp_selection_clone_original_path_lpe
-                        sel->cloneOriginalPathLPE(true);
+                        selection->cloneOriginalPathLPE(true);
 
-                        SPItem *new_item = sel->singleItem();
+                        SPItem *new_item = selection->singleItem();
                         // Check that the cloning was successful. We don't want to change the ID of the original referenced path!
                         if (new_item && (new_item != orig)) {
                             new_item->setAttribute("id", id);
-                            new_item->setAttribute("transform", transform);
+                            if (transform) {
+                                Geom::Affine item_t(Geom::identity());
+                                sp_svg_transform_read(transform, &item_t);
+                                new_item->transform *= item_t;
+                                new_item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+                            }
+                            new_item->setAttribute("class", "fromclone");
                         }
                         g_free(id);
                         g_free(transform);
 
                         /// \todo Add the LPE stack of the original path?
 
-                        SPDocument *doc = current_desktop->doc();
-                        DocumentUndo::done(doc, SP_VERB_DIALOG_LIVE_PATH_EFFECT,
-                                           _("Create and apply Clone original path effect"));
+                        DocumentUndo::done(getDocument(), _("Create and apply Clone original path effect"), INKSCAPE_ICON("dialog-path-effects"));
 
                         lpe_list_locked = false;
-                        onSelectionChanged(sel);
+                        onSelectionChanged(selection);
                     }
                 }
             }
@@ -503,35 +470,66 @@ LivePathEffectEditor::onAdd()
 void
 LivePathEffectEditor::onRemove()
 {
-    Inkscape::Selection *sel = _getSelection();
-    if ( sel && !sel->isEmpty() ) {
-        SPItem *item = sel->singleItem();
+    auto selection = getSelection();
+    if (selection && !selection->isEmpty() ) {
+        SPItem *item = selection->singleItem();
         SPLPEItem *lpeitem  = dynamic_cast<SPLPEItem *>(item);
-        if ( lpeitem ) {
+        if (lpeitem) {
             sp_lpe_item_update_patheffect(lpeitem, false, false);
             lpeitem->removeCurrentPathEffect(false);
             current_lperef = nullptr;
-            DocumentUndo::done( current_desktop->getDocument(), SP_VERB_DIALOG_LIVE_PATH_EFFECT,
-                                _("Remove path effect") );
+            DocumentUndo::done(getDocument(), _("Remove path effect"), INKSCAPE_ICON("dialog-path-effects"));
             lpe_list_locked = false;
-            onSelectionChanged(sel);
+            onSelectionChanged(selection);
         }
     }
 
 }
 
+gboolean removeselectclass(gpointer data)
+{
+    SPItem *item = reinterpret_cast<SPItem *>(data);
+    const gchar *classitem = item->getAttribute("class");
+    if (classitem) {
+        Glib::ustring classtoparent = classitem;
+        classtoparent.erase(classtoparent.find("lpeselectparent "), 16);
+        if (classtoparent.empty()) {
+            item->setAttribute("class", nullptr);
+        } else {
+            item->setAttribute("class", classtoparent.c_str());
+        }
+    }
+    return FALSE;
+}
+
+void LivePathEffectEditor::onOriginal()
+{
+    auto selection = getSelection();
+    if (selection && !selection->isEmpty()) {
+        if (SPItem *item = selection->singleItem()) {
+            const gchar *classtoparentchar = item->getAttribute("class");
+            Glib::ustring classtoparent = "lpeselectparent ";
+            if (classtoparentchar) {
+                classtoparent += classtoparentchar;
+            }
+            // here we fire a update and the lpe original check for this class and select
+            item->setAttribute("class", classtoparent.c_str());
+            selection->set(item);
+            g_timeout_add(100, &removeselectclass, item);
+        }
+    }
+}
+
 void LivePathEffectEditor::onUp()
 {
-    Inkscape::Selection *sel = _getSelection();
-    if ( sel && !sel->isEmpty() ) {
-        SPItem *item = sel->singleItem();
+    auto selection = getSelection();
+    if (selection && !selection->isEmpty() ) {
+        SPItem *item = selection->singleItem();
         SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
-        if ( lpeitem ) {
+        if (lpeitem) {
             Inkscape::LivePathEffect::Effect *lpe = lpeitem->getCurrentLPE();
             lpeitem->upCurrentPathEffect();
-            DocumentUndo::done( current_desktop->getDocument(), SP_VERB_DIALOG_LIVE_PATH_EFFECT,
-                                _("Move path effect up") );
-
+            DocumentUndo::done(getDocument(), _("Move path effect up"), INKSCAPE_ICON("dialog-path-effects"));
             effect_list_reload(lpeitem);
             if (lpe) {
                 showParams(*lpe);
@@ -544,16 +542,14 @@ void LivePathEffectEditor::onUp()
 
 void LivePathEffectEditor::onDown()
 {
-    Inkscape::Selection *sel = _getSelection();
-    if ( sel && !sel->isEmpty() ) {
-        SPItem *item = sel->singleItem();
+    auto selection = getSelection();
+    if (selection && !selection->isEmpty() ) {
+        SPItem *item = selection->singleItem();
         SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
         if ( lpeitem ) {
             Inkscape::LivePathEffect::Effect *lpe = lpeitem->getCurrentLPE();
             lpeitem->downCurrentPathEffect();
-
-            DocumentUndo::done( current_desktop->getDocument(), SP_VERB_DIALOG_LIVE_PATH_EFFECT,
-                                _("Move path effect down") );
+            DocumentUndo::done(getDocument(), _("Move path effect down"), INKSCAPE_ICON("dialog-path-effects"));
             effect_list_reload(lpeitem);
             if (lpe) {
                 showParams(*lpe);
@@ -573,11 +569,11 @@ void LivePathEffectEditor::on_effect_selection_changed()
     }
     button_remove.set_sensitive(true);
     Gtk::TreeModel::iterator it = sel->get_selected();
-    LivePathEffect::LPEObjectReference * lperef = (*it)[columns.lperef];
+    std::shared_ptr<LivePathEffect::LPEObjectReference> lperef = (*it)[columns.lperef];
 
     if (lperef && current_lpeitem && current_lperef != lperef) {
         // The last condition ignore Gtk::TreeModel may occasionally be changed emitted when nothing has happened
-        if (lperef->getObject()) {
+        if (current_lpeitem->pathEffectsEnabled() && lperef->getObject()) {
             lpe_list_locked = true; // prevent reload of the list which would lose selection
             current_lpeitem->setCurrentPathEffect(lperef);
             current_lperef = lperef;
@@ -586,13 +582,14 @@ void LivePathEffectEditor::on_effect_selection_changed()
                 effect->refresh_widgets = true;
                 showParams(*effect);
                 // To reload knots and helper paths
-                Inkscape::Selection *sel = _getSelection();
-                if ( sel && !sel->isEmpty() && !selection_changed_lock) {
-                    SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(sel->singleItem());
+                auto selection = getSelection();
+                if (selection && !selection->isEmpty() && !selection_changed_lock) {
+                    SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(selection->singleItem());
                     if (lpeitem) {
-                        sel->clear();
-                        sel->add(lpeitem);
-                        Inkscape::UI::Tools::sp_update_helperpath(current_desktop);
+                        // this is need because set dont update selected LPE knots
+                        selection->clear();
+                        selection->add(lpeitem);
+                        Inkscape::UI::Tools::sp_update_helperpath(getDesktop());
                     }
                 }
             }
@@ -606,7 +603,7 @@ void LivePathEffectEditor::on_visibility_toggled( Glib::ustring const& str )
     Gtk::TreeModel::Children::iterator iter = effectlist_view.get_model()->get_iter(str);
     Gtk::TreeModel::Row row = *iter;
 
-    LivePathEffect::LPEObjectReference * lpeobjref = row[columns.lperef];
+    std::shared_ptr<LivePathEffect::LPEObjectReference> lpeobjref = row[columns.lperef];
 
     if ( lpeobjref && lpeobjref->lpeobject->get_lpe() ) {
         bool newValue = !row[columns.col_visible];
@@ -614,16 +611,15 @@ void LivePathEffectEditor::on_visibility_toggled( Glib::ustring const& str )
         /* FIXME: this explicit writing to SVG is wrong. The lpe_item should have a method to disable/enable an effect within its stack.
          * So one can call:  lpe_item->setActive(lpeobjref->lpeobject); */
         lpeobjref->lpeobject->get_lpe()->getRepr()->setAttribute("is_visible", newValue ? "true" : "false");
-        Inkscape::Selection *sel = _getSelection();
-        if ( sel && !sel->isEmpty() ) {
-            SPItem *item = sel->singleItem();
+        auto selection = getSelection();
+        if (selection && !selection->isEmpty() ) {
+            SPItem *item = selection->singleItem();
             SPLPEItem *lpeitem  = dynamic_cast<SPLPEItem *>(item);
             if ( lpeitem ) {
                 lpeobjref->lpeobject->get_lpe()->doOnVisibilityToggled(lpeitem);
             }
         }
-        DocumentUndo::done( current_desktop->getDocument(), SP_VERB_DIALOG_LIVE_PATH_EFFECT,
-                            newValue ? _("Activate path effect") : _("Deactivate path effect"));
+        DocumentUndo::done(getDocument(), newValue ? _("Activate path effect") : _("Deactivate path effect"), INKSCAPE_ICON("dialog-path-effects"));
     }
 }
 

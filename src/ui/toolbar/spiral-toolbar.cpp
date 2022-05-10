@@ -35,19 +35,16 @@
 #include "desktop.h"
 #include "document-undo.h"
 #include "selection.h"
-#include "verbs.h"
 
 #include "object/sp-spiral.h"
 
 #include "ui/icon-names.h"
-#include "ui/uxmanager.h"
 #include "ui/widget/canvas.h"
 #include "ui/widget/label-tool-item.h"
 #include "ui/widget/spin-button-tool-item.h"
 
 #include "xml/node-event-vector.h"
 
-using Inkscape::UI::UXManager;
 using Inkscape::DocumentUndo;
 
 static Inkscape::XML::NodeEventVector spiral_tb_repr_events = {
@@ -175,7 +172,7 @@ SpiralToolbar::value_changed(Glib::RefPtr<Gtk::Adjustment> &adj,
     // in turn, prevent listener from responding
     _freeze = true;
 
-    gchar* namespaced_name = g_strconcat("sodipodi:", value_name.data(), NULL);
+    gchar* namespaced_name = g_strconcat("sodipodi:", value_name.data(), nullptr);
 
     bool modmade = false;
     auto itemlist= _desktop->getSelection()->items();
@@ -183,8 +180,7 @@ SpiralToolbar::value_changed(Glib::RefPtr<Gtk::Adjustment> &adj,
         SPItem *item = *i;
         if (SP_IS_SPIRAL(item)) {
             Inkscape::XML::Node *repr = item->getRepr();
-            sp_repr_set_svg_double( repr, namespaced_name,
-                adj->get_value() );
+            repr->setAttributeSvgDouble(namespaced_name, adj->get_value() );
             item->updateRepr();
             modmade = true;
         }
@@ -193,8 +189,7 @@ SpiralToolbar::value_changed(Glib::RefPtr<Gtk::Adjustment> &adj,
     g_free(namespaced_name);
 
     if (modmade) {
-        DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SPIRAL,
-                           _("Change spiral"));
+        DocumentUndo::done(_desktop->getDocument(), _("Change spiral"), INKSCAPE_ICON("draw-spiral"));
     }
 
     _freeze = false;
@@ -272,16 +267,13 @@ SpiralToolbar::event_attr_changed(Inkscape::XML::Node *repr,
     // in turn, prevent callbacks from responding
     toolbar->_freeze = true;
 
-    double revolution = 3.0;
-    sp_repr_get_double(repr, "sodipodi:revolution", &revolution);
+    double revolution = repr->getAttributeDouble("sodipodi:revolution", 3.0);
     toolbar->_revolution_adj->set_value(revolution);
 
-    double expansion = 1.0;
-    sp_repr_get_double(repr, "sodipodi:expansion", &expansion);
+    double expansion = repr->getAttributeDouble("sodipodi:expansion", 1.0);
     toolbar->_expansion_adj->set_value(expansion);
 
-    double t0 = 0.0;
-    sp_repr_get_double(repr, "sodipodi:t0", &t0);
+    double t0 = repr->getAttributeDouble("sodipodi:t0", 0.0);
     toolbar->_t0_adj->set_value(t0);
 
     toolbar->_freeze = false;

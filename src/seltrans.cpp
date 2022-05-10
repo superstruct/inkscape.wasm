@@ -36,19 +36,21 @@
 #include "filter-chemistry.h"
 #include "selection.h"
 #include "seltrans-handles.h"
-#include "verbs.h"
 
 #include "display/control/snap-indicator.h"
 #include "display/control/canvas-item-ctrl.h"
 #include "display/control/canvas-item-curve.h"
+#include "display/control/canvas-item-enums.h"
 #include "display/control/canvas-item-group.h"
-
-#include "helper/action.h"
+#include "live_effects/effect-enum.h"
+#include "live_effects/effect.h"
+#include "live_effects/lpe-bool.h"
 
 #include "object/sp-item-transform.h"
 #include "object/sp-namedview.h"
 #include "object/sp-root.h"
 
+#include "ui/icon-names.h"
 #include "ui/modifiers.h"
 #include "ui/knot/knot.h"
 #include "ui/tools/select-tool.h"
@@ -102,7 +104,7 @@ Inkscape::SelTrans::SelTrans(SPDesktop *desktop) :
     _state(STATE_SCALE),
     _show(SHOW_CONTENT),
     _bbox(),
-    _visual_bbox(),
+    _stroked_bbox(),
     _message_context(desktop->messageStack()),
     _bounding_box_prefs_observer(*this)
 {
@@ -175,12 +177,21 @@ Inkscape::SelTrans::~SelTrans()
         }
     }
 
+    if (_stamped) {
+        for (auto old_obj :_stamp_cache) {
+            SPLPEItem *oldLPEObj = dynamic_cast<SPLPEItem *>(old_obj);
+            if (oldLPEObj) {
+                sp_lpe_item_enable_path_effects(oldLPEObj,true);
+            }
+        }
+    }
+
     for (auto & _item : _items) {
         sp_object_unref(_item, nullptr);
     }
 
     _items.clear();
-    _items_const.clear();
+    _objects_const.clear();
     _items_affines.clear();
     _items_centers.clear();
 }
@@ -215,8 +226,7 @@ void Inkscape::SelTrans::setCenter(Geom::Point const &p)
 
     // Write the new center position into all selected items
     auto items= _desktop->selection->items();
-    for (auto iter=items.begin();iter!=items.end(); ++iter) {
-        SPItem *it = SP_ITEM(*iter);
+    for (auto it : items) {
         it->setCenter(p);
         // only set the value; updating repr and document_done will be done once, on ungrab
     }
@@ -248,12 +258,12 @@ void Inkscape::SelTrans::grab(Geom::Point const &p, gdouble x, gdouble y, bool s
     for (auto iter=items.begin();iter!=items.end(); ++iter) {
         SPItem *it = static_cast<SPItem*>(sp_object_ref(*iter, nullptr));
         _items.push_back(it);
-        _items_const.push_back(it);
+        _objects_const.push_back(it);
         _items_affines.push_back(it->i2dt_affine());
         _items_centers.push_back(it->getCenter()); // for content-dragging, we need to remember original centers
         SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(it);
         if (lpeitem && lpeitem->hasPathEffectRecursive()) {
-            sp_lpe_item_update_patheffect(lpeitem, false, false);
+            sp_lpe_item_update_patheffect(lpeitem, true, false);
         }
     }
 
@@ -269,7 +279,7 @@ void Inkscape::SelTrans::grab(Geom::Point const &p, gdouble x, gdouble y, bool s
 
     // First, determine the bounding box
     _bbox = selection->bounds(_snap_bbox_type);
-    _visual_bbox = selection->visualBounds(); // Used for correctly scaling the strokewidth
+    _stroked_bbox = selection->strokedBounds(); // Used for correctly scaling the strokewidth
     _geometric_bbox = selection->geometricBounds();
 
     _point = p;
@@ -289,7 +299,7 @@ void Inkscape::SelTrans::grab(Geom::Point const &p, gdouble x, gdouble y, bool s
         /* Snapping a huge number of nodes will take way too long, so limit the number of snappable nodes
         A typical user would rarely ever try to snap such a large number of nodes anyway, because
         (s)he would hardly be able to discern which node would be snapping */
-        std::cout << "Warning: limit of 200 snap sources reached, some will be ignored" << std::endl;
+        std::cerr << "Warning: limit of 200 snap sources reached, some will be ignored" << std::endl;
         _snap_points.resize(200);
         // Unfortunately, by now we will have lost the font-baseline snappoints :-(
     }
@@ -301,9 +311,9 @@ void Inkscape::SelTrans::grab(Geom::Point const &p, gdouble x, gdouble y, bool s
 
     _bbox_points.clear();
     // Collect the bounding box's corners and midpoints for each selected item
-    if (m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CATEGORY)) {
-        bool c = m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CORNER);
-        bool mp = m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_MIDPOINT);
+    if (m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CATEGORY, SNAPTARGET_ALIGNMENT_CATEGORY, SNAPTARGET_DISTRIBUTION_CATEGORY)) {
+        bool c = m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CORNER, SNAPTARGET_ALIGNMENT_CATEGORY, SNAPTARGET_DISTRIBUTION_CATEGORY);
+        bool mp = m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_MIDPOINT, SNAPTARGET_ALIGNMENT_CATEGORY, SNAPTARGET_DISTRIBUTION_CATEGORY);
         bool emp = m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_EDGE_MIDPOINT);
         // Preferably we'd use the bbox of each selected item, but for example 50 items will produce at least 200 bbox points,
         // which might make Inkscape crawl(see the comment a few lines above). In that case we will use the bbox of the selection as a whole
@@ -366,6 +376,7 @@ void Inkscape::SelTrans::transform(Geom::Affine const &rel_affine, Geom::Point c
     Geom::Affine const affine( Geom::Translate(-norm) * rel_affine * Geom::Translate(norm) );
 
     if (_show == SHOW_CONTENT) {
+        auto selection = _desktop->getSelection();
         // update the content
         for (unsigned i = 0; i < _items.size(); i++) {
             SPItem &item = *_items[i];
@@ -373,8 +384,25 @@ void Inkscape::SelTrans::transform(Geom::Affine const &rel_affine, Geom::Point c
                 _desktop->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("Cannot transform an embedded SVG."));
                 break;
             }
+
+            SiblingState sibling_state = selection->getSiblingState(&item);
+
+            /**
+             * Need checks for each SiblingState
+             * Outside of SIBLING_TEXT_SHAPE_INSIDE and SIBLING_TEXT_PATH,
+             * the rest of them need testing
+             * This just skips the transformation
+             */
+            if (sibling_state == SiblingState::SIBLING_TEXT_SHAPE_INSIDE || sibling_state == SiblingState::SIBLING_TEXT_PATH) {
+                continue;
+            }
+
             Geom::Affine const &prev_transform = _items_affines[i];
             item.set_i2d_affine(prev_transform * affine);
+            SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item.parent);
+            if (lpeitem && lpeitem->hasPathEffectRecursive()) {
+                sp_lpe_item_update_patheffect(lpeitem, true, false);
+            }
             // The new affine will only have been applied if the transformation is different from the previous one, see SPItem::set_item_transform
         }
     } else {
@@ -393,6 +421,22 @@ void Inkscape::SelTrans::transform(Geom::Affine const &rel_affine, Geom::Point c
     _current_relative_affine = affine;
     _changed = true;
     _updateHandles();
+}
+
+void sp_meassure_lpe_update(SPLPEItem *item, bool root) {
+    SPGroup *group = dynamic_cast<SPGroup *>(item);
+    SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
+    if (group) {
+        std::vector<SPObject*> l = group->childList(false);
+        for(auto o : l){
+            SPLPEItem *olpeitem = dynamic_cast<SPLPEItem *>(o);
+            if (olpeitem) {
+                sp_meassure_lpe_update(olpeitem, false);
+            }
+        }
+    } else if (!root && lpeitem && lpeitem->hasPathEffectOfType(Inkscape::LivePathEffect::EffectType::MEASURE_SEGMENTS)) {
+        sp_lpe_item_update_patheffect(lpeitem, false, false);
+    }
 }
 
 void Inkscape::SelTrans::ungrab()
@@ -416,6 +460,15 @@ void Inkscape::SelTrans::ungrab()
     if (_show == SHOW_OUTLINE) {
         for (auto & i : _l)
             i->hide();
+    }
+    if (_stamped) {
+        _stamped = false;
+        for (auto old_obj :_stamp_cache) {
+            SPLPEItem *oldLPEObj = dynamic_cast<SPLPEItem *>(old_obj);
+            if (oldLPEObj) {
+                sp_lpe_item_enable_path_effects(oldLPEObj,true);
+            }
+        }
     }
     if(!_stamp_cache.empty()){
         _stamp_cache.clear();
@@ -445,10 +498,14 @@ void Inkscape::SelTrans::ungrab()
                     }
                 }
             }
+            for (unsigned i = 0; i < _items_centers.size(); i++) {
+                SPLPEItem *currentItem = dynamic_cast<SPLPEItem *>(_items[i]);
+                sp_meassure_lpe_update(currentItem, true);
+            }
         }
 
         _items.clear();
-        _items_const.clear();
+        _objects_const.clear();
         _items_affines.clear();
         _items_centers.clear();
 
@@ -456,17 +513,13 @@ void Inkscape::SelTrans::ungrab()
             // when trying to stretch a perfectly vertical line in horizontal direction, which will not be allowed
             // by the handles; this would be identified as a (zero) translation by isTranslation()
             if (_current_relative_affine.isTranslation()) {
-                DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SELECT,
-                                   _("Move"));
+                DocumentUndo::done(_desktop->getDocument(), _("Move"), INKSCAPE_ICON("tool-pointer"));
             } else if (_current_relative_affine.withoutTranslation().isScale()) {
-                DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SELECT,
-                                   _("Scale"));
+                DocumentUndo::done(_desktop->getDocument(), _("Scale"), INKSCAPE_ICON("tool-pointer"));
             } else if (_current_relative_affine.withoutTranslation().isRotation()) {
-                DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SELECT,
-                                   _("Rotate"));
+                DocumentUndo::done(_desktop->getDocument(), _("Rotate"), INKSCAPE_ICON("tool-pointer"));
             } else {
-                DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SELECT,
-                                   _("Skew"));
+                DocumentUndo::done(_desktop->getDocument(), _("Skew"), INKSCAPE_ICON("tool-pointer"));
             }
         } else {
             _updateHandles();
@@ -481,16 +534,17 @@ void Inkscape::SelTrans::ungrab()
                 SPItem *it = *iter;
                 it->updateRepr();
             }
-            DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SELECT,
-                               _("Set center"));
+            DocumentUndo::done(_desktop->getDocument(), _("Set center"), INKSCAPE_ICON("tool-pointer"));
         }
 
         _items.clear();
-        _items_const.clear();
+        _objects_const.clear();
         _items_affines.clear();
         _items_centers.clear();
         _updateHandles();
     }
+
+    _desktop->snapindicator->remove_snaptarget();
 }
 
 /* fixme: This is really bad, as we compare positions for each stamp (Lauris) */
@@ -508,6 +562,7 @@ void Inkscape::SelTrans::stamp()
 
     /* stamping mode */
     if (!_empty) {
+        _stamped = true;
     	std::vector<SPItem*> l;
         if (!_stamp_cache.empty()) {
             l = _stamp_cache;
@@ -516,9 +571,46 @@ void Inkscape::SelTrans::stamp()
             l.insert(l.end(), selection->items().begin(), selection->items().end());
             sort(l.begin(), l.end(), sp_object_compare_position_bool);
             _stamp_cache = l;
+            // we disable LPE while stamping and reenable on ungrab with _stamped bool
+            for (auto old_obj : l) {
+                SPLPEItem *oldLPEObj = dynamic_cast<SPLPEItem *>(old_obj);
+                if (oldLPEObj) {
+                    sp_lpe_item_enable_path_effects(oldLPEObj, false);
+                }
+            }
         }
-
-        for(auto original_item : l) {
+        std::vector<Inkscape::XML::Node *> copies;
+        // special case on clones when dragging a clone without its original
+        // we check if its satellite is selected. if it has a clone original
+        // to allow perform the write statement on line:616
+        bool lpewritetransforms = true;
+        for (auto old_obj : l) {
+            SPLPEItem *oldLPEObj = dynamic_cast<SPLPEItem *>(old_obj);
+            if (oldLPEObj) {
+                auto effect = oldLPEObj->getFirstPathEffectOfType(Inkscape::LivePathEffect::CLONE_ORIGINAL);
+                if (effect) {
+                    std::vector<SPObject *> satellites = effect->effect_get_satellites();
+                    for (auto obj : satellites) {
+                        if (!selection->includes(obj)) {
+                            lpewritetransforms = false;
+                        }
+                    }
+                }
+                effect = oldLPEObj->getFirstPathEffectOfType(Inkscape::LivePathEffect::BEND_PATH);
+                if (effect) {
+                    if (!oldLPEObj->optimizeTransforms() && selection->includes(oldLPEObj)) {
+                        lpewritetransforms = false;
+                        std::vector<SPObject *> satellites = effect->effect_get_satellites();
+                        for (auto obj : satellites) {
+                            if (selection->includes(obj)) {
+                                lpewritetransforms = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for(auto &original_item : l) {
             Inkscape::XML::Node *original_repr = original_item->getRepr();
 
             // remember parent
@@ -530,16 +622,6 @@ void Inkscape::SelTrans::stamp()
             parent->addChild(copy_repr, original_repr->prev());
 
             SPItem *copy_item = (SPItem *) _desktop->getDocument()->getObjectByRepr(copy_repr);
-            // 1.1 COPYPASTECLONESTAMPLPEBUG
-            SPItem *newitem = dynamic_cast<SPItem *>(_desktop->getDocument()->getObjectByRepr(copy_repr));
-            if (newitem) {
-                remove_hidder_filter(newitem);
-                gchar * id = strdup(copy_item->getId());
-                copy_item = (SPItem *) sp_lpe_item_remove_autoflatten(newitem, id);
-                copy_repr = copy_item->getRepr();
-                g_free(id);
-            }
-            // END COPYPASTECLONESTAMPLPEBUG
             Geom::Affine const *new_affine;
             if (_show == SHOW_OUTLINE) {
                 Geom::Affine const i2d(original_item->i2dt_affine());
@@ -549,21 +631,49 @@ void Inkscape::SelTrans::stamp()
             } else {
                 new_affine = &original_item->transform;
             }
-
-            copy_item->doWriteTransform(*new_affine);
-
-            if ( copy_item->isCenterSet() && _center ) {
-                copy_item->setCenter(*_center * _current_relative_affine);
+            original_item->setSuccessor(copy_item);
+            SPLPEItem *newLPEObj = dynamic_cast<SPLPEItem *>(copy_item);
+            if (newLPEObj) {
+                // disable LPE bool on dowrite to prevent move of selection original satellite
+                // when unselected (lpe performs a transform function that moves satellite and
+                // on unselect, goes to the wrong place)
+                if (newLPEObj->hasPathEffectOfType(Inkscape::LivePathEffect::BOOL_OP)) {
+                    sp_lpe_item_enable_path_effects(newLPEObj,false);
+                }
+            }
+            if (!newLPEObj || 
+                !lpewritetransforms || 
+                (!newLPEObj->hasPathEffectOfType(Inkscape::LivePathEffect::CLONE_ORIGINAL) &&
+                 !newLPEObj->hasPathEffectOfType(Inkscape::LivePathEffect::BEND_PATH))) 
+            {
+                copy_item->doWriteTransform(*new_affine);
+                if ( copy_item->isCenterSet() && _center ) {
+                    copy_item->setCenter(*_center * _current_relative_affine);
+                }
             }
             Inkscape::GC::release(copy_repr);
-            SPLPEItem * lpeitem = dynamic_cast<SPLPEItem *>(copy_item);
-            if(lpeitem && lpeitem->hasPathEffectRecursive()) {
-                lpeitem->forkPathEffectsIfNecessary(1);
-                sp_lpe_item_update_patheffect(lpeitem, true, true);
+            copies.push_back(copy_repr);
+        }
+        for (auto node : copies) {
+            SPObject *new_obj = _desktop->getDocument()->getObjectByRepr(node);
+            SPLPEItem *newLPEObj = dynamic_cast<SPLPEItem *>(new_obj);
+            if (newLPEObj) {
+                sp_lpe_item_enable_path_effects(newLPEObj,true);
+                // we need 0 to force fork, we are sure we need new LPE and with 
+                // 1 sometimes (slice LPE) doesn't work
+                newLPEObj->forkPathEffectsIfNecessary(0);
+                sp_lpe_item_update_patheffect(newLPEObj, false, true);
             }
         }
-        DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SELECT,
-                           _("Stamp"));
+        for(auto original_item : l) {
+            // unrefering tmp _sucessor (not needed anymore) used on fork to keep new satellite 
+            // items forked along the LPEs
+            if (original_item->_successor) {
+                sp_object_unref(original_item->_successor, nullptr);
+                original_item->_successor = nullptr;
+            }
+        }
+        DocumentUndo::done(_desktop->getDocument(), _("Stamp"), INKSCAPE_ICON("tool-pointer"));
     }
 
     if ( fixup && !_stamp_cache.empty() ) {
@@ -577,8 +687,10 @@ void Inkscape::SelTrans::_updateHandles()
     for (auto & knot : knots)
         knot->hide();
 
-    if ( !_show_handles || _empty )
+    if ( !_show_handles || _empty ) {
+        _desktop->selection->setAnchor(0.0, 0.0, false);
         return;
+    }
 
     if (!_center_is_set) {
         _center = _desktop->selection->center();
@@ -597,6 +709,25 @@ void Inkscape::SelTrans::_updateHandles()
         _showHandles(HANDLE_ROTATE);
         _showHandles(HANDLE_CENTER);
     }
+
+    // Set anchor point, 0.0 is always set if nothing is selected (top/left).
+    bool set = false;
+    for (int i = 0; i < NUMHANDS; i++) {
+        if (knots[i]->is_selected()) {
+            double anchor_x, anchor_y = 0.0;
+            if (hands[i].type == HANDLE_CENTER) {
+                anchor_x = (_center->x() - _bbox->min()[Geom::X]) / _bbox->dimensions()[Geom::X];
+                anchor_y = (_center->y() - _bbox->min()[Geom::Y]) / _bbox->dimensions()[Geom::Y];
+            } else {
+                anchor_x = hands[i].x;
+                anchor_y = (hands[i].y - 0.5) * (-_desktop->yaxisdir()) + 0.5;
+            }
+            set = true;
+            _desktop->selection->setAnchor(anchor_x, anchor_y);
+        }
+    }
+    if (!set)
+        _desktop->selection->setAnchor(0.0, 0.0, false);
 }
 
 void Inkscape::SelTrans::_updateVolatileState()
@@ -610,7 +741,7 @@ void Inkscape::SelTrans::_updateVolatileState()
 
     //Update the bboxes
     _bbox = selection->bounds(_snap_bbox_type);
-    _visual_bbox = selection->visualBounds();
+    _stroked_bbox = selection->strokedBounds();
 
     if (!_bbox) {
         _empty = true;
@@ -648,39 +779,62 @@ void Inkscape::SelTrans::_showHandles(SPSelTransType type)
 void Inkscape::SelTrans::_makeHandles()
 {
     for (int i = 0; i < NUMHANDS; i++) {
-        SPSelTransTypeInfo info = handtypes[hands[i].type];
+        using Inkscape::Modifiers::Type;
+        using Inkscape::Modifiers::Modifier;
+
+        auto confine_mod = Modifier::get(Type::TRANS_CONFINE)->get_label();
+        auto center_mod = Modifier::get(Type::TRANS_OFF_CENTER)->get_label();
+        auto increment_mod = Modifier::get(Type::TRANS_INCREMENT)->get_label();
 
         switch (hands[i].type) {
             case HANDLE_STRETCH:
             case HANDLE_SCALE:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_HANDLE, "SelTrans");
+            {
+                auto tip = Glib::ustring::compose(_("<b>Scale</b> selection; with <b>%1</b> to scale uniformly; with <b>%2</b> to scale around rotation center"), confine_mod, center_mod);
+                knots[i] = new SPKnot(_desktop, tip.c_str(), CANVAS_ITEM_CTRL_TYPE_ADJ_HANDLE, "SelTrans");
                 break;
+            }
             case HANDLE_SKEW:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_SKEW, "SelTrans");
+            {
+                auto tip = Glib::ustring::compose(_("<b>Skew</b> selection; with <b>%1</b> to snap angle; with <b>%2</b> to skew around the opposite side"), increment_mod, center_mod);
+                knots[i] = new SPKnot(_desktop, tip.c_str(), CANVAS_ITEM_CTRL_TYPE_ADJ_SKEW, "SelTrans");
                 break;
+            }
             case HANDLE_ROTATE:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_ROTATE, "SelTrans");
+            {
+                auto tip = Glib::ustring::compose(_("<b>Rotate</b> selection; with <b>%1</b> to snap angle; with <b>%2</b> to rotate around the opposite corner"), increment_mod, center_mod);
+                knots[i] = new SPKnot(_desktop, tip.c_str(), CANVAS_ITEM_CTRL_TYPE_ADJ_ROTATE, "SelTrans");
                 break;
+            }
             case HANDLE_CENTER:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_CENTER, "SelTrans");
+            {
+                auto tip = Glib::ustring::compose(_("<b>Center</b> of transformation: drag to reposition; scaling, rotation and skew with %1 also uses this center"), center_mod);
+                knots[i] = new SPKnot(_desktop, tip.c_str(), CANVAS_ITEM_CTRL_TYPE_ADJ_CENTER, "SelTrans");
                 break;
+            }
             case HANDLE_SIDE_ALIGN:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_SALIGN, "SelTrans");
+                knots[i] = new SPKnot(_desktop, 
+                    _("<b>Align</b> objects to the side clicked; <b>Shift</b> click to invert side; <b>Ctrl</b> to group whole selection."),
+                    CANVAS_ITEM_CTRL_TYPE_ADJ_SALIGN, "SelTrans");
                 break;
             case HANDLE_CORNER_ALIGN:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_CALIGN, "SelTrans");
+                knots[i] = new SPKnot(_desktop,
+                    _("<b>Align</b> objects to the corner clicked; <b>Shift</b> click to invert side; <b>Ctrl</b> to group whole selection."),
+                    CANVAS_ITEM_CTRL_TYPE_ADJ_CALIGN, "SelTrans");
                 break;
             case HANDLE_CENTER_ALIGN:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_MALIGN, "SelTrans");
+                knots[i] = new SPKnot(_desktop,
+                    _("<b>Align</b> objects to center; <b>Shift</b> click to center vertically instead of horizontally."),
+                    CANVAS_ITEM_CTRL_TYPE_ADJ_MALIGN, "SelTrans");
                 break;
             default:
-                knots[i] = new SPKnot(_desktop, _(info.tip), CANVAS_ITEM_CTRL_TYPE_ADJ_HANDLE, "SelTrans");
+                knots[i] = new SPKnot(_desktop, "", CANVAS_ITEM_CTRL_TYPE_ADJ_HANDLE, "SelTrans");
         }
 
         knots[i]->setAnchor(hands[i].anchor);
-        knots[i]->setMode(CANVAS_ITEM_CTRL_MODE_XOR);
-        knots[i]->setFill(info.color[0], info.color[1], info.color[1], info.color[1]);
-        knots[i]->setStroke(info.color[2], info.color[3], info.color[3], info.color[3]);
+        knots[i]->setMode(CANVAS_ITEM_CTRL_MODE_DESATURATED_XOR);
+        knots[i]->setFill(DEF_COLOR[0], DEF_COLOR[1], DEF_COLOR[1], DEF_COLOR[2]);
+        knots[i]->setStroke(DEF_COLOR[3], DEF_COLOR[4], DEF_COLOR[4], DEF_COLOR[4]);
 
         knots[i]->updateCtrl();
 
@@ -728,7 +882,7 @@ static void sp_sel_trans_handle_click(SPKnot *knot, guint state, SPSelTransHandl
         );
 }
 
-void Inkscape::SelTrans::handleClick(SPKnot */*knot*/, guint state, SPSelTransHandle const &handle)
+void Inkscape::SelTrans::handleClick(SPKnot *knot, guint state, SPSelTransHandle const &handle)
 {
     switch (handle.type) {
         case HANDLE_CENTER:
@@ -742,8 +896,20 @@ void Inkscape::SelTrans::handleClick(SPKnot */*knot*/, guint state, SPSelTransHa
                     _center_is_set = false;  // center has changed
                     _updateHandles();
                 }
-                DocumentUndo::done(_desktop->getDocument(), SP_VERB_CONTEXT_SELECT,
-                                   _("Reset center"));
+                DocumentUndo::done(_desktop->getDocument(), _("Reset center"), INKSCAPE_ICON("tool-pointer"));
+            }
+            // no break, continue.
+        case HANDLE_STRETCH:
+        case HANDLE_SCALE:
+            {
+                bool was_selected = knot->is_selected();
+                for (auto & child_knot : knots) {
+                    child_knot->selectKnot(false);
+                }
+                if (!was_selected) {
+                    knot->selectKnot(true);
+                }
+                _updateHandles();
             }
             break;
         case HANDLE_SIDE_ALIGN:
@@ -955,7 +1121,7 @@ gboolean Inkscape::SelTrans::scaleRequest(Geom::Point &pt, guint state)
             sn = new Inkscape::PureScale(geom_scale, _origin_for_specpoints, false);
         }
         SnapManager &m = _desktop->namedview->snap_manager;
-        m.setup(_desktop, false, _items_const);
+        m.setup(_desktop, false, _objects_const);
         m.snapTransformed(_bbox_points, _point, (*bb));
         m.snapTransformed(_snap_points, _point, (*sn));
         m.unSetup();
@@ -963,14 +1129,12 @@ gboolean Inkscape::SelTrans::scaleRequest(Geom::Point &pt, guint state)
         // These lines below are duplicated in stretchRequest
         //TODO: Eliminate this code duplication
         if (bb->best_snapped_point.getSnapped() || sn->best_snapped_point.getSnapped()) {
-            if (bb->best_snapped_point.getSnapped()) {
-                if (!bb->best_snapped_point.isOtherSnapBetter(sn->best_snapped_point, false)) {
-                    // We snapped the bbox (which is either visual or geometric)
-                    _desktop->snapindicator->set_new_snaptarget(bb->best_snapped_point);
-                    default_scale = bb->getScaleSnapped();
-                    // Calculate the new transformation and update the handle position
-                    pt = _calcAbsAffineDefault(default_scale);
-                }
+            if (bb->best_snapped_point.getSnapped() && !bb->best_snapped_point.isOtherSnapBetter(sn->best_snapped_point, false)) {
+                // We snapped the bbox (which is either visual or geometric)
+                _desktop->snapindicator->set_new_snaptarget(bb->best_snapped_point);
+                default_scale = bb->getScaleSnapped();
+                // Calculate the new transformation and update the handle position
+                pt = _calcAbsAffineDefault(default_scale);
             } else if (sn->best_snapped_point.getSnapped()) {
                 _desktop->snapindicator->set_new_snaptarget(sn->best_snapped_point);
                 // We snapped the special points (e.g. nodes), which are not at the visual bbox
@@ -990,9 +1154,10 @@ gboolean Inkscape::SelTrans::scaleRequest(Geom::Point &pt, guint state)
     }
 
     /* Status text */
+    auto confine_mod = Modifiers::Modifier::get(Modifiers::Type::TRANS_CONFINE)->get_label();
     _message_context.setF(Inkscape::IMMEDIATE_MESSAGE,
-                          _("<b>Scale</b>: %0.2f%% x %0.2f%%; with <b>Ctrl</b> to lock ratio"),
-                          100 * _absolute_affine[0], 100 * _absolute_affine[3]);
+                          _("<b>Scale</b>: %0.2f%% x %0.2f%%; with <b>%s</b> to lock ratio"),
+                          100 * _absolute_affine[0], 100 * _absolute_affine[3], confine_mod.c_str());
 
     return TRUE;
 }
@@ -1042,7 +1207,7 @@ gboolean Inkscape::SelTrans::stretchRequest(SPSelTransHandle const &handle, Geom
         // In all other cases we should try to snap now
 
         SnapManager &m = _desktop->namedview->snap_manager;
-        m.setup(_desktop, false, _items_const);
+        m.setup(_desktop, false, _objects_const);
 
         auto confine = Modifiers::Modifier::get(Modifiers::Type::TRANS_CONFINE)->active(state);
         Inkscape::PureStretchConstrained bb = Inkscape::PureStretchConstrained(Geom::Coord(default_scale[axis]), _origin_for_bboxpoints, Geom::Dim2(axis), confine);
@@ -1070,14 +1235,12 @@ gboolean Inkscape::SelTrans::stretchRequest(SPSelTransHandle const &handle, Geom
 
         // These lines below are duplicated in scaleRequest
         if (bb.best_snapped_point.getSnapped() || sn.best_snapped_point.getSnapped()) {
-            if (bb.best_snapped_point.getSnapped()) {
-                if (!bb.best_snapped_point.isOtherSnapBetter(sn.best_snapped_point, false)) {
-                    // We snapped the bbox (which is either visual or geometric)
-                    _desktop->snapindicator->set_new_snaptarget(bb.best_snapped_point);
-                    default_scale = bb.getStretchSnapped();
-                    // Calculate the new transformation and update the handle position
-                    pt = _calcAbsAffineDefault(default_scale);
-                }
+            if (bb.best_snapped_point.getSnapped() && !bb.best_snapped_point.isOtherSnapBetter(sn.best_snapped_point, false)) {
+                // We snapped the bbox (which is either visual or geometric)
+                _desktop->snapindicator->set_new_snaptarget(bb.best_snapped_point);
+                default_scale = bb.getStretchSnapped();
+                // Calculate the new transformation and update the handle position
+                pt = _calcAbsAffineDefault(default_scale);
             } else if (sn.best_snapped_point.getSnapped()) {
                 _desktop->snapindicator->set_new_snaptarget(sn.best_snapped_point);
                 // We snapped the special points (e.g. nodes), which are not at the visual bbox
@@ -1094,9 +1257,10 @@ gboolean Inkscape::SelTrans::stretchRequest(SPSelTransHandle const &handle, Geom
     }
 
     // status text
+    auto confine_mod = Modifiers::Modifier::get(Modifiers::Type::TRANS_CONFINE)->get_label();
     _message_context.setF(Inkscape::IMMEDIATE_MESSAGE,
-                          _("<b>Scale</b>: %0.2f%% x %0.2f%%; with <b>Ctrl</b> to lock ratio"),
-                          100 * _absolute_affine[0], 100 * _absolute_affine[3]);
+                          _("<b>Scale</b>: %0.2f%% x %0.2f%%; with <b>%s</b> to lock ratio"),
+                          100 * _absolute_affine[0], 100 * _absolute_affine[3], confine_mod.c_str());
 
     return TRUE;
 }
@@ -1198,7 +1362,7 @@ gboolean Inkscape::SelTrans::skewRequest(SPSelTransHandle const &handle, Geom::P
         // Snap to objects, grids, guides
 
         SnapManager &m = _desktop->namedview->snap_manager;
-        m.setup(_desktop, false, _items_const);
+        m.setup(_desktop, false, _objects_const);
 
         // When skewing, we cannot snap the corners of the bounding box, see the comment in PureSkewConstrained for details
         Inkscape::PureSkewConstrained sn = Inkscape::PureSkewConstrained(skew[dim_a], scale[dim_a], _origin, Geom::Dim2(dim_b));
@@ -1233,12 +1397,13 @@ gboolean Inkscape::SelTrans::skewRequest(SPSelTransHandle const &handle, Geom::P
     }
 
     // Update the status text
+    auto increment_mod = Modifiers::Modifier::get(Modifiers::Type::TRANS_INCREMENT)->get_label();
     double degrees = mod360symm(Geom::deg_from_rad(radians));
     _message_context.setF(Inkscape::IMMEDIATE_MESSAGE,
                           // TRANSLATORS: don't modify the first ";"
                           // (it will NOT be displayed as ";" - only the second one will be)
-                          _("<b>Skew</b>: %0.2f&#176;; with <b>Ctrl</b> to snap angle"),
-                          degrees);
+                          _("<b>Skew</b>: %0.2f&#176;; with <b>%s</b> to snap angle"),
+                          degrees, increment_mod.c_str());
 
     return TRUE;
 }
@@ -1286,7 +1451,7 @@ gboolean Inkscape::SelTrans::rotateRequest(Geom::Point &pt, guint state)
         r2 = Geom::Rotate(radians); //q2 = Geom::Point(cos(radians), sin(radians));
     } else {
         SnapManager &m = _desktop->namedview->snap_manager;
-        m.setup(_desktop, false, _items_const);
+        m.setup(_desktop, false, _objects_const);
         // When rotating, we cannot snap the corners of the bounding box, see the comment in "constrainedSnapRotate" for details
         Inkscape::PureRotateConstrained sn = Inkscape::PureRotateConstrained(radians, _origin);
         m.snapTransformed(_snap_points, _point, sn);
@@ -1312,11 +1477,12 @@ gboolean Inkscape::SelTrans::rotateRequest(Geom::Point &pt, guint state)
     pt = _point * Geom::Translate(-_origin) * _relative_affine * Geom::Translate(_origin);
 
     // Update the status text
+    auto increment_mod = Modifiers::Modifier::get(Modifiers::Type::TRANS_INCREMENT)->get_label();
     double degrees = mod360symm(Geom::deg_from_rad(radians));
     _message_context.setF(Inkscape::IMMEDIATE_MESSAGE,
                           // TRANSLATORS: don't modify the first ";"
                           // (it will NOT be displayed as ";" - only the second one will be)
-                          _("<b>Rotate</b>: %0.2f&#176;; with <b>Ctrl</b> to snap angle"), degrees);
+                          _("<b>Rotate</b>: %0.2f&#176;; with <b>%s</b> to snap angle"), degrees, increment_mod.c_str());
 
     return TRUE;
 }
@@ -1360,28 +1526,16 @@ gboolean Inkscape::SelTrans::centerRequest(Geom::Point &pt, guint state)
 
 void Inkscape::SelTrans::align(guint state, SPSelTransHandle const &handle)
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    bool sel_as_group = prefs->getBool("/dialogs/align/sel-as-groups");
-    int align_to = prefs->getInt("/dialogs/align/align-to", 6);
-
-    int verb_id = -1;
-    if (state & GDK_SHIFT_MASK) {
-        verb_id = AlignVerb[handle.control + AlignHandleToVerb + AlignShiftVerb];
-    } else {
-        verb_id = AlignVerb[handle.control + AlignHandleToVerb];
-    }
-    if(verb_id >= 0) {
-        prefs->setBool("/dialogs/align/sel-as-groups", (state & GDK_CONTROL_MASK) != 0);
-        prefs->setInt("/dialogs/align/align-to", 6);
-        Inkscape::Verb *verb = Inkscape::Verb::get( verb_id );
-        g_assert( verb != NULL );
-        SPAction *action = verb->get_action((Inkscape::UI::View::View *) this->_desktop);
-        sp_action_perform (action, NULL);
+    Glib::ustring argument;
+    int index = handle.control + ALIGN_OFFSET + ((state & GDK_SHIFT_MASK) ? ALIGN_SHIFT_OFFSET : 0);
+    if (index < 0 || index >= AlignArguments.size()) {
+        std::cerr << "Inkscape::Seltrans::align: index out of bounds! " << index << std::endl;
+        index = 0;
     }
 
-    // Set the special align point and settings back to nothing so we don't interfere
-    prefs->setBool("/dialogs/align/sel-as-groups", sel_as_group);
-    prefs->setInt("/dialogs/align/align-to", align_to);
+    auto variant = Glib::Variant<Glib::ustring>::create(AlignArguments[index]);
+    auto app = Gio::Application::get_default();
+    app->activate_action("object-align", variant);
 }
 
 /*
@@ -1431,7 +1585,7 @@ void Inkscape::SelTrans::moveTo(Geom::Point const &xy, guint state)
     }
 
     if (increments) {// Alt pressed means: move only by integer multiples of the grid spacing
-        m.setup(_desktop, true, _items_const);
+        m.setup(_desktop, true, _objects_const);
         dxy = m.multipleOfGridPitch(dxy, _point);
         m.unSetup();
     } else if (!no_snap) {
@@ -1440,7 +1594,7 @@ void Inkscape::SelTrans::moveTo(Geom::Point const &xy, guint state)
         ** pick the smallest.
         */
 
-        m.setup(_desktop, false, _items_const);
+        m.setup(_desktop, false, _objects_const);
 
         /* This will be our list of possible translations */
         std::list<Inkscape::SnappedPoint> s;
@@ -1521,13 +1675,15 @@ void Inkscape::SelTrans::moveTo(Geom::Point const &xy, guint state)
     transform(move, norm);
 
     // status text
+    auto confine_mod = Modifiers::Modifier::get(Modifiers::Type::MOVE_CONFINE)->get_label();
+    auto no_snap_mod = Modifiers::Modifier::get(Modifiers::Type::MOVE_SNAPPING)->get_label();
     Inkscape::Util::Quantity x_q = Inkscape::Util::Quantity(dxy[Geom::X], "px");
     Inkscape::Util::Quantity y_q = Inkscape::Util::Quantity(dxy[Geom::Y], "px");
     Glib::ustring xs(x_q.string(_desktop->namedview->display_units));
     Glib::ustring ys(y_q.string(_desktop->namedview->display_units));
     _message_context.setF(Inkscape::NORMAL_MESSAGE,
-            _("<b>Move</b> by %s, %s; with <b>Ctrl</b> to restrict to horizontal/vertical; with <b>Shift</b> to disable snapping"),
-            xs.c_str(), ys.c_str());
+            _("<b>Move</b> by %s, %s; with <b>%s</b> to restrict to horizontal/vertical; with <b>%s</b> to disable snapping"),
+            xs.c_str(), ys.c_str(), confine_mod.c_str(), no_snap_mod.c_str());
 }
 
 // Given a location of a handle at the visual bounding box, find the corresponding location at the
@@ -1591,8 +1747,8 @@ Geom::Scale Inkscape::calcScaleFactors(Geom::Point const &initial_point, Geom::P
 Geom::Point Inkscape::SelTrans::_calcAbsAffineDefault(Geom::Scale const default_scale)
 {
     Geom::Affine abs_affine = Geom::Translate(-_origin) * Geom::Affine(default_scale) * Geom::Translate(_origin);
-    Geom::Point new_bbox_min = _visual_bbox->min() * abs_affine;
-    Geom::Point new_bbox_max = _visual_bbox->max() * abs_affine;
+    Geom::Point new_bbox_min = _stroked_bbox->min() * abs_affine;
+    Geom::Point new_bbox_max = _stroked_bbox->max() * abs_affine;
 
     bool transform_stroke = false;
     bool preserve = false;
@@ -1603,11 +1759,11 @@ Geom::Point Inkscape::SelTrans::_calcAbsAffineDefault(Geom::Scale const default_
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
         transform_stroke = prefs->getBool("/options/transform/stroke", true);
         preserve = prefs->getBool("/options/preservetransform/value", false);
-        stroke_x = _visual_bbox->width() - _geometric_bbox->width();
-        stroke_y = _visual_bbox->height() - _geometric_bbox->height();
+        stroke_x = _stroked_bbox->width() - _geometric_bbox->width();
+        stroke_y = _stroked_bbox->height() - _geometric_bbox->height();
     }
 
-    _absolute_affine = get_scale_transform_for_uniform_stroke (*_visual_bbox, stroke_x, stroke_y, transform_stroke, preserve,
+    _absolute_affine = get_scale_transform_for_uniform_stroke (*_stroked_bbox, stroke_x, stroke_y, transform_stroke, preserve,
                     new_bbox_min[Geom::X], new_bbox_min[Geom::Y], new_bbox_max[Geom::X], new_bbox_max[Geom::Y]);
 
     // return the new handle position
@@ -1645,7 +1801,7 @@ void Inkscape::SelTrans::_keepClosestPointOnly(Geom::Point const &p)
     }
 
     // If we're not going to snap bounding boxes, then we might just as well get rid of their snappoints right away
-    if (!m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CATEGORY)) {
+    if (!m.snapprefs.isTargetSnappable(SNAPTARGET_BBOX_CATEGORY) && !m.snapprefs.isTargetSnappable(SNAPTARGET_ALIGNMENT_CATEGORY)) {
         _bbox_points.clear();
     }
 

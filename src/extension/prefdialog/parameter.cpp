@@ -120,12 +120,14 @@ int InxParameter::get_int() const
 {
     ParamInt const *intpntr = dynamic_cast<ParamInt const *>(this);
     if (!intpntr) {
-        throw param_not_int_param();
+        // This allows option groups to contain integers. Consider just using this.
+        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+        return prefs->getInt(this->pref_name());
     }
     return intpntr->get();
 }
 
-float InxParameter::get_float() const
+double InxParameter::get_float() const
 {
     ParamFloat const *floatpntr = dynamic_cast<ParamFloat const *>(this);
     if (!floatpntr) {
@@ -186,7 +188,7 @@ int InxParameter::set_int(int in)
     return intpntr->set(in);
 }
 
-float InxParameter::set_float(float in)
+double InxParameter::set_float(double in)
 {
     ParamFloat * floatpntr;
     floatpntr = dynamic_cast<ParamFloat *>(this);

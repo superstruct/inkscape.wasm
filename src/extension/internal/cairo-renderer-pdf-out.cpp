@@ -22,6 +22,7 @@
 #include "cairo-render-context.h"
 #include "cairo-renderer.h"
 #include "latex-text-renderer.h"
+#include "path-chemistry.h"
 #include <print.h>
 #include "extension/system.h"
 #include "extension/print.h"
@@ -33,8 +34,10 @@
 
 #include "object/sp-item.h"
 #include "object/sp-root.h"
+#include "object/sp-page.h"
 
 #include <2geom/affine.h>
+#include "page-manager.h"
 #include "document.h"
 
 #include "util/units.h"
@@ -57,8 +60,16 @@ bool CairoRendererPdfOutput::check(Inkscape::Extension::Extension * /*module*/)
 static bool
 pdf_render_document_to_file(SPDocument *doc, gchar const *filename, unsigned int level,
                             bool texttopath, bool omittext, bool filtertobitmap, int resolution,
-                            const gchar * const exportId, bool exportDrawing, bool exportCanvas, float bleedmargin_px)
+                            const gchar * const exportId, bool exportDrawing, bool exportCanvas, double bleedmargin_px)
 {
+    if (texttopath) {
+        assert(!omittext);
+        // Cairo's text-to-path method has numerical precision and font matching
+        // issues (https://gitlab.com/inkscape/inkscape/-/issues/1979).
+        // We get better results by using Inkscape's Object-to-Path method.
+        Inkscape::convert_text_to_curves(doc);
+    }
+
     doc->ensureUpToDate();
 
     SPRoot *root = doc->getRoot();
@@ -103,8 +114,53 @@ pdf_render_document_to_file(SPDocument *doc, gchar const *filename, unsigned int
     if(ret) {
         /* Render document */
         ret = renderer->setupDocument(ctx, doc, pageBoundingBox, bleedmargin_px, base);
-        if (ret) {
+
+        auto pages = doc->getPageManager().getPages();
+        if (pages.size() == 0) {
+            // Output the page bounding box as already set up in the initial setupDocument.
             renderer->renderItem(ctx, root);
+            ret = ctx->finish();
+        } else {
+            auto scale = doc->getDocumentScale();
+
+            // Set root transformation, which copies a bit of what happens above the
+            // reason for this manual process is because we need to slide in the page
+            // offset transformations so need fine-control over placing the children.
+            ctx->transform(scale);
+            ctx->transform(root->transform);
+
+            for (auto &page : pages) {
+                ctx->pushState();
+
+                auto pt = Inkscape::Util::Quantity::convert(1, "px", "pt");
+                auto rect = page->getRect();
+                // Conclude previous page and set new page width and height.
+                auto big_rect = rect * scale;
+                ctx->nextPage(big_rect.width() * pt, big_rect.height() * pt, page->label());
+
+                // Set up page transformation which pushes objects back into the 0,0 location
+                ctx->transform(Geom::Translate(rect.corner(0)).inverse());
+
+                for (auto &child : page->getOverlappingItems(false)) {
+                    ctx->pushState();
+
+                    // This process does not return layers, so those affines are added manually.
+                    for (auto anc : child->ancestorList(true)) {
+                        if (auto layer = dynamic_cast<SPItem *>(anc)) {
+                            if (layer != child && layer != root) {
+                                ctx->transform(layer->transform);
+                            }
+                        }
+                    }
+
+                    // Render the page into the context in the new location.
+                    renderer->renderItem(ctx, child);
+                    ctx->popState();
+                }
+                ret = ctx->finishPage();
+
+                ctx->popState();
+            }
             ret = ctx->finish();
         }
     }
@@ -196,7 +252,7 @@ CairoRendererPdfOutput::save(Inkscape::Extension::Output *mod, SPDocument *doc, 
     }
     bool new_exportDrawing  = !new_exportCanvas;
 
-    float new_bleedmargin_px = 0.;
+    double new_bleedmargin_px = 0.;
     try {
         new_bleedmargin_px = Inkscape::Util::Quantity::convert(mod->get_param_float("bleed"), "mm", "px");
     }
@@ -260,7 +316,7 @@ CairoRendererPdfOutput::init ()
             "</param>"
             "<param name=\"bleed\" gui-text=\"" N_("Bleed/margin (mm):") "\" type=\"float\" min=\"-10000\" max=\"10000\">0</param>\n"
             "<param name=\"exportId\" gui-text=\"" N_("Limit export to the object with ID:") "\" type=\"string\"></param>\n"
-            "<output>\n"
+            "<output is_exported='true'>\n"
                 "<extension>.pdf</extension>\n"
                 "<mimetype>application/pdf</mimetype>\n"
                 "<filetypename>Portable Document Format (*.pdf)</filetypename>\n"

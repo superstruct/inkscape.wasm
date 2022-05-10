@@ -44,8 +44,8 @@
 #include <2geom/transforms.h>
 
 #include "desktop.h"
-#include "io/dir-util.h"
 #include "document-undo.h"
+#include "event-log.h"
 #include "file.h"
 #include "id-clash.h"
 #include "inkscape-version.h"
@@ -54,7 +54,9 @@
 #include "profile-manager.h"
 #include "rdf.h"
 
-#include "actions/actions-canvas-snapping.h"
+#include "actions/actions-edit-document.h"
+#include "actions/actions-undo-document.h"
+#include "actions/actions-pages.h"
 
 #include "display/drawing.h"
 
@@ -64,12 +66,17 @@
 #include "3rdparty/libcroco/cr-sel-eng.h"
 #include "3rdparty/libcroco/cr-selector.h"
 
+#include "io/dir-util.h"
+#include "layer-manager.h"
+#include "page-manager.h"
 #include "live_effects/lpeobject.h"
 #include "object/persp3d.h"
 #include "object/sp-defs.h"
 #include "object/sp-factory.h"
+#include "object/sp-namedview.h"
 #include "object/sp-root.h"
 #include "object/sp-symbol.h"
+#include "object/sp-page.h"
 
 #include "widgets/desktop-widget.h"
 
@@ -107,8 +114,11 @@ SPDocument::SPDocument() :
     document_base(nullptr),
     document_name(nullptr),
     actionkey(),
+    object_id_counter(1),
+    _event_log(new Inkscape::EventLog(this)),
     profileManager(nullptr), // deferred until after other initialization
     router(new Avoid::Router(Avoid::PolyLineRouting|Avoid::OrthogonalRouting)),
+    _selection(new Inkscape::Selection(this)),
     oldSignalsConnected(false),
     current_persp3d(nullptr),
     current_persp3d_impl(nullptr),
@@ -136,13 +146,20 @@ SPDocument::SPDocument() :
     // Once things are set, hook in the manager
     profileManager = new Inkscape::ProfileManager(this);
 
+    // For undo/redo
+    undoStackObservers.add(*_event_log);
+
     // XXX only for testing!
     undoStackObservers.add(console_output_undo_observer);
     _node_cache = std::deque<SPItem*>();
 
     // Actions
     action_group = Gio::SimpleActionGroup::create();
-    add_actions_canvas_snapping(this);
+    add_actions_edit_document(this);
+    add_actions_pages(this);
+    add_actions_undo_document(this);
+
+    _page_manager = std::make_unique<Inkscape::PageManager>(this);
 }
 
 SPDocument::~SPDocument() {
@@ -150,9 +167,13 @@ SPDocument::~SPDocument() {
 
     // kill/unhook this first
     if ( profileManager ) {
+        Inkscape::GC::release(profileManager);
+        assert(profileManager->_anchored_refcount() == 0);
         delete profileManager;
         profileManager = nullptr;
     }
+
+    Inkscape::GC::release(_selection);
 
     if (router) {
         delete router;
@@ -215,6 +236,10 @@ SPDocument::~SPDocument() {
         delete this->current_persp3d_impl;
     this->current_persp3d_impl = nullptr;
 
+    if (_event_log) {
+        delete _event_log;
+    }
+
     // This is at the end of the destructor, because preceding code adds new orphans to the queue
     collectOrphans();
 }
@@ -235,6 +260,7 @@ SPNamedView *SPDocument::getNamedView()
     if (!xml) {
         xml = rdoc->createElement("sodipodi:namedview");
         rroot->addChildAtPos(xml, 0);
+        Inkscape::GC::release(xml);
     }
     return dynamic_cast<SPNamedView *> (getObjectByRepr(xml));
 }
@@ -285,6 +311,18 @@ void SPDocument::initialize_current_persp3d()
     }
 }
 **/
+
+/**
+ * Enables or disables document pages, usually used in import code.
+ */
+void SPDocument::setPages(bool enabled)
+{
+    if (enabled) {
+        _page_manager->enablePages();
+    } else {
+        _page_manager->disablePages();
+    }
+}
 
 void SPDocument::queueForOrphanCollection(SPObject *object) {
     g_return_if_fail(object != nullptr);
@@ -383,14 +421,20 @@ SPDocument *SPDocument::createDoc(Inkscape::XML::Document *rdoc,
     nv->setDefaultAttribute("pagecolor",                 "/template/base/pagecolor", "");
     nv->setDefaultAttribute("bordercolor",               "/template/base/bordercolor", "");
     nv->setDefaultAttribute("borderopacity",             "/template/base/borderopacity", "");
-    nv->setDefaultAttribute("objecttolerance",           "/template/base/objecttolerance", "10.0");
-    nv->setDefaultAttribute("gridtolerance",             "/template/base/gridtolerance", "10.0");
-    nv->setDefaultAttribute("guidetolerance",            "/template/base/guidetolerance", "10.0");
-    nv->setDefaultAttribute("inkscape:pageshadow",       "/template/base/pageshadow", "2");
+    nv->setDefaultAttribute("inkscape:showpageshadow",   "/template/base/pageshadow", "2");
     nv->setDefaultAttribute("inkscape:pageopacity",      "/template/base/pageopacity", "0.0");
     nv->setDefaultAttribute("inkscape:pagecheckerboard", "/template/base/pagecheckerboard", "0");
+    if (!nv->getAttribute("inkscape:deskcolor")) {
+        auto page = nv->getAttribute("pagecolor");
+        auto color = "#d1d1d1"; // default gray desk
+        if (page && strcasecmp(page, "#ffffff") != 0) {
+            color = page;
+        }
+        nv->setDefaultAttribute("inkscape:deskcolor",    "/template/base/deskcolor", color);
+    }
 
     // If no units are set in the document, try and guess them from the width/height
+    // XXX Replace these calls with nv->setDocumentUnit(document->root->width.getUnit());
     if (document->root->width.isAbsolute()) {
         nv->setDefaultAttribute("inkscape:document-units", "", document->root->width.getUnit());
     } else if (document->root->height.isAbsolute()) {
@@ -438,10 +482,6 @@ SPDocument *SPDocument::createDoc(Inkscape::XML::Document *rdoc,
     // ************* Fix Document **************
     // Move to separate function?
 
-    /** Fix OSB **/
-    sp_file_fix_osb(document->getRoot());
-
-
     /** Fix baseline spacing (pre-92 files) **/
     if ( (!sp_no_convert_text_baseline_spacing)
          && sp_version_inside_range( document->root->version.inkscape, 0, 1, 0, 92 ) ) {
@@ -458,19 +498,24 @@ SPDocument *SPDocument::createDoc(Inkscape::XML::Document *rdoc,
         sp_file_fix_empty_lines(document);
     }
 
+    /** Fix OSB (pre-1.1 files) **/
+    if (sp_version_inside_range(document->root->version.inkscape, 0, 1, 1, 1)) {
+        sp_file_fix_osb(document->getRoot());
+    }
+
+    /** Fix feComposite (pre-1.2 files) **/
+    if (sp_version_inside_range(document->root->version.inkscape, 0, 1, 1, 2)) {
+        sp_file_fix_feComposite(document->getRoot());
+    }
+
+
     /** Fix dpi (pre-92 files). With GUI fixed in Inkscape::Application::fix_document. **/
     if ( !(INKSCAPE.use_gui()) && sp_version_inside_range( document->root->version.inkscape, 0, 1, 0, 92 ) ) {
         sp_file_convert_dpi(document);
     }
 
-    // Update LPE's   See: Related bug:#1769679 #18
-    SPDefs * defs = document->getDefs();
-    if (defs) {
-        defs->emitModified(SP_OBJECT_MODIFIED_CASCADE);
-    }
-
     // Update document level action settings
-    set_actions_canvas_snapping(document);
+    // -- none available so far --
 
     return document;
 }
@@ -480,19 +525,24 @@ SPDocument *SPDocument::createDoc(Inkscape::XML::Document *rdoc,
  */
 std::unique_ptr<SPDocument> SPDocument::copy() const
 {
-    // Comments and PI nodes are not included in this duplication
+    // New SimpleDocument object where we will put all the same data
     Inkscape::XML::Document *new_rdoc = new Inkscape::XML::SimpleDocument();
 
-    // Get a new xml repr for the svg root node
-    Inkscape::XML::Node *root = rdoc->root()->duplicate(new_rdoc);
+    // Duplicate the svg root node AND any PI and COMMENT nodes, this should be put
+    // into xml/simple-document.h at some point to fix it's duplicate implementation.
+    for (Inkscape::XML::Node *child = rdoc->firstChild(); child; child = child->next()) {
+        if (child) {
+            // Get a new xml repr for the svg root node
+            Inkscape::XML::Node *new_child = child->duplicate(new_rdoc);
 
-    // Add the duplicated svg node as the document's rdoc
-    new_rdoc->appendChild(root);
-    Inkscape::GC::release(root);
+            // Add the duplicated svg node as the document's rdoc
+            new_rdoc->appendChild(new_child);
+            Inkscape::GC::release(new_child);
+        }
+    }
 
     auto doc = createDoc(new_rdoc, document_filename, document_base, document_name, keepalive, nullptr);
-    doc->_original_document = this->doRef();
-    Inkscape::GC::release(new_rdoc);
+    doc->_original_document = this;
 
     return std::unique_ptr<SPDocument>(doc);
 }
@@ -620,32 +670,31 @@ std::unique_ptr<SPDocument const> SPDocument::doRef() const
 }
 
 /// guaranteed not to return nullptr
-Inkscape::Util::Unit const* SPDocument::getDisplayUnit() const
+Inkscape::Util::Unit const* SPDocument::getDisplayUnit()
 {
-    // The document may not have a namedview (cleaned) so don't crash if it doesn't exist.
-    auto nv_repr = sp_repr_lookup_name (rroot, "sodipodi:namedview");
-    if (!nv_repr) {
-        return unit_table.getUnit("px");
-    }
-    auto nv = dynamic_cast<SPNamedView *> (getObjectByRepr(nv_repr));
-    return nv ? nv->getDisplayUnit() : unit_table.getUnit("px");
+    return getNamedView()->getDisplayUnit();
 }
 
 /// Sets document scale (by changing viewBox)
-void SPDocument::setDocumentScale( double scaleX, double scaleY ) {
+void SPDocument::setDocumentScale(double scaleX, double scaleY) {
+    if (scaleX <= 0 || scaleY <= 0) {
+        g_warning("%s: Invalid scale, has to be positive: %f, %f", __func__, scaleX, scaleY);
+        return;
+    }
 
+    // since scale is doc size / viewbox size, then it follows that viewbox size is doc size / scale
     root->viewBox = Geom::Rect::from_xywh(
         root->viewBox.left(),
         root->viewBox.top(),
-        root->width.computed  * scaleX,
-        root->height.computed * scaleY );
+        root->width.computed  / scaleX,
+        root->height.computed / scaleY);
     root->viewBox_set = true;
     root->updateRepr();
 }
 
 /// Sets document scale (by changing viewBox, x and y scaling equal)
-void SPDocument::setDocumentScale( double scale ) {
-    setDocumentScale( scale, scale );
+void SPDocument::setDocumentScale(double scale) {
+    setDocumentScale(scale, scale);
 }
 
 /// Returns document scale as defined by width/height (in pixels) and viewBox (real world to
@@ -669,7 +718,7 @@ Geom::Scale SPDocument::getDocumentScale() const
 }
 
 // Avoid calling root->updateRepr() twice by combining setting width and height.
-// (As done on every delete as clipboard calls this via fitToRect(). Also called in page-sizer.cpp)
+// (As done on every delete as clipboard calls this via fitToRect())
 void SPDocument::setWidthAndHeight(const Inkscape::Util::Quantity &width, const Inkscape::Util::Quantity &height, bool changeSize)
 {
     Inkscape::Util::Unit const *old_width_units = unit_table.getUnit("px");
@@ -831,6 +880,17 @@ Geom::OptRect SPDocument::preferredBounds() const
 }
 
 /**
+ * Returns the position of the selected page or the preferredBounds()
+ */
+Geom::OptRect SPDocument::pageBounds()
+{
+    if (auto page = _page_manager->getSelected()) {
+        return page->getDesktopRect();
+    }
+    return preferredBounds();
+}
+
+/**
  * Given a Geom::Rect that may, for example, correspond to the bbox of an object,
  * this function fits the canvas to that rect by resizing the canvas
  * and translating the document root into position.
@@ -847,7 +907,7 @@ void SPDocument::fitToRect(Geom::Rect const &rect, bool with_margins)
     Inkscape::Util::Unit const *nv_units = unit_table.getUnit("px");
     if (root->height.unit && (root->height.unit != SVGLength::PERCENT))
         nv_units = unit_table.getUnit(root->height.unit);
-    SPNamedView *nv = sp_document_namedview(this, nullptr);
+    SPNamedView *nv = this->getNamedView();
 
     /* in px */
     double margin_top = 0.0;
@@ -856,16 +916,14 @@ void SPDocument::fitToRect(Geom::Rect const &rect, bool with_margins)
     double margin_bottom = 0.0;
 
     if (with_margins && nv) {
-        if (nv != nullptr) {
-            margin_top = nv->getMarginLength("fit-margin-top", nv_units, unit_table.getUnit("px"), w, h, false);
-            margin_left = nv->getMarginLength("fit-margin-left", nv_units, unit_table.getUnit("px"), w, h, true);
-            margin_right = nv->getMarginLength("fit-margin-right", nv_units, unit_table.getUnit("px"), w, h, true);
-            margin_bottom = nv->getMarginLength("fit-margin-bottom", nv_units, unit_table.getUnit("px"), w, h, false);
-            margin_top = Inkscape::Util::Quantity::convert(margin_top, nv_units, "px");
-            margin_left = Inkscape::Util::Quantity::convert(margin_left, nv_units, "px");
-            margin_right = Inkscape::Util::Quantity::convert(margin_right, nv_units, "px");
-            margin_bottom = Inkscape::Util::Quantity::convert(margin_bottom, nv_units, "px");
-        }
+        margin_top = nv->getMarginLength("fit-margin-top", nv_units, unit_table.getUnit("px"), w, h, false);
+        margin_left = nv->getMarginLength("fit-margin-left", nv_units, unit_table.getUnit("px"), w, h, true);
+        margin_right = nv->getMarginLength("fit-margin-right", nv_units, unit_table.getUnit("px"), w, h, true);
+        margin_bottom = nv->getMarginLength("fit-margin-bottom", nv_units, unit_table.getUnit("px"), w, h, false);
+        margin_top = Inkscape::Util::Quantity::convert(margin_top, nv_units, "px");
+        margin_left = Inkscape::Util::Quantity::convert(margin_left, nv_units, "px");
+        margin_right = Inkscape::Util::Quantity::convert(margin_right, nv_units, "px");
+        margin_bottom = Inkscape::Util::Quantity::convert(margin_bottom, nv_units, "px");
     }
 
     double y_dir = yaxisdir();
@@ -892,9 +950,10 @@ void SPDocument::fitToRect(Geom::Rect const &rect, bool with_margins)
         Geom::Translate tr2(-rect_with_margins_dt_old.min());
         nv->translateGuides(tr2);
         nv->translateGrids(tr2);
+        _page_manager->movePages(tr2);
 
         // update the viewport so the drawing appears to stay where it was
-        nv->scrollAllDesktops(-tr2[0], -tr2[1] * y_dir, false);
+        nv->scrollAllDesktops(-tr2[0], -tr2[1] * y_dir);
     }
 }
 
@@ -980,177 +1039,212 @@ void SPDocument::changeFilenameAndHrefs(gchar const *filename)
     do_change_filename(filename, true);
 }
 
-void SPDocument::bindObjectToId(gchar const *id, SPObject *object) {
+void SPDocument::bindObjectToId(char const *id, SPObject *object)
+{
     GQuark idq = g_quark_from_string(id);
 
     if (object) {
-        if(object->getId())
+        if(object->getId()) {
             iddef.erase(object->getId());
-        g_assert(iddef.find(id)==iddef.end());
-        iddef[id] = object;
+        }
+        auto ret = iddef.emplace(id, object);
+        g_assert(ret.second);
     } else {
-        g_assert(iddef.find(id)!=iddef.end());
-        iddef.erase(id);
+        auto it = iddef.find(id);
+        g_assert(it != iddef.end());
+        iddef.erase(it);
     }
 
-    SPDocument::IDChangedSignalMap::iterator pos;
-
-    pos = id_changed_signals.find(idq);
-    if ( pos != id_changed_signals.end() ) {
-        if (!(*pos).second.empty()) {
-            (*pos).second.emit(object);
+    auto pos = id_changed_signals.find(idq);
+    if (pos != id_changed_signals.end()) {
+        if (!pos->second.empty()) {
+            pos->second.emit(object);
         } else { // discard unused signal
             id_changed_signals.erase(pos);
         }
     }
 }
 
-SPObject *SPDocument::getObjectById(Glib::ustring const &id) const
+SPObject *SPDocument::getObjectById(std::string const &id) const
 {
-    if (iddef.empty()) {
-        return nullptr;
+    if (iddef.empty()) return nullptr;
+
+    if (auto rv = iddef.find(id); rv != iddef.end()) {
+        return rv->second;
+    } else if (_parent_document) {
+        return _parent_document->getObjectById(id);
+    } else if (_ref_document) {
+        return _ref_document->getObjectById(id);
     }
 
-    std::map<std::string, SPObject *>::const_iterator rv = iddef.find(id);
-    if (rv != iddef.end()) {
-        return (rv->second);
-    } else {
-        return nullptr;
-    }
+    return nullptr;
 }
 
-SPObject *SPDocument::getObjectById(gchar const *id) const
+SPObject *SPDocument::getObjectById(char const *id) const
 {
-    if (id == nullptr) {
-        return nullptr;
+    if (!id || iddef.empty()) return nullptr;
+
+    if (auto rv = iddef.find(id); rv != iddef.end()) {
+        return rv->second;
+    } else if (_parent_document) {
+        return _parent_document->getObjectById(id);
+    } else if (_ref_document) {
+        return _ref_document->getObjectById(id);
     }
 
-    return getObjectById(Glib::ustring(id));
+    return nullptr;
 }
 
-void _getObjectsByClassRecursive(Glib::ustring const &klass, SPObject *parent, std::vector<SPObject *> &objects)
+SPObject *SPDocument::getObjectByHref(std::string const &href) const
 {
-    if (parent) {
-        char const *temp = parent->getAttribute("class");
-        if (temp) {
-            std::istringstream classes(temp);
-            Glib::ustring token;
-            while (classes >> token) {
-                // we can have multiple class
-                if (classes.str() == " ") {
-                    token = "";
-                    continue;
-                }
-                if (token == klass) {
-                    objects.push_back(parent);
-                    break;
-                }
+    if (iddef.empty()) return nullptr;
+    auto id = href.substr(1);
+    return getObjectById(id);
+}
+
+SPObject *SPDocument::getObjectByHref(char const *href) const
+{
+    if (!href || href[0] == '\0') return nullptr;
+    auto id = href + 1;
+    return getObjectById(id);
+}
+
+static void _getObjectsByClassRecursive(Glib::ustring const &klass, SPObject *parent, std::vector<SPObject*> &objects)
+{
+    if (!parent) return;
+
+    if (auto const temp = parent->getAttribute("class")) {
+        std::istringstream classes(temp);
+        Glib::ustring token;
+        while (classes >> token) {
+            // we can have multiple class
+            if (classes.str() == " ") {
+                token = "";
+                continue;
+            }
+            if (token == klass) {
+                objects.emplace_back(parent);
+                break;
             }
         }
+    }
 
-        // Check children
-        for (auto& child : parent->children) {
-            _getObjectsByClassRecursive( klass, &child, objects );
-        }
+    // Check children
+    for (auto &child : parent->children) {
+        _getObjectsByClassRecursive(klass, &child, objects);
     }
 }
 
-std::vector<SPObject *> SPDocument::getObjectsByClass(Glib::ustring const &klass) const
+std::vector<SPObject*> SPDocument::getObjectsByClass(Glib::ustring const &klass) const
 {
-    std::vector<SPObject *> objects;
-    g_return_val_if_fail(!klass.empty(), objects);
-
+    if (klass.empty()) return {};
+    std::vector<SPObject*> objects;
     _getObjectsByClassRecursive(klass, root, objects);
     return objects;
 }
 
-void _getObjectsByElementRecursive(Glib::ustring const &element, SPObject *parent,
-                                   std::vector<SPObject *> &objects)
+static void _getObjectsByElementRecursive(Glib::ustring const &element,
+                                          SPObject *parent,
+                                          std::vector<SPObject*> &objects,
+                                          bool custom)
 {
-    if (parent) {
-        Glib::ustring prefixed = "svg:" + element;
-        if (parent->getRepr()->name() == prefixed) {
-            objects.push_back(parent);
-        }
+    if (!parent) return;
 
-        // Check children
-        for (auto& child : parent->children) {
-            _getObjectsByElementRecursive(element, &child, objects);
-        }
+    Glib::ustring prefixed = custom ? "inkscape:" : "svg:";
+    prefixed += element;
+    if (parent->getRepr()->name() == prefixed) {
+        objects.emplace_back(parent);
+    }
+
+    // Check children
+    for (auto &child : parent->children) {
+        _getObjectsByElementRecursive(element, &child, objects, custom);
     }
 }
 
-std::vector<SPObject *> SPDocument::getObjectsByElement(Glib::ustring const &element) const
+std::vector<SPObject*> SPDocument::getObjectsByElement(Glib::ustring const &element, bool custom) const
 {
-    std::vector<SPObject *> objects;
-    g_return_val_if_fail(!element.empty(), objects);
-
-    _getObjectsByElementRecursive(element, root, objects);
+    if (element.empty()) return {};
+    std::vector<SPObject*> objects;
+    _getObjectsByElementRecursive(element, root, objects, custom);
     return objects;
 }
 
-void _getObjectsBySelectorRecursive(SPObject *parent,
-                                    CRSelEng *sel_eng, CRSimpleSel *simple_sel,
-                                    std::vector<SPObject *> &objects)
+static void _getObjectsBySelectorRecursive(SPObject *parent,
+                                           CRSelEng *sel_eng, CRSimpleSel *simple_sel,
+                                           std::vector<SPObject*> &objects)
 {
     if (parent) {
         gboolean result = false;
-        cr_sel_eng_matches_node( sel_eng, simple_sel, parent->getRepr(), &result );
+        cr_sel_eng_matches_node(sel_eng, simple_sel, parent->getRepr(), &result);
         if (result) {
             objects.push_back(parent);
         }
 
         // Check children
-        for (auto& child : parent->children) {
+        for (auto &child : parent->children) {
             _getObjectsBySelectorRecursive(&child, sel_eng, simple_sel, objects);
         }
     }
 }
 
-std::vector<SPObject *> SPDocument::getObjectsBySelector(Glib::ustring const &selector) const
+std::vector<SPObject*> SPDocument::getObjectsBySelector(Glib::ustring const &selector) const
 {
-    // std::cout << "\nSPDocument::getObjectsBySelector: " << selector << std::endl;
-
-    std::vector<SPObject *> objects;
-    g_return_val_if_fail(!selector.empty(), objects);
+    if (selector.empty()) return {};
 
     static CRSelEng *sel_eng = nullptr;
     if (!sel_eng) {
         sel_eng = cr_sel_eng_new(&Inkscape::XML::croco_node_iface);
     }
 
-    Glib::ustring my_selector = selector + " {";  // Parsing fails sometimes without '{'. Fix me
-    CRSelector *cr_selector = cr_selector_parse_from_buf ((guchar*)my_selector.c_str(), CR_UTF_8);
-    // char * cr_string = (char*)cr_selector_to_string( cr_selector );
-    // std::cout << "  selector: |" << (cr_string?cr_string:"Empty") << "|" << std::endl;
-    CRSelector const *cur = nullptr;
-    for (cur = cr_selector; cur; cur = cur->next) {
-        if (cur->simple_sel ) {
+    auto cr_selector = cr_selector_parse_from_buf(reinterpret_cast<guchar const*>(selector.c_str()), CR_UTF_8);
+
+    std::vector<SPObject*> objects;
+    for (auto cur = cr_selector; cur; cur = cur->next) {
+        if (cur->simple_sel) {
             _getObjectsBySelectorRecursive(root, sel_eng, cur->simple_sel, objects);
         }
     }
+    cr_selector_destroy(cr_selector);
     return objects;
+}
+
+// Note: Despite appearances, this implementation is allocation-free thanks to SSO.
+std::string SPDocument::generate_unique_id(char const *prefix)
+{
+    auto result = std::string(prefix);
+    auto const prefix_len = result.size();
+
+    while (true) {
+        result.replace(prefix_len, std::string::npos, std::to_string(object_id_counter));
+
+        if (!getObjectById(result)) {
+            break;
+        }
+
+        ++object_id_counter;
+    }
+
+    return result;
 }
 
 void SPDocument::bindObjectToRepr(Inkscape::XML::Node *repr, SPObject *object)
 {
     if (object) {
-        g_assert(reprdef.find(repr)==reprdef.end());
-        reprdef[repr] = object;
+        auto ret = reprdef.emplace(repr, object);
+        g_assert(ret.second);
     } else {
-        g_assert(reprdef.find(repr)!=reprdef.end());
-        reprdef.erase(repr);
+        auto it = reprdef.find(repr);
+        g_assert(it != reprdef.end());
+        reprdef.erase(it);
     }
 }
 
 SPObject *SPDocument::getObjectByRepr(Inkscape::XML::Node *repr) const
 {
-    g_return_val_if_fail(repr != nullptr, NULL);
-    std::map<Inkscape::XML::Node *, SPObject *>::const_iterator rv = reprdef.find(repr);
-    if(rv != reprdef.end())
-        return (rv->second);
-    else
-        return nullptr;
+    if (!repr) return nullptr;
+    auto it = reprdef.find(repr);
+    return it == reprdef.end() ? nullptr : it->second;
 }
 
 /** Returns preferred document languages (from most to least preferred)
@@ -1171,6 +1265,23 @@ std::vector<Glib::ustring> SPDocument::getLanguages() const
             document_languages.emplace_back(rdf_language_stripped);
         }
         g_free(rdf_language_stripped);
+    }
+
+    // add languages from parent document
+    if (_parent_document) {
+        auto parent_languages = _parent_document->getLanguages();
+
+        // return parent languages directly if we aren't contributing any
+        if (document_languages.empty()) {
+            return parent_languages;
+        }
+
+        // otherwise append parent's languages to what we already have
+        std::move(parent_languages.begin(), parent_languages.end(),
+                  std::back_insert_iterator(document_languages));
+
+        // don't add languages from locale; parent already did that
+        return document_languages;
     }
 
     // get language from system locale (will also match the interface language preference as we set LANG accordingly)
@@ -1424,21 +1535,22 @@ void SPDocument::build_flat_item_list(unsigned int dkey, SPGroup *group, gboolea
 }
 
 /**
-Returns the topmost (in z-order) item from the descendants of group (recursively) which
-is at the point p, or NULL if none. Honors into_groups on whether to recurse into
-non-layer groups or not. Honors take_insensitive on whether to return insensitive
-items. If upto != NULL, then if item upto is encountered (at any level), stops searching
-upwards in z-order and returns what it has found so far (i.e. the found item is
-guaranteed to be lower than upto). Requires a list of nodes built by
-build_flat_item_list.
+Returns the items from the descendants of group (recursively) which are at the
+point p, or NULL if none. Honors into_groups on whether to recurse into non-layer
+groups or not. Honors take_insensitive on whether to return insensitive items.
+If upto != NULL, then if item upto is encountered (at any level), stops searching
+upwards in z-order and returns what it has found so far (i.e. the found items are
+guaranteed to be lower than upto). Requires a list of nodes built by build_flat_item_list.
+If items_count > 0, it'll return the topmost (in z-order) items_count items.
  */
-static SPItem *find_item_at_point(std::deque<SPItem*> *nodes, unsigned int dkey, Geom::Point const &p, SPItem* upto=nullptr)
+static std::vector<SPItem*> find_items_at_point(std::deque<SPItem*> *nodes, unsigned int dkey,
+                                                 Geom::Point const &p, int items_count=0, SPItem* upto=nullptr)
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     gdouble delta = prefs->getDouble("/options/cursortolerance/value", 1.0);
 
-    SPItem *seen = nullptr;
     SPItem *child;
+    std::vector<SPItem*> result;
     bool seen_upto = (!upto);
     for (auto node : *nodes) {
         child = node;
@@ -1451,13 +1563,24 @@ static SPItem *find_item_at_point(std::deque<SPItem*> *nodes, unsigned int dkey,
         if (arenaitem) {
             arenaitem->drawing().update();
             if (arenaitem->pick(p, delta, 1) != nullptr) {
-                seen = child;
-                break;
+                result.push_back(child);
+                if (--items_count == 0) {
+                    break;
+                }
             }
         }
     }
 
-    return seen;
+    return result;
+}
+
+static SPItem *find_item_at_point(std::deque<SPItem*> *nodes, unsigned int dkey, Geom::Point const &p, SPItem* upto=nullptr)
+{
+    auto items = find_items_at_point(nodes, dkey, p, 1, upto);
+    if (items.empty()) {
+        return nullptr;
+    }
+    return items.back();
 }
 
 /**
@@ -1506,7 +1629,7 @@ static SPItem *find_group_at_point(unsigned int dkey, SPGroup *group, Geom::Poin
 std::vector<SPItem*> SPDocument::getItemsInBox(unsigned int dkey, Geom::Rect const &box, bool take_hidden, bool take_insensitive, bool take_groups, bool enter_groups) const
 {
     std::vector<SPItem*> x;
-    return find_items_in_area(x, SP_GROUP(this->root), dkey, box, is_within, take_hidden, take_insensitive, take_groups, enter_groups);
+    return find_items_in_area(x, this->root, dkey, box, is_within, take_hidden, take_insensitive, take_groups, enter_groups);
 }
 
 /**
@@ -1523,12 +1646,12 @@ std::vector<SPItem*> SPDocument::getItemsInBox(unsigned int dkey, Geom::Rect con
 std::vector<SPItem*> SPDocument::getItemsPartiallyInBox(unsigned int dkey, Geom::Rect const &box, bool take_hidden, bool take_insensitive, bool take_groups, bool enter_groups) const
 {
     std::vector<SPItem*> x;
-    return find_items_in_area(x, SP_GROUP(this->root), dkey, box, overlaps, take_hidden, take_insensitive, take_groups, enter_groups);
+    return find_items_in_area(x, this->root, dkey, box, overlaps, take_hidden, take_insensitive, take_groups, enter_groups);
 }
 
-std::vector<SPItem*> SPDocument::getItemsAtPoints(unsigned const key, std::vector<Geom::Point> points, bool all_layers, size_t limit) const
+std::vector<SPItem*> SPDocument::getItemsAtPoints(unsigned const key, std::vector<Geom::Point> points, bool all_layers, bool topmost_only, size_t limit) const
 {
-    std::vector<SPItem*> items;
+    std::vector<SPItem*> result;
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
     // When picking along the path, we don't want small objects close together
@@ -1540,35 +1663,35 @@ std::vector<SPItem*> SPDocument::getItemsAtPoints(unsigned const key, std::vecto
     // Cache a flattened SVG DOM to speed up selection.
     if(!_node_cache_valid){
         _node_cache.clear();
-        build_flat_item_list(key, SP_GROUP(this->root), true);
+        build_flat_item_list(key, this->root, true);
         _node_cache_valid=true;
     }
     SPObject *current_layer = nullptr;
     SPDesktop *desktop = SP_ACTIVE_DESKTOP;
-    Inkscape::LayerModel *layer_model = nullptr;
     if(desktop){
-        current_layer = desktop->currentLayer();
-        layer_model = desktop->layers;
+        current_layer = desktop->layerManager().currentLayer();
     }
     size_t item_counter = 0;
     for(int i = points.size()-1;i>=0; i--) {
-        SPItem *item = find_item_at_point(&_node_cache, key, points[i]);
-        if (item && items.end()==find(items.begin(),items.end(), item))
-            if(all_layers || (layer_model && layer_model->layerForObject(item) == current_layer)){
-                items.push_back(item);
-                item_counter++;
-                //limit 0 = no limit
-                if(item_counter == limit){
-                    prefs->setDouble("/options/cursortolerance/value", saved_delta);
-                    return items;
+        std::vector<SPItem*> items = find_items_at_point(&_node_cache, key, points[i], topmost_only);
+        for (SPItem *item : items) {
+            if (item && result.end()==find(result.begin(), result.end(), item))
+                if(all_layers || (desktop && desktop->layerManager().layerForObject(item) == current_layer)){
+                    result.push_back(item);
+                    item_counter++;
+                    //limit 0 = no limit
+                    if(item_counter == limit){
+                        prefs->setDouble("/options/cursortolerance/value", saved_delta);
+                        return result;
+                    }
                 }
-            }
+        }
     }
 
     // and now we restore it back
     prefs->setDouble("/options/cursortolerance/value", saved_delta);
 
-    return items;
+    return result;
 }
 
 SPItem *SPDocument::getItemAtPoint( unsigned const key, Geom::Point const &p,
@@ -1578,11 +1701,11 @@ SPItem *SPDocument::getItemAtPoint( unsigned const key, Geom::Point const &p,
     std::deque<SPItem*> bak(_node_cache);
     if(!into_groups){
         _node_cache.clear();
-        build_flat_item_list(key, SP_GROUP(this->root), into_groups);
+        build_flat_item_list(key, this->root, into_groups);
     }
     if(!_node_cache_valid && into_groups){
         _node_cache.clear();
-        build_flat_item_list(key, SP_GROUP(this->root), true);
+        build_flat_item_list(key, this->root, true);
         _node_cache_valid=true;
     }
 
@@ -1594,7 +1717,7 @@ SPItem *SPDocument::getItemAtPoint( unsigned const key, Geom::Point const &p,
 
 SPItem *SPDocument::getGroupAtPoint(unsigned int key, Geom::Point const &p) const
 {
-    return find_group_at_point(key, SP_GROUP(this->root), p);
+    return find_group_at_point(key, this->root, p);
 }
 
 // Resource management
@@ -1621,7 +1744,7 @@ bool SPDocument::addResource(gchar const *key, SPObject *object)
         [this check should be more generally presend on emit() calls since
         the backtrace is unusable with crashed from this cause]
         */
-        if(object->getId() || dynamic_cast<SPGroup*>(object) )
+        if(object->getId() || dynamic_cast<SPGroup*>(object) || dynamic_cast<SPPage*>(object) )
             resources_changed_signals[q].emit();
 
         result = true;
@@ -1983,14 +2106,14 @@ sigc::connection SPDocument::connectFilenameSet(SPDocument::FilenameSetSignal::s
     return filename_set_signal.connect(slot);
 }
 
-sigc::connection SPDocument::connectResized(SPDocument::ResizedSignal::slot_type slot)
-{
-    return resized_signal.connect(slot);
-}
-
 sigc::connection SPDocument::connectCommit(SPDocument::CommitSignal::slot_type slot)
 {
     return commit_signal.connect(slot);
+}
+
+sigc::connection SPDocument::connectBeforeCommit(SPDocument::BeforeCommitSignal::slot_type slot)
+{
+    return before_commit_signal.connect(slot);
 }
 
 sigc::connection SPDocument::connectIdChanged(gchar const *id,
@@ -2047,11 +2170,23 @@ SPDocument::emitReconstructionFinish()
 **/
 }
 
-void SPDocument::emitResizedSignal(gdouble width, gdouble height)
-{
-    this->resized_signal.emit(width, height);
+void SPDocument::set_reference_document(SPDocument* document) {
+    _ref_document = document;
 }
 
+SPDocument* SPDocument::get_reference_document() {
+    return _ref_document;
+}
+
+SPDocument::install_reference_document::install_reference_document(SPDocument* inject_into, SPDocument* reference) {
+    g_assert(inject_into);
+    _parent = inject_into;
+    _parent->set_reference_document(reference);
+}
+
+SPDocument::install_reference_document::~install_reference_document() {
+    _parent->set_reference_document(nullptr);
+}
 
 /*
   Local Variables:

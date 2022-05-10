@@ -39,14 +39,16 @@
 
 #include "xml/repr.h"
 
+namespace Inkscape {
+class ObjectSet;
+};
 
 static const unsigned SP_STYLE_FLAG_ALWAYS (1 << 2);
 static const unsigned SP_STYLE_FLAG_IFSET  (1 << 0);
 static const unsigned SP_STYLE_FLAG_IFDIFF (1 << 1);
 static const unsigned SP_STYLE_FLAG_IFSRC  (1 << 3); // If source matches
 
-// for the bitfield in SPStyle::style_src this must be an unsigned type
-enum class SPStyleSrc : unsigned
+enum class SPStyleSrc : unsigned char
 {
     UNSET,
     ATTRIBUTE,   // fill="red"
@@ -163,6 +165,11 @@ public:
                                        SPIBase const *const base = nullptr ) const;
     virtual void clear() {
         set = false, inherit = false, important = false;
+        // Attr::D is a special case where the best default for it is actually ATTRIBUTE
+        // and not STYLE_PROP, this exception allows us to not have to refactor more.
+        if (id() != SPAttr::D) {
+            style_src = SPStyleSrc::STYLE_PROP;
+        }
     }
 
     virtual void cascade( const SPIBase* const parent ) = 0;
@@ -191,7 +198,7 @@ public:
     bool set : 1;         // Property has been explicitly set (vs. inherited).
     bool inherit : 1;     // Property value set to 'inherit'.
     bool important : 1;   // Property rule 'important' has been explicitly set.
-    SPStyleSrc style_src : 2; // Source (attribute, style attribute, style-sheet).
+    SPStyleSrc style_src; // Source (attribute, style attribute, style-sheet).
 
 protected:
     SPStyle* style;       // Used by SPIPaint, SPIFilter... to find values of other properties
@@ -649,6 +656,7 @@ public:
 
 public:
     std::vector<SPShapeReference *> hrefs;
+    bool containsAnyShape(Inkscape::ObjectSet *set);
 };
 
 /// Color type internal to SPStyle, FIXME Add string value to store SVG named color.
@@ -729,6 +737,7 @@ public:
           colorSet(false),
           noneSet(false) {
         value.href = nullptr;
+        tag = nullptr;
         clear();
     }
 
@@ -787,6 +796,9 @@ public:
 
     void setNone() {noneSet = true; colorSet=false;}
 
+    void setTag(SPObject* tag) { this->tag = tag; }
+    SPObject* getTag() { return tag; }
+
   // To do: make private
 public:
     SPPaintOrigin paintOrigin : 2;
@@ -796,6 +808,7 @@ public:
          SPPaintServerReference *href;
          SPColor color;
     } value;
+    SPObject* tag;
 };
 
 

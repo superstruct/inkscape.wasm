@@ -22,7 +22,6 @@
 #include "document-undo.h"
 #include "document.h"
 #include "message-context.h"
-#include "verbs.h"
 
 #include "include/gtkmm_version.h"
 
@@ -91,8 +90,7 @@ void GuidelinePropertiesDialog::_modeChanged()
 void GuidelinePropertiesDialog::_onOK()
 {
     this->_onOKimpl();
-    DocumentUndo::done(_guide->document, SP_VERB_NONE,
-                       _("Set guide properties"));
+    DocumentUndo::done(_guide->document, _("Set guide properties"), "");
 
 }
 
@@ -144,16 +142,15 @@ void GuidelinePropertiesDialog::_onOKimpl()
 void GuidelinePropertiesDialog::_onDelete()
 {
     SPDocument *doc = _guide->document;
-    sp_guide_remove(_guide);
-    DocumentUndo::done(doc, SP_VERB_NONE, 
-                       _("Delete guide"));
+    if (_guide->remove(true))
+        DocumentUndo::done(doc, _("Delete guide"), "");
 }
 
 void GuidelinePropertiesDialog::_onDuplicate()
 {
     _guide = _guide->duplicate();
     this->_onOKimpl();
-    DocumentUndo::done(_guide->document, SP_VERB_NONE, _("Duplicate guide"));
+    DocumentUndo::done(_guide->document, _("Duplicate guide"), "");
 }
 
 void GuidelinePropertiesDialog::_response(gint response)
@@ -284,7 +281,7 @@ void GuidelinePropertiesDialog::_setup() {
     _relative_toggle.signal_toggled().connect(sigc::mem_fun(*this, &GuidelinePropertiesDialog::_modeChanged));
     _relative_toggle.set_active(_relative_toggle_status);
 
-    bool global_guides_lock = _desktop->namedview->lockguides;
+    bool global_guides_lock = _desktop->namedview->getLockGuides();
     if(global_guides_lock){
         _locked_toggle.set_sensitive(false);
     }
@@ -314,10 +311,7 @@ void GuidelinePropertiesDialog::_setup() {
     }
 
     {
-        // FIXME holy crap!!!
-        Inkscape::XML::Node *repr = _guide->getRepr();
-        const gchar *guide_id = repr->attribute("id");
-        gchar *label = g_strdup_printf(_("Guideline ID: %s"), guide_id);
+        gchar *label = g_strdup_printf(_("Guideline ID: %s"), _guide->getId());
         _label_name.set_label(label);
         g_free(label);
     }

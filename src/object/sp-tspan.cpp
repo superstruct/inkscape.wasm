@@ -168,20 +168,10 @@ Geom::OptRect SPTSpan::bbox(Geom::Affine const &transform, SPItem::BBoxType type
     }
 
     // get the bbox of our portion of the layout
-    bbox = SP_TEXT(parent_text)->layout.bounds(transform, sp_text_get_length_upto(parent_text, this), sp_text_get_length_upto(this, nullptr) - 1);
-    
-    if (!bbox) {
-    	return bbox;
-    }
-
-    // Add stroke width
-    // FIXME this code is incorrect
-    if (type == SPItem::VISUAL_BBOX && !this->style->stroke.isNone()) {
-        double scale = transform.descrim();
-        bbox->expandBy(0.5 * this->style->stroke_width.computed * scale);
-    }
-    
-    return bbox;
+    return SP_TEXT(parent_text)->layout.bounds(transform,
+            type == SPItem::VISUAL_BBOX,
+            sp_text_get_length_upto(parent_text, this),
+            sp_text_get_length_upto(this, nullptr) - 1);
 }
 
 Inkscape::XML::Node* SPTSpan::write(Inkscape::XML::Document *xml_doc, Inkscape::XML::Node *repr, guint flags) {
@@ -229,6 +219,10 @@ Inkscape::XML::Node* SPTSpan::write(Inkscape::XML::Document *xml_doc, Inkscape::
     SPItem::write(xml_doc, repr, flags);
 
     return repr;
+}
+
+const char* SPTSpan::typeName() const {
+    return "text-data";
 }
 
 const char* SPTSpan::displayName() const {
@@ -326,19 +320,18 @@ void SPTextPath::update(SPCtx *ctx, guint flags) {
 
     this->isUpdating = false;
 
-    SPItem::update(ctx, flags);
-
+    unsigned childflags = (flags & SP_OBJECT_MODIFIED_CASCADE);
     if (flags & SP_OBJECT_MODIFIED_FLAG) {
-        flags |= SP_OBJECT_PARENT_MODIFIED_FLAG;
+        childflags |= SP_OBJECT_PARENT_MODIFIED_FLAG;
     }
-
-    flags &= SP_OBJECT_MODIFIED_CASCADE;
 
     for (auto& ochild: children) {
-        if ( flags || ( ochild.uflags & SP_OBJECT_MODIFIED_FLAG )) {
-            ochild.updateDisplay(ctx, flags);
+        if (childflags || (ochild.uflags & (SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_CHILD_MODIFIED_FLAG))) {
+            ochild.updateDisplay(ctx, childflags);
         }
     }
+
+    SPItem::update(ctx, flags);
 
     if (flags & ( SP_OBJECT_STYLE_MODIFIED_FLAG |
                   SP_OBJECT_CHILD_MODIFIED_FLAG |
@@ -419,7 +412,7 @@ Inkscape::XML::Node* SPTextPath::write(Inkscape::XML::Document *xml_doc, Inkscap
         } else {
             /* FIXME: This logic looks rather undesirable if e.g. startOffset is to be
                in ems. */
-            sp_repr_set_svg_double(repr, "startOffset", this->startOffset.computed);
+            repr->setAttributeSvgDouble("startOffset", this->startOffset.computed);
         }
     }
 
@@ -516,8 +509,8 @@ void sp_textpath_to_text(SPObject *tp)
     Geom::Point midpoint;
     Geom::Point tangent;
     path->PointAndTangentAt(cut_pos[0].piece, cut_pos[0].t, midpoint, tangent);
-    sp_repr_set_svg_double(text->getRepr(), "x", midpoint[Geom::X]);
-    sp_repr_set_svg_double(text->getRepr(), "y", midpoint[Geom::Y]);
+    text->getRepr()->setAttributeSvgDouble("x", midpoint[Geom::X]);
+    text->getRepr()->setAttributeSvgDouble("y", midpoint[Geom::Y]);
 
     //remove textpath
     tp->deleteObject();

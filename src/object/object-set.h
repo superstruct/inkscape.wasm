@@ -16,6 +16,7 @@
 
 #include <string>
 #include <unordered_map>
+
 #include <boost/multi_index_container.hpp>
 #include <boost/multi_index/identity.hpp>
 #include <boost/multi_index/sequenced_index.hpp>
@@ -27,14 +28,16 @@
 #include <boost/range/any_range.hpp>
 #include <boost/type_traits.hpp>
 #include <boost/utility/enable_if.hpp>
+
 #include <sigc++/connection.h>
+
 #include <inkgc/gc-soft-ptr.h>
+
 #include "sp-object.h"
 #include "sp-item.h"
 #include "sp-item-group.h"
 #include "desktop.h"
 #include "document.h"
-#include "verbs.h"
 
 enum BoolOpErrors {
     DONE,
@@ -57,6 +60,21 @@ enum bool_op
   bool_op_slice     // coupure (contour)
 };
 typedef enum bool_op BooleanOp;
+
+/**
+ * SiblingState enums are used to associate the current state
+ * while grabbing objects. 
+ * Specifically used by ObjectSet.applyAffine() to manage transforms
+ * while dragging objects
+ */
+enum class SiblingState {
+    SIBLING_NONE,		// no relation to item
+    SIBLING_CLONE_ORIGINAL,	// moving both a clone and its original or any ancestor
+    SIBLING_OFFSET_SOURCE,	// moving both an offset and its source
+    SIBLING_TEXT_PATH,		// moving both a text-on-path and its path
+    SIBLING_TEXT_FLOW_FRAME,	// moving both a flowtext and its frame
+    SIBLING_TEXT_SHAPE_INSIDE,	// moving object containing sub object
+};
 
 class SPBox3D;
 class Persp3D;
@@ -181,7 +199,12 @@ public:
     /**
      * Returns true if the given object is selected.
      */
-    bool includes(SPObject *object);
+    bool includes(SPObject *object, bool anyAncestor = false);
+
+    /**
+     * Returns ancestor if the given object has ancestor selected.
+     */
+    SPObject * includesAncestor(SPObject *object);
 
     /**
      * Set the selection to a single specific object.
@@ -225,6 +248,16 @@ public:
      * @return NULL unless exactly one object is selected
      */
     SPItem *singleItem();
+
+    /**
+     * Returns the first selected item, returns nullptr if no items selected.
+     */
+    SPItem *firstItem() const;
+
+    /**
+     * Returns the last selected item, returns nullptr if no items selected.
+     */
+    SPItem *lastItem() const;
 
     /**
      * Returns the smallest item from this selection.
@@ -285,6 +318,18 @@ public:
     }
     
     /**
+     * Attempt to select all the items between two child items. Must have the same parent.
+     *
+     * @param obj_a - The first item, doesn't have to appear first in the list.
+     * @param obj_b - The last item, doesn't have to appear last in the list (optional)
+     *                If selection already contains one item, will select from-to that.
+     *                If not set, will use the lastItem selected in the list.
+     *
+     * @returns the number of items added.
+     */
+    int setBetween(SPObject *obj_a, SPObject *obj_b = nullptr);
+
+    /**
      * Selects the objects with the same IDs as those in `list`.
      *
      * @todo How about adding `setIdList(std::vector<Glib::ustring> const &list)`
@@ -292,6 +337,12 @@ public:
      * @param list the repr list to add
      */
     void setReprList(std::vector<XML::Node*> const &list);
+
+    /**
+     * Assign IDs to selected objects that don't have an ID attribute
+     * Checks if the object's id attribute is NULL. If it is, assign it a unique ID
+     */
+    void enforceIds();
 
     /**
      * Adds the specified objects to selection, without deselecting first.
@@ -313,6 +364,7 @@ public:
     Geom::OptRect bounds(SPItem::BBoxType type) const;
     Geom::OptRect visualBounds() const;
     Geom::OptRect geometricBounds() const;
+    Geom::OptRect strokedBounds() const;
 
     /**
      * Returns either the visual or geometric bounding rectangle of the selection, based on the
@@ -374,7 +426,7 @@ public:
     void relink();
     void cloneOriginal();
     void cloneOriginalPathLPE(bool allow_transforms = false);
-    Inkscape::XML::Node* group();
+    Inkscape::XML::Node* group(int type = 0);
     void popFromGroup();
     void ungroup(bool skip_undo = false);
     
@@ -389,6 +441,7 @@ public:
     void toNextLayer(bool skip_undo = false);
     void toPrevLayer(bool skip_undo = false);
     void toLayer(SPObject *layer, bool skip_undo = false);
+    void toLayer(SPObject *layer, bool skip_undo, Inkscape::XML::Node *after);
 
     //clipboard management
     //in selection-chemistry.cpp
@@ -401,8 +454,8 @@ public:
     
     //path operations
     //in path-chemistry.cpp
-    void combine(bool skip_undo = false);
-    void breakApart(bool skip_undo = false);
+    void combine(bool skip_undo = false, bool silent = false);
+    void breakApart(bool skip_undo = false, bool overlapping = true, bool silent = false);
     void toCurves(bool skip_undo = false);
     void toLPEItems();
     void pathReverse();
@@ -414,12 +467,12 @@ public:
 
     // Boolean operations
     // in splivarot.cpp
-    bool pathUnion(const bool skip_undo = false);
-    bool pathIntersect(const bool skip_undo = false);
-    bool pathDiff(const bool skip_undo = false);
-    bool pathSymDiff(const bool skip_undo = false);
-    bool pathCut(const bool skip_undo = false);
-    bool pathSlice(const bool skip_undo = false);
+    bool pathUnion(const bool skip_undo = false, bool silent = false);
+    bool pathIntersect(const bool skip_undo = false, bool silent = false);
+    bool pathDiff(const bool skip_undo = false, bool silent = false);
+    bool pathSymDiff(const bool skip_undo = false, bool silent = false);
+    bool pathCut(const bool skip_undo = false, bool silent = false);
+    bool pathSlice(const bool skip_undo = false, bool silent = false);
 
     //Other path operations
     //in selection-chemistry.cpp
@@ -450,22 +503,25 @@ public:
     void rotate90(bool ccw);
     void rotate(double);
     void rotateScreen(double);
-    void scale(double);
+    void scaleGrow(double);
     void scaleScreen(double);
-    void scaleTimes(double);
+    void scale(double);
     void move(double dx, double dy);
     void moveScreen(double dx, double dy);
     
     // various
-    void getExportHints(Glib::ustring &filename, float *xdpi, float *ydpi);
     bool fitCanvas(bool with_margins, bool skip_undo = false);
     void swapFillStroke();
     void fillBetweenMany();
 
+    SiblingState getSiblingState(SPItem *item);
+    void insertSiblingState(SPObject *object, SiblingState state);
+    void clearSiblingStates();
+
 protected:
     virtual void _connectSignals(SPObject* object) {};
     virtual void _releaseSignals(SPObject* object) {};
-    virtual void _emitChanged(bool persist_selection_context = false) {}
+    virtual void _emitChanged(bool persist_selection_context = false);
     void _add(SPObject* object);
     void _clear();
     void _remove(SPObject* object);
@@ -484,8 +540,11 @@ protected:
     std::unordered_map<SPObject*, sigc::connection> _releaseConnections;
 
 private:
-    BoolOpErrors pathBoolOp(bool_op bop, const bool skip_undo, const bool checked = false, const unsigned int verb = SP_VERB_NONE, const Glib::ustring description = "");
+    BoolOpErrors pathBoolOp(bool_op bop, const bool skip_undo, const bool checked = false,
+                            const Glib::ustring icon_name = nullptr, const Glib::ustring description = "",
+                            bool silent = false);
     void _disconnect(SPObject* object);
+    std::map<SPObject *, SiblingState> _sibling_state;
 
 };
 

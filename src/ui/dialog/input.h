@@ -13,7 +13,6 @@
 #define INKSCAPE_UI_DIALOG_INPUT_H
 
 #include "ui/dialog/dialog-base.h"
-#include "verbs.h"
 
 namespace Inkscape {
 namespace UI {
@@ -24,7 +23,7 @@ class InputDialog : public DialogBase
 public:
     static InputDialog &getInstance();
 
-    InputDialog() : DialogBase("/dialogs/inputdevices", SP_VERB_DIALOG_INPUT) {}
+    InputDialog() : DialogBase("/dialogs/inputdevices", "Input") {}
     ~InputDialog() override = default;
 };
 

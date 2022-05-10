@@ -95,13 +95,11 @@ void SPBox3D::release() {
         delete box->persp_ref;
         box->persp_ref = nullptr;
     }
-
     if (persp) {
         persp->remove_box (box);
 
         if (persp->perspective_impl->boxes.empty()) {
             SPDocument *doc = box->document;
-            persp->deleteObject();
             doc->setCurrentPersp3D(Persp3D::document_first_persp(doc));
         }
     }
@@ -167,7 +165,8 @@ void SPBox3D::set(SPAttr key, const gchar* value) {
 static void
 box3d_ref_changed(SPObject *old_ref, SPObject *ref, SPBox3D *box)
 {
-    if (old_ref) {
+    if (old_ref && G_TYPE_CHECK_INSTANCE((gpointer)old_ref)) { // See issue 2390 (crash when quitting while dragging a 3D Box) ...
+        //... G_TYPE_CHECK_INSTANCE prevents triggering a glib assert after the SPObject has been deleted; a warning will still be thrown though
         sp_signal_disconnect_by_data(old_ref, box);
         Persp3D *oldPersp = dynamic_cast<Persp3D *>(old_ref);
         if (oldPersp) {
@@ -1225,7 +1224,10 @@ SPBox3D::extract_boxes(SPObject *obj) {
 
 Persp3D *
 SPBox3D::get_perspective() const {
-    return this->persp_ref->getObject();
+    if(this->persp_ref) {
+        return this->persp_ref->getObject();
+    }
+    return nullptr;
 }
 
 void

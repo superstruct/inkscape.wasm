@@ -29,7 +29,6 @@
 #include "selection-chemistry.h"
 #include "selection.h"
 #include "text-editing.h"
-#include "verbs.h"
 
 #include "display/curve.h"
 
@@ -37,10 +36,12 @@
 #include "object/object-set.h"
 #include "object/sp-flowtext.h"
 #include "object/sp-path.h"
+#include "object/sp-root.h"
 #include "object/sp-text.h"
 #include "style.h"
 
 #include "ui/widget/canvas.h"  // Disable drawing during ops
+#include "ui/icon-names.h"
 
 #include "svg/svg.h"
 
@@ -57,7 +58,7 @@ inline bool less_than_items(SPItem const *first, SPItem const *second)
 }
 
 void
-ObjectSet::combine(bool skip_undo)
+ObjectSet::combine(bool skip_undo, bool silent)
 {
     //Inkscape::Selection *selection = desktop->getSelection();
     //Inkscape::Preferences *prefs = Inkscape::Preferences::get();
@@ -65,13 +66,15 @@ ObjectSet::combine(bool skip_undo)
     std::vector<SPItem*> items_copy(items().begin(), items().end());
     
     if (items_copy.size() < 1) {
-        if(desktop())
+        if(desktop() && !silent)
             desktop()->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>object(s)</b> to combine."));
         return;
     }
 
     if(desktop()){
-        desktop()->messageStack()->flash(Inkscape::IMMEDIATE_MESSAGE, _("Combining paths..."));
+        if (!silent) {
+            desktop()->messageStack()->flash(Inkscape::IMMEDIATE_MESSAGE, _("Combining paths..."));
+        }
         // set "busy" cursor
         desktop()->setWaitingCursor();
     }
@@ -173,16 +176,14 @@ ObjectSet::combine(bool skip_undo)
         parent->addChildAtPos(repr, position > 0 ? position : 0);
 
         if ( !skip_undo ) {
-            DocumentUndo::done(doc, SP_VERB_SELECTION_COMBINE, 
-                               _("Combine"));
+            DocumentUndo::done(doc, _("Combine"), INKSCAPE_ICON("path-combine"));
         }
         set(repr);
 
         Inkscape::GC::release(repr);
 
-    } else {
-        if(desktop())
-            desktop()->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No path(s)</b> to combine in the selection."));
+    } else if (desktop() && !silent) {
+        desktop()->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No path(s)</b> to combine in the selection."));
     }
 
     if(desktop())
@@ -190,15 +191,17 @@ ObjectSet::combine(bool skip_undo)
 }
 
 void
-ObjectSet::breakApart(bool skip_undo)
+ObjectSet::breakApart(bool skip_undo, bool overlapping, bool silent)
 {
     if (isEmpty()) {
-        if(desktop())
+        if(desktop() && !silent)
             desktop()->getMessageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>path(s)</b> to break apart."));
         return;
     }
     if(desktop()){
-        desktop()->messageStack()->flash(Inkscape::IMMEDIATE_MESSAGE, _("Breaking apart paths..."));
+        if (!silent) {
+            desktop()->messageStack()->flash(Inkscape::IMMEDIATE_MESSAGE, _("Breaking apart paths..."));
+        }
         // set "busy" cursor
         desktop()->setWaitingCursor();
         // disable redrawing during the break-apart operation for remarkable speedup for large paths
@@ -231,10 +234,10 @@ ObjectSet::breakApart(bool skip_undo)
         gchar *path_effect = g_strdup(item->getRepr()->attribute("inkscape:path-effect"));
         Geom::Affine transform = path->transform;
         // it's going to resurrect as one of the pieces, so we delete without advertisement
+        SPDocument *document = item->document;
         item->deleteObject(false);
 
-
-        auto list = curve->split();
+        auto list = overlapping ? curve->split() : curve->split_non_overlapping();
 
         std::vector<Inkscape::XML::Node*> reprs;
         for (auto const &curve : list) {
@@ -254,7 +257,10 @@ ObjectSet::breakApart(bool skip_undo)
             // add the new repr to the parent
             // move to the saved position
             parent->addChildAtPos(repr, pos);
-
+            SPLPEItem *lpeitem = nullptr;
+            if (path_effect && (( lpeitem = dynamic_cast<SPLPEItem *>(document->getObjectByRepr(repr)) )) ) {
+                lpeitem->forkPathEffectsIfNecessary(1);
+            }
             // if it's the first one, restore id
             if (curve == list.front())
                 repr->setAttribute("id", id);
@@ -276,12 +282,10 @@ ObjectSet::breakApart(bool skip_undo)
 
     if (did) {
         if ( !skip_undo ) {
-            DocumentUndo::done(document(), SP_VERB_SELECTION_BREAK_APART, 
-                               _("Break apart"));
+            DocumentUndo::done(document(), _("Break apart"), INKSCAPE_ICON("path-break-apart"));
         }
-    } else {
-        if(desktop())
-            desktop()->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No path(s)</b> to break apart in the selection."));
+    } else if (desktop() && !silent) {
+        desktop()->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No path(s)</b> to break apart in the selection."));
     }
 }
 
@@ -314,9 +318,8 @@ void ObjectSet::toCurves(bool skip_undo)
     if (desktop()) {
         desktop()->clearWaitingCursor();
     }
-    if (did&& !skip_undo) {
-        DocumentUndo::done(document(), SP_VERB_OBJECT_TO_CURVE, 
-                               _("Object to path"));
+    if (did && !skip_undo) {
+        DocumentUndo::done(document(), _("Object to path"), INKSCAPE_ICON("object-to-path"));
     } else {
         if(desktop())
             desktop()->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No objects</b> to convert to path in the selection."));
@@ -377,7 +380,7 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
         char const *id = item->getRepr()->attribute("id");
         
         SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
-        if (lpeitem) {
+        if (lpeitem && lpeitem->hasPathEffect()) {
             lpeitem->removeAllPathEffects(true);
             SPObject *elemref = document->getObjectById(id);
             if (elemref != item) {
@@ -388,9 +391,11 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
                     selected.push_back(item);
                     did = true;
                 }
+            } else if (!lpeitem->hasPathEffect()) {
+                did = true;
             }
         }
-        
+
         SPPath *path = dynamic_cast<SPPath *>(item);
         if (path) {
             // remove connector attributes
@@ -452,6 +457,32 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
     return did;
 }
 
+/**
+ * Convert all text in the document to path, in-place.
+ */
+void Inkscape::convert_text_to_curves(SPDocument *doc)
+{
+    std::vector<SPItem *> items;
+    doc->ensureUpToDate();
+
+    for (auto &child : doc->getRoot()->children) {
+        auto item = dynamic_cast<SPItem *>(&child);
+        if (!(SP_IS_TEXT(item) ||     //
+              SP_IS_FLOWTEXT(item) || //
+              SP_IS_GROUP(item))) {
+            continue;
+        }
+
+        te_update_layout_now_recursive(item);
+        items.push_back(item);
+    }
+
+    std::vector<SPItem *> selected;               // Not used
+    std::vector<Inkscape::XML::Node *> to_select; // Not used
+
+    sp_item_list_to_curves(items, selected, to_select);
+}
+
 Inkscape::XML::Node *
 sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
 {
@@ -496,8 +527,7 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
             while (dynamic_cast<SPString const *>(pos_obj) && pos_obj->parent) {
                pos_obj = pos_obj->parent;   // SPStrings don't have style
             }
-            Glib::ustring style_str = pos_obj->style->writeIfDiff(
-                pos_obj->parent ? pos_obj->parent->style : nullptr); // TODO investigate possibility
+            Glib::ustring style_str = pos_obj->style->writeIfDiff(item->style);
 
             // get path from iter to iter_next:
             auto curve = te_get_layout(item)->convertToCurves(iter, iter_next);
@@ -611,8 +641,7 @@ ObjectSet::pathReverse()
         desktop()->clearWaitingCursor();
 
     if (did) {
-        DocumentUndo::done(document(), SP_VERB_SELECTION_REVERSE,
-                           _("Reverse path"));
+        DocumentUndo::done(document(), _("Reverse path"), INKSCAPE_ICON("path-reverse"));
     } else {
         if(desktop())
             desktop()->getMessageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No paths</b> to reverse in the selection."));

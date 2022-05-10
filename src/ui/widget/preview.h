@@ -75,13 +75,10 @@ enum PreviewSize {
 };
 
 enum LinkType {
-  PREVIEW_LINK_NONE = 0,
-  PREVIEW_LINK_IN = 1,
-  PREVIEW_LINK_OUT = 2,
-  PREVIEW_LINK_OTHER = 4,
-  PREVIEW_FILL = 8,
-  PREVIEW_STROKE = 16,
-  PREVIEW_LINK_ALL = 31
+    PREVIEW_LINK_NONE = 0,
+    PREVIEW_FILL = 1,
+    PREVIEW_STROKE = 2,
+    PREVIEW_LINK_ALL = 3
 };
 
 enum BorderStyle {
@@ -108,13 +105,10 @@ private:
     unsigned int  _ratio;
     LinkType      _linked;
     unsigned int  _border;
+    bool _freesize = false;
 
     Glib::RefPtr<Gdk::Pixbuf> _previewPixbuf;
     Glib::RefPtr<Gdk::Pixbuf> _scaled;
-
-    // signals
-    sigc::signal<void> _signal_clicked;
-    sigc::signal<void, int> _signal_alt_clicked;
 
     void size_request(GtkRequisition *req) const;
 
@@ -129,20 +123,25 @@ protected:
 
 public:
     Preview();
+    ~Preview() override;
     bool get_focus_on_click() const {return _takesFocus;}
     void set_focus_on_click(bool focus_on_click) {_takesFocus = focus_on_click;}
     LinkType get_linked() const;
     void set_linked(LinkType link);
+    void set_fillstroke(bool fill, bool stroke);
     void set_details(ViewType      view,
                      PreviewSize   size,
                      guint         ratio,
                      guint         border);
     void set_color(int r, int g, int b);
     void set_pixbuf(const Glib::RefPtr<Gdk::Pixbuf> &pixbuf);
+    void set_freesize(bool enable);
     static void set_size_mappings(guint count, GtkIconSize const* sizes);
 
-    decltype(_signal_clicked) signal_clicked() {return _signal_clicked;}
-    decltype(_signal_alt_clicked) signal_alt_clicked() {return _signal_alt_clicked;}
+    // signals
+    sigc::signal<void(Preview*)> signal_destroyed;
+    sigc::signal<void> signal_clicked;
+    sigc::signal<void, int> signal_alt_clicked;
 };
 
 } // namespace Widget

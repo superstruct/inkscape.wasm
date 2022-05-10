@@ -22,7 +22,9 @@
 #include <gtkmm.h>
 
 #include "message.h"
+#include "preferences.h"
 #include "ui/view/view-widget.h"
+#include "preferences.h"
 
 #include <cstddef>
 #include <sigc++/connection.h>
@@ -31,6 +33,7 @@
 // forward declaration
 typedef struct _EgeColorProfTracker EgeColorProfTracker;
 
+class InkscapeWindow;
 struct SPCanvasItem;
 class SPDocument;
 class SPDesktop;
@@ -51,6 +54,7 @@ namespace Widget {
   class Canvas;
   class CanvasGrid;
   class LayerSelector;
+  class PageSelector;
   class SelectedStyle;
   class SpinButton;
   class Ruler;
@@ -68,17 +72,14 @@ void sp_desktop_widget_update_vruler (SPDesktopWidget *dtw);
 /* Show/hide rulers & scrollbars */
 void sp_desktop_widget_update_scrollbars (SPDesktopWidget *dtw, double scale);
 
-void sp_dtw_desktop_activate (SPDesktopWidget *dtw);
-void sp_dtw_desktop_deactivate (SPDesktopWidget *dtw);
-
 /// A GtkEventBox on an SPDesktop.
 class SPDesktopWidget : public SPViewWidget {
     using parent_type = SPViewWidget;
 
-    SPDesktopWidget();
+    SPDesktopWidget(InkscapeWindow *inkscape_window);
 
 public:
-    SPDesktopWidget(SPDocument *document);
+    SPDesktopWidget(InkscapeWindow *inkscape_window, SPDocument *document);
     ~SPDesktopWidget() override;
 
     Inkscape::UI::Widget::CanvasGrid *get_canvas_grid() { return _canvas_grid; }  // Temp, I hope!
@@ -92,7 +93,7 @@ public:
 
     SPDesktop *desktop = nullptr;
 
-    Gtk::Window *window = nullptr;
+    InkscapeWindow *window = nullptr;
     Gtk::MenuBar *_menubar;
 private:
     // Flags for ruler event handling
@@ -109,9 +110,11 @@ private:
     // The root vbox of the window layout.
     Gtk::Box *_vbox;
 
+    Gtk::Paned *_tbbox;
     Gtk::Box *_hbox;
     Inkscape::UI::Dialog::DialogContainer *_container = nullptr;
     Inkscape::UI::Dialog::DialogMultipaned *_columns;
+    Gtk::Grid* _top_toolbars;
 
     Gtk::Box     *_statusbar;
 
@@ -122,16 +125,19 @@ private:
 
     Gtk::Grid *_coord_status;
 
+    Gtk::Label *_select_status;
     Gtk::Label *_coord_status_x;
     Gtk::Label *_coord_status_y;
+
+    Gtk::Box* _zoom_status_box;
     Inkscape::UI::Widget::SpinButton *_zoom_status;
     sigc::connection _zoom_status_input_connection;
     sigc::connection _zoom_status_output_connection;
     sigc::connection _zoom_status_value_changed_connection;
     sigc::connection _zoom_status_populate_popup_connection;
-    Gtk::Label *_select_status;
-    Inkscape::UI::Widget::SpinButton *_rotation_status = nullptr;
 
+    Gtk::Box* _rotation_status_box;
+    Inkscape::UI::Widget::SpinButton *_rotation_status = nullptr;
     sigc::connection _rotation_status_input_connection;
     sigc::connection _rotation_status_output_connection;
     sigc::connection _rotation_status_value_changed_connection;
@@ -151,17 +157,15 @@ public:
 
 private:
     Inkscape::UI::Widget::Canvas *_canvas = nullptr;
-
     std::vector<sigc::connection> _connections;
+    Inkscape::PrefObserver _statusbar_preferences_observer;
+    Inkscape::UI::Widget::LayerSelector* _layer_selector;
+    Inkscape::UI::Widget::PageSelector* _page_selector;
 
 public:
-    Inkscape::UI::Widget::LayerSelector *layer_selector;
-
     EgeColorProfTracker* _tracker;
 
     void setMessage(Inkscape::MessageType type, gchar const *message);
-    Geom::Point window_get_pointer();
-    bool shutdown();
     void viewSetPosition (Geom::Point p);
     void letZoomGrabFocus();
     void getWindowGeometry (gint &x, gint &y, gint &w, gint &h);
@@ -175,19 +179,14 @@ public:
     void setToolboxFocusTo (gchar const *);
     void setToolboxAdjustmentValue (gchar const * id, double value);
     bool isToolboxButtonActive (gchar const *id);
-    void setToolboxPosition(Glib::ustring const& id, GtkPositionType pos);
     void setCoordinateStatus(Geom::Point p);
-    void storeDesktopPosition();
-    void requestCanvasUpdate();
-    void requestCanvasUpdateAndWait();
     void enableInteraction();
     void disableInteraction();
     void updateTitle(gchar const *uri);
     bool onFocusInEvent(GdkEventFocus *);
-    Inkscape::UI::Dialog::DialogContainer *getContainer();
+    Inkscape::UI::Dialog::DialogContainer *getDialogContainer();
 
     Gtk::MenuBar *menubar() { return _menubar; }
-
 
     void updateNamedview();
     void update_guides_lock();
@@ -212,11 +211,15 @@ public:
     void toggle_rulers();
     void sticky_zoom_toggled();
 
+    Gtk::Widget *get_tool_toolbox() const { return Glib::wrap(tool_toolbox); }
 private:
     GtkWidget *tool_toolbox;
     GtkWidget *aux_toolbox;
     GtkWidget *commands_toolbox;
     GtkWidget *snap_toolbox;
+    Inkscape::PrefObserver _tb_icon_sizes1;
+    Inkscape::PrefObserver _tb_icon_sizes2;
+    Inkscape::PrefObserver _tb_visible_buttons;
 
     void namedviewModified(SPObject *obj, guint flags);
     int zoom_input(double *new_val);
@@ -224,11 +227,12 @@ private:
     void zoom_value_changed();
     void zoom_menu_handler(double factor);
     void zoom_populate_popup(Gtk::Menu *menu);
-    int rotation_input(double *new_val);
     bool rotation_output();
     void rotation_value_changed();
     void rotation_populate_popup(Gtk::Menu *menu);
   //void canvas_tbl_size_allocate(Gtk::Allocation &allocation);
+    void update_statusbar_visibility();
+    void apply_ctrlbar_settings();
 
 public:
     void cms_adjust_toggled();

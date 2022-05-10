@@ -209,6 +209,14 @@ export_png_color_mode(const Glib::VariantBase&  value, InkscapeApplication *app)
 }
 
 void
+export_png_use_dithering(const Glib::VariantBase&  value, InkscapeApplication *app)
+{
+    Glib::Variant<bool> b = Glib::VariantBase::cast_dynamic<Glib::Variant<bool> >(value);
+    app->file_export()->export_png_use_dithering = b.get();
+    // std::cout << s.get() << std::endl;
+}
+
+void
 export_do(InkscapeApplication *app)
 {
     SPDocument* document = app->get_active_document();
@@ -248,10 +256,45 @@ std::vector<std::vector<Glib::ustring>> raw_data_output =
     {"app.export-background",         N_("Export Background"),         "Export",     N_("Include background color in exported file")          },
     {"app.export-background-opacity", N_("Export Background Opacity"), "Export",     N_("Include background opacity in exported file")        },
     {"app.export-png-color-mode",     N_("Export PNG Color Mode"),     "Export",     N_("Set color mode for PNG export")                      },
+    {"app.export-png-use-dithering",  N_("Export PNG Dithering"),      "Export",     N_("Set dithering for PNG export")                       },
 
     {"app.export-do",                 N_("Do Export"),                 "Export",     N_("Do export")                                          }
     // clang-format on
 };
+
+std::vector<std::vector<Glib::ustring>> hint_data_output =
+{
+    // clang-format off
+    {"app.export-type",               N_("Enter string for the file type")                               },
+    {"app.export-filename",           N_("Enter string for the file name")                               },
+    {"app.export-overwrite",          N_("Enter 1/0 for Yes/No to overwrite exported file")              },
+
+    {"app.export-area",               N_("Enter string for export area, formatted like x0:y0:x1:y1")     },
+    {"app.export-area-drawing",       N_("Enter 1/0 for Yes/No to export drawing area")                  },
+    {"app.export-area-page",          N_("Enter 1/0 for Yes/No to export page area")                     },
+    {"app.export-margin",             N_("Enter integer number for margin")                              },
+    {"app.export-area-snap",          N_("Enter 1/0 for Yes/No to snap the export area")                 },
+    {"app.export-width",              N_("Enter integer number for width")                               },
+    {"app.export-height",             N_("Enter integer number for height")                              },
+
+    {"app.export-id",                 N_("Enter string for export ID")                                   },
+    {"app.export-id-only",            N_("Enter 1/0 for Yes/No to export only given ID")                 },
+
+    {"app.export-plain-svg",          N_("Enter 1/0 for Yes/No to export plain SVG")                     },
+    {"app.export-dpi",                N_("Enter integer number for export DPI")                          },
+    {"app.export-ignore-filters",     N_("Enter 1/0 for Yes/No to export ignoring filters")              },
+    {"app.export-text-to-path",       N_("Enter 1/0 for Yes/No to convert text to path on export")       },
+    {"app.export-ps-level",           N_("Enter integer number 2 or 3 for PS Level")                     },
+    {"app.export-pdf-version",        N_("Enter string for PDF Version, e.g. 1.4 or 1.5")                },
+    {"app.export-latex",              N_("Enter 1/0 for Yes/No to export to PDF and LaTeX")              },
+    {"app.export-use-hints",          N_("Enter 1/0 for Yes/No to use export hints from document")       },
+    {"app.export-background",         N_("Enter string for background color, e.g. #ff007f or rgb(255, 0, 128)")                 },
+    {"app.export-background-opacity", N_("Enter number for background opacity, either between 0.0 and 1.0, or 1 up to 255")     },
+    {"app.export-png-color-mode",     N_("Enter string for PNG Color Mode, one of Gray_1/Gray_2/Gray_4/Gray_8/Gray_16/RGB_8/RGB_16/GrayAlpha_8/GrayAlpha_16/RGBA_8/RGBA_16")},
+    {"app.export-png-use-dithering",  N_("Enter 1/0 for Yes/No to use dithering")          }
+    // clang-format on
+};
+
 
 void
 add_actions_output(InkscapeApplication* app)
@@ -294,6 +337,7 @@ add_actions_output(InkscapeApplication* app)
     gapp->add_action_with_parameter( "export-background",        String, sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&export_background),   app));
     gapp->add_action_with_parameter( "export-background-opacity",Double, sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&export_background_opacity), app));
     gapp->add_action_with_parameter( "export-png-color-mode",    String, sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&export_png_color_mode), app));
+    gapp->add_action_with_parameter( "export-png-use-dithering", Bool,   sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&export_png_use_dithering), app));
 
     // Extra
     gapp->add_action(                "export-do",                        sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&export_do),           app));
@@ -303,6 +347,7 @@ add_actions_output(InkscapeApplication* app)
 #endif
 
     app->get_action_extra_data().add_data(raw_data_output);
+    app->get_action_hint_data().add_data(hint_data_output);
 }
 
 

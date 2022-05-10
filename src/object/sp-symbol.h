@@ -19,10 +19,11 @@
  */
 
 #include <2geom/affine.h>
+#include "sp-dimensions.h"
 #include "sp-item-group.h"
 #include "viewbox.h"
 
-class SPSymbol : public SPGroup, public SPViewBox {
+class SPSymbol : public SPGroup, public SPViewBox, public SPDimensions {
 public:
 	SPSymbol();
 	~SPSymbol() override;
@@ -31,15 +32,22 @@ public:
 	void release() override;
 	void set(SPAttr key, char const* value) override;
 	void update(SPCtx *ctx, unsigned int flags) override;
+    void unSymbol();
 	Inkscape::XML::Node* write(Inkscape::XML::Document *xml_doc, Inkscape::XML::Node *repr, unsigned int flags) override;
 
 	void modified(unsigned int flags) override;
 	void child_added(Inkscape::XML::Node* child, Inkscape::XML::Node* ref) override;
 
+    std::optional<Geom::PathVector> documentExactBounds() const override;
 	Inkscape::DrawingItem* show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) override;
 	void print(SPPrintContext *ctx) override;
 	Geom::OptRect bbox(Geom::Affine const &transform, SPItem::BBoxType type) const override;
 	void hide (unsigned int key) override;
+
+public:
+    // reference point
+    SVGLength refX;
+    SVGLength refY;
 };
 
 MAKE_SP_OBJECT_TYPECHECK_FUNCTIONS(SP_IS_SYMBOL, SPSymbol)

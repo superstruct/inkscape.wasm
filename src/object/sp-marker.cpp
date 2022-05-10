@@ -15,20 +15,31 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "sp-marker.h"
+
 #include <cstring>
 #include <string>
+#include <glib/gi18n.h>
 
 #include <2geom/affine.h>
 #include <2geom/transforms.h>
-#include "svg/svg.h"
-#include "display/drawing-group.h"
-#include "xml/repr.h"
+
 #include "attributes.h"
+#include "document-undo.h"
 #include "document.h"
 #include "preferences.h"
-
-#include "sp-marker.h"
 #include "sp-defs.h"
+
+#include "display/drawing-group.h"
+#include "object/object-set.h"
+#include "svg/css-ostringstream.h"
+#include "svg/svg.h"
+#include "ui/icon-names.h"
+#include "xml/repr.h"
+
+
+using Inkscape::DocumentUndo;
+using Inkscape::ObjectSet;
 
 class SPMarkerView {
 
@@ -172,7 +183,6 @@ void SPMarker::set(SPAttr key, const gchar* value) {
                         }
                     }
 		}
-
 		this->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 		break;
 
@@ -244,25 +254,25 @@ Inkscape::XML::Node* SPMarker::write(Inkscape::XML::Document *xml_doc, Inkscape:
 	}
 
 	if (this->refX._set) {
-		sp_repr_set_svg_double(repr, "refX", this->refX.computed);
+		repr->setAttributeSvgDouble("refX", this->refX.computed);
 	} else {
 		repr->removeAttribute("refX");
 	}
 
 	if (this->refY._set) {
-		sp_repr_set_svg_double (repr, "refY", this->refY.computed);
+		repr->setAttributeSvgDouble("refY", this->refY.computed);
 	} else {
 		repr->removeAttribute("refY");
 	}
 
 	if (this->markerWidth._set) {
-		sp_repr_set_svg_double (repr, "markerWidth", this->markerWidth.computed);
+		repr->setAttributeSvgDouble("markerWidth", this->markerWidth.computed);
 	} else {
 		repr->removeAttribute("markerWidth");
 	}
 
 	if (this->markerHeight._set) {
-		sp_repr_set_svg_double (repr, "markerHeight", this->markerHeight.computed);
+		repr->setAttributeSvgDouble("markerHeight", this->markerHeight.computed);
 	} else {
 		repr->removeAttribute("markerHeight");
 	}
@@ -273,17 +283,14 @@ Inkscape::XML::Node* SPMarker::write(Inkscape::XML::Document *xml_doc, Inkscape:
             } else if (this->orient_mode == MARKER_ORIENT_AUTO_START_REVERSE) {
                 repr->setAttribute("orient", "auto-start-reverse");
             } else {
-                sp_repr_set_css_double(repr, "orient", this->orient.computed);
+                repr->setAttributeCssDouble("orient", this->orient.computed);
             }
 	} else {
             repr->removeAttribute("orient");
 	}
-        
-	/* fixme: */
-	//XML Tree being used directly here while it shouldn't be....
-	repr->setAttribute("viewBox", this->getRepr()->attribute("viewBox"));
-	//XML Tree being used directly here while it shouldn't be....
-	repr->setAttribute("preserveAspectRatio", this->getRepr()->attribute("preserveAspectRatio"));
+
+    this->write_viewBox(repr);
+    this->write_preserveAspectRatio(repr);
 
 	SPGroup::write(xml_doc, repr, flags);
 
@@ -304,12 +311,85 @@ void SPMarker::hide(unsigned int key) {
 	SPGroup::hide(key);
 }
 
+/* 
+- used to validate the marker item before passing it into the shape editor from the marker-tool. 
+- sets any missing properties that are needed before editing starts.
+*/
+void sp_validate_marker(SPMarker *sp_marker, SPDocument *doc) {
+
+    if (!doc || !sp_marker) return;
+
+    doc->ensureUpToDate();
+
+    // calculate the marker bounds to set any missing viewBox information
+    std::vector<SPObject*> items = const_cast<SPMarker*>(sp_marker)->childList(false, SPObject::ActionBBox);
+
+    Geom::OptRect r;
+    for (auto *i : items) {
+        SPItem *item = dynamic_cast<SPItem*>(i);
+        r.unionWith(item->desktopVisualBounds());
+    }
+
+    Geom::Rect bounds(r->min() * doc->dt2doc(), r->max() * doc->dt2doc());
+
+    if(!sp_marker->refX._set) {
+        sp_marker->setAttribute("refX", "0.0");
+    }
+
+    if(!sp_marker->refY._set) {
+        sp_marker->setAttribute("refY", "0.0");
+    }
+
+    if(!sp_marker->orient._set) {
+        sp_marker->setAttribute("orient", "0.0");
+    }
+
+    double xScale = 1;
+    double yScale = 1;
+
+    if(sp_marker->viewBox_set) {
+        // check if the X direction has any existing scale factor
+        if(sp_marker->viewBox.width() > 0) {
+            double existingXScale = sp_marker->markerWidth.computed/sp_marker->viewBox.width();
+            xScale = (existingXScale >= 0? existingXScale: 1);
+        }
+
+        // check if the Y direction has any existing scale factor
+        if(sp_marker->viewBox.height() > 0) {
+            double existingYScale = sp_marker->markerHeight.computed/sp_marker->viewBox.height();
+            yScale = (existingYScale >= 0? existingYScale: 1);
+        }
+
+        // only enforce uniform scale if the preserveAspectRatio is not set yet or if it does not equal "none"
+        if((!sp_marker->aspect_set) || (sp_marker->aspect_align != SP_ASPECT_NONE)) {
+            // set the scale to the smaller option if both xScale and yScale exist
+            if(xScale > yScale) {
+                xScale = yScale;
+            } else {
+                yScale = xScale;
+            }
+        }
+    }
+
+    Inkscape::CSSOStringStream os;
+    os << "0 0 " << bounds.dimensions()[Geom::X] << " " << bounds.dimensions()[Geom::Y];
+    sp_marker->setAttribute("viewBox", os.str().c_str());
+    
+    sp_marker->setAttributeDouble("markerWidth", sp_marker->viewBox.width() * xScale);
+    sp_marker->setAttributeDouble("markerHeight", sp_marker->viewBox.height() * yScale);
+
+    if(!sp_marker->aspect_set) {
+        // feedback from UX expert indicates that uniform scaling should be used by default;
+        // marker tool should respect aspect ratio setting too (without Ctrl key modifier?)
+        sp_marker->setAttribute("preserveAspectRatio", "xMidYMid");
+    }
+}
+
 Geom::OptRect SPMarker::bbox(Geom::Affine const &/*transform*/, SPItem::BBoxType /*type*/) const {
 	return Geom::OptRect();
 }
 
 void SPMarker::print(SPPrintContext* /*ctx*/) {
-
 }
 
 /* fixme: Remove link if zero-sized (Lauris) */
@@ -437,10 +517,10 @@ const gchar *generate_marker(std::vector<Inkscape::XML::Node*> &reprs, Geom::Rec
     // stroke width:
     //repr->setAttribute("markerUnits", "userSpaceOnUse");
 
-    sp_repr_set_svg_double(repr, "markerWidth", bounds.dimensions()[Geom::X]);
-    sp_repr_set_svg_double(repr, "markerHeight", bounds.dimensions()[Geom::Y]);
-    sp_repr_set_svg_double(repr, "refX", center[Geom::X]);
-    sp_repr_set_svg_double(repr, "refY", center[Geom::Y]);
+    repr->setAttributeSvgDouble("markerWidth", bounds.dimensions()[Geom::X]);
+    repr->setAttributeSvgDouble("markerHeight", bounds.dimensions()[Geom::Y]);
+    repr->setAttributeSvgDouble("refX", center[Geom::X]);
+    repr->setAttributeSvgDouble("refY", center[Geom::Y]);
 
     repr->setAttribute("orient", "auto");
 
@@ -493,6 +573,72 @@ SPObject *sp_marker_fork_if_necessary(SPObject *marker)
     SPObject *marker_new = static_cast<SPObject *>(doc->getObjectByRepr(mark_repr));
     Inkscape::GC::release(mark_repr);
     return marker_new;
+}
+
+void sp_marker_set_orient(SPMarker* marker, const char* value) {
+    if (!marker || !value) return;
+
+    marker->setAttribute("orient", value);
+
+    if (marker->document) {
+        DocumentUndo::maybeDone(marker->document, "marker", _("Set marker orientation"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    }
+}
+
+void sp_marker_set_size(SPMarker* marker, double sx, double sy) {
+    if (!marker) return;
+
+    marker->setAttributeDouble("markerWidth", sx);
+    marker->setAttributeDouble("markerHeight", sy);
+
+    if (marker->document) {
+        DocumentUndo::maybeDone(marker->document, "marker", _("Set marker size"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    }
+}
+
+void sp_marker_scale_with_stroke(SPMarker* marker, bool scale_with_stroke) {
+    if (!marker) return;
+
+    marker->setAttribute("markerUnits", scale_with_stroke ? "strokeWidth" : "userSpaceOnUse");
+
+    if (marker->document) {
+        DocumentUndo::maybeDone(marker->document, "marker", _("Set marker scale with stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    }
+}
+
+void sp_marker_set_offset(SPMarker* marker, double dx, double dy) {
+    if (!marker) return;
+
+    marker->setAttributeDouble("refX", dx);
+    marker->setAttributeDouble("refY", dy);
+
+    if (marker->document) {
+        DocumentUndo::maybeDone(marker->document, "marker", _("Set marker offset"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    }
+}
+
+void sp_marker_set_uniform_scale(SPMarker* marker, bool uniform) {
+    if (!marker) return;
+
+    marker->setAttribute("preserveAspectRatio", uniform ? "xMidYMid" : "none");
+
+    if (marker->document) {
+        DocumentUndo::maybeDone(marker->document, "marker", _("Set marker uniform scaling"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    }
+}
+
+void sp_marker_flip_horizontally(SPMarker* marker) {
+    if (!marker) return;
+
+    ObjectSet set(marker->document);
+    set.addList(sp_item_group_item_list(marker));
+    Geom::OptRect bbox = set.visualBounds();
+    if (bbox) {
+        set.setScaleRelative(bbox->midpoint(), Geom::Scale(-1.0, 1.0));
+        if (marker->document) {
+            DocumentUndo::maybeDone(marker->document, "marker", _("Flip marker horizontally"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+        }
+    }
 }
 
 /*

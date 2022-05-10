@@ -28,11 +28,11 @@
 #include "context-fns.h"
 #include "desktop.h"
 #include "include/macros.h"
+#include "inkscape-application.h" // Undo check
 #include "message-context.h"
 #include "message-stack.h"
 #include "selection-chemistry.h"
 #include "selection.h"
-#include "verbs.h"
 
 #include "display/curve.h"
 #include "display/control/canvas-item-bpath.h"
@@ -43,7 +43,6 @@
 
 #include "ui/draw-anchor.h"
 #include "ui/shortcuts.h"
-#include "ui/tools-switch.h"
 #include "ui/tools/pen-tool.h"
 
 // we include the necessary files for BSpline & Spiro
@@ -73,19 +72,50 @@ static Geom::Point pen_drag_origin_w(0, 0);
 static bool pen_within_tolerance = false;
 const double HANDLE_CUBIC_GAP = 0.001;
 
-const std::string& PenTool::getPrefsPath() {
-    return PenTool::prefsPath;
-}
-
-const std::string PenTool::prefsPath = "/tools/freehand/pen";
-
-PenTool::PenTool(const std::string& cursor_filename)
-    : FreehandBase(cursor_filename)
+PenTool::PenTool(SPDesktop *desktop, std::string prefs_path, const std::string &cursor_filename)
+    : FreehandBase(desktop, prefs_path, cursor_filename)
 {
     tablet_enabled = false;
+
+    // Pen indicators (temporary handles shown when adding a new node).
+    c0 = new Inkscape::CanvasItemCtrl(desktop->getCanvasControls(), Inkscape::CANVAS_ITEM_CTRL_TYPE_ROTATE);
+    c1 = new Inkscape::CanvasItemCtrl(desktop->getCanvasControls(), Inkscape::CANVAS_ITEM_CTRL_TYPE_ROTATE);
+    c0->set_fill(0x0);
+    c1->set_fill(0x0);
+    c0->hide();
+    c1->hide();
+
+    cl0 = new Inkscape::CanvasItemCurve(desktop->getCanvasControls());
+    cl1 = new Inkscape::CanvasItemCurve(desktop->getCanvasControls());
+    cl0->hide();
+    cl1->hide();
+
+    sp_event_context_read(this, "mode");
+
+    this->anchor_statusbar = false;
+
+    this->setPolylineMode();
+
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    if (prefs->getBool("/tools/freehand/pen/selcue")) {
+        this->enableSelectionCue();
+    }
+
+    _desktop_destroy = _desktop->connectDestroy([=](SPDesktop *) { state = State::DEAD; });
 }
 
 PenTool::~PenTool() {
+    _desktop_destroy.disconnect();
+    this->discard_delayed_snap_event();
+
+    if (this->npoints != 0) {
+        // switching context - finish path
+        this->ea = nullptr; // unset end anchor if set (otherwise crashes)
+        if (state != State::DEAD) {
+            _finish(false);
+        }
+    }
+
     if (this->c0) {
         delete c0;
     }
@@ -120,37 +150,6 @@ void PenTool::setPolylineMode() {
     }
 }
 
-/**
- * Callback to initialize PenTool object.
- */
-void PenTool::setup() {
-
-    FreehandBase::setup();
-
-    // Pen indicators (temporary handles shown when adding a new node).
-    c0 = new Inkscape::CanvasItemCtrl(desktop->getCanvasControls(), Inkscape::CANVAS_ITEM_CTRL_TYPE_ROTATE);
-    c1 = new Inkscape::CanvasItemCtrl(desktop->getCanvasControls(), Inkscape::CANVAS_ITEM_CTRL_TYPE_ROTATE);
-    c0->set_fill(0x0);
-    c1->set_fill(0x0);
-    c0->hide();
-    c1->hide();
-
-    cl0 = new Inkscape::CanvasItemCurve(desktop->getCanvasControls());
-    cl1 = new Inkscape::CanvasItemCurve(desktop->getCanvasControls());
-    cl0->hide();
-    cl1->hide();
-
-    sp_event_context_read(this, "mode");
-
-    this->anchor_statusbar = false;
-
-    this->setPolylineMode();
-
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    if (prefs->getBool("/tools/freehand/pen/selcue")) {
-        this->enableSelectionCue();
-    }
-}
 
 void PenTool::_cancel() {
     this->num_clicks = 0;
@@ -162,23 +161,6 @@ void PenTool::_cancel() {
     cl1->hide();
     this->message_context->clear();
     this->message_context->flash(Inkscape::NORMAL_MESSAGE, _("Drawing cancelled"));
-
-    forced_redraws_stop();
-}
-
-/**
- * Finalization callback.
- */
-void PenTool::finish() {
-    sp_event_context_discard_delayed_snap_event(this);
-
-    if (this->npoints != 0) {
-        // switching context - finish path
-        this->ea = nullptr; // unset end anchor if set (otherwise crashes)
-        this->_finish(false);
-    }
-
-    FreehandBase::finish();
 }
 
 /**
@@ -317,7 +299,7 @@ bool PenTool::_handleButtonPress(GdkEventButton const &bevent) {
     }
 
     Geom::Point const event_w(bevent.x, bevent.y);
-    Geom::Point event_dt(desktop->w2d(event_w));
+    Geom::Point event_dt(_desktop->w2d(event_w));
     //Test whether we hit any anchor.
     SPDrawAnchor * const anchor = spdc_test_inside(this, event_w);
 
@@ -336,8 +318,7 @@ bool PenTool::_handleButtonPress(GdkEventButton const &bevent) {
     if (bevent.button == 1
         // make sure this is not the last click for a waiting LPE (otherwise we want to finish the path)
         && this->expecting_clicks_for_LPE != 1) {
-
-        if (Inkscape::have_viable_layer(desktop, defaultMessageContext()) == false) {
+        if (Inkscape::have_viable_layer(_desktop, defaultMessageContext()) == false) {
             return true;
         }
 
@@ -374,8 +355,8 @@ bool PenTool::_handleButtonPress(GdkEventButton const &bevent) {
                             if ((bevent.state & GDK_CONTROL_MASK) && (this->polylines_only || this->polylines_paraxial)) {
                                 p = event_dt;
                                 if (!(bevent.state & GDK_SHIFT_MASK)) {
-                                    SnapManager &m = desktop->namedview->snap_manager;
-                                    m.setup(desktop);
+                                    SnapManager &m = _desktop->namedview->snap_manager;
+                                    m.setup(_desktop);
                                     m.freeSnapReturnByRef(p, Inkscape::SNAPSOURCE_NODE_HANDLE);
                                     m.unSetup();
                                 }
@@ -403,25 +384,25 @@ bool PenTool::_handleButtonPress(GdkEventButton const &bevent) {
                                 // Adjust point to anchor if needed; if we have a waiting LPE, we need
                                 // a fresh path to be created so don't continue an existing one
                                 p = anchor->dp;
-                                desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Continuing selected path"));
+                                _desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Continuing selected path"));
                             } else {
                                 // This is the first click of a new curve; deselect item so that
                                 // this curve is not combined with it (unless it is drawn from its
                                 // anchor, which is handled by the sibling branch above)
-                                Inkscape::Selection * const selection = desktop->getSelection();
+                                Inkscape::Selection * const selection = _desktop->getSelection();
                                 if (!(bevent.state & GDK_SHIFT_MASK) || this->hasWaitingLPE()) {
                                     // if we have a waiting LPE, we need a fresh path to be created
                                     // so don't append to an existing one
                                     selection->clear();
-                                    desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Creating new path"));
+                                    _desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Creating new path"));
                                 } else if (selection->singleItem() && SP_IS_PATH(selection->singleItem())) {
-                                    desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Appending to selected path"));
+                                    _desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Appending to selected path"));
                                 }
 
                                 // Create green anchor
                                 p = event_dt;
                                 this->_endpointSnap(p, bevent.state);
-                                this->green_anchor = sp_draw_anchor_new(this, this->green_curve.get(), true, p);
+                                this->green_anchor.reset(new SPDrawAnchor(this, this->green_curve.get(), true, p));
                             }
                             this->_setInitialPoint(p);
                         } else {
@@ -477,8 +458,8 @@ bool PenTool::_handleButtonPress(GdkEventButton const &bevent) {
         }
 
         ret = true;
-    } else if (bevent.button == 3 && this->npoints != 0) {
-        // right click - finish path
+    } else if (bevent.button == 3 && this->npoints != 0 && !_button1on) {
+        // right click - finish path, but only if the left click isn't pressed.
         this->ea = nullptr; // unset end anchor if set (otherwise crashes)
         this->_finish(false);
         ret = true;
@@ -497,7 +478,7 @@ bool PenTool::_handleButtonPress(GdkEventButton const &bevent) {
 bool PenTool::_handleMotionNotify(GdkEventMotion const &mevent) {
     bool ret = false;
 
-    if (mevent.state & GDK_BUTTON2_MASK || mevent.state & GDK_BUTTON3_MASK) {
+    if (mevent.state & GDK_BUTTON2_MASK) {
         // allow scrolling
         return false;
     }
@@ -524,7 +505,7 @@ bool PenTool::_handleMotionNotify(GdkEventMotion const &mevent) {
     pen_within_tolerance = false;
 
     // Find desktop coordinates
-    Geom::Point p = desktop->w2d(event_w);
+    Geom::Point p = _desktop->w2d(event_w);
 
     // Test, whether we hit any anchor
     SPDrawAnchor *anchor = spdc_test_inside(this, event_w);
@@ -539,8 +520,8 @@ bool PenTool::_handleMotionNotify(GdkEventMotion const &mevent) {
                         this->_setSubsequentPoint(p, true);
                         ret = true;
                     } else if (!this->sp_event_context_knot_mouseover()) {
-                        SnapManager &m = desktop->namedview->snap_manager;
-                        m.setup(desktop);
+                        SnapManager &m = _desktop->namedview->snap_manager;
+                        m.setup(_desktop);
                         m.preSnap(Inkscape::SnapCandidatePoint(p, Inkscape::SNAPSOURCE_NODE_HANDLE));
                         m.unSetup();
                     }
@@ -554,8 +535,8 @@ bool PenTool::_handleMotionNotify(GdkEventMotion const &mevent) {
                     break;
                 case PenTool::STOP:
                     if (!this->sp_event_context_knot_mouseover()) {
-                        SnapManager &m = desktop->namedview->snap_manager;
-                        m.setup(desktop);
+                        SnapManager &m = _desktop->namedview->snap_manager;
+                        m.setup(_desktop);
                         m.preSnap(Inkscape::SnapCandidatePoint(p, Inkscape::SNAPSOURCE_NODE_HANDLE));
                         m.unSetup();
                     }
@@ -604,8 +585,8 @@ bool PenTool::_handleMotionNotify(GdkEventMotion const &mevent) {
 
                         }
                         if (!this->sp_event_context_knot_mouseover()) {
-                            SnapManager &m = desktop->namedview->snap_manager;
-                            m.setup(desktop);
+                            SnapManager &m = _desktop->namedview->snap_manager;
+                            m.setup(_desktop);
                             m.preSnap(Inkscape::SnapCandidatePoint(p, Inkscape::SNAPSOURCE_NODE_HANDLE));
                             m.unSetup();
                         }
@@ -632,8 +613,8 @@ bool PenTool::_handleMotionNotify(GdkEventMotion const &mevent) {
                     // Don't break; fall through to default to do preSnapping
                 default:
                     if (!this->sp_event_context_knot_mouseover()) {
-                        SnapManager &m = desktop->namedview->snap_manager;
-                        m.setup(desktop);
+                        SnapManager &m = _desktop->namedview->snap_manager;
+                        m.setup(_desktop);
                         m.preSnap(Inkscape::SnapCandidatePoint(p, Inkscape::SNAPSOURCE_NODE_HANDLE));
                         m.unSetup();
                     }
@@ -671,7 +652,7 @@ bool PenTool::_handleButtonRelease(GdkEventButton const &revent) {
         Geom::Point const event_w(revent.x, revent.y);
 
         // Find desktop coordinates
-        Geom::Point p = this->desktop->w2d(event_w);
+        Geom::Point p = _desktop->w2d(event_w);
 
         // Test whether we hit any anchor.
 
@@ -764,7 +745,7 @@ bool PenTool::_handleButtonRelease(GdkEventButton const &revent) {
     if (this->expecting_clicks_for_LPE == 0 && this->hasWaitingLPE()) {
         this->setPolylineMode();
 
-        Inkscape::Selection *selection = this->desktop->getSelection();
+        Inkscape::Selection *selection = _desktop->getSelection();
 
         if (this->waiting_LPE) {
             // we have an already created LPE waiting for a path
@@ -800,7 +781,7 @@ void PenTool::_redrawAll() {
         this->green_bpaths.clear();
 
         // one canvas bpath for all of green_curve
-        auto canvas_shape = new Inkscape::CanvasItemBpath(desktop->getCanvasSketch(), green_curve.get(), true);
+        auto canvas_shape = new Inkscape::CanvasItemBpath(_desktop->getCanvasSketch(), green_curve.get(), true);
         canvas_shape->set_stroke(green_color);
         canvas_shape->set_fill(0x0, SP_WIND_RULE_NONZERO);
         this->green_bpaths.push_back(canvas_shape);
@@ -853,7 +834,7 @@ void PenTool::_lastpointMove(gdouble x, gdouble y) {
     if (this->npoints != 5)
         return;
 
-    y *= -this->desktop->yaxisdir();
+    y *= -_desktop->yaxisdir();
 
     // green
     if (!this->green_curve->is_unset()) {
@@ -873,7 +854,7 @@ void PenTool::_lastpointMove(gdouble x, gdouble y) {
 }
 
 void PenTool::_lastpointMoveScreen(gdouble x, gdouble y) {
-    this->_lastpointMove(x / this->desktop->current_zoom(), y / this->desktop->current_zoom());
+    this->_lastpointMove(x / _desktop->current_zoom(), y / _desktop->current_zoom());
 }
 
 void PenTool::_lastpointToCurve() {
@@ -985,14 +966,14 @@ bool PenTool::_handleKeyPress(GdkEvent *event) {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     gdouble const nudge = prefs->getDoubleLimited("/options/nudgedistance/value", 2, 0, 1000, "px"); // in px
 
-    // Check for undo if we have started drawing a path.
+    // Check for undo if we have started drawing a path. User might have change shortcut.
     if (this->npoints > 0) {
         Gtk::AccelKey shortcut = Inkscape::Shortcuts::get_from_event((GdkEventKey*)event);
-        Inkscape::Verb* verb = Inkscape::Shortcuts::getInstance().get_verb_from_shortcut(shortcut);
-        if (verb) {
-            unsigned int vcode = verb->get_code();
-            if (vcode == SP_VERB_EDIT_UNDO)
-                return _undoLastPoint();
+        auto app = InkscapeApplication::instance();
+        auto gapp = app->gtk_app();
+        auto actions = gapp->get_actions_for_accel(shortcut.get_abbrev());
+        if (std::find(actions.begin(), actions.end(), "win.undo") != actions.end()) {
+            return _undoLastPoint();
         }
     }
 
@@ -1164,7 +1145,7 @@ bool PenTool::_handleKeyPress(GdkEvent *event) {
         case GDK_KEY_g:
         case GDK_KEY_G:
             if (MOD__SHIFT_ONLY(event)) {
-                this->desktop->selection->toGuides();
+                _desktop->selection->toGuides();
                 ret = true;
             }
             break;
@@ -1172,6 +1153,12 @@ bool PenTool::_handleKeyPress(GdkEvent *event) {
         case GDK_KEY_Delete:
         case GDK_KEY_KP_Delete:
             ret = _undoLastPoint();
+            break;
+        case GDK_KEY_Z:
+        case GDK_KEY_z:
+            if (event->key.state & INK_GDK_PRIMARY_MASK) {
+                ret = _undoLastPoint();
+            }
             break;
         default:
             break;
@@ -1194,12 +1181,14 @@ void PenTool::_resetColors() {
     }
     this->green_bpaths.clear();
     this->green_curve->reset();
-    if (this->green_anchor) {
-        this->green_anchor = sp_draw_anchor_destroy(this->green_anchor);
-    }
+    this->green_anchor.reset();
+
     this->sa = nullptr;
     this->ea = nullptr;
-    this->sa_overwrited->reset();
+
+    if (this->sa_overwrited) {
+        this->sa_overwrited->reset();
+    }
 
     this->npoints = 0;
     this->red_curve_is_valid = false;
@@ -1213,8 +1202,6 @@ void PenTool::_setInitialPoint(Geom::Point const p) {
     this->p[1] = p;
     this->npoints = 2;
     this->red_bpath->set_bpath(nullptr);
-
-    forced_redraws_start(5);
 }
 
 /**
@@ -1228,13 +1215,13 @@ void PenTool::_setAngleDistanceStatusMessage(Geom::Point const p, int pc_point_t
 
     Geom::Point rel = p - this->p[pc_point_to_compare];
     Inkscape::Util::Quantity q = Inkscape::Util::Quantity(Geom::L2(rel), "px");
-    Glib::ustring dist = q.string(desktop->namedview->display_units);
+    Glib::ustring dist = q.string(_desktop->namedview->display_units);
     double angle = atan2(rel[Geom::Y], rel[Geom::X]) * 180 / M_PI;
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     if (prefs->getBool("/options/compassangledisplay/value", false) != 0) {
         angle = 90 - angle;
 
-        if (desktop->is_yaxisdown()) {
+        if (_desktop->is_yaxisdown()) {
             angle = 180 - angle;
         }
 
@@ -1254,7 +1241,7 @@ void PenTool::_bsplineSpiroColor()
         this->red_color = 0xff000000;
         this->green_color = 0x00ff0000;
     } else if(this->bspline) {
-        this->highlight_color = SP_ITEM(this->desktop->currentLayer())->highlight_color();
+        this->highlight_color = currentLayer()->highlight_color();
         if((unsigned int)prefs->getInt("/tools/nodes/highlight_color", 0xff0000ff) == this->highlight_color){
             this->green_color = 0xff00007f;
             this->red_color = 0xff00007f;
@@ -1263,7 +1250,7 @@ void PenTool::_bsplineSpiroColor()
             this->red_color = this->highlight_color;
         }
     } else {
-        this->highlight_color = SP_ITEM(this->desktop->currentLayer())->highlight_color();
+        this->highlight_color = currentLayer()->highlight_color();
         this->red_color = 0xff00007f;
         if((unsigned int)prefs->getInt("/tools/nodes/highlight_color", 0xff0000ff) == this->highlight_color){
             this->green_color = 0x00ff007f;
@@ -1283,7 +1270,7 @@ void PenTool::_bsplineSpiroColor()
         this->green_bpaths.clear();
 
         // one canvas bpath for all of green_curve
-        auto canvas_shape = new Inkscape::CanvasItemBpath(desktop->getCanvasSketch(), green_curve.get(), true);
+        auto canvas_shape = new Inkscape::CanvasItemBpath(_desktop->getCanvasSketch(), green_curve.get(), true);
         canvas_shape->set_stroke(green_color);
         canvas_shape->set_fill(0x0, SP_WIND_RULE_NONZERO);
         this->green_bpaths.push_back(canvas_shape);
@@ -1335,7 +1322,8 @@ void PenTool::_bsplineSpiroStartAnchor(bool shift)
     LivePathEffect::LPEBSpline *lpe_bsp = nullptr;
 
     if (SP_IS_LPE_ITEM(this->white_item) && SP_LPE_ITEM(this->white_item)->hasPathEffect()){
-        Inkscape::LivePathEffect::Effect* thisEffect = SP_LPE_ITEM(this->white_item)->getPathEffectOfType(Inkscape::LivePathEffect::BSPLINE);
+        Inkscape::LivePathEffect::Effect *thisEffect =
+            SP_LPE_ITEM(this->white_item)->getFirstPathEffectOfType(Inkscape::LivePathEffect::BSPLINE);
         if(thisEffect){
             lpe_bsp = dynamic_cast<LivePathEffect::LPEBSpline*>(thisEffect->getLPEObj()->get_lpe());
         }
@@ -1348,7 +1336,8 @@ void PenTool::_bsplineSpiroStartAnchor(bool shift)
     LivePathEffect::LPESpiro *lpe_spi = nullptr;
 
     if (SP_IS_LPE_ITEM(this->white_item) && SP_LPE_ITEM(this->white_item)->hasPathEffect()){
-        Inkscape::LivePathEffect::Effect* thisEffect = SP_LPE_ITEM(this->white_item)->getPathEffectOfType(Inkscape::LivePathEffect::SPIRO);
+        Inkscape::LivePathEffect::Effect *thisEffect =
+            SP_LPE_ITEM(this->white_item)->getFirstPathEffectOfType(Inkscape::LivePathEffect::SPIRO);
         if(thisEffect){
             lpe_spi = dynamic_cast<LivePathEffect::LPESpiro*>(thisEffect->getLPEObj()->get_lpe());
         }
@@ -1524,7 +1513,7 @@ void PenTool::_bsplineSpiroMotion(guint const state){
     this->green_bpaths.clear();
 
     // one canvas bpath for all of green_curve
-    auto canvas_shape = new Inkscape::CanvasItemBpath(desktop->getCanvasSketch(), green_curve.get(), true);
+    auto canvas_shape = new Inkscape::CanvasItemBpath(_desktop->getCanvasSketch(), green_curve.get(), true);
     canvas_shape->set_stroke(green_color);
     canvas_shape->set_fill(0x0, SP_WIND_RULE_NONZERO);
     this->green_bpaths.push_back(canvas_shape);
@@ -1822,7 +1811,7 @@ void PenTool::_finishSegment(Geom::Point const q, guint const state) { // use 'q
         auto curve = this->red_curve->copy();
 
         /// \todo fixme:
-        auto canvas_shape = new Inkscape::CanvasItemBpath(desktop->getCanvasSketch(), curve.get(), true);
+        auto canvas_shape = new Inkscape::CanvasItemBpath(_desktop->getCanvasSketch(), curve.get(), true);
         canvas_shape->set_stroke(green_color);
         canvas_shape->set_fill(0x0, SP_WIND_RULE_NONZERO);
         this->green_bpaths.push_back(canvas_shape);
@@ -1941,7 +1930,7 @@ void PenTool::_finish(gboolean const closed) {
 
     this->message_context->clear();
 
-    desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Drawing finished"));
+    _desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Drawing finished"));
 
     // cancelate line without a created segment
     this->red_curve->reset();
@@ -1957,11 +1946,7 @@ void PenTool::_finish(gboolean const closed) {
     cl0->hide();
     cl1->hide();
 
-    if (this->green_anchor) {
-        this->green_anchor = sp_draw_anchor_destroy(this->green_anchor);
-    }
-
-    forced_redraws_stop();
+    this->green_anchor.reset();
 
     this->_enableEvents();
 }
@@ -2015,13 +2000,13 @@ void PenTool::_setToNearestHorizVert(Geom::Point &pt, guint const state) const {
     Inkscape::Snapper::SnapConstraint cl(origin, target);
 
     // Snap along the constraint line; if we didn't snap then still the constraint will be applied
-    SnapManager &m = this->desktop->namedview->snap_manager;
+    SnapManager &m = _desktop->namedview->snap_manager;
 
-    Inkscape::Selection *selection = this->desktop->getSelection();
+    Inkscape::Selection *selection = _desktop->getSelection();
     // selection->singleItem() is the item that is currently being drawn. This item will not be snapped to (to avoid self-snapping)
     // TODO: Allow snapping to the stationary parts of the item, and only ignore the last segment
 
-    m.setup(this->desktop, true, selection->singleItem());
+    m.setup(_desktop, true, selection->singleItem());
     m.constrainedSnapReturnByRef(pt, Inkscape::SNAPSOURCE_NODE_HANDLE, cl);
     m.unSetup();
 }

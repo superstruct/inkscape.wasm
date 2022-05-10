@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set(ui_SRC
+	builder-utils.cpp
 	clipboard.cpp
 	contextmenu.cpp
 	cursor-utils.cpp
@@ -9,21 +10,20 @@ set(ui_SRC
 	icon-loader.cpp
 	interface.cpp
 	monitor.cpp
-	previewholder.cpp
 	selected-color.cpp
 	shape-editor.cpp
 	shape-editor-knotholders.cpp
 	simple-pref-pusher.cpp
 	shortcuts.cpp
+	svg-renderer.cpp
 	themes.cpp
 	tool-factory.cpp
-	tools-switch.cpp
 	util.cpp
-	uxmanager.cpp
 	modifiers.cpp
 
 	cache/svg_preview_cache.cpp
 
+        desktop/document-check.cpp
 	desktop/menubar.cpp
 	desktop/menu-icon-shift.cpp
 
@@ -49,12 +49,14 @@ set(ui_SRC
 	toolbar/calligraphy-toolbar.cpp
 	toolbar/connector-toolbar.cpp
 	toolbar/dropper-toolbar.cpp
+	toolbar/marker-toolbar.cpp
 	toolbar/eraser-toolbar.cpp
 	toolbar/gradient-toolbar.cpp
 	toolbar/lpe-toolbar.cpp
 	toolbar/measure-toolbar.cpp
 	toolbar/mesh-toolbar.cpp
 	toolbar/node-toolbar.cpp
+	toolbar/page-toolbar.cpp
 	toolbar/paintbucket-toolbar.cpp
 	toolbar/pencil-toolbar.cpp
 	toolbar/rect-toolbar.cpp
@@ -81,9 +83,11 @@ set(ui_SRC
 	tools/measure-tool.cpp
 	tools/mesh-tool.cpp
 	tools/node-tool.cpp
+	tools/pages-tool.cpp
 	tools/pencil-tool.cpp
 	tools/pen-tool.cpp
 	tools/rect-tool.cpp
+	tools/marker-tool.cpp
 	tools/select-tool.cpp
 	tools/spiral-tool.cpp
 	tools/spray-tool.cpp
@@ -109,6 +113,8 @@ set(ui_SRC
 	dialog/dialog-window.cpp
 	dialog/document-properties.cpp
 	dialog/export.cpp
+	dialog/export-batch.cpp
+	dialog/export-single.cpp
 	dialog/filedialog.cpp
 	dialog/filedialogimpl-gtkmm.cpp
 	dialog/fill-and-stroke.cpp
@@ -123,7 +129,6 @@ set(ui_SRC
 	dialog/input.cpp
 	dialog/knot-properties.cpp
 	dialog/layer-properties.cpp
-	dialog/layers.cpp
 	dialog/livepatheffect-add.cpp
 	dialog/livepatheffect-editor.cpp
 	dialog/lpe-fillet-chamfer-properties.cpp
@@ -158,23 +163,23 @@ set(ui_SRC
 	widget/iconrenderer.cpp
 	widget/alignment-selector.cpp
 	widget/anchor-selector.cpp
-	widget/button.cpp
 	widget/canvas.cpp
 	widget/canvas-grid.cpp
-	widget/clipmaskicon.cpp
 	widget/color-entry.cpp
 	widget/color-icc-selector.cpp
 	widget/color-notebook.cpp
+	widget/color-palette.cpp
 	widget/color-picker.cpp
 	widget/color-preview.cpp	icon-loader.cpp
 	widget/color-scales.cpp
 	widget/color-slider.cpp
-	widget/color-wheel-selector.cpp
 	widget/combo-box-entry-tool-item.cpp
 	widget/combo-tool-item.cpp
 	widget/dash-selector.cpp
 	widget/entity-entry.cpp
 	widget/entry.cpp
+	widget/export-lists.cpp
+	widget/export-preview.cpp
 	widget/filter-effect-chooser.cpp
 	widget/fill-style.cpp
 	widget/font-button.cpp
@@ -183,26 +188,30 @@ set(ui_SRC
 	widget/font-variants.cpp
 	widget/font-variations.cpp
 	widget/frame.cpp
+	widget/framecheck.cpp
 	widget/gradient-image.cpp
+	widget/gradient-editor.cpp
 	widget/gradient-selector.cpp
 	widget/gradient-vector-selector.cpp
-	widget/highlight-picker.cpp
+	widget/gradient-with-stops.cpp
 	widget/imagetoggler.cpp
 	widget/ink-color-wheel.cpp
 	widget/ink-flow-box.cpp
 	widget/ink-ruler.cpp
 	widget/ink-spinscale.cpp
-	widget/insertordericon.cpp
 	widget/label-tool-item.cpp
 	widget/labelled.cpp
 	widget/layer-selector.cpp
-	widget/layertypeicon.cpp
 	widget/licensor.cpp
 	widget/marker-combo-box.cpp
 	widget/notebook-page.cpp
 	widget/object-composite-settings.cpp
-	widget/page-sizer.cpp
+	widget/optglarea.cpp
+	widget/page-properties.cpp
+	widget/page-size-preview.cpp
+	widget/page-selector.cpp
 	widget/paint-selector.cpp
+	widget/pixelstreamer.cpp
 	widget/point.cpp
 	widget/preferences-widget.cpp
 	widget/preview.cpp
@@ -215,18 +224,20 @@ set(ui_SRC
 	widget/scalar.cpp
 	widget/scroll-utils.cpp
 	widget/selected-style.cpp
+	widget/shapeicon.cpp
 	widget/spin-button-tool-item.cpp
 	widget/spin-scale.cpp
-	widget/spin-slider.cpp
 	widget/spinbutton.cpp
 	widget/stroke-style.cpp
 	widget/style-subject.cpp
 	widget/style-swatch.cpp
 	widget/swatch-selector.cpp
 	widget/text.cpp
+	widget/texture.cpp
 	widget/tolerance-slider.cpp
 	widget/unit-menu.cpp
 	widget/unit-tracker.cpp
+	widget/updaters.cpp
 
 	view/svg-view-widget.cpp
 	view/view.cpp
@@ -235,6 +246,7 @@ set(ui_SRC
 
 	# -------
 	# Headers
+	builder-utils.h
 	clipboard.h
 	contextmenu.h
 	cursor-utils.h
@@ -247,21 +259,18 @@ set(ui_SRC
 	icon-loader.h
 	interface.h
 	monitor.h
-	previewable.h
-	previewholder.h
 	selected-color.h
 	shape-editor.h
 	simple-pref-pusher.h
 	shortcuts.h
 	themes.h
 	tool-factory.h
-	tools-switch.h
 	util.h
-	uxmanager.h
 	modifiers.h
 
 	cache/svg_preview_cache.h
 
+        desktop/document-check.h
 	desktop/menubar.h
 	desktop/menu-icon-shift.h
 
@@ -276,12 +285,15 @@ set(ui_SRC
 	dialog/debug.h
 	dialog/dialog-base.h
 	dialog/dialog-container.h
+	dialog/dialog-data.h
 	dialog/dialog-manager.h
 	dialog/dialog-multipaned.h
 	dialog/dialog-notebook.h
 	dialog/dialog-window.h
 	dialog/document-properties.h
 	dialog/export.h
+	dialog/export-batch.h
+	dialog/export-single.h
 	dialog/filedialog.h
 	dialog/filedialogimpl-gtkmm.h
 	dialog/filedialogimpl-win32.h
@@ -297,7 +309,6 @@ set(ui_SRC
 	dialog/input.h
 	dialog/knot-properties.h
 	dialog/layer-properties.h
-	dialog/layers.h
 	dialog/livepatheffect-add.h
 	dialog/livepatheffect-editor.h
 	dialog/lpe-fillet-chamfer-properties.h
@@ -356,12 +367,14 @@ set(ui_SRC
 	toolbar/calligraphy-toolbar.h
 	toolbar/connector-toolbar.h
 	toolbar/dropper-toolbar.h
+	toolbar/marker-toolbar.h
 	toolbar/eraser-toolbar.h
 	toolbar/gradient-toolbar.h
 	toolbar/lpe-toolbar.h
 	toolbar/measure-toolbar.h
 	toolbar/mesh-toolbar.h
 	toolbar/node-toolbar.h
+	toolbar/page-toolbar.h
 	toolbar/paintbucket-toolbar.h
 	toolbar/pencil-toolbar.h
 	toolbar/rect-toolbar.h
@@ -388,9 +401,11 @@ set(ui_SRC
 	tools/measure-tool.h
 	tools/mesh-tool.h
 	tools/node-tool.h
+	tools/pages-tool.h
 	tools/pen-tool.h
 	tools/pencil-tool.h
 	tools/rect-tool.h
+	tools/marker-tool.h
 	tools/select-tool.h
 	tools/spiral-tool.h
 	tools/spray-tool.h
@@ -404,24 +419,24 @@ set(ui_SRC
 	widget/alignment-selector.h
 	widget/anchor-selector.h
 	widget/attr-widget.h
-	widget/button.h
 	widget/canvas.h
 	widget/canvas-grid.h
-	widget/clipmaskicon.h
 	widget/color-entry.h
 	widget/color-icc-selector.h
 	widget/color-notebook.h
+	widget/color-palette.h
 	widget/color-picker.h
 	widget/color-preview.h
 	widget/color-scales.h
 	widget/color-slider.h
-	widget/color-wheel-selector.h
 	widget/combo-enums.h
 	widget/combo-box-entry-tool-item.h
 	widget/combo-tool-item.h
 	widget/dash-selector.h
 	widget/entity-entry.h
 	widget/entry.h
+	widget/export-lists.h
+	widget/export-preview.h
 	widget/fill-style.h
 	widget/filter-effect-chooser.h
 	widget/font-button.h
@@ -430,11 +445,12 @@ set(ui_SRC
 	widget/font-variants.h
 	widget/font-variations.h
 	widget/frame.h
+	widget/framecheck.h
 	widget/gradient-image.h
+	widget/gradient-editor.h
 	widget/gradient-selector.h
 	widget/gradient-vector-selector.h
-	widget/highlight-picker.h
-	widget/insertordericon.h
+	widget/gradient-with-stops.h
 	widget/imagetoggler.h
 	widget/ink-color-wheel.h
 	widget/ink-flow-box.h
@@ -443,14 +459,14 @@ set(ui_SRC
 	widget/label-tool-item.h
 	widget/labelled.h
 	widget/layer-selector.h
-	widget/layertypeicon.h
 	widget/licensor.h
 	widget/marker-combo-box.h
 	widget/notebook-page.h
 	widget/object-composite-settings.h
-	widget/page-sizer.h
-	widget/pages-skeleton.h
+	widget/optglarea.h
+	widget/page-selector.h
 	widget/paint-selector.h
+	widget/pixelstreamer.h
 	widget/point.h
 	widget/preferences-widget.h
 	widget/preview.h
@@ -465,18 +481,20 @@ set(ui_SRC
 	widget/scroll-utils.h
 	widget/scrollprotected.h
 	widget/selected-style.h
+	widget/shapeicon.h
 	widget/spin-button-tool-item.h
 	widget/spin-scale.h
-	widget/spin-slider.h
 	widget/spinbutton.h
 	widget/stroke-style.h
 	widget/style-subject.h
 	widget/style-swatch.h
 	widget/swatch-selector.h
 	widget/text.h
+	widget/texture.h
 	widget/tolerance-slider.h
 	widget/unit-menu.h
 	widget/unit-tracker.h
+	widget/updaters.h
 
 	view/svg-view-widget.h
 	view/view.h
