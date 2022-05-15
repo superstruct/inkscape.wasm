@@ -208,6 +208,13 @@ iconview *:hover {
     border-width:0;
 }
 
+#start-screen-window .combo {
+    padding:15px 20px;
+}
+#start-screen-window notebook > *:nth-child(2) label{
+    font-size:12px;
+}
+
 .inksmall {
     font-size: 11px;
 }
@@ -728,8 +735,3 @@ button.square-button image {
 #ExportDialog #export_preview_batch {
     border: 1px solid;
 }
-
-/* This fix a bad performance on Mac (maybe others) on some themes */
-.mac button,
-.mac spinbutton,
-.mac combobox {box-shadow: none;}
