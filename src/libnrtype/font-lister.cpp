@@ -16,7 +16,7 @@
 #include <libnrtype/font-instance.h>
 
 #include "font-lister.h"
-#include "FontFactory.h"
+#include "font-factory.h"
 
 #include "desktop.h"
 #include "desktop-style.h"
@@ -80,7 +80,7 @@ FontLister::FontLister()
 
     // Get sorted font families from Pango
     std::vector<PangoFontFamily *> familyVector;
-    font_factory::Default()->GetUIFamilies(familyVector);
+    FontFactory::get().GetUIFamilies(familyVector);
 
     // Traverse through the family names and set up the list store
     for (auto & i : familyVector) {
@@ -151,7 +151,7 @@ void FontLister::ensureRowStyles(Glib::RefPtr<Gtk::TreeModel> model, Gtk::TreeMo
     Gtk::TreeModel::Row row = *iter;
     if (!row[FontList.styles]) {
         if (row[FontList.pango_family]) {
-            row[FontList.styles] = font_factory::Default()->GetUIStyles(row[FontList.pango_family]);
+            row[FontList.styles] = FontFactory::get().GetUIStyles(row[FontList.pango_family]);
         } else {
             row[FontList.styles] = default_styles;
         }
@@ -161,6 +161,7 @@ void FontLister::ensureRowStyles(Glib::RefPtr<Gtk::TreeModel> model, Gtk::TreeMo
 Glib::ustring FontLister::get_font_family_markup(Gtk::TreeIter const &iter)
 {
     Gtk::TreeModel::Row row = *iter;
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
     Glib::ustring family = row[FontList.family];
     bool onSystem        = row[FontList.onSystem];
@@ -169,7 +170,7 @@ Glib::ustring FontLister::get_font_family_markup(Gtk::TreeIter const &iter)
     Glib::ustring markup;
 
     if (!onSystem) {
-        markup = "<span foreground='darkblue'>";
+        markup = "<span font-weight='bold'>";
 
         // See if font-family is on system (separately for each family in font stack).
         std::vector<Glib::ustring> tokens = Glib::Regex::split_simple("\\s*,\\s*", family);
@@ -208,13 +209,16 @@ Glib::ustring FontLister::get_font_family_markup(Gtk::TreeIter const &iter)
         markup = family_escaped;
     }
 
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     int show_sample = prefs->getInt("/tools/text/show_sample_in_list", 1);
     if (show_sample) {
 
         Glib::ustring sample = prefs->getString("/tools/text/font_sample");
-
+        // we setup a small line height to avoid semi hidden fonts (one line height rendering overlap without padding)
+#if PANGO_VERSION_CHECK(1,50,0)
+        markup += "  <span foreground='gray' line-height='0.6' font-size='100%' font_family='";
+#else
         markup += "  <span foreground='gray' font_family='";
+#endif
         markup += family_escaped;
         markup += "'>";
         markup += sample;
@@ -250,7 +254,7 @@ void FontLister::insert_font_family(Glib::ustring new_family)
             Gtk::TreeModel::Row row = *iter2;
             if (row[FontList.onSystem] && familyNamesAreEqual(tokens[0], row[FontList.family])) {
                 if (!row[FontList.styles]) {
-                    row[FontList.styles] = font_factory::Default()->GetUIStyles(row[FontList.pango_family]);
+                    row[FontList.styles] = FontFactory::get().GetUIStyles(row[FontList.pango_family]);
                 }
                 styles = row[FontList.styles];
                 break;
@@ -332,7 +336,7 @@ void FontLister::update_font_list(SPDocument *document)
                 if (row[FontList.onSystem] && familyNamesAreEqual(tokens[0], row[FontList.family])) {
                     // Found font on system, set style list to system font style list.
                     if (!row[FontList.styles]) {
-                        row[FontList.styles] = font_factory::Default()->GetUIStyles(row[FontList.pango_family]);
+                        row[FontList.styles] = FontFactory::get().GetUIStyles(row[FontList.pango_family]);
                     }
 
                     // Add new styles (from 'font-variation-settings', these are not include in GetUIStyles()).
@@ -459,9 +463,9 @@ Glib::ustring FontLister::system_fontspec(Glib::ustring fontspec)
     Glib::ustring out = fontspec;
 
     PangoFontDescription *descr = pango_font_description_from_string(fontspec.c_str());
-    font_instance *res = (font_factory::Default())->Face(descr);
-    if (res && res->pFont) {
-        PangoFontDescription *nFaceDesc = pango_font_describe(res->pFont);
+    auto res = FontFactory::get().Face(descr);
+    if (res) {
+        auto nFaceDesc = pango_font_describe(res->get_font());
         out = sp_font_description_get_family(nFaceDesc);
     }
     pango_font_description_free(descr);
@@ -647,7 +651,7 @@ std::pair<Glib::ustring, Glib::ustring> FontLister::new_font_family(Glib::ustrin
 
         if (familyNamesAreEqual(new_family, row[FontList.family])) {
             if (!row[FontList.styles]) {
-                row[FontList.styles] = font_factory::Default()->GetUIStyles(row[FontList.pango_family]);
+                row[FontList.styles] = FontFactory::get().GetUIStyles(row[FontList.pango_family]);
             }
             styles = row[FontList.styles];
             break;
@@ -1066,7 +1070,7 @@ Glib::ustring FontLister::get_best_style_match(Glib::ustring family, Glib::ustri
 
     GList *styles = default_styles;
     if (row[FontList.onSystem] && !row[FontList.styles]) {
-        row[FontList.styles] = font_factory::Default()->GetUIStyles(row[FontList.pango_family]);
+        row[FontList.styles] = FontFactory::get().GetUIStyles(row[FontList.pango_family]);
         styles = row[FontList.styles];
     }
 
@@ -1140,9 +1144,14 @@ gboolean font_lister_separator_func2(GtkTreeModel *model, GtkTreeIter *iter, gpo
     return result;
 }
 
+// do nothing on load initialy
+void font_lister_cell_data_func (Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter)
+{
+}
+
 // Draw system fonts in dark blue, missing fonts with red strikeout.
 // Used by both FontSelector and Text toolbar.
-void font_lister_cell_data_func (Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter)
+void font_lister_cell_data_func_markup (Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter)
 {
     Inkscape::FontLister* font_lister = Inkscape::FontLister::get_instance();
     Glib::ustring markup = font_lister->get_font_family_markup(iter);
@@ -1165,12 +1174,8 @@ void font_lister_cell_data_func2(GtkCellLayout * /*cell_layout*/,
     Glib::ustring markup;
 
     if (!onSystem) {
-        markup = "";
-        if (dark) {
-            markup += "<span foreground='powderblue'>";
-        } else {
-            markup += "<span foreground='darkblue'>";
-        }
+        markup = "<span font-weight='bold'>";
+
         /* See if font-family on system */
         std::vector<Glib::ustring> tokens = Glib::Regex::split_simple("\\s*,\\s*", family);
         for (auto token : tokens) {
@@ -1223,7 +1228,11 @@ void font_lister_cell_data_func2(GtkCellLayout * /*cell_layout*/,
         gchar* sample_escaped = g_markup_escape_text(sample.data(), -1);
         if (data) {
             markup += " <span alpha='55%";
+#if PANGO_VERSION_CHECK(1,50,0)
+            markup += "' font-size='100%' line-height='0.6' font_family='";
+#else
             markup += "' font_family='";
+#endif
             markup += family_escaped;
         } else {
             markup += " <span alpha='1";

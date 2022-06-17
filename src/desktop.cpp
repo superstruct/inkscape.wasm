@@ -121,7 +121,6 @@ SPDesktop::SPDesktop()
     , _widget(nullptr) // DesktopWidget
     , _guides_message_context(nullptr)
     , _active(false)
-    , grids_visible(false)
 {
     _layer_manager = std::make_unique<Inkscape::LayerManager>(this);
     selection = Inkscape::GC::release(new Inkscape::Selection(this));
@@ -392,7 +391,7 @@ SPDesktop::change_document (SPDocument *theDocument)
     selection->clear();
 
     // Reset any tool actions currently in progress.
-    setEventContext(event_context->getPrefsPath());
+    setEventContext(std::string(event_context->getPrefsPath()));
 
     setDocument (theDocument);
 
@@ -650,7 +649,7 @@ SPDesktop::zoom_absolute(Geom::Point const &center, double zoom, bool keep_point
 {
     Geom::Point w = d2w(center); // Must be before zoom changed.
     if(!keep_point) {
-        w = canvas->get_area_world().midpoint();
+        w = Geom::Rect(canvas->get_area_world()).midpoint();
     }
     zoom = CLAMP (zoom, SP_DESKTOP_ZOOM_MIN, SP_DESKTOP_ZOOM_MAX);
     _current_affine.setScale( Geom::Scale(zoom, yaxisdir() * zoom) );
@@ -1151,6 +1150,37 @@ void
 SPDesktop::toggleScrollbars()
 {
     _widget->toggle_scrollbars();
+}
+
+/**
+ * Shows or hides the on-canvas overlays and controls, such as grids, guides, manipulation handles,
+ * knots, selection cues, etc.
+ * @param hide - whether the aforementioned UI elements should be hidden
+ */
+void SPDesktop::setTempHideOverlays(bool hide)
+{
+    if (_overlays_visible != hide) {
+        return; // Nothing to do
+    }
+
+    if (hide) {
+        canvas_group_controls->hide();
+        canvas_group_grids->hide();
+        _saved_guides_visible = namedview->getShowGuides();
+        namedview->setShowGuides(false);
+        if (canvas && !canvas->has_focus()) {
+            canvas->grab_focus(); // Ensure we receive the key up event
+            canvas->redraw_all();
+        }
+        _overlays_visible = false;
+    } else {
+        canvas_group_controls->show();
+        showGrids(grids_visible, false);
+        if (_saved_guides_visible) {
+            namedview->setShowGuides(true);
+        }
+        _overlays_visible = true;
+    }
 }
 
 void SPDesktop::toggleToolbar(gchar const *toolbar_name)
