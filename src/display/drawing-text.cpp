@@ -46,27 +46,34 @@ void DrawingGlyphs::setGlyph(std::shared_ptr<FontInstance> font, int glyph, Geom
     _font = std::move(font);
     _glyph = glyph;
 
+    // Load pathvectors and pixbufs in advance.
+    if (_font) {
+        pathvec     = _font->PathVector(_glyph);
+        pathvec_ref = _font->PathVector(42);
+
+        if (_font->FontHasSVG()) {
+            pixbuf = _font->PixBuf(_glyph);
+        }
+    }
+
     _markForUpdate(STATE_ALL, false);
 }
 
-void
-DrawingGlyphs::setStyle(SPStyle * /*style*/, SPStyle * /*context_style*/)
+void DrawingGlyphs::setStyle(SPStyle const */*style*/, SPStyle const */*context_style*/)
 {
     std::cerr << "DrawingGlyphs: Use parent style" << std::endl;
 }
 
-
 unsigned DrawingGlyphs::_updateItem(Geom::IntRect const &/*area*/, UpdateContext const &ctx, unsigned /*flags*/, unsigned /*reset*/)
 {
-    DrawingText *ggroup = dynamic_cast<DrawingText *>(_parent);
+    auto ggroup = dynamic_cast<DrawingText*>(_parent);
     if (!ggroup) {
         throw InvalidItemException();
     }
 
-    if (!_font || !ggroup->_style) {
+    if (!_font) {
         return STATE_ALL;
     }
-
 
     _pick_bbox = Geom::IntRect();
     _bbox = Geom::IntRect();
@@ -93,15 +100,15 @@ unsigned DrawingGlyphs::_updateItem(Geom::IntRect const &/*area*/, UpdateContext
     above and below the max/min y positions of the letters to place the text decorations.*/
 
     Geom::Rect b;
-    if (_drawable) {
-        Geom::OptRect tiltb = bounds_exact(*_font->PathVector(_glyph));
+    if (pathvec) {
+        Geom::OptRect tiltb = Geom::bounds_exact(*pathvec);
         if (tiltb) {
-            Geom::Rect bigbox(Geom::Point(tiltb->left(),-_dsc*scale_bigbox*1.1),Geom::Point(tiltb->right(),_asc*scale_bigbox*1.1));
+            Geom::Rect bigbox(Geom::Point(tiltb->left(), -_dsc * scale_bigbox * 1.1), Geom::Point(tiltb->right(), _asc * scale_bigbox * 1.1));
             b = bigbox * ctx.ctm;
         }
     }
     if (b.hasZeroArea()) { // Fallback, spaces mostly
-        Geom::Rect bigbox(Geom::Point(0.0, -_dsc*scale_bigbox*1.1),Geom::Point(_width*scale_bigbox, _asc*scale_bigbox*1.1));
+        Geom::Rect bigbox(Geom::Point(0.0, -_dsc * scale_bigbox * 1.1),  Geom::Point(_width * scale_bigbox, _asc * scale_bigbox * 1.1));
         b = bigbox * ctx.ctm;
     }
 
@@ -115,23 +122,17 @@ unsigned DrawingGlyphs::_updateItem(Geom::IntRect const &/*area*/, UpdateContext
     */
 
     Geom::OptRect pb;
-    if (_drawable) {
-        auto glyphv = _font->PathVector(_glyph);
-        if (glyphv && !glyphv->empty()) {
-            pb = bounds_exact_transformed(*glyphv, ctx.ctm);
+    if (pathvec) {
+        if (!pathvec->empty()) {
+            pb = bounds_exact_transformed(*pathvec, ctx.ctm);
         }
-        glyphv = _font->PathVector(42);
-        if (glyphv && !glyphv->empty()) {
-            if (pb) {
-                pb.unionWith(bounds_exact_transformed(*glyphv, ctx.ctm));
-            } else {
-                pb = bounds_exact_transformed(*glyphv, ctx.ctm);
-            }
-            pb.expandTo(Geom::Point((*pb).right() + (_width * ctx.ctm.descrim()), (*pb).bottom()));
+        if (pathvec_ref && !pathvec_ref->empty()) {
+            pb.unionWith(bounds_exact_transformed(*pathvec_ref, ctx.ctm));
+            pb.expandTo(Geom::Point(pb->right() + (_width * ctx.ctm.descrim()), pb->bottom()));
         }
     }
     if (!pb) { // Fallback
-        Geom::Rect pbigbox(Geom::Point(0.0, _asc*scale_bigbox*0.66),Geom::Point(_width*scale_bigbox, 0.0));
+        Geom::Rect pbigbox(Geom::Point(0.0, _asc * scale_bigbox * 0.66),Geom::Point(_width * scale_bigbox, 0.0));
         pb = pbigbox * ctx.ctm;
     }
  
@@ -159,17 +160,17 @@ unsigned DrawingGlyphs::_updateItem(Geom::IntRect const &/*area*/, UpdateContext
         if (_transform) {
             scale /= _transform->descrim(); // FIXME temporary hack
         }
-        float width = MAX(0.125, ggroup->_nrstyle.stroke_width * scale);
-        if ( fabs(ggroup->_nrstyle.stroke_width * scale) > 0.01 ) { // FIXME: this is always true
+        float width = std::max<double>(0.125, ggroup->_nrstyle.stroke_width * scale);
+        if (std::fabs(ggroup->_nrstyle.stroke_width * scale) > 0.01) { // FIXME: this is always true
             b.expandBy(0.5 * width);
             pb->expandBy(0.5 * width);
         }
 
-       // save bbox without miters for picking
+        // save bbox without miters for picking
         _pick_bbox = pb->roundOutwards();
 
         float miterMax = width * ggroup->_nrstyle.miter_limit;
-        if ( miterMax > 0.01 ) {
+        if (miterMax > 0.01) {
             // grunt mode. we should compute the various miters instead
             // (one for each point on the curve)
             b.expandBy(miterMax);
@@ -179,6 +180,7 @@ unsigned DrawingGlyphs::_updateItem(Geom::IntRect const &/*area*/, UpdateContext
         _bbox = b.roundOutwards();
         _pick_bbox = pb->roundOutwards();
     }
+
     return STATE_ALL;
 }
 
@@ -189,8 +191,8 @@ DrawingItem *DrawingGlyphs::_pickItem(Geom::Point const &p, double /*delta*/, un
         throw InvalidItemException();
     }
     DrawingItem *result = nullptr;
-    bool invisible = (ggroup->_nrstyle.fill.type == NRStyle::PAINT_NONE) &&
-        (ggroup->_nrstyle.stroke.type == NRStyle::PAINT_NONE);
+    bool invisible = ggroup->_nrstyle.fill.type == NRStyle::PAINT_NONE &&
+                     ggroup->_nrstyle.stroke.type == NRStyle::PAINT_NONE;
 
     if (_font && _bbox && (_drawing.outline() || _drawing.getOutlineSensitive() || !invisible)) {
         // With text we take a simple approach: pick if the point is in a character bbox
@@ -204,17 +206,17 @@ DrawingItem *DrawingGlyphs::_pickItem(Geom::Point const &p, double /*delta*/, un
     return result;
 }
 
-
-
 DrawingText::DrawingText(Drawing &drawing)
     : DrawingGroup(drawing)
-{}
+    , style_vector_effect_stroke(false)
+    , style_stroke_extensions_hairline(false)
+    , style_clip_rule(SP_WIND_RULE_EVENODD)
+{
+}
 
-DrawingText::~DrawingText()
-= default;
+DrawingText::~DrawingText() = default;
 
-void
-DrawingText::clear()
+void DrawingText::clear()
 {
     _markForRendering();
     _children.clear_and_dispose(DeleteDisposer());
@@ -224,40 +226,44 @@ bool DrawingText::addComponent(std::shared_ptr<FontInstance> const &font, int gl
 {
 /* original, did not save a glyph for white space characters, causes problems for text-decoration
     if (!font || !font->PathVector(glyph)) {
-        return(false);
+        return false;
     }
 */
-    if (!font)return(false);
+    if (!font) return false;
 
     _markForRendering();
     DrawingGlyphs *ng = new DrawingGlyphs(_drawing);
     ng->setGlyph(font, glyph, trans);
-    if(font->PathVector(glyph)){ ng->_drawable = true;  }
-    else {                       ng->_drawable = false; }
     ng->_width  = width;   // used especially when _drawable = false, otherwise, it is the advance of the font
     ng->_asc    = ascent;  // of font, not of this one character
     ng->_dsc    = descent; // of font, not of this one character
     ng->_pl     = phase_length; // used for phase of dots, dashes, and wavy
     appendChild(ng);
-    return(true);
+    return true;
 }
 
-void
-DrawingText::setStyle(SPStyle *style, SPStyle *context_style)
+void DrawingText::setStyle(SPStyle const *style, SPStyle const *context_style)
 {
-    DrawingGroup::setStyle(style, context_style); // Must be first
+    DrawingGroup::setStyle(style, context_style);
+    _nrstyle.set(_style, _context_style);
+    if (_style) {
+        style_vector_effect_stroke = _style->vector_effect.stroke;
+        style_stroke_extensions_hairline = _style->stroke_extensions.hairline;
+        style_clip_rule = _style->clip_rule.computed;
+    } else {
+        style_vector_effect_stroke = false;
+        style_stroke_extensions_hairline = false;
+        style_clip_rule = SP_WIND_RULE_EVENODD;
+    }
+}
+
+void DrawingText::setChildrenStyle(SPStyle const *context_style)
+{
+    DrawingGroup::setChildrenStyle(context_style);
     _nrstyle.set(_style, _context_style);
 }
 
-void
-DrawingText::setChildrenStyle(SPStyle* context_style)
-{
-    DrawingGroup::setChildrenStyle( context_style );
-    _nrstyle.set(_style, _context_style);
-}
-
-unsigned
-DrawingText::_updateItem(Geom::IntRect const &area, UpdateContext const &ctx, unsigned flags, unsigned reset)
+unsigned DrawingText::_updateItem(Geom::IntRect const &area, UpdateContext const &ctx, unsigned flags, unsigned reset)
 {
     _nrstyle.update();
     return DrawingGroup::_updateItem(area, ctx, flags, reset);
@@ -300,7 +306,7 @@ void DrawingText::decorateStyle(DrawingContext &dc, double vextent, double xphas
     Geom::Point pf = Geom::Point(step * round(p2[Geom::X]/step),p2[Geom::Y]);
     Geom::Point poff = Geom::Point(0,thickness/2.0);
 
-    if(_nrstyle.text_decoration_style & NRStyle::TEXT_DECORATION_STYLE_ISDOUBLE){
+    if (_nrstyle.text_decoration_style & NRStyle::TEXT_DECORATION_STYLE_ISDOUBLE) {
         ps -= Geom::Point(0, vextent/12.0);
         pf -= Geom::Point(0, vextent/12.0);
         dc.rectangle( Geom::Rect(ps + poff, pf - poff));
@@ -463,8 +469,8 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
             // skip glyphs with singular transforms
             if (g->_ctm.isSingular()) continue;
             dc.transform(g->_ctm);
-            if(g->_drawable){
-                dc.path(*g->_font->PathVector(g->_glyph));
+            if (g->pathvec){
+                dc.path(*g->pathvec);
                 dc.fill();
             }
         }
@@ -485,6 +491,7 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
     bool has_fill      = false;
     bool has_td_fill   = false;
     bool has_td_stroke = false;
+
     {
         Inkscape::DrawingContext::Save save(dc);
         dc.transform(_ctm);
@@ -493,7 +500,7 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
         has_stroke    = _nrstyle.prepareStroke(              dc, _item_bbox, _stroke_pattern);
 
         // Avoid creating patterns if not needed
-        if( decorate ) {
+        if (decorate) {
             has_td_fill   = _nrstyle.prepareTextDecorationFill(  dc, _item_bbox, _fill_pattern);
             has_td_stroke = _nrstyle.prepareTextDecorationStroke(dc, _item_bbox, _stroke_pattern);
         }
@@ -514,7 +521,7 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
         // Determine geometry of text decoration
         double phase_length = 0.0;
         Geom::Affine aff;
-        if( decorate ) {
+        if (decorate) {
 
             Geom::Affine rotinv;
             bool   invset    = false;
@@ -543,7 +550,7 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
                     first_y = false;
                     start_y = pt[Geom::Y];
                 }
-                else if (fabs(pt[Geom::Y] - start_y) > 1.0e-6) {
+                else if (std::fabs(pt[Geom::Y] - start_y) > 1.0e-6) {
                     //  If the text has been mapped onto a path, which causes y to vary, drop the
                     //  text decorations.  To handle that properly would need a conformal map.
                     decorate = false;
@@ -552,7 +559,7 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
         }
 
         // Draw text decorations that go UNDER the text (underline, over-line)
-        if( decorate ) {
+        if (decorate) {
 
             {
                 Inkscape::DrawingContext::Save save(dc);
@@ -585,17 +592,17 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
         }
 
         // Accumulate the path that represents the glyphs and/or draw SVG glyphs.
-        for (auto & i : _children) {
+        for (auto &i : _children) {
             DrawingGlyphs *g = dynamic_cast<DrawingGlyphs *>(&i);
             if (!g) throw InvalidItemException();
 
             Inkscape::DrawingContext::Save save(dc);
             if (g->_ctm.isSingular()) continue;
             dc.transform(g->_ctm);
-            if (g->_drawable) {
+            if (g->pathvec) {
                 if (g->_font->FontHasSVG()) {
-                    if (auto pixbuf = g->_font->PixBuf(g->_glyph)) {
-                        // Geom::OptRect box = bounds_exact(*g->_font->PathVector(g->_glyph));
+                    if (g->pixbuf) {
+                        // Geom::OptRect box = bounds_exact(*g->pathvec);
                         // if (box) {
                         //     Inkscape::DrawingContext::Save save(dc);
                         //     dc.newPath();
@@ -610,15 +617,15 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
                             if (scale <= 0) scale = 1000;
                             Inkscape::DrawingContext::Save save(dc);
                             dc.translate(0, 1);
-                            dc.scale(1.0/scale, -1.0/scale);
-                            dc.setSource(pixbuf->getSurfaceRaw(), 0, 0);
+                            dc.scale(1.0 / scale, -1.0 / scale);
+                            dc.setSource(g->pixbuf->getSurfaceRaw(), 0, 0);
                             dc.paint(1);
                         }
                     } else {
-                        dc.path(*g->_font->PathVector(g->_glyph));
+                        dc.path(*g->pathvec);
                     }
                 } else {
-                    dc.path(*g->_font->PathVector(g->_glyph));
+                    dc.path(*g->pathvec);
                 }
             }
         }
@@ -634,7 +641,7 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
         }
         {
             Inkscape::DrawingContext::Save save(dc);
-            if (!_style || !(_style->vector_effect.stroke)) {
+            if (!style_vector_effect_stroke) {
                 dc.transform(_ctm);
             }
             if (has_stroke) {
@@ -642,10 +649,11 @@ unsigned DrawingText::_renderItem(DrawingContext &dc, Geom::IntRect const &/*are
 
                 // If the stroke is a hairline, set it to exactly 1px on screen.
                 // If visible hairline mode is on, make sure the line is at least 1px.
-                if (_drawing.visibleHairlines() || _style->stroke_extensions.hairline) {
-                    double pixel_size_x = 1.0, pixel_size_y = 1.0;
-                    dc.device_to_user_distance(pixel_size_x, pixel_size_y);
-                    if (_style->stroke_extensions.hairline || _nrstyle.stroke_width < std::min(pixel_size_x, pixel_size_y)) {
+                if (_drawing.visibleHairlines() || style_stroke_extensions_hairline) {
+                    double dx = 1.0, dy = 0.0;
+                    dc.device_to_user_distance(dx, dy);
+                    auto pixel_size = std::hypot(dx, dy);
+                    if (style_stroke_extensions_hairline || _nrstyle.stroke_width < pixel_size) {
                        dc.setHairline();
                     }
                 }
@@ -704,13 +712,10 @@ void DrawingText::_clipItem(DrawingContext &dc, Geom::IntRect const &/*area*/)
 {
     Inkscape::DrawingContext::Save save(dc);
 
-    // handle clip-rule
-    if (_style) {
-        if (_style->clip_rule.computed == SP_WIND_RULE_EVENODD) {
-            dc.setFillRule(CAIRO_FILL_RULE_EVEN_ODD);
-        } else {
-            dc.setFillRule(CAIRO_FILL_RULE_WINDING);
-        }
+    if (style_clip_rule == SP_WIND_RULE_EVENODD) {
+        dc.setFillRule(CAIRO_FILL_RULE_EVEN_ODD);
+    } else {
+        dc.setFillRule(CAIRO_FILL_RULE_WINDING);
     }
 
     for (auto & i : _children) {
@@ -721,21 +726,19 @@ void DrawingText::_clipItem(DrawingContext &dc, Geom::IntRect const &/*area*/)
 
         Inkscape::DrawingContext::Save save(dc);
         dc.transform(g->_ctm);
-        if(g->_drawable){
-            dc.path(*g->_font->PathVector(g->_glyph));
+        if (g->pathvec){
+            dc.path(*g->pathvec);
         }
     }
     dc.fill();
 }
 
-DrawingItem *
-DrawingText::_pickItem(Geom::Point const &p, double delta, unsigned flags)
+DrawingItem *DrawingText::_pickItem(Geom::Point const &p, double delta, unsigned flags)
 {
     return DrawingGroup::_pickItem(p, delta, flags) ? this : nullptr;
 }
 
-bool
-DrawingText::_canClip()
+bool DrawingText::_canClip()
 {
     return true;
 }

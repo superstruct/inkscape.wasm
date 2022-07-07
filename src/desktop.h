@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <sigc++/sigc++.h>
 #include <glibmm/ustring.h>
+#include <gtkmm.h> // Many downstream includes
 
 #include <2geom/affine.h>
 #include <2geom/transforms.h>
@@ -36,7 +37,6 @@
 
 #include "object/sp-gradient.h" // TODO refactor enums out to their own .h file
 
-#include "ui/dialog/print.h"
 #include "ui/view/view.h"
 
 namespace Gtk
@@ -136,16 +136,12 @@ class SPDesktop : public Inkscape::UI::View::View
 {
 public:
     SPNamedView               *namedview;
-    /// current selection; will never generally be NULL
-    Inkscape::Selection       *selection;
     Inkscape::UI::Tools::ToolBase *event_context = nullptr;
     Inkscape::Display::TemporaryItemList *temporary_item_list;
     Inkscape::Display::SnapIndicator *snapindicator;
-    /// Stored settings for print dialogue
-    Inkscape::UI::Dialog::PrinterSettings printer_settings;
 
     Inkscape::UI::Tools::ToolBase* getEventContext() const { return event_context; }
-    Inkscape::Selection* getSelection() const { return selection; }
+    Inkscape::Selection* getSelection() const { return _selection.get(); }
     SPDocument* getDocument() const { return doc(); }
     Inkscape::UI::Widget::Canvas* getCanvas() const { return canvas; }
     Inkscape::MessageStack* getMessageStack() const { return messageStack().get(); }
@@ -167,6 +163,9 @@ public:
     Inkscape::CanvasItemDrawing  *getCanvasDrawing()  const { return canvas_drawing; }
 
 private:
+    /// current selection; will never generally be NULL
+    std::unique_ptr<Inkscape::Selection> _selection;
+
     // Groups
     Inkscape::CanvasItemGroup    *canvas_group_controls  = nullptr; ///< Handles, knots, nodes, etc.
     Inkscape::CanvasItemGroup    *canvas_group_drawing   = nullptr; ///< SVG Drawing

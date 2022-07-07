@@ -1876,7 +1876,8 @@ void InkscapePreferences::initPageUI()
 
         std::vector<PrefItem> snap = {
             { _("Simple"), 1, _("Present simplified snapping options that manage all advanced settings"), true },
-            { _("Advanced"), 0, _("Expose all snapping options for manual control") }
+            { _("Advanced"), 0, _("Expose all snapping options for manual control") },
+            { _("Permanent"), 2, _("All advanced snap options appear in a permanent bar") },
         };
         _page_toolbars.add_line(false, _("Snap controls bar:"), *Gtk::make_managed<PrefRadioButtons>(snap, "/toolbox/simplesnap"), "", "");
     } catch (const Glib::Error &ex) {
@@ -3209,7 +3210,7 @@ void InkscapePreferences::onKBShortcutRenderer(Gtk::CellRenderer *renderer, Gtk:
     unsigned int user_set = (*iter)[onKBGetCols().user_set];
     Gtk::CellRendererAccel *accel = dynamic_cast<Gtk::CellRendererAccel *>(renderer);
     if (user_set) {
-        accel->property_markup() = Glib::ustring("<span foreground=\"blue\"> " + shortcut + " </span>").c_str();
+        accel->property_markup() = Glib::ustring("<span font-weight='bold'> " + shortcut + " </span>").c_str();
     } else {
         accel->property_markup() = Glib::ustring("<span> " + shortcut + " </span>").c_str();
     }

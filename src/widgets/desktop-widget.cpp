@@ -200,8 +200,6 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow* inkscape_window)
     dtw->aux_toolbox = ToolboxFactory::createAuxToolbox();
 
     dtw->snap_toolbox = ToolboxFactory::createSnapToolbox();
-    ToolboxFactory::setOrientation(dtw->snap_toolbox, GTK_ORIENTATION_HORIZONTAL);
-    dtw->_top_toolbars->attach(*Glib::wrap(dtw->snap_toolbox), 1, 0, 1, 2);
 
     dtw->commands_toolbox = ToolboxFactory::createCommandsToolbox();
     auto cmd = Glib::wrap(dtw->commands_toolbox);
@@ -209,9 +207,13 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow* inkscape_window)
 
     dtw->_top_toolbars->attach(*Glib::wrap(dtw->aux_toolbox), 0, 1);
 
-    dtw->tool_toolbox = ToolboxFactory::createToolToolbox();
+    dtw->tool_toolbox = ToolboxFactory::createToolToolbox(inkscape_window);
     ToolboxFactory::setOrientation( dtw->tool_toolbox, GTK_ORIENTATION_VERTICAL );
     dtw->_tbbox->pack1(*Glib::wrap(dtw->tool_toolbox), false, true);
+
+    _tb_snap_pos = prefs->createObserver("/toolbox/simplesnap", sigc::mem_fun(this, &SPDesktopWidget::repack_snaptoolbar));
+    repack_snaptoolbar();
+
     auto tbox_width = prefs->getEntry("/toolbox/tools/width");
     if (tbox_width.isValid()) {
         _tbbox->set_position(tbox_width.getIntLimited(32, 8, 500));
@@ -589,7 +591,10 @@ SPDesktopWidget::updateTitle(gchar const* uri)
             Name += N_("visible hairlines");
         } else if (render_mode == Inkscape::RenderMode::OUTLINE_OVERLAY) {
             Name += N_("outline overlay");
+        } else if (render_mode == Inkscape::RenderMode::PREVIEW) {
+            Name += N_("preview");
         }
+
 
         if (color_mode != Inkscape::ColorMode::NORMAL &&
             render_mode != Inkscape::RenderMode::NORMAL) {
@@ -791,6 +796,19 @@ SPDesktopWidget::update_guides_lock()
         } else {
             setMessage (Inkscape::NORMAL_MESSAGE, _("Unlocked all guides"));
         }
+    }
+}
+
+void
+SPDesktopWidget::toggle_preview_mode()
+{
+    bool down = _canvas_grid->GetPreviewMode()->get_active();
+    if (down) {
+        _canvas->set_render_mode(Inkscape::RenderMode::PREVIEW);
+        setMessage (Inkscape::NORMAL_MESSAGE, _("Cliped pages content"));
+    } else {
+        _canvas->set_render_mode(Inkscape::RenderMode::NORMAL);
+        setMessage (Inkscape::NORMAL_MESSAGE, _("Uncliped pages content"));
     }
 }
 
@@ -1107,21 +1125,7 @@ void SPDesktopWidget::layoutWidgets()
     // Temporary for Gtk3: Gtk toolbar resets icon sizes, so reapply them.
     // TODO: remove this call in Gtk4 after Gtk::Toolbar is eliminated.
     apply_ctrlbar_settings();
-
-    auto& snap = *Glib::wrap(snap_toolbox);
-    auto& aux = *Glib::wrap(aux_toolbox);
-
-    // This ensures that the Snap toolbox is on the top and only takes the needed space.
-    if (_top_toolbars->get_children().size() == 3 && gtk_widget_get_visible(commands_toolbox)) {
-        _top_toolbars->child_property_height(snap) =  1;
-        _top_toolbars->child_property_width(aux) = 2;
-        snap.set_valign(Gtk::ALIGN_START);
-    }
-    else {
-        _top_toolbars->child_property_width(aux) = 1;
-        _top_toolbars->child_property_height(snap) =  2;
-        snap.set_valign(Gtk::ALIGN_CENTER);
-    }
+    repack_snaptoolbar();
 
     Inkscape::UI::resize_widget_children(_top_toolbars);
 }
@@ -1252,6 +1256,50 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow *inkscape_window, SPDocument *do
     dtw->_panels->setDesktop(dtw->desktop);
 }
 
+/**
+ * Choose where to pack the snap toolbar.
+ */
+void SPDesktopWidget::repack_snaptoolbar()
+{
+    Inkscape::Preferences* prefs = Inkscape::Preferences::get();
+    bool is_perm = prefs->getInt("/toolbox/simplesnap", 1) == 2;
+    auto& aux = *Glib::wrap(aux_toolbox);
+    auto& snap = *Glib::wrap(snap_toolbox);
+
+    // Only remove from the parent if the status has changed
+    auto parent = snap.get_parent();
+    if (parent && ((is_perm && parent != _hbox) || (!is_perm && parent != _top_toolbars))) {
+        parent->remove(snap);
+    }
+
+    // Only repack if there's no parent widget now.
+    if (!snap.get_parent()) {
+        if (is_perm) {
+            ToolboxFactory::setOrientation(snap_toolbox, GTK_ORIENTATION_VERTICAL);
+            _hbox->pack_end(snap, false, true);
+        } else {
+            ToolboxFactory::setOrientation(snap_toolbox, GTK_ORIENTATION_HORIZONTAL);
+            _top_toolbars->attach(snap, 1, 0, 1, 2);
+        }
+    }
+
+    // Always reset the various constraints, even if not repacked.
+    if (is_perm) {
+        snap.set_valign(Gtk::ALIGN_START);
+    } else {
+        // This ensures that the Snap toolbox is on the top and only takes the needed space.
+        if (_top_toolbars->get_children().size() == 3 && gtk_widget_get_visible(commands_toolbox)) {
+            _top_toolbars->child_property_width(aux) = 2;
+            _top_toolbars->child_property_height(snap) =  1;
+            snap.set_valign(Gtk::ALIGN_START);
+        }
+        else {
+            _top_toolbars->child_property_width(aux) = 1;
+            _top_toolbars->child_property_height(snap) =  2;
+            snap.set_valign(Gtk::ALIGN_CENTER);
+        }
+    }
+}
 
 void
 SPDesktopWidget::update_rulers()
@@ -1733,10 +1781,11 @@ SPDesktopWidget::on_ruler_box_motion_notify_event(GdkEventMotion *event, Gtk::Wi
             desktop->namedview->setShowGuides(true);
         }
 
+        Geom::Point normal = _normal;
         if (!(event->state & GDK_SHIFT_MASK)) {
-            ruler_snap_new_guide(desktop, event_dt, _normal);
+            ruler_snap_new_guide(desktop, event_dt, normal);
         }
-        _active_guide->set_normal(_normal);
+        _active_guide->set_normal(normal);
         _active_guide->set_origin(event_dt);
 
         desktop->set_coordinate_status(event_dt);
@@ -1769,8 +1818,9 @@ SPDesktopWidget::on_ruler_box_button_release_event(GdkEventButton *event, Gtk::W
         Geom::Point const event_w(_canvas->canvas_to_world(event_win));
         Geom::Point event_dt(desktop->w2d(event_w));
 
+        Geom::Point normal = _normal;
         if (!(event->state & GDK_SHIFT_MASK)) {
-            ruler_snap_new_guide(desktop, event_dt, _normal);
+            ruler_snap_new_guide(desktop, event_dt, normal);
         }
 
         delete _active_guide;
@@ -1786,7 +1836,7 @@ SPDesktopWidget::on_ruler_box_button_release_event(GdkEventButton *event, Gtk::W
             // <sodipodi:guide> stores inverted y-axis coordinates
             if (desktop->is_yaxisdown()) {
                 newy = desktop->doc()->getHeight().value("px") - newy;
-                _normal[Geom::Y] *= -1.0;
+                normal[Geom::Y] *= -1.0;
             }
 
             SPRoot *root = desktop->doc()->getRoot();
@@ -1795,7 +1845,7 @@ SPDesktopWidget::on_ruler_box_button_release_event(GdkEventButton *event, Gtk::W
                 newy = newy * root->viewBox.height() / root->height.computed;
             }
             repr->setAttributePoint("position", Geom::Point( newx, newy ));
-            repr->setAttributePoint("orientation", _normal);
+            repr->setAttributePoint("orientation", normal);
             desktop->namedview->appendChild(repr);
             Inkscape::GC::release(repr);
             DocumentUndo::done(desktop->getDocument(), _("Create guide"), "");

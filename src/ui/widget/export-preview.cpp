@@ -92,7 +92,13 @@ void ExportPreview::setDocument(SPDocument *document)
     }
 }
 
-void ExportPreview::refreshHide(const std::vector<SPItem *> *list)
+void ExportPreview::refreshHide(const std::vector<SPItem *> &list)
+{
+    _hidden_excluded = std::vector<SPItem *>(list.begin(), list.end());
+    _hidden_requested = true;
+}
+
+void ExportPreview::performHide(const std::vector<SPItem *> *list)
 {
     if (_document) {
         if (isLastHide) {
@@ -112,23 +118,8 @@ void ExportPreview::refreshHide(const std::vector<SPItem *> *list)
             isLastHide = false;
         }
         if (list && !list->empty()) {
-            hide_other_items_recursively(_document->getRoot(), *list);
+            _document->getRoot()->invoke_hide_except(visionkey, *list);
             isLastHide = true;
-        }
-    }
-}
-
-void ExportPreview::hide_other_items_recursively(SPObject *o, const std::vector<SPItem *> &list)
-{
-    if (SP_IS_ITEM(o) && !SP_IS_DEFS(o) && !SP_IS_ROOT(o) && !SP_IS_GROUP(o) &&
-        list.end() == find(list.begin(), list.end(), o)) {
-        SP_ITEM(o)->invoke_hide(visionkey);
-    }
-
-    // recurse
-    if (list.end() == find(list.begin(), list.end(), o)) {
-        for (auto &child : o->children) {
-            hide_other_items_recursively(&child, list);
         }
     }
 }
@@ -192,6 +183,10 @@ void ExportPreview::renderPreview()
         return;
     }
 
+    if (_hidden_requested) {
+        this->performHide(&_hidden_excluded);
+        _hidden_requested = false;
+    }
     if (_document) {
         GdkPixbuf *pb = nullptr;
         if (_item) {
