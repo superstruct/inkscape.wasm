@@ -20,6 +20,7 @@ class InkscapeApplication;
 class SPDesktop;
 class SPDocument;
 class SPObject;
+class SPPage;
 
 namespace Inkscape {
     class Selection;
@@ -41,25 +42,20 @@ namespace Dialog {
 class SingleExport : public Gtk::Box
 {
 public:
-    SingleExport(){};
-    SingleExport(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder> &refGlade)
-        : Gtk::Box(cobject){};
+    SingleExport(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder> &refGlade);
     ~SingleExport() override;
 
-private:
-    InkscapeApplication *_app = nullptr;
-    SPDesktop *_desktop = nullptr;
-    SPDocument *_document = nullptr;
-
-private:
-    bool setupDone = false; // To prevent setup() call add connections again.
-
-public:
     void setApp(InkscapeApplication *app) { _app = app; }
     void setDocument(SPDocument *document);
     void setDesktop(SPDesktop *desktop);
     void selectionChanged(Inkscape::Selection *selection);
     void selectionModified(Inkscape::Selection *selection, guint flags);
+    void refresh()
+    {
+        refreshArea();
+        refreshPage();
+        loadExportHints();
+    };
 
 private:
     enum sb_type
@@ -83,7 +79,12 @@ private:
         SELECTION_CUSTOM,
     };
 
-private:
+    InkscapeApplication *_app = nullptr;
+    SPDesktop *_desktop = nullptr;
+    SPDocument *_document = nullptr;
+
+    bool setupDone = false; // To prevent setup() call add connections again.
+
     typedef Inkscape::UI::Widget::ScrollProtected<Gtk::SpinButton> SpinButton;
 
     std::map<sb_type, SpinButton *> spin_buttons;
@@ -93,7 +94,7 @@ private:
     Gtk::Box *si_units_row = nullptr;
     Gtk::CheckButton *show_export_area = nullptr;
     Inkscape::UI::Widget::UnitMenu *units = nullptr;
-    Gtk::Label *si_name_label = nullptr;
+    Gtk::FlowBox *pages_list = nullptr;
 
     Gtk::CheckButton *si_hide_all = nullptr;
     Gtk::CheckButton *si_show_preview = nullptr;
@@ -105,9 +106,10 @@ private:
     Gtk::Entry *si_filename_entry = nullptr;
     Gtk::Button *si_export = nullptr;
     Gtk::Box *adv_box = nullptr;
+    Gtk::Grid *size_box = nullptr;
     Gtk::ProgressBar *_prog = nullptr;
-    Gtk::Button *page_prev = nullptr;
-    Gtk::Button *page_next = nullptr;
+    Gtk::Widget *pages_list_box = nullptr;
+    Gtk::Widget *preview_box = nullptr;
 
     bool filename_modified = false;
     Glib::ustring original_name;
@@ -117,12 +119,7 @@ private:
     std::map<selection_mode, Glib::ustring> selection_names;
     selection_mode current_key = (selection_mode)0;
 
-public:
-    // initialise variables from builder
-    void initialise(const Glib::RefPtr<Gtk::Builder> &builder);
     void setup();
-
-private:
     void setupUnits();
     void setupExtensionList();
     void setupSpinButtons();
@@ -147,15 +144,6 @@ private:
     void on_inkscape_selection_modified(Inkscape::Selection *selection, guint flags);
     void on_inkscape_selection_changed(Inkscape::Selection *selection);
 
-public:
-    void refresh()
-    {
-        refreshArea();
-        refreshPage();
-        loadExportHints();
-    };
-
-private:
     void refreshArea();
     void refreshPage();
     void loadExportHints();
@@ -166,7 +154,6 @@ private:
     void setArea(double x0, double y0, double x1, double y1);
     void blockSpinConns(bool status);
 
-private:
     void setExporting(bool exporting, Glib::ustring const &text = "");
     ExportProgressDialog *create_progress_dialog(Glib::ustring progress_text);
     /**
@@ -183,15 +170,23 @@ private:
     void onProgressCancel();
 
     /**
+     * Page functions
+     */
+    void onPagesChanged();
+    void onPagesModified(SPPage *page);
+    void onPagesSelected(SPPage *page);
+    void setPagesMode(bool multi);
+    void selectPage(SPPage *page);
+    std::vector<SPPage *> getSelectedPages();
+
+    /**
      * Callback invoked on closing the progress dialog.
      */
     bool onProgressDelete(GdkEventAny *event);
 
-private:
     ExportProgressDialog *prog_dlg = nullptr;
     bool interrupted;
 
-private:
     // Gtk Signals
     std::vector<sigc::connection> spinButtonConns;
     sigc::connection filenameConn;
@@ -200,6 +195,8 @@ private:
     sigc::connection browseConn;
     // Document Signals
     sigc::connection _page_selected_connection;
+    sigc::connection _page_modified_connection;
+    sigc::connection _page_changed_connection;
 
     std::unique_ptr<Inkscape::UI::Widget::ColorPicker> _bgnd_color_picker;
 };

@@ -1,28 +1,37 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * A simple panel for objects (originally developed for Ponyscape, an Inkscape derivative)
+ * A panel for listing objects in a document.
  *
  * Authors:
- *   Martin Owens, completely rewritten
- *   Theodore Janeczko
- *   Tweaked by Liam P White for use in Inkscape
- *   Tavmjong Bah
+ *   Martin Owens
+ *   Mike Kowalski
+ *   Adam Belis (UX/Design)
  *
- * Copyright (C) Theodore Janeczko 2012 <flutterguy317@gmail.com>
- *               Tavmjong Bah 2017
- *               Martin Owens 2020-2021
+ * Copyright (C) Authors 2020-2022
  *
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
 #include "objects.h"
 
+#include <glibmm/ustring.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/button.h>
 #include <gtkmm/cellrenderer.h>
+#include <gtkmm/checkbutton.h>
+#include <gtkmm/enums.h>
 #include <gtkmm/icontheme.h>
 #include <gtkmm/imagemenuitem.h>
+#include <gtkmm/modelbutton.h>
+#include <gtkmm/object.h>
+#include <gtkmm/popover.h>
+#include <gtkmm/scale.h>
 #include <gtkmm/separatormenuitem.h>
 #include <glibmm/main.h>
 #include <glibmm/i18n.h>
+#include <iomanip>
+#include <pango/pango-utils.h>
+#include <string>
 
 #include "desktop-style.h"
 #include "desktop.h"
@@ -37,14 +46,18 @@
 
 #include "include/gtkmm_version.h"
 
+#include "display/drawing-group.h"
+
 #include "object/filters/blend.h"
 #include "object/filters/gaussian-blur.h"
 #include "object/sp-clippath.h"
 #include "object/sp-mask.h"
 #include "object/sp-root.h"
 #include "object/sp-shape.h"
+#include "style-enums.h"
 #include "style.h"
-
+#include "svg/css-ostringstream.h"
+#include "ui/builder-utils.h"
 #include "ui/dialog-events.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
@@ -55,20 +68,23 @@
 #include "ui/contextmenu.h"
 #include "ui/util.h"
 #include "ui/widget/canvas.h"
+#include "ui/widget/filter-effect-chooser.h"
 #include "ui/widget/imagetoggler.h"
 #include "ui/widget/shapeicon.h"
+#include "ui/widget/objects-dialog-cells.h"
+#include "util/numeric/converters.h"
 
 // alpha (transparency) multipliers corresponding to item selection state combinations (SelectionState)
 // when 0 - do not color item's background
 static double const SELECTED_ALPHA[8] = {
     0.00, //0 not selected
-    1.00, //1 selected
+    0.90, //1 selected
     0.50, //2 layer focused
-    1.00, //3 layer focused & selected
+    0.20, //3 layer focused & selected
     0.00, //4 child of focused layer
-    1.00, //5 selected child of focused layer
+    0.90, //5 selected child of focused layer
     0.50, //6 2 and 4
-    1.00  //7 1, 2 and 4
+    0.90  //7 1, 2 and 4
 };
 
 //#define DUMP_LAYERS 1
@@ -81,9 +97,10 @@ class ObjectWatcher : public Inkscape::XML::NodeObserver
 {
 public:
     ObjectWatcher() = delete;
-    ObjectWatcher(ObjectsPanel *panel, SPItem *, Gtk::TreeRow *row, bool layers_only);
+    ObjectWatcher(ObjectsPanel *panel, SPItem *, Gtk::TreeRow *row, bool is_filtered);
     ~ObjectWatcher() override;
 
+    void initRowInfo();
     void updateRowInfo();
     void updateRowHighlight();
     void updateRowAncestorState(bool invisible, bool locked);
@@ -96,7 +113,9 @@ public:
     void setSelectedBit(SelectionState mask, bool enabled);
     void setSelectedBitRecursive(SelectionState mask, bool enabled);
     void setSelectedBitChildren(SelectionState mask, bool enabled);
+    void rememberExtendedItems();
     void moveChild(Node &child, Node *sibling);
+    bool isFiltered() const { return is_filtered; }
 
     Gtk::TreeNodeChildren getChildren() const;
     Gtk::TreeIter getChildIter(Node *) const;
@@ -154,7 +173,7 @@ private:
     Gtk::TreeModel::RowReference row_ref;
     ObjectsPanel *panel;
     SelectionState selection_state;
-    bool layers_only;
+    bool is_filtered;
 };
 
 class ObjectsPanel::ModelColumns : public Gtk::TreeModel::ColumnRecord
@@ -173,6 +192,11 @@ public:
         add(_colAncestorInvisible);
         add(_colAncestorLocked);
         add(_colHover);
+        add(_colItemStateSet);
+        add(_colBlendMode);
+        add(_colOpacity);
+        add(_colItemState);
+        add(_colHoverColor);
     }
     ~ModelColumns() override = default;
     Gtk::TreeModelColumn<Node*> _colNode;
@@ -186,65 +210,72 @@ public:
     Gtk::TreeModelColumn<bool> _colAncestorInvisible;
     Gtk::TreeModelColumn<bool> _colAncestorLocked;
     Gtk::TreeModelColumn<bool> _colHover;
+    Gtk::TreeModelColumn<bool> _colItemStateSet;
+    Gtk::TreeModelColumn<SPBlendMode> _colBlendMode;
+    Gtk::TreeModelColumn<double> _colOpacity;
+    Gtk::TreeModelColumn<Glib::ustring> _colItemState;
+    // Set when hovering over the color tag cell
+    Gtk::TreeModelColumn<bool> _colHoverColor;
 };
-
-/**
- * Gets an instance of the Objects panel
- */
-ObjectsPanel& ObjectsPanel::getInstance()
-{
-    return *new ObjectsPanel();
-}
 
 /**
  * Creates a new ObjectWatcher, a gtk TreeView iterated watching device.
  *
  * @param panel The panel to which the object watcher belongs
- * @param obj The object to watch
- * @param iter The optional list store iter for the item, if not provided,
- *             assumes this is the root 'document' object.
- * @param layers If true, only show and watch layers, not groups or other objects.
+ * @param obj The SPItem to watch in the document
+ * @param row The optional list store tree row for the item,
+          if not provided, assumes this is the root 'document' object.
+ * @param filtered, if true this watcher will filter all chldren using the panel filtering function on each item to decide if it should be shown.
  */
-ObjectWatcher::ObjectWatcher(ObjectsPanel* panel, SPItem* obj, Gtk::TreeRow *row, bool layers)
+ObjectWatcher::ObjectWatcher(ObjectsPanel* panel, SPItem* obj, Gtk::TreeRow *row, bool filtered)
     : panel(panel)
-    , layers_only(layers)
     , row_ref()
     , selection_state(0)
+    , is_filtered(filtered)
     , node(obj->getRepr())
 {
     if(row != nullptr) {
         assert(row->children().empty());
         setRow(*row);
+        initRowInfo();
         updateRowInfo();
     }
     node->addObserver(*this);
 
     // Only show children for groups (and their subclasses like SPAnchor or SPRoot)
-    if (!dynamic_cast<SPGroup const*>(obj)) {
+    if (!is<SPGroup>(obj)) {
         return;
     }
+
     // Add children as a dummy row to avoid excensive execution when
     // the tree is really large, but not in layers mode.
-    addChildren(obj, (bool)row && !layers);
+    addChildren(obj, (bool)row && !obj->isExpanded());
 }
 ObjectWatcher::~ObjectWatcher()
 {
     node->removeObserver(*this);
     Gtk::TreeModel::Path path;
     if (bool(row_ref) && (path = row_ref.get_path())) {
-        auto iter = panel->_store->get_iter(path);
-        if(iter) {
+        if (auto iter = panel->_store->get_iter(path)) {
             panel->_store->erase(iter);
         }
     }
     child_watchers.clear();
 }
 
+void ObjectWatcher::initRowInfo()
+{
+    auto _model = panel->_model;
+    auto row = *panel->_store->get_iter(row_ref.get_path());
+    row[_model->_colHover] = false;
+}
+
 /**
  * Update the information in the row from the stored node
  */
-void ObjectWatcher::updateRowInfo() {
-    if (auto item = dynamic_cast<SPItem *>(panel->getObject(node))) {
+void ObjectWatcher::updateRowInfo()
+{
+    if (auto item = cast<SPItem>(panel->getObject(node))) {
         assert(row_ref);
         assert(row_ref.get_path());
 
@@ -262,6 +293,25 @@ void ObjectWatcher::updateRowInfo() {
             (item->getMaskObject() ? Inkscape::UI::Widget::OVERLAY_MASK : 0);
         row[_model->_colInvisible] = item->isHidden();
         row[_model->_colLocked] = !item->isSensitive();
+        auto blend = item->style && item->style->mix_blend_mode.set ? item->style->mix_blend_mode.value : SP_CSS_BLEND_NORMAL;
+        row[_model->_colBlendMode] = blend;
+        auto opacity = 1.0;
+        if (item->style && item->style->opacity.set) {
+            opacity = SP_SCALE24_TO_FLOAT(item->style->opacity.value);
+        }
+        row[_model->_colOpacity] = opacity;
+        std::string item_state;
+        if (opacity == 0.0) {
+            item_state = "object-transparent";
+        }
+        else if (blend != SP_CSS_BLEND_NORMAL) {
+            item_state = opacity == 1.0 ? "object-blend-mode" : "object-translucent-blend-mode";
+        }
+        else if (opacity < 1.0) {
+            item_state = "object-translucent";
+        }
+        row[_model->_colItemState] = item_state;
+        row[_model->_colItemStateSet] = !item_state.empty();
 
         updateRowHighlight();
         updateRowAncestorState(row[_model->_colAncestorInvisible], row[_model->_colAncestorLocked]);
@@ -272,7 +322,7 @@ void ObjectWatcher::updateRowInfo() {
  * Propagate changes to the highlight color to all children.
  */
 void ObjectWatcher::updateRowHighlight() {
-    if (auto item = dynamic_cast<SPItem *>(panel->getObject(node))) {
+    if (auto item = cast<SPItem>(panel->getObject(node))) {
         auto row = *panel->_store->get_iter(row_ref.get_path());
         auto new_color = item->highlight_color();
         if (new_color != row[panel->_model->_colIconColor]) {
@@ -363,6 +413,20 @@ void ObjectWatcher::setSelectedBitChildren(SelectionState mask, bool enabled)
 }
 
 /**
+ * Keep expanded rows expanded and recurse through all children.
+ */
+void ObjectWatcher::rememberExtendedItems()
+{
+    if (auto item = cast<SPItem>(panel->getObject(node))) {
+        if (item->isExpanded())
+            panel->_tree.expand_row(row_ref.get_path(), false);
+    }
+    for (auto &pair : child_watchers) {
+        pair.second->rememberExtendedItems();
+    }
+}
+
+/**
  * Find the child watcher for the given node.
  */
 ObjectWatcher *ObjectWatcher::findChild(Node *node)
@@ -384,13 +448,12 @@ ObjectWatcher *ObjectWatcher::findChild(Node *node)
  */
 bool ObjectWatcher::addChild(SPItem *child, bool dummy)
 {
-    auto group = dynamic_cast<SPGroup *>(child);
-    if (layers_only && (!group || group->layerMode() != SPGroup::LAYER)) {
+    if (is_filtered && !panel->showChildInTree(child)) {
         return false;
     }
 
     auto const children = getChildren();
-    if (dummy && row_ref) {
+    if (!is_filtered && dummy && row_ref) {
         if (children.empty()) {
             auto const iter = panel->_store->append(children);
             assert(panel->isDummy(*iter));
@@ -417,7 +480,7 @@ bool ObjectWatcher::addChild(SPItem *child, bool dummy)
 
     auto &watcher = child_watchers[node];
     assert(!watcher);
-    watcher.reset(new ObjectWatcher(panel, child, &row, layers_only));
+    watcher.reset(new ObjectWatcher(panel, child, &row, is_filtered));
 
     // Make sure new children have the right focus set.
     if ((selection_state & LAYER_FOCUSED) != 0) {
@@ -434,7 +497,7 @@ void ObjectWatcher::addChildren(SPItem *obj, bool dummy)
     assert(child_watchers.empty());
 
     for (auto &child : obj->children) {
-        if (auto item = dynamic_cast<SPItem *>(&child)) {
+        if (auto item = cast<SPItem>(&child)) {
             if (addChild(item, dummy) && dummy) {
                 // one dummy child is enough to make the group expandable
                 break;
@@ -458,7 +521,7 @@ void ObjectWatcher::moveChild(Node &child, Node *sibling)
 
     // sibling might not be an SPItem and thus not be represented in the
     // TreeView. Find the closest SPItem and use that for the reordering.
-    while (sibling && !dynamic_cast<SPItem const *>(panel->getObject(sibling))) {
+    while (sibling && !is<SPItem>(panel->getObject(sibling))) {
         sibling = sibling->prev();
     }
 
@@ -510,7 +573,7 @@ void ObjectWatcher::notifyChildAdded( Node &node, Node &child, Node *prev )
 {
     assert(this->node == &node);
     // Ignore XML nodes which are not displayable items
-    if (auto item = dynamic_cast<SPItem *>(panel->getObject(&child))) {
+    if (auto item = cast<SPItem>(panel->getObject(&child))) {
         addChild(item);
         moveChild(child, prev);
     }
@@ -597,94 +660,37 @@ ObjectWatcher* ObjectsPanel::getWatcher(Node *node)
     return nullptr;
 }
 
-class ColorTagRenderer : public Gtk::CellRenderer {
-public:
-    ColorTagRenderer() :
-        Glib::ObjectBase(typeid(CellRenderer)),
-        Gtk::CellRenderer(),
-        _property_color(*this, "tagcolor", 0) {
-        property_mode() = Gtk::CELL_RENDERER_MODE_ACTIVATABLE;
-
-        int dummy_width;
-        // height size is not critical
-        Gtk::IconSize::lookup(Gtk::ICON_SIZE_MENU, dummy_width, _height);
-    }
-
-    ~ColorTagRenderer() override = default;
-
-    Glib::PropertyProxy<unsigned int> property_color() {
-        return _property_color.get_proxy();
-    }
-
-    int get_width() const {
-        return _width;
-    }
-
-    sigc::signal<void, const Glib::ustring&> signal_clicked() {
-        return _signal_clicked;
-    }
-
-private:
-    void render_vfunc(const Cairo::RefPtr<Cairo::Context>& cr, 
-                      Gtk::Widget& widget,
-                      const Gdk::Rectangle& background_area,
-                      const Gdk::Rectangle& cell_area,
-                      Gtk::CellRendererState flags) override {
-        cr->rectangle(cell_area.get_x(), cell_area.get_y(), cell_area.get_width(), cell_area.get_height());
-        ColorRGBA color(_property_color.get_value());
-        cr->set_source_rgb(color[0], color[1], color[2]);
-        cr->fill();
-    }
-
-    void get_preferred_width_vfunc(Gtk::Widget& widget, int& min_w, int& nat_w) const override {
-        min_w = nat_w = _width;
-    }
-
-    void get_preferred_height_vfunc(Gtk::Widget& widget, int& min_h, int& nat_h) const override {
-        min_h = 1;
-        nat_h = _height;
-    }
-
-    bool activate_vfunc(GdkEvent* event, Gtk::Widget& /*widget*/, const Glib::ustring& path,
-            const Gdk::Rectangle& /*background_area*/, const Gdk::Rectangle& /*cell_area*/,
-            Gtk::CellRendererState /*flags*/) override {
-        _signal_clicked.emit(path);
-        return false;
-    }
-
-    int _width = 8;
-    int _height;
-    Glib::Property<unsigned int> _property_color;
-    sigc::signal<void, const Glib::ustring&> _signal_clicked;
-};
-
 /**
  * Constructor
  */
 ObjectsPanel::ObjectsPanel() :
     DialogBase("/dialogs/objects", "Objects"),
     root_watcher(nullptr),
-    _model(nullptr),
+    _model(new ModelColumns()),
     _layer(nullptr),
     _is_editing(false),
     _page(Gtk::ORIENTATION_VERTICAL),
-    _color_picker(_("Highlight color"), "", 0, true)
+    _color_picker(_("Highlight color"), "", 0, true),
+    _menu_builder(create_builder("widget-blendmode-popup.glade")),
+    _object_menu(get_widget<Gtk::Popover>(_menu_builder, "popover")),
+    _opacity_slider(get_widget<Gtk::Scale>(_menu_builder, "opacity-slider"))
 {
-    //Create the tree model and store
-    ModelColumns *zoop = new ModelColumns();
-    _model = zoop;
-
-    _store = Gtk::TreeStore::create( *zoop );
-
+    _store = Gtk::TreeStore::create(*_model);
     _color_picker.hide();
 
     //Set up the tree
-    _tree.set_model( _store );
+    _tree.set_model(_store);
     _tree.set_headers_visible(false);
     // Reorderable means that we allow drag-and-drop, but we only allow that
     // when at least one row is selected
-    _tree.set_reorderable(true);
     _tree.enable_model_drag_dest (Gdk::ACTION_MOVE);
+    _tree.set_name("ObjectsTreeView");
+
+    // Search
+    _searchBox.set_valign(Gtk::ALIGN_FILL);
+    _searchBox.set_margin_end(3);
+    _searchBox.signal_activate().connect(sigc::mem_fun(*this, &ObjectsPanel::_searchActivated));
+    _searchBox.signal_search_changed().connect(sigc::mem_fun(*this, &ObjectsPanel::_searchChanged));
 
     //Label
     _name_column = Gtk::manage(new Gtk::TreeViewColumn());
@@ -716,6 +722,105 @@ ObjectsPanel::ObjectsPanel() :
     _name_column->add_attribute(icon_renderer->property_clipmask(), _model->_colClipMask);
     _name_column->add_attribute(icon_renderer->property_cell_background_rgba(), _model->_colBgColor);
 
+    // blend mode and opacity icon(s)
+    _item_state_toggler = Gtk::manage(new Inkscape::UI::Widget::ImageToggler(
+        INKSCAPE_ICON("object-blend-mode"), INKSCAPE_ICON("object-opaque")));
+    int modeColNum = _tree.append_column("mode", *_item_state_toggler) - 1;
+    if (auto col = _tree.get_column(modeColNum)) {
+        col->add_attribute(_item_state_toggler->property_active(), _model->_colItemStateSet);
+        col->add_attribute(_item_state_toggler->property_active_icon(), _model->_colItemState);
+        col->add_attribute(_item_state_toggler->property_cell_background_rgba(), _model->_colBgColor);
+        col->add_attribute(_item_state_toggler->property_activatable(), _model->_colHover);
+        col->set_fixed_width(icon_col_width);
+        _blend_mode_column = col;
+    }
+
+    _tree.set_has_tooltip();
+    _tree.signal_query_tooltip().connect([=](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltip){
+        Gtk::TreeModel::iterator iter;
+        if (!_tree.get_tooltip_context_iter(x, y, kbd, iter) || !iter) {
+            return false;
+        }
+        auto blend = (*iter)[_model->_colBlendMode];
+        auto opacity = (*iter)[_model->_colOpacity];
+        auto templt = !pango_version_check(1, 50, 0) ?
+            "<span>%1 %2%%\n</span><span line_height=\"0.5\">\n</span><span>%3\n<i>%4</i></span>" :
+            "<span>%1 %2%%\n</span><span>\n</span><span>%3\n<i>%4</i></span>";
+        auto label = Glib::ustring::compose(templt,
+            _("Opacity:"), Util::format_number(opacity * 100.0, 1),
+            _("Blend mode:"), _blend_mode_names[blend]);
+        tooltip->set_markup(label);
+        _tree.set_tooltip_cell(tooltip, nullptr, _blend_mode_column, _item_state_toggler);
+        return true;
+    });
+
+    _object_menu.set_relative_to(_tree);
+    _object_menu.signal_closed().connect([=](){ _item_state_toggler->set_active(false); _tree.queue_draw(); });
+    auto& modes = get_widget<Gtk::Grid>(_menu_builder, "modes");
+    _opacity_slider.signal_format_value().connect([](double val){
+        return Util::format_number(val, 1) + "%";
+    });
+    const int min = 0, max = 100;
+    for (int i = min; i <= max; i += 50) {
+        _opacity_slider.add_mark(i, Gtk::POS_BOTTOM, "");
+    }
+    _opacity_slider.signal_value_changed().connect([=](){
+        if (current_item) {
+            auto value = _opacity_slider.get_value() / 100.0;
+            Inkscape::CSSOStringStream os;
+            os << CLAMP(value, 0.0, 1.0);
+            auto css = sp_repr_css_attr_new();
+            sp_repr_css_set_property(css, "opacity", os.str().c_str());
+            current_item->changeCSS(css, "style");
+            sp_repr_css_attr_unref(css);
+            DocumentUndo::maybeDone(current_item->document, ":opacity", _("Change opacity"), INKSCAPE_ICON("dialog-object-properties"));
+        }
+    });
+
+    // object blend mode and opacity popup
+    int top = 0;
+    int left = 0;
+    int width = 2;
+    for (size_t i = 0; i < Inkscape::SPBlendModeConverter._length; ++i) {
+        auto& data = Inkscape::SPBlendModeConverter.data(i);
+        if (Inkscape::SPBlendModeConverter.get_key(data.id) == "-") {
+            if (top >= (Inkscape::SPBlendModeConverter._length + 1) / 2) {
+                ++left;
+                top = 2;
+            } else if (!left) {
+                auto sep = Gtk::make_managed<Gtk::Separator>();
+                sep->show();
+                modes.attach(*sep, left, top, 2, 1);
+            }
+        } else {
+            // Manual correction that indicates this should all be done in glade
+            if (left == 1 && top == 9)
+                top++;
+
+            auto check = Gtk::make_managed<Gtk::ModelButton>();
+            check->set_label(data.label);
+            check->property_role().set_value(Gtk::BUTTON_ROLE_RADIO);
+            check->property_inverted().set_value(true);
+            check->property_centered().set_value(false);
+            check->set_halign(Gtk::ALIGN_START);
+            check->signal_clicked().connect([=](){
+                // set blending mode
+                if (set_blend_mode(current_item, data.id)) {
+                    for (auto btn : _blend_items) {
+                        btn.second->property_active().set_value(btn.first == data.id);
+                    }
+                    DocumentUndo::done(getDocument(), "set-blend-mode", _("Change blend mode"));
+                }
+            });
+            _blend_items[data.id] = check;
+            _blend_mode_names[data.id] = data.label;
+            check->show();
+            modes.attach(*check, left, top, width, 1);
+            width = 1; // First element takes whole width
+        }
+        top++;
+    }
+
     // Visible icon
     auto *eyeRenderer = Gtk::manage( new Inkscape::UI::Widget::ImageToggler(
             INKSCAPE_ICON("object-hidden"), INKSCAPE_ICON("object-visible")));
@@ -743,11 +848,13 @@ ObjectsPanel::ObjectsPanel() :
     }
 
     // hierarchy indicator - using item's layer highlight color
-    auto tag_renderer = Gtk::manage(new ColorTagRenderer());
+    auto tag_renderer = Gtk::manage(new Inkscape::UI::Widget::ColorTagRenderer());
     int tag_column = _tree.append_column("tag", *tag_renderer) - 1;
     if (auto tag = _tree.get_column(tag_column)) {
         tag->add_attribute(tag_renderer->property_color(), _model->_colIconColor);
+        tag->add_attribute(tag_renderer->property_hover(), _model->_colHoverColor);
         tag->set_fixed_width(tag_renderer->get_width());
+        _color_tag_column = tag;
     }
     tag_renderer->signal_clicked().connect([=](const Glib::ustring& path) {
         // object's color indicator clicked - open color picker
@@ -766,9 +873,8 @@ ObjectsPanel::ObjectsPanel() :
         }
     });
 
-    //Set the expander and search columns
+    //Set the expander columns and search columns
     _tree.set_expander_column(*_name_column);
-    // Disable search (it doesn't make much sense)
     _tree.set_search_column(-1);
     _tree.set_enable_search(false);
     _tree.get_selection()->set_mode(Gtk::SELECTION_NONE);
@@ -776,18 +882,21 @@ ObjectsPanel::ObjectsPanel() :
     //Set up tree signals
     _tree.signal_button_press_event().connect(sigc::mem_fun(*this, &ObjectsPanel::_handleButtonEvent), false);
     _tree.signal_button_release_event().connect(sigc::mem_fun(*this, &ObjectsPanel::_handleButtonEvent), false);
-    _tree.signal_key_press_event().connect(sigc::mem_fun(*this, &ObjectsPanel::_handleKeyEvent), false);
+    _tree.signal_key_press_event().connect(sigc::mem_fun(*this, &ObjectsPanel::_handleKeyPress), false);
     _tree.signal_key_release_event().connect(sigc::mem_fun(*this, &ObjectsPanel::_handleKeyEvent), false);
     _tree.signal_motion_notify_event().connect(sigc::mem_fun(*this, &ObjectsPanel::_handleMotionEvent), false);
 
     // Set a status bar text when entering the widget
     _tree.signal_enter_notify_event().connect([=](GdkEventCrossing*){
-        getDesktop()->messageStack()->flash(Inkscape::NORMAL_MESSAGE,
+        _msg_id = getDesktop()->messageStack()->push(Inkscape::NORMAL_MESSAGE,
          _("<b>Hold ALT</b> while hovering over item to highlight, <b>hold SHIFT</b> and click to hide/lock all."));
         return false;
     }, false);
     // watch mouse leave too to clear any state.
-    _tree.signal_leave_notify_event().connect([=](GdkEventCrossing*){ return _handleMotionEvent(nullptr); }, false);
+    _tree.signal_leave_notify_event().connect([=](GdkEventCrossing*){
+        getDesktop()->messageStack()->cancel(_msg_id);
+        return _handleMotionEvent(nullptr);
+    }, false);
 
     // Before expanding a row, replace the dummy child with the actual children
     _tree.signal_test_expand_row().connect([this](const Gtk::TreeModel::iterator &iter, const Gtk::TreeModel::Path &) {
@@ -797,6 +906,16 @@ ObjectsPanel::ObjectsPanel() :
             }
         }
         return false;
+    });
+    _tree.signal_row_expanded().connect([=](const Gtk::TreeModel::iterator &iter, const Gtk::TreeModel::Path &) {
+        if (auto item = getItem(*iter)) {
+            item->setExpanded(true);
+        }
+    });
+    _tree.signal_row_collapsed().connect([=](const Gtk::TreeModel::iterator &iter, const Gtk::TreeModel::Path &) {
+        if (auto item = getItem(*iter)) {
+            item->setExpanded(false);
+        }
     });
 
     _tree.signal_drag_motion().connect(sigc::mem_fun(*this, &ObjectsPanel::on_drag_motion), false);
@@ -823,6 +942,7 @@ ObjectsPanel::ObjectsPanel() :
     }
 
     _page.pack_start(_buttonsRow, Gtk::PACK_SHRINK);
+    _page.pack_start(_searchBox, Gtk::PACK_SHRINK);
     _page.pack_end(_scroller, Gtk::PACK_EXPAND_WIDGET);
     pack_start(_page, Gtk::PACK_EXPAND_WIDGET);
 
@@ -903,48 +1023,115 @@ void ObjectsPanel::documentReplaced()
 
 void ObjectsPanel::setRootWatcher()
 {
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+
     if (root_watcher) {
         delete root_watcher;
     }
     root_watcher = nullptr;
 
     if (auto document = getDocument()) {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        bool layers_only = prefs->getBool("/dialogs/objects/layers_only", false);
-        root_watcher = new ObjectWatcher(this, document->getRoot(), nullptr, layers_only);
+        bool filtered = prefs->getBool("/dialogs/objects/layers_only", false) || _searchBox.get_text_length();
+
+        // A filtered object watcher behaves differently to an unfiltered one.
+        // Filtering disables creating dummy children and instead processes entire trees.
+        root_watcher = new ObjectWatcher(this, document->getRoot(), nullptr, filtered);
+        root_watcher->rememberExtendedItems();
         layerChanged(getDesktop()->layerManager().currentLayer());
         selectionChanged(getSelection());
     }
 }
 
-void ObjectsPanel::selectionChanged(Selection *selected)
-{
-    root_watcher->setSelectedBitRecursive(SELECTED_OBJECT, false);
+/**
+ * Apply any ongoing filters to the items.
+ */
+bool ObjectsPanel::showChildInTree(SPItem *item) {
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
-    for (auto item : selected->items()) {
-        ObjectWatcher *watcher = nullptr;
-        // This both unpacks the tree, and populates lazy loading
-        for (auto &parent : item->ancestorList(true)) {
-            if (parent->getRepr() == root_watcher->getRepr()) {
-                watcher = root_watcher;
-            } else if (watcher) {
-                if ((watcher = watcher->findChild(parent->getRepr()))) {
-                    if (auto row = watcher->getRow()) {
-                        cleanDummyChildren(*row);
-                    }
+    bool show_child = true;
+
+    // Filter by object type, the layers dialog here.
+    if (prefs->getBool("/dialogs/objects/layers_only", false)) {
+        auto group = cast<SPGroup>(item);
+        if (!group || group->layerMode() != SPGroup::LAYER) {
+            show_child = false;
+        }
+    }
+
+    // Filter by text search, if the search text box has any contents
+    auto term = _searchBox.get_text().lowercase();
+    if (show_child && term.length()) {
+        // A source document allows search for different pieces of metadata
+        std::stringstream source;
+        source << "#" << item->getId();
+        if (auto label = item->label())
+            source << " " << label;
+        source << " @" << item->getTagName();
+        // Might want to add class names here as ".class"
+
+        auto doc = source.str();
+        transform(doc.begin(), doc.end(), doc.begin(), ::tolower);
+        show_child = doc.find(term) != std::string::npos;
+    }
+
+    // Now the terrible bit, searching all the children causing a
+    // duplication of work as it must re-scan up the tree multiple times
+    // when the tree is very deep.
+    for (auto child_obj : item->childList(false)) {
+        if (show_child)
+            break;
+        if (auto child = cast<SPItem>(child_obj)) {
+            show_child = showChildInTree(child);
+        }
+    }
+
+    return show_child;
+}
+
+/**
+ * This both unpacks the tree, and populates lazy loading
+ */
+ObjectWatcher *ObjectsPanel::unpackToObject(SPObject *item)
+{
+    ObjectWatcher *watcher = nullptr;
+    for (auto &parent : item->ancestorList(true)) {
+        if (parent->getRepr() == root_watcher->getRepr()) {
+            watcher = root_watcher;
+        } else if (watcher) {
+            if ((watcher = watcher->findChild(parent->getRepr()))) {
+                if (auto row = watcher->getRow()) {
+                    cleanDummyChildren(*row);
                 }
             }
         }
-        if (watcher) {
-            if (auto final_watcher = watcher->findChild(item->getRepr())) {
-                final_watcher->setSelectedBit(SELECTED_OBJECT, true);
-                _tree.expand_to_path(final_watcher->getTreePath());
-            } else {
-                g_warning("Can't find final step in tree selection!");
+    }
+    return watcher;
+}
+
+void ObjectsPanel::selectionChanged(Selection *selected)
+{
+    root_watcher->setSelectedBitRecursive(SELECTED_OBJECT, false);
+    bool keep_current_item = false;
+
+    for (auto item : selected->items()) {
+        keep_current_item |= (item == current_item);
+        // Failing to find the watchers here means the object is filtered out
+        // of the current object view and can be safely skipped.
+        if (auto watcher = unpackToObject(item)) {
+            if (auto child_watcher = watcher->findChild(item->getRepr())) {
+                // Expand layers themselves, but do not expand groups.
+                auto group = cast<SPGroup>(item);
+                auto focus_watcher = (group && group->isLayer()) ? child_watcher : watcher;
+                child_watcher->setSelectedBit(SELECTED_OBJECT, true);
+                _tree.expand_to_path(focus_watcher->getTreePath());
+                if (!_scroll_lock) {
+                    _tree.scroll_to_row(child_watcher->getTreePath(), 0.5);
+                }
             }
-        } else {
-            g_warning("Can't find a mid step in tree selection!");
         }
+    }
+    if (!keep_current_item) {
+        current_item = nullptr;
     }
 }
 
@@ -987,23 +1174,59 @@ Gtk::Button* ObjectsPanel::_addBarButton(char const* iconName, char const* toolt
  * Sets visibility of items in the tree
  * @param iter Current item in the tree
  */
-bool ObjectsPanel::toggleVisible(GdkEventButton* event, Gtk::TreeModel::Row row)
+bool ObjectsPanel::toggleVisible(unsigned int state, Gtk::TreeModel::Row row)
 {
+    auto desktop = getDesktop();
+    auto selection = getSelection();
+
     if (SPItem* item = getItem(row)) { 
-        if (event->state & GDK_SHIFT_MASK) {
+        if (state & GDK_SHIFT_MASK) {
             // Toggle Visible for layers (hide all other layers)
-            if (auto desktop = getDesktop()) {
-                if (desktop->layerManager().isLayer(item)) {
-                    desktop->layerManager().toggleLayerSolo(item);
-                    DocumentUndo::done(getDocument(), _("Hide other layers"), "");
-                }
+            if (desktop->layerManager().isLayer(item)) {
+                desktop->layerManager().toggleLayerSolo(item);
+                DocumentUndo::done(getDocument(), _("Hide other layers"), "");
             }
-        } else {
-            item->setHidden(!row[_model->_colInvisible]);
-            // Use maybeDone so user can flip back and forth without making loads of undo items
-            DocumentUndo::maybeDone(getDocument(), "toggle-vis", _("Toggle item visibility"), "");
+            return true;
         }
+        bool visible = !row[_model->_colInvisible];
+        if (state & GDK_CONTROL_MASK || !selection->includes(item)) {
+            item->setHidden(visible);
+        } else {
+            for (auto sitem : selection->items()) {
+                sitem->setHidden(visible);
+            }
+        }
+        // Use maybeDone so user can flip back and forth without making loads of undo items
+        DocumentUndo::maybeDone(getDocument(), "toggle-vis", _("Toggle item visibility"), "");
+        return visible;
     }
+    return false;
+}
+
+// show blend mode popup menu for current item
+bool ObjectsPanel::blendModePopup(GdkEventButton* event, Gtk::TreeModel::Row row) {
+    if (SPItem* item = getItem(row)) { 
+        current_item = nullptr;
+        auto blend = SP_CSS_BLEND_NORMAL;
+        if (item->style && item->style->mix_blend_mode.set) {
+            blend = item->style->mix_blend_mode.value;
+        }
+        auto opacity = 1.0;
+        if (item->style && item->style->opacity.set) {
+            opacity = SP_SCALE24_TO_FLOAT(item->style->opacity.value);
+        }
+        for (auto btn : _blend_items) {
+            btn.second->property_active().set_value(btn.first == blend);
+        }
+        _opacity_slider.set_value(opacity * 100);
+        current_item = item;
+
+        Gdk::Rectangle rect(event->x, event->y, 1, 1);
+        _object_menu.set_pointing_to(rect);
+        _item_state_toggler->set_active();
+        _object_menu.popup();
+    }
+
     return true;
 }
 
@@ -1012,24 +1235,112 @@ bool ObjectsPanel::toggleVisible(GdkEventButton* event, Gtk::TreeModel::Row row)
  * @param iter Current item in the tree
  * @param locked Whether the item should be locked
  */
-bool ObjectsPanel::toggleLocked(GdkEventButton* event, Gtk::TreeModel::Row row)
+bool ObjectsPanel::toggleLocked(unsigned int state, Gtk::TreeModel::Row row)
 {
+    auto desktop = getDesktop();
+    auto selection = getSelection();
+
     if (SPItem* item = getItem(row)) { 
-        if (event->state & GDK_SHIFT_MASK) {
+        if (state & GDK_SHIFT_MASK) {
             // Toggle lock for layers (lock all other layers)
-            if (auto desktop = getDesktop()) {
-                if (desktop->layerManager().isLayer(item)) {
-                    desktop->layerManager().toggleLockOtherLayers(item);
-                    DocumentUndo::done(getDocument(), _("Lock other layers"), "");
-                }
+            if (desktop->layerManager().isLayer(item)) {
+                desktop->layerManager().toggleLockOtherLayers(item);
+                DocumentUndo::done(getDocument(), _("Lock other layers"), "");
             }
-        } else {
-            item->setLocked(!row[_model->_colLocked]);
-            // Use maybeDone so user can flip back and forth without making loads of undo items
-            DocumentUndo::maybeDone(getDocument(), "toggle-lock", _("Toggle item locking"), "");
+            return true;
         }
+        bool locked = !row[_model->_colLocked];
+        if (state & GDK_CONTROL_MASK || !selection->includes(item)) {
+            item->setLocked(locked);
+        } else {
+            for (auto sitem : selection->items()) {
+                sitem->setLocked(locked);
+            }
+        }
+        // Use maybeDone so user can flip back and forth without making loads of undo items
+        DocumentUndo::maybeDone(getDocument(), "toggle-lock", _("Toggle item locking"), "");
+        return locked;
     }
-    return true;
+    return false;
+}
+
+bool ObjectsPanel::_handleKeyPress(GdkEventKey *event)
+{
+    auto desktop = getDesktop();
+    if (!desktop)
+        return false;
+
+    // This isn't needed in Gtk4, use expand_collapse_cursor_row instead.
+    Gtk::TreeModel::Path path;
+    Gtk::TreeViewColumn *column;
+    _tree.get_cursor(path, column);
+
+    auto selection = getSelection();
+    bool shift = event->state & GDK_SHIFT_MASK;
+    Gtk::AccelKey shortcut = Inkscape::Shortcuts::get_from_event(event);
+    switch (shortcut.get_key()) {
+        case GDK_KEY_Escape:
+            if (desktop->canvas) {
+                desktop->canvas->grab_focus();
+                return true;
+            }
+            break;
+        case GDK_KEY_Left:
+        case GDK_KEY_KP_Left:
+            if (path && shift) {
+                _tree.collapse_row(path);
+                return true;
+            }
+            break;
+        case GDK_KEY_Right:
+        case GDK_KEY_KP_Right:
+            if (path && shift) {
+                _tree.expand_row(path, false);
+                return true;
+            }
+            break;
+        case GDK_KEY_space:
+            selectCursorItem(event->state);
+            return true;
+        // Depending on the action to cover this causes it's special
+        // text and node handling to block deletion of objects. DIY
+        case GDK_KEY_Delete:
+        case GDK_KEY_KP_Delete:
+        case GDK_KEY_BackSpace:
+            getSelection()->deleteItems();
+            // NOTE: We could select a sibling object here to make deleting many objects easier.
+            return true;
+        case GDK_KEY_Page_Up:
+        case GDK_KEY_KP_Page_Up:
+            if (shift) {
+                selection->raiseToTop();
+                return true;
+            }
+            break;
+        case GDK_KEY_Page_Down:
+        case GDK_KEY_KP_Page_Down:
+            if (shift) {
+                selection->lowerToBottom();
+                return true;
+            }
+            break;
+        case GDK_KEY_Up:
+        case GDK_KEY_KP_Up:
+            if (shift) {
+                selection->stackUp();
+                return true;
+            }
+            break;
+        case GDK_KEY_Down:
+        case GDK_KEY_KP_Down:
+            if (shift) {
+                selection->stackDown();
+                return true;
+            }
+            break;
+
+    }
+    return _handleKeyEvent(event);
 }
 
 /**
@@ -1046,24 +1357,15 @@ bool ObjectsPanel::_handleKeyEvent(GdkEventKey *event)
     bool press = event->type == GDK_KEY_PRESS;
     Gtk::AccelKey shortcut = Inkscape::Shortcuts::get_from_event(event);
     switch (shortcut.get_key()) {
-        case GDK_KEY_Escape:
-            if (desktop->canvas) {
-                desktop->canvas->grab_focus();
-                return true;
-            }
-            break;
-
         // space and return enter label editing mode; leave them for the tree to handle
-        case GDK_KEY_Return:
         case GDK_KEY_space:
+        case GDK_KEY_Return:
             return false;
-
         case GDK_KEY_Alt_L:
         case GDK_KEY_Alt_R:
             _handleTransparentHover(press);
             return false;
     }
-
     return false;
 }
 
@@ -1078,8 +1380,10 @@ bool ObjectsPanel::_handleMotionEvent(GdkEventMotion* motion_event)
 
     // Unhover any existing hovered row.
     if (_hovered_row_ref) {
-        if (auto row = *_store->get_iter(_hovered_row_ref.get_path()))
+        if (auto row = *_store->get_iter(_hovered_row_ref.get_path())) {
             row[_model->_colHover] = false;
+            row[_model->_colHoverColor] = false;
+        }
     }
     // Allow this function to be called by LEAVE motion
     if (!motion_event) {
@@ -1092,9 +1396,35 @@ bool ObjectsPanel::_handleMotionEvent(GdkEventMotion* motion_event)
     Gtk::TreeViewColumn* col = nullptr;
     int x, y;
     if (_tree.get_path_at_pos((int)motion_event->x, (int)motion_event->y, path, col, x, y)) {
+        // Only allow drag and drop from the name column, not any others
+        if (col == _name_column) {
+            _drag_column = nullptr;
+        }
+        // Only allow drag and drop when not filtering. Otherwise bad things happen
+        _tree.set_reorderable(col == _name_column);
         if (auto row = *_store->get_iter(path)) {
             row[_model->_colHover] = true;
             _hovered_row_ref = Gtk::TreeModel::RowReference(_store, path);
+            _tree.set_cursor(path);
+
+            if (col == _color_tag_column) {
+                row[_model->_colHoverColor] = true;
+            }
+
+            // Dragging over the eye or locks will set them all
+            auto item = getItem(row);
+            if (item && _drag_column && col == _drag_column) {
+                if (col == _eye_column) {
+                    // Defer visibility to th idle thread (it's expensive)
+                    Glib::signal_idle().connect_once([=]() {
+                        item->setHidden(_drag_flip);
+                        DocumentUndo::maybeDone(getDocument(), "toggle-vis", _("Toggle item visibility"), "");
+                    }, Glib::PRIORITY_DEFAULT_IDLE);
+                } else if (col == _lock_column) {
+                    item->setLocked(_drag_flip);
+                    DocumentUndo::maybeDone(getDocument(), "toggle-lock", _("Toggle item locking"), "");
+                }
+            }
         }
     }
 
@@ -1144,7 +1474,7 @@ void ObjectsPanel::_generateTranslucentItems(SPItem *parent)
         return;
     if (parent->isAncestorOf(_solid_item)) {
         for (auto &child: parent->children) {
-            if (auto item = dynamic_cast<SPItem *>(&child)) {
+            if (auto item = cast<SPItem>(&child)) {
                 _generateTranslucentItems(item);
             }
         }
@@ -1164,23 +1494,36 @@ bool ObjectsPanel::_handleButtonEvent(GdkEventButton* event)
     if (!selection)
         return false;
 
+    if (event->type == GDK_BUTTON_RELEASE) {
+        _drag_column = nullptr;
+    }
+
     Gtk::TreeModel::Path path;
     Gtk::TreeViewColumn* col = nullptr;
     int x, y;
     if (_tree.get_path_at_pos((int)event->x, (int)event->y, path, col, x, y)) {
         if (auto row = *_store->get_iter(path)) {
-            if (event->type == GDK_BUTTON_RELEASE) {
+            if (event->type == GDK_BUTTON_PRESS) {
+                // Remember column for dragging feature
+                _drag_column = col;
                 if (col == _eye_column) {
-                    return toggleVisible(event, row);
+                    _drag_flip = toggleVisible(event->state, row);
                 } else if (col == _lock_column) {
-                    return toggleLocked(event, row);
+                    _drag_flip = toggleLocked(event->state, row);
+                }
+                else if (col == _blend_mode_column) {
+                    return blendModePopup(event, row);
                 }
             }
         }
-        // Only the label reacts to clicks, nothing else, only need to test horz
+
+        // Gtk lacks the ability to detect if the user is clicking on the
+        // expander icon. So we must detect it using the cell_area check.
         Gdk::Rectangle r;
         _tree.get_cell_area(path, *_name_column, r);
-        if (x < r.get_x() || x > (r.get_x() + r.get_width()))
+        bool is_expander = x < r.get_x();
+
+        if (col != _name_column || is_expander)
             return false;
 
         // This doesn't work, it might be being eaten.
@@ -1195,7 +1538,7 @@ bool ObjectsPanel::_handleButtonEvent(GdkEventButton* event)
         SPItem *item = getItem(row);
 
         if (!item) return false;
-        SPGroup *group = SP_GROUP(item);
+        auto group = cast<SPGroup>(item);
 
         // Load the right click menu
         const bool context_menu = event->type == GDK_BUTTON_PRESS && event->button == 3;
@@ -1203,29 +1546,17 @@ bool ObjectsPanel::_handleButtonEvent(GdkEventButton* event)
         // Select items on button release to not confuse drag (unless it's a right-click)
         // Right-click selects too to set up the stage for context menu which frequently relies on current selection!
         if (!_is_editing && (event->type == GDK_BUTTON_RELEASE || context_menu)) {
-            if (event->state & GDK_SHIFT_MASK && !selection->isEmpty()) {
-                // Select everything between this row and the last selected item
-                selection->setBetween(item);
-            } else if (event->state & GDK_CONTROL_MASK) {
-                selection->toggle(item);
-            } else if (group && group->layerMode() == SPGroup::LAYER) {
-                // if right-clicking on a layer, make it current for context menu actions to work correctly
-                if (context_menu) {
-                    if (getDesktop()->layerManager().currentLayer() != item) {
-                        getDesktop()->layerManager().setCurrentLayer(item, true);
-                    }
-                } else {
-                    selection->set(item);
-                }
-            } else if (!context_menu) {
-                selection->set(item);
-            }
-
             if (context_menu) {
+                // if right-clicking on a layer, make it current for context menu actions to work correctly
+                if (group && group->layerMode() == SPGroup::LAYER && getDesktop()->layerManager().currentLayer() != item) {
+                    getDesktop()->layerManager().setCurrentLayer(item, true);
+                }
                 ContextMenu *menu = new ContextMenu(getDesktop(), item, true); // true == hide menu item for opening this dialog!
                 menu->attach_to_widget(*this); // So actions work!
                 menu->show();
                 menu->popup_at_pointer(nullptr);
+            } else {
+                selectCursorItem(event->state);
             }
             return true;
         } else {
@@ -1279,7 +1610,7 @@ Node *ObjectsPanel::getRepr(Gtk::TreeModel::Row const &row) const
 SPItem *ObjectsPanel::getItem(Gtk::TreeModel::Row const &row) const
 {
     auto const this_const = const_cast<ObjectsPanel *>(this);
-    return dynamic_cast<SPItem *>(this_const->getObject(getRepr(row)));
+    return cast<SPItem>(this_const->getObject(getRepr(row)));
 }
 
 /**
@@ -1349,22 +1680,18 @@ bool ObjectsPanel::on_drag_motion(const Glib::RefPtr<Gdk::DragContext> &context,
     _tree.get_dest_row_at_pos(x, y, path, pos);
 
     if (path) {
-        auto iter = _store->get_iter(path);
-        auto repr = getRepr(*iter);
-        auto obj = document->getObjectByRepr(repr);
+        auto item = getItem(*_store->get_iter(path));
 
         bool const drop_into = pos != Gtk::TREE_VIEW_DROP_BEFORE && //
                                pos != Gtk::TREE_VIEW_DROP_AFTER;
 
         // don't drop on self
-        if (selection->includes(obj)) {
+        if (selection->includes(item)) {
             goto finally;
         }
 
-        auto item = getItem(*iter);
-
         // only groups can have children
-        if (drop_into && !dynamic_cast<SPGroup const *>(item)) {
+        if (drop_into && !is<SPGroup>(item)) {
             goto finally;
         }
 
@@ -1405,8 +1732,9 @@ bool ObjectsPanel::on_drag_drop(const Glib::RefPtr<Gdk::DragContext> &context, i
             selection->toLayer(document->getObjectByRepr(drop_repr));
         } else {
             Node *after = (pos == Gtk::TREE_VIEW_DROP_BEFORE) ? drop_repr : drop_repr->prev();
-            selection->toLayer(document->getObjectByRepr(drop_repr->parent()), false, after);
+            selection->toLayer(document->getObjectByRepr(drop_repr->parent()), after);
         }
+        DocumentUndo::done(document, _("Move items"), INKSCAPE_ICON("selection-move-to-layer"));
     }
 
     on_drag_end(context);
@@ -1452,7 +1780,75 @@ void ObjectsPanel::on_drag_end(const Glib::RefPtr<Gdk::DragContext> &context)
     current_item = nullptr;
 }
 
-} //namespace Dialogs
+/**
+ * Select the object currently under the list-cursor (keyboard or mouse)
+ */
+bool ObjectsPanel::selectCursorItem(unsigned int state)
+{
+    auto &layers = getDesktop()->layerManager();
+    auto selection = getSelection();
+    if (!selection)
+        return false;
+
+    Gtk::TreeModel::Path path;
+    Gtk::TreeViewColumn *column;
+    _tree.get_cursor(path, column);
+    if (!path || !column)
+        return false;
+
+    auto row = *_store->get_iter(path);
+    if (!row)
+        return false;
+
+    if (column == _eye_column) {
+        toggleVisible(state, row);
+    } else if (column == _lock_column) {
+        toggleLocked(state, row);
+    } else if (column == _name_column) {
+        auto item = getItem(row);
+        auto group = cast<SPGroup>(item);
+        _scroll_lock = true; // Clicking to select shouldn't scroll the treeview.
+        if (state & GDK_SHIFT_MASK && !selection->isEmpty()) {
+            // Select everything between this row and the last selected item
+            selection->setBetween(item);
+        } else if (state & GDK_CONTROL_MASK) {
+            selection->toggle(item);
+        } else if (group && selection->includes(item) && !group->isLayer()) {
+            // Clicking off a group (second click) will enter the group
+            layers.setCurrentLayer(item, true);
+        } else {
+            if (layers.currentLayer() == item) {
+                layers.setCurrentLayer(item->parent);
+            }
+            selection->set(item);
+        }
+        _scroll_lock = false;
+        return true;
+    }
+    return false;
+}
+
+
+/**
+ * User pressed return in search box, process search query.
+ */
+void ObjectsPanel::_searchActivated()
+{
+    // The root watcher and watcher tree handles the search operations
+    setRootWatcher();
+}
+
+/**
+ * User has typed more into the search box
+ */
+void ObjectsPanel::_searchChanged()
+{
+    if (root_watcher->isFiltered() && !_searchBox.get_text_length()) {
+        _searchActivated();
+    }
+}
+
+} //namespace Dialog
 } //namespace UI
 } //namespace Inkscape
 

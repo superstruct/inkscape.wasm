@@ -16,49 +16,82 @@
 
 #include <gtkmm.h>
 
+#include "helper/auto-connection.h"
+#include "ui/widget/export-preview.h"
 #include "ui/widget/scrollprotected.h"
 
+
+class ExportProgressDialog;
 class InkscapeApplication;
-class SPDocument;
 class SPDesktop;
+class SPDocument;
+class SPItem;
+class SPPage;
 
 namespace Inkscape {
-    class Preferences;
-    class Selection;
+class Preferences;
+class Selection;
 
 namespace UI {
-    namespace Widget {
-        class ColorPicker;
-    }
+
+namespace Widget {
+class ColorPicker;
+} // namespace Widget
+
 namespace Dialog {
 
 class ExportList;
-class BatchItem;
-class ExportProgressDialog;
+
+class BatchItem : public Gtk::FlowBoxChild
+{
+public:
+    BatchItem(SPItem *item);
+    BatchItem(SPPage *page);
+    ~BatchItem() override = default;
+
+    Glib::ustring getLabel() { return _label_str; }
+    SPItem *getItem() { return _item; }
+    SPPage *getPage() { return _page; }
+    void refresh(bool hide, guint32 bg_color);
+    void refreshHide(std::vector<SPItem*> &&list) { _preview.refreshHide(std::move(list)); }
+    void setDocument(SPDocument *doc) { _preview.setDocument(doc); }
+
+    auto get_radio_group() { return _option.get_group(); }
+    void on_parent_changed(Gtk::Widget *) override;
+    void on_mode_changed(Gtk::SelectionMode mode);
+    void set_selected(bool selected);
+    void update_selected();
+
+private:
+    void init(SPDocument *doc, Glib::ustring label);
+
+    Glib::ustring _label_str;
+    Gtk::Grid _grid;
+    Gtk::Label _label;
+    Gtk::CheckButton _selector;
+    Gtk::RadioButton _option;
+    ExportPreview _preview;
+    SPItem *_item = nullptr;
+    SPPage *_page = nullptr;
+    bool is_hide = false;
+
+    auto_connection _selection_widget_changed_conn;
+};
 
 class BatchExport : public Gtk::Box
 {
 public:
-    BatchExport() {};
-    BatchExport(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder> &refGlade)
-        : Gtk::Box(cobject){};
-    ~BatchExport() override { _pages_changed_connection.disconnect(); };
+    BatchExport(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder>& builder);
+    ~BatchExport() override = default;
 
-private:
-    InkscapeApplication *_app;
-    SPDesktop *_desktop = nullptr;
-    SPDocument *_document = nullptr;
-
-private:
-    bool setupDone = false; // To prevent setup() call add connections again.
-
-public:
     void setApp(InkscapeApplication *app) { _app = app; }
     void setDocument(SPDocument *document);
     void setDesktop(SPDesktop *desktop);
     void selectionChanged(Inkscape::Selection *selection);
     void selectionModified(Inkscape::Selection *selection, guint flags);
     void pagesChanged();
+    void queueRefreshItems();
+    void queueRefresh();
 
 private:
     enum selection_mode
@@ -68,8 +101,12 @@ private:
         SELECTION_PAGE,
     };
 
-private:
     typedef Inkscape::UI::Widget::ScrollProtected<Gtk::SpinButton> SpinButton;
+
+    InkscapeApplication *_app;
+    SPDesktop *_desktop = nullptr;
+    SPDocument *_document = nullptr;
+    bool setupDone = false; // To prevent setup() call add connections again.
 
     std::map<selection_mode, Gtk::RadioButton *> selection_buttons;
     Gtk::FlowBox *preview_container = nullptr;
@@ -82,7 +119,7 @@ private:
     ExportList *export_list = nullptr;
 
     // Store all items to be displayed in flowbox
-    std::map<std::string, BatchItem *> current_items;
+    std::map<std::string, std::unique_ptr<BatchItem>> current_items;
 
     Glib::ustring original_name;
     Glib::ustring doc_export_name;
@@ -91,12 +128,9 @@ private:
     std::map<selection_mode, Glib::ustring> selection_names;
     selection_mode current_key;
 
-public:
     // initialise variables from builder
     void initialise(const Glib::RefPtr<Gtk::Builder> &builder);
     void setup();
-
-private:
     void setDefaultSelectionMode();
     void onFilenameModified();
     void onAreaTypeToggle(selection_mode key);
@@ -107,14 +141,6 @@ private:
     void refreshItems();
     void loadExportHints();
 
-public:
-    void refresh()
-    {
-        refreshItems();
-        loadExportHints();
-    };
-
-private:
     void setExporting(bool exporting, Glib::ustring const &text = "");
     ExportProgressDialog *create_progress_dialog(Glib::ustring progress_text);
     /**
@@ -135,18 +161,17 @@ private:
      */
     bool onProgressDelete(GdkEventAny *event);
 
-private:
     ExportProgressDialog *prog_dlg = nullptr;
     bool interrupted;
 
     // Gtk Signals
-    sigc::connection filenameConn;
-    sigc::connection exportConn;
-    sigc::connection browseConn;
-    sigc::connection selectionModifiedConn;
-    sigc::connection selectionChangedConn;
+    auto_connection filename_conn;
+    auto_connection export_conn;
+    auto_connection browse_conn;
+    auto_connection refresh_conn;
+    auto_connection refresh_items_conn;
     // SVG Signals
-    sigc::connection _pages_changed_connection;
+    auto_connection _pages_changed_connection;
 
     std::unique_ptr<Inkscape::UI::Widget::ColorPicker> _bgnd_color_picker;
 };

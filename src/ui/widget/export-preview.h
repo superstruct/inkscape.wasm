@@ -7,75 +7,69 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#ifndef SP_EXPORT_PREVIEW_H
-#define SP_EXPORT_PREVIEW_H
+#ifndef INKSCAPE_UI_WIDGET_EXPORT_PREVIEW_H
+#define INKSCAPE_UI_WIDGET_EXPORT_PREVIEW_H
 
+#include <cstdint>
+#include <2geom/rect.h>
 #include <gtkmm.h>
+#include "display/drawing.h"
+#include "async/channel.h"
 
-#include "desktop.h"
-#include "document.h"
-
+class SPDocument;
 class SPObject;
 class SPItem;
 
-namespace Glib {
-class Timer;
-}
-
 namespace Inkscape {
 class Drawing;
+
 namespace UI {
 namespace Dialog {
 
-class ExportPreview : public Gtk::Image
+class ExportPreview final : public Gtk::Image
 {
 public:
-    ExportPreview() {};
+    ExportPreview() = default;
+    ExportPreview(BaseObjectType *cobj, Glib::RefPtr<Gtk::Builder> const &) : Gtk::Image(cobj) {}
     ~ExportPreview() override;
 
-    ExportPreview(BaseObjectType* cobject, const Glib::RefPtr<Gtk::Builder>& refGlade):Gtk::Image(cobject){};
-private:
-    int size = 128; // size of preview image
-    bool isLastHide = false;
-    SPDocument *_document = nullptr;
-    SPItem *_item = nullptr;
-    Geom::OptRect _dbox;
-
-    Drawing *drawing = nullptr;
-    unsigned int visionkey = 0;
-    Glib::Timer *timer = nullptr;
-    Glib::Timer *renderTimer = nullptr;
-    bool pending = false;
-    gdouble minDelay = 0.1;
-    guint32 _bg_color = 0;
-
-    std::vector<SPItem *> _hidden_excluded;
-    bool _hidden_requested = false;
-public:
     void setDocument(SPDocument *document);
-    void refreshHide(const std::vector<SPItem *> &list = {});
+    void refreshHide(std::vector<SPItem*> &&list = {});
     void setItem(SPItem *item);
     void setDbox(double x0, double x1, double y0, double y1);
     void queueRefresh();
     void resetPixels();
+    void setSize(int newSize);
+    void setBackgroundColor(uint32_t bg_color);
 
-    void setSize(int newSize)
-    {
-        size = newSize;
-        resetPixels();
-    }
-
-    void set_background_color(guint32 bg_color);
 private:
-    void refreshPreview();
+    int size = 128; // size of preview image
+    bool isLastHide = false;
+    sigc::connection refresh_conn;
+    bool _hidden_requested = false;
+
+    SPDocument *_document = nullptr;
+    SPItem *_item = nullptr;
+    Geom::OptRect _dbox;
+
+    std::shared_ptr<Drawing> drawing; // drawing implies _document
+    int delay_msecs = 100;
+    uint32_t _bg_color = 0;
+    unsigned visionkey = 0;
+
+    std::vector<SPItem*> _hidden_excluded;
+
+    Async::Channel::Dest dest;
+
     void renderPreview();
-    bool refreshCB();
-    void performHide(const std::vector<SPItem *> *list);
+    void performHide();
 };
+
 } // namespace Dialog
 } // namespace UI
 } // namespace Inkscape
-#endif
+
+#endif // INKSCAPE_UI_WIDGET_EXPORT_PREVIEW_H
 
 /*
   Local Variables:

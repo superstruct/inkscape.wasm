@@ -44,22 +44,21 @@ SwatchesPanel::SwatchesPanel(char const *prefsPath)
     pack_start(*_palette);
     update_palettes();
 
-    if (_prefs_path == "/dialogs/swatches") {
-        _palette->set_compact(false);
-    } else {
-        _palette->set_compact(true);
-    }
+    bool embedded = _prefs_path != "/dialogs/swatches";
+    _palette->set_compact(embedded);
 
-    auto name = Preferences::get()->getString(_prefs_path + "/palette");
-    index = name_to_index(name);
+    Inkscape::Preferences* prefs = Inkscape::Preferences::get();
+
+    index = name_to_index(prefs->getString(_prefs_path + "/palette"));
 
     // restore palette settings
-    Inkscape::Preferences* prefs = Inkscape::Preferences::get();
     _palette->set_tile_size(prefs->getInt(_prefs_path + "/tile_size", 16));
     _palette->set_aspect(prefs->getDoubleLimited(_prefs_path + "/tile_aspect", 0.0, -2, 2));
     _palette->set_tile_border(prefs->getInt(_prefs_path + "/tile_border", 1));
     _palette->set_rows(prefs->getInt(_prefs_path + "/rows", 1));
     _palette->enable_stretch(prefs->getBool(_prefs_path + "/tile_stretch", false));
+    _palette->set_large_pinned_panel(embedded && prefs->getBool(_prefs_path + "/enlarge_pinned", true));
+    _palette->enable_labels(!embedded && prefs->getBool(_prefs_path + "/show_labels", true));
 
     // save settings when they change
     _palette->get_settings_changed_signal().connect([=] {
@@ -68,6 +67,8 @@ SwatchesPanel::SwatchesPanel(char const *prefsPath)
         prefs->setInt(_prefs_path + "/tile_border", _palette->get_tile_border());
         prefs->setInt(_prefs_path + "/rows", _palette->get_rows());
         prefs->setBool(_prefs_path + "/tile_stretch", _palette->is_stretch_enabled());
+        prefs->setBool(_prefs_path + "/enlarge_pinned", _palette->is_pinned_panel_large());
+        prefs->setBool(_prefs_path + "/show_labels", !embedded && _palette->are_labels_enabled());
     });
 
     // Respond to requests from the palette widget to change palettes.
@@ -76,12 +77,12 @@ SwatchesPanel::SwatchesPanel(char const *prefsPath)
         set_index(name_to_index(name));
     });
 
-    rebuild();
-}
+    // Watch for pinned palette options.
+    _pinned_observer = prefs->createObserver(_prefs_path + "/pinned/", [this]() {
+        rebuild();
+    });
 
-SwatchesPanel &SwatchesPanel::getInstance()
-{
-    return *new SwatchesPanel();
+    rebuild();
 }
 
 SwatchesPanel::~SwatchesPanel()
@@ -290,7 +291,7 @@ void SwatchesPanel::update_fillstroke_indicators()
         } else if (attr->isColor()) {
             return spcolor_to_rgb(attr->value.color);
         } else if (attr->isPaintserver()) {
-            if (auto grad = dynamic_cast<SPGradient*>(fill ? style.getFillPaintServer() : style.getStrokePaintServer())) {
+            if (auto grad = cast<SPGradient>(fill ? style.getFillPaintServer() : style.getStrokePaintServer())) {
                 if (grad->isSwatch()) {
                     return grad;
                 } else if (grad->ref) {
@@ -383,7 +384,7 @@ void SwatchesPanel::update_palettes()
  */
 void SwatchesPanel::rebuild()
 {
-    std::vector<Widget*> palette;
+    std::vector<ColorItem*> palette;
 
     // The pointers in widgetmap are to widgets owned by the ColorPalette. It is assumed it will not
     // delete them unless we ask, via the call to set_colors() later in this function.
@@ -393,6 +394,7 @@ void SwatchesPanel::rebuild()
 
     // Add the "remove-color" color.
     auto w = Gtk::make_managed<ColorItem>(PaintDef(), this);
+    w->set_pinned_pref(_prefs_path);
     palette.emplace_back(w);
     widgetmap.emplace(std::monostate{}, w);
 
@@ -401,6 +403,7 @@ void SwatchesPanel::rebuild()
         palette.reserve(palette.size() + pal.colors.size());
         for (auto &c : pal.colors) {
             auto w = Gtk::make_managed<ColorItem>(PaintDef(c.rgb, c.name), this);
+            w->set_pinned_pref(_prefs_path);
             palette.emplace_back(w);
             widgetmap.emplace(c.rgb, w);
         }
@@ -412,6 +415,10 @@ void SwatchesPanel::rebuild()
                 auto w = Gtk::make_managed<ColorItem>(grad, this);
                 palette.emplace_back(w);
                 widgetmap.emplace(grad, w);
+                // Rebuild if the gradient gets pinned or unpinned
+                w->signal_pinned().connect([=]() {
+                    rebuild();
+                });
             }
         }
     }

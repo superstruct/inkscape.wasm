@@ -15,11 +15,10 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#define noSP_SS_VERBOSE
-
 #include <cstring>
 #include <glibmm/fileutils.h>
 
+#include "libnrtype/font-factory.h"
 #include "path-prefix.h"
 
 #include <xml/repr.h>
@@ -27,12 +26,59 @@
 
 #include "io/sys.h"
 #include "io/resource.h"
+#include "pattern-manipulation.h"
 #include "stock-items.h"
-
+#include "manipulation/copy-resource.h"
 #include "object/sp-gradient.h"
 #include "object/sp-pattern.h"
 #include "object/sp-marker.h"
 #include "object/sp-defs.h"
+#include "util/statics.h"
+
+// Stock objects kept in documents with controlled life time
+struct Documents {
+    static Documents& get();
+    std::vector<std::shared_ptr<SPDocument>> documents;
+};
+
+Documents& Documents::get() {
+    // make sure font factory is initialized first, that way Documents will be destructed before it
+    FontFactory::get();
+
+    static auto factory = Inkscape::Util::Static<Documents>();
+    return factory.get();
+}
+
+std::vector<std::shared_ptr<SPDocument>> sp_get_paint_documents(const std::function<bool (SPDocument*)>& filter) {
+    auto& storage = Documents::get();
+
+    if (storage.documents.empty()) {
+        using namespace Inkscape::IO::Resource;
+        auto files = get_filenames(SYSTEM, PAINT, {".svg"});
+        auto share = get_filenames(SHARED, PAINT, {".svg"});
+        auto user  = get_filenames(USER,   PAINT, {".svg"});
+        files.insert(files.end(), user.begin(), user.end());
+        files.insert(files.end(), share.begin(), share.end());
+        for (auto&& file : files) {
+            if (Glib::file_test(file, Glib::FILE_TEST_IS_REGULAR)) {
+                std::shared_ptr<SPDocument> doc(SPDocument::createNewDoc(file.c_str(), false));
+                if (doc) {
+                    storage.documents.push_back(std::move(doc));
+                }
+                else {
+                    g_warning("File %s not loaded.", file.c_str());
+                }
+            }
+        }
+    }
+
+    std::vector<std::shared_ptr<SPDocument>> out;
+    std::copy_if(storage.documents.begin(), storage.documents.end(), std::back_inserter(out), [=](const std::shared_ptr<SPDocument>& doc) {
+        return filter(doc.get());
+    });
+
+    return out;
+}
 
 static SPDocument *load_paint_doc(char const *basename,
                                   Inkscape::IO::Resource::Type type = Inkscape::IO::Resource::PAINT)
@@ -69,7 +115,7 @@ static SPObject * sp_marker_load_from_svg(gchar const *name, SPDocument *current
     if (doc) {
         /* Get the marker we want */
         SPObject *object = doc->getObjectById(name);
-        if (object && SP_IS_MARKER(object)) {
+        if (object && is<SPMarker>(object)) {
             SPDefs *defs = current_doc->getDefs();
             Inkscape::XML::Document *xml_doc = current_doc->getReprDoc();
             Inkscape::XML::Node *mark_repr = object->getRepr()->duplicate(xml_doc);
@@ -83,26 +129,14 @@ static SPObject * sp_marker_load_from_svg(gchar const *name, SPDocument *current
 }
 
 
-static SPObject *
-sp_pattern_load_from_svg(gchar const *name, SPDocument *current_doc)
-{
-    if (!current_doc) {
+static SPObject* sp_pattern_load_from_svg(gchar const *name, SPDocument *current_doc, SPDocument* source_doc) {
+    if (!current_doc || !source_doc) {
         return nullptr;
     }
-    /* Try to load from document */
-    static SPDocument *doc = load_paint_doc("patterns.svg");
-
-    if (doc) {
-        /* Get the pattern we want */
-        SPObject *object = doc->getObjectById(name);
-        if (object && SP_IS_PATTERN(object)) {
-            SPDefs *defs = current_doc->getDefs();
-            Inkscape::XML::Document *xml_doc = current_doc->getReprDoc();
-            Inkscape::XML::Node *pat_repr = object->getRepr()->duplicate(xml_doc);
-            defs->getRepr()->addChild(pat_repr, nullptr);
-            Inkscape::GC::release(pat_repr);
-            return object;
-        }
+    // Try to load from document
+    // Get the pattern we want
+    if (auto pattern = cast<SPPattern>(source_doc->getObjectById(name))) {
+        return sp_copy_resource(pattern, current_doc);
     }
     return nullptr;
 }
@@ -120,7 +154,7 @@ sp_gradient_load_from_svg(gchar const *name, SPDocument *current_doc)
     if (doc) {
         /* Get the gradient we want */
         SPObject *object = doc->getObjectById(name);
-        if (object && SP_IS_GRADIENT(object)) {
+        if (object && is<SPGradient>(object)) {
             SPDefs *defs = current_doc->getDefs();
             Inkscape::XML::Document *xml_doc = current_doc->getReprDoc();
             Inkscape::XML::Node *pat_repr = object->getRepr()->duplicate(xml_doc);
@@ -136,7 +170,7 @@ sp_gradient_load_from_svg(gchar const *name, SPDocument *current_doc)
 // if necessary it will import the object. Copes with name clashes through use of the inkscape:stockid property
 // This should be set to be the same as the id in the library file.
 
-SPObject *get_stock_item(gchar const *urn, gboolean stock)
+SPObject *get_stock_item(gchar const *urn, bool stock, SPDocument* stock_doc)
 {
     g_assert(urn != nullptr);
 
@@ -170,7 +204,7 @@ SPObject *get_stock_item(gchar const *urn, gboolean stock)
             {
                 if (child.getRepr()->attribute("inkscape:stockid") &&
                     !strcmp(name_p, child.getRepr()->attribute("inkscape:stockid")) &&
-                    SP_IS_MARKER(&child))
+                    is<SPMarker>(&child))
                 {
                     object = &child;
                 }
@@ -181,7 +215,7 @@ SPObject *get_stock_item(gchar const *urn, gboolean stock)
             {
                 if (child.getRepr()->attribute("inkscape:stockid") &&
                     !strcmp(name_p, child.getRepr()->attribute("inkscape:stockid")) &&
-                    SP_IS_PATTERN(&child))
+                    is<SPPattern>(&child))
                 {
                     object = &child;
                 }
@@ -192,7 +226,7 @@ SPObject *get_stock_item(gchar const *urn, gboolean stock)
             {
                 if (child.getRepr()->attribute("inkscape:stockid") &&
                     !strcmp(name_p, child.getRepr()->attribute("inkscape:stockid")) &&
-                    SP_IS_GRADIENT(&child))
+                    is<SPGradient>(&child))
                 {
                     object = &child;
                 }
@@ -205,7 +239,10 @@ SPObject *get_stock_item(gchar const *urn, gboolean stock)
                 object = sp_marker_load_from_svg(name_p, doc);
             }
             else if (!strcmp(base, "pattern"))  {
-                object = sp_pattern_load_from_svg(name_p, doc);
+                object = sp_pattern_load_from_svg(name_p, doc, stock_doc);
+                if (object) {
+                    object->getRepr()->setAttribute("inkscape:collect", "always");
+                }
             }
             else if (!strcmp(base, "gradient"))  {
                 object = sp_gradient_load_from_svg(name_p, doc);

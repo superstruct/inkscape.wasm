@@ -43,6 +43,16 @@ std::string inkscape_version() {
 }
 
 /**
+ * Return Inkscape repository revision string
+ *
+ * @return code revision string
+ */
+std::string inkscape_revision()
+{
+    return std::string("revision_" + std::string(Inkscape::revision_string));
+}
+
+/**
  * Return OS version string
  *
  * Returns the OS version string including OS name.
@@ -101,6 +111,16 @@ std::string debug_info() {
     ss << "    OS version:       " << os_version();
 
     return ss.str();
+}
+
+/**
+ * Return build year as 4 digit
+ *
+ * @return Inkscape build year
+ */
+unsigned short int inkscape_build_year()
+{
+    return Inkscape::build_year;
 }
 
 } // namespace Inkscape

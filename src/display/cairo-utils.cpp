@@ -11,30 +11,29 @@
 
 #include "display/cairo-utils.h"
 
-#include <stdexcept>
-
-#include <glib/gstdio.h>
-#include <glibmm/fileutils.h>
-#include <gdk-pixbuf/gdk-pixbuf.h>
-
-#include <2geom/pathvector.h>
-#include <2geom/curves.h>
 #include <2geom/affine.h>
-#include <2geom/point.h>
+#include <2geom/curves.h>
+#include <2geom/path-sink.h>
 #include <2geom/path.h>
-#include <2geom/transforms.h>
+#include <2geom/pathvector.h>
+#include <2geom/point.h>
 #include <2geom/sbasis-to-bezier.h>
-
+#include <2geom/transforms.h>
+#include <atomic>
 #include <boost/algorithm/string.hpp>
 #include <boost/operators.hpp>
 #include <boost/optional/optional.hpp>
+#include <gdk-pixbuf/gdk-pixbuf.h>
+#include <glib/gstdio.h>
+#include <glibmm/fileutils.h>
+#include <stdexcept>
 
-#include "color.h"
 #include "cairo-templates.h"
+#include "color.h"
 #include "document.h"
+#include "helper/pixbuf-ops.h"
 #include "preferences.h"
 #include "util/units.h"
-#include "helper/pixbuf-ops.h"
 
 #if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 17, 6)
 #define CAIRO_HAS_HAIRLINE
@@ -45,7 +44,7 @@
  * Only the address of the structure is used, it is never initialized. See:
  * http://www.cairographics.org/manual/cairo-Types.html#cairo-user-data-key-t
  */
-cairo_user_data_key_t ink_color_interpolation_key;
+static cairo_user_data_key_t ink_color_interpolation_key;
 
 namespace Inkscape {
 
@@ -119,12 +118,10 @@ Pixbuf::Pixbuf(Inkscape::Pixbuf const &other)
 
 Pixbuf::~Pixbuf()
 {
-    if (_cairo_store) {
-        g_object_unref(_pixbuf);
-    } else {
+    if (!_cairo_store) {
         cairo_surface_destroy(_surface);
-        g_object_unref(_pixbuf);
     }
+    g_object_unref(_pixbuf);
 }
 
 #if !GDK_PIXBUF_CHECK_VERSION(2, 41, 0)
@@ -150,6 +147,28 @@ static bool _workaround_issue_70__gdk_pixbuf_loader_write( //
 }
 #define gdk_pixbuf_loader_write _workaround_issue_70__gdk_pixbuf_loader_write
 #endif
+
+/**
+ * Create a new Pixbuf with the image cropped to the given area.
+ */
+Pixbuf *Pixbuf::cropTo(const Geom::IntRect &area) const
+{
+    GdkPixbuf *copy = nullptr;
+    auto source = _pixbuf;
+    if (_pixel_format == PF_CAIRO) {
+        // This copies twice, but can be run on const, which is useful.
+        copy = gdk_pixbuf_copy(_pixbuf);
+        ensure_pixbuf(copy);
+        source = copy;
+    }
+    auto cropped = gdk_pixbuf_new_subpixbuf(source,
+        area.left(), area.top(), area.width(), area.height());
+    if (copy) {
+        // Clean up our pixbuf copy
+        g_object_unref(copy);
+    }
+    return new Pixbuf(cropped);
+}
 
 Pixbuf *Pixbuf::create_from_data_uri(gchar const *uri_data, double svgdpi)
 {
@@ -225,13 +244,20 @@ Pixbuf *Pixbuf::create_from_data_uri(gchar const *uri_data, double svgdpi)
             GdkPixbuf *buf = gdk_pixbuf_loader_get_pixbuf(loader);
             if (buf) {
                 g_object_ref(buf);
+                bool has_ori = Pixbuf::get_embedded_orientation(buf) != Geom::identity();
                 buf = Pixbuf::apply_embedded_orientation(buf);
                 pixbuf = new Pixbuf(buf);
 
-                GdkPixbufFormat *fmt = gdk_pixbuf_loader_get_format(loader);
-                gchar *fmt_name = gdk_pixbuf_format_get_name(fmt);
-                pixbuf->_setMimeData(decoded, decoded_len, fmt_name);
-                g_free(fmt_name);
+                if (!has_ori) {
+                    // We DO NOT want to store the original data if it contains orientation
+                    // data since many exports that will use the surface do not handle it.
+                    // TODO: Preserve the original meta data from the file by stripping out
+                    // orientation but keeping all other aspects of the raster.
+                    GdkPixbufFormat *fmt = gdk_pixbuf_loader_get_format(loader);
+                    gchar *fmt_name = gdk_pixbuf_format_get_name(fmt);
+                    pixbuf->_setMimeData(decoded, decoded_len, fmt_name);
+                    g_free(fmt_name);
+                }
             } else {
                 g_free(decoded);
             }
@@ -333,6 +359,36 @@ GdkPixbuf *Pixbuf::apply_embedded_orientation(GdkPixbuf *buf)
     return buf;
 }
 
+/**
+ * Gets any available orientation data and returns it as an affine.
+ */
+Geom::Affine Pixbuf::get_embedded_orientation(GdkPixbuf *buf)
+{
+    // See gdk_pixbuf_apply_embedded_orientation in gdk-pixbuf
+    if (auto opt_str = gdk_pixbuf_get_option(buf, "orientation")) {
+        switch ((int)g_ascii_strtoll(opt_str, NULL, 10)) {
+            case 2: // Flip Horz
+                return Geom::Scale(-1, 1);
+            case 3: // +180 Rotate
+                return Geom::Scale(-1, -1);
+            case 4: // Flip Vert
+                return Geom::Scale(1, -1);
+            case 5: // +90 Rotate & Flip Horz
+                return Geom::Rotate(90) * Geom::Scale(-1, 1);
+            case 6: // +90 Rotate
+                return Geom::Rotate(90);
+            case 7: // +90 Rotate * Flip Vert
+                return Geom::Rotate(90) * Geom::Scale(1, -1);
+            case 8: // -90 Rotate
+                return Geom::Rotate(-90);
+            default:
+                break;
+
+        }
+    }
+    return Geom::identity();
+}
+
 Pixbuf *Pixbuf::create_from_buffer(std::string const &buffer, double svgdpi, std::string const &fn)
 {
 #if GLIB_CHECK_VERSION(2,67,3)
@@ -345,6 +401,7 @@ Pixbuf *Pixbuf::create_from_buffer(std::string const &buffer, double svgdpi, std
 
 Pixbuf *Pixbuf::create_from_buffer(gchar *&&data, gsize len, double svgdpi, std::string const &fn)
 {
+    bool has_ori = false;
     Pixbuf *pb = nullptr;
     GError *error = nullptr;
     {
@@ -356,8 +413,7 @@ Pixbuf *Pixbuf::create_from_buffer(gchar *&&data, gsize len, double svgdpi, std:
         if(idx != std::string::npos)
         {
             if (boost::iequals(fn.substr(idx+1).c_str(), "svg")) {
-
-                std::unique_ptr<SPDocument> svgDoc(SPDocument::createNewDocFromMem(data, len, true));
+                std::unique_ptr<SPDocument> svgDoc(SPDocument::createNewDocFromMem(data, len, true, fn.c_str()));
 
                 // Check the document loaded properly
                 if (!svgDoc || !svgDoc->getRoot()) {
@@ -418,6 +474,7 @@ Pixbuf *Pixbuf::create_from_buffer(gchar *&&data, gsize len, double svgdpi, std:
             if (buf) {
                 // gdk_pixbuf_loader_get_pixbuf returns a borrowed reference
                 g_object_ref(buf);
+                has_ori = Pixbuf::get_embedded_orientation(buf) != Geom::identity();
                 buf = Pixbuf::apply_embedded_orientation(buf);
                 pb = new Pixbuf(buf);
             }
@@ -425,14 +482,16 @@ Pixbuf *Pixbuf::create_from_buffer(gchar *&&data, gsize len, double svgdpi, std:
 
         if (pb) {
             pb->_path = fn;
-            if (!is_svg) {
+            if (is_svg) {
+                pb->_setMimeData((guchar *) data, len, "svg");
+            } else if(!has_ori) {
+                // We DO NOT want to store the original data if it contains orientation
+                // data since many exports that will use the surface do not handle it.
                 GdkPixbufFormat *fmt = gdk_pixbuf_loader_get_format(loader);
                 gchar *fmt_name = gdk_pixbuf_format_get_name(fmt);
                 pb->_setMimeData((guchar *) data, len, fmt_name);
                 g_free(fmt_name);
                 g_object_unref(loader);
-            } else {
-                pb->_setMimeData((guchar *) data, len, "svg");
             }
         } else {
             std::cerr << "Pixbuf::create_from_file: failed to load contents: " << fn << std::endl;
@@ -579,39 +638,48 @@ void Pixbuf::_setMimeData(guchar *data, gsize len, Glib::ustring const &format)
     }
 }
 
+/**
+ * Convert the internal pixel format between CAIRO and GDK formats.
+ */
 void Pixbuf::ensurePixelFormat(PixelFormat fmt)
 {
-    if (_pixel_format == PF_GDK) {
-        if (fmt == PF_GDK) {
-            return;
-        }
-        if (fmt == PF_CAIRO) {
-            convert_pixels_pixbuf_to_argb32(
-                gdk_pixbuf_get_pixels(_pixbuf),
-                gdk_pixbuf_get_width(_pixbuf),
-                gdk_pixbuf_get_height(_pixbuf),
-                gdk_pixbuf_get_rowstride(_pixbuf));
-            _pixel_format = fmt;
-            return;
-        }
+    if (fmt == PF_CAIRO && _pixel_format == PF_GDK) {
+        ensure_argb32(_pixbuf);
+        _pixel_format = fmt;
+    } else if (fmt == PF_GDK && _pixel_format == PF_CAIRO) {
+        ensure_pixbuf(_pixbuf);
+        _pixel_format = fmt;
+    } else if (fmt != _pixel_format) {
         g_assert_not_reached();
     }
-    if (_pixel_format == PF_CAIRO) {
-        if (fmt == PF_GDK) {
-            convert_pixels_argb32_to_pixbuf(
-                gdk_pixbuf_get_pixels(_pixbuf),
-                gdk_pixbuf_get_width(_pixbuf),
-                gdk_pixbuf_get_height(_pixbuf),
-                gdk_pixbuf_get_rowstride(_pixbuf));
-            _pixel_format = fmt;
-            return;
-        }
-        if (fmt == PF_CAIRO) {
-            return;
-        }
-        g_assert_not_reached();
-    }
-    g_assert_not_reached();
+}
+
+/**
+ * Converts GdkPixbuf's data to premultiplied ARGB.
+ * This function will convert a GdkPixbuf in place into Cairo's native pixel format.
+ * Note that this is a hack intended to save memory. When the pixbuf is in Cairo's format,
+ * using it with GTK will result in corrupted drawings.
+ */
+void Pixbuf::ensure_argb32(GdkPixbuf *pb)
+{
+    convert_pixels_pixbuf_to_argb32(
+        gdk_pixbuf_get_pixels(pb),
+        gdk_pixbuf_get_width(pb),
+        gdk_pixbuf_get_height(pb),
+        gdk_pixbuf_get_rowstride(pb));
+}
+
+/**
+ * Converts GdkPixbuf's data back to its native format.
+ * Once this is done, the pixbuf can be used with GTK again.
+ */
+void Pixbuf::ensure_pixbuf(GdkPixbuf *pb)
+{
+    convert_pixels_argb32_to_pixbuf(
+        gdk_pixbuf_get_pixels(pb),
+        gdk_pixbuf_get_width(pb),
+        gdk_pixbuf_get_height(pb),
+        gdk_pixbuf_get_rowstride(pb));
 }
 
 } // namespace Inkscape
@@ -838,6 +906,71 @@ feed_pathvector_to_cairo (cairo_t *ct, Geom::PathVector const &pathv)
     }
 }
 
+/*
+ * Pulls out the last cairo path context and reconstitutes it
+ * into a local geom path vector for inkscape use.
+ *
+ * @param ct - The cairo context
+ *
+ * @returns an optioal Geom::PathVector object
+ */
+std::optional<Geom::PathVector> extract_pathvector_from_cairo(cairo_t *ct)
+{
+    cairo_path_t *path = cairo_copy_path(ct);
+    if (!path)
+        return std::nullopt;
+
+    Geom::PathBuilder res;
+    auto end = &path->data[path->num_data];
+    for (auto p = &path->data[0]; p < end; p += p->header.length) {
+        switch (p->header.type) {
+            case CAIRO_PATH_MOVE_TO:
+                if (p->header.length != 2)
+                    return std::nullopt;
+                res.moveTo(Geom::Point(p[1].point.x, p[1].point.y));
+                break;
+
+            case CAIRO_PATH_LINE_TO:
+                if (p->header.length != 2)
+                    return std::nullopt;
+                res.lineTo(Geom::Point(p[1].point.x, p[1].point.y));
+                break;
+
+            case CAIRO_PATH_CURVE_TO:
+                if (p->header.length != 4)
+                    return std::nullopt;
+                res.curveTo(Geom::Point(p[1].point.x, p[1].point.y), Geom::Point(p[2].point.x, p[2].point.y),
+                            Geom::Point(p[3].point.x, p[3].point.y));
+                break;
+
+            case CAIRO_PATH_CLOSE_PATH:
+                if (p->header.length != 1)
+                    return std::nullopt;
+                res.closePath();
+                break;
+            default:
+                return std::nullopt;
+        }
+    }
+
+    res.flush();
+    return res.peek();
+finish:
+    cairo_path_destroy(path);
+}
+
+static std::atomic<int> num_filter_threads = 4;
+
+int get_num_filter_threads()
+{
+    return num_filter_threads.load(std::memory_order_relaxed);
+}
+
+void set_num_filter_threads(int n)
+{
+    num_filter_threads.store(n, std::memory_order_relaxed);
+}
+
 SPColorInterpolation
 get_cairo_surface_ci(cairo_surface_t *surface) {
     void* data = cairo_surface_get_user_data( surface, &ink_color_interpolation_key );
@@ -933,6 +1066,13 @@ ink_cairo_set_hairline(cairo_t *ct)
     double x = 1.0, y = 0.0;
     cairo_device_to_user_distance(ct, &x, &y);
     cairo_set_line_width(ct, std::hypot(x, y));
+#endif
+}
+
+void ink_cairo_set_dither(cairo_surface_t *surface, bool enabled)
+{
+#ifdef CAIRO_HAS_DITHER
+    cairo_image_surface_set_dither(surface, enabled ? CAIRO_DITHER_BEST : CAIRO_DITHER_NONE);
 #endif
 }
 
@@ -1713,50 +1853,6 @@ convert_pixels_argb32_to_pixbuf(guchar *data, int w, int h, int stride, guint32 
             ++px;
         }
     }
-}
-
-/**
- * Converts GdkPixbuf's data to premultiplied ARGB.
- * This function will convert a GdkPixbuf in place into Cairo's native pixel format.
- * Note that this is a hack intended to save memory. When the pixbuf is in Cairo's format,
- * using it with GTK will result in corrupted drawings.
- */
-void
-ink_pixbuf_ensure_argb32(GdkPixbuf *pb)
-{
-    gchar *pixel_format = reinterpret_cast<gchar*>(g_object_get_data(G_OBJECT(pb), "pixel_format"));
-    if (pixel_format != nullptr && strcmp(pixel_format, "argb32") == 0) {
-        // nothing to do
-        return;
-    }
-
-    convert_pixels_pixbuf_to_argb32(
-        gdk_pixbuf_get_pixels(pb),
-        gdk_pixbuf_get_width(pb),
-        gdk_pixbuf_get_height(pb),
-        gdk_pixbuf_get_rowstride(pb));
-    g_object_set_data_full(G_OBJECT(pb), "pixel_format", g_strdup("argb32"), g_free);
-}
-
-/**
- * Converts GdkPixbuf's data back to its native format.
- * Once this is done, the pixbuf can be used with GTK again.
- */
-void
-ink_pixbuf_ensure_normal(GdkPixbuf *pb)
-{
-    gchar *pixel_format = reinterpret_cast<gchar*>(g_object_get_data(G_OBJECT(pb), "pixel_format"));
-    if (pixel_format == nullptr || strcmp(pixel_format, "pixbuf") == 0) {
-        // nothing to do
-        return;
-    }
-
-    convert_pixels_argb32_to_pixbuf(
-        gdk_pixbuf_get_pixels(pb),
-        gdk_pixbuf_get_width(pb),
-        gdk_pixbuf_get_height(pb),
-        gdk_pixbuf_get_rowstride(pb));
-    g_object_set_data_full(G_OBJECT(pb), "pixel_format", g_strdup("pixbuf"), g_free);
 }
 
 guint32 argb32_from_rgba(guint32 in)

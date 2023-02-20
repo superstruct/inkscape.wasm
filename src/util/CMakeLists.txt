@@ -3,9 +3,13 @@
 set(util_SRC
 	action-accel.cpp
 	expression-evaluator.cpp
+	funclog.cpp
+	pool.cpp
 	share.cpp
+    object-renderer.cpp
 	paper.cpp
 	preview.cpp
+	statics.cpp
 	units.cpp
 	ziptool.cpp
 
@@ -14,19 +18,28 @@ set(util_SRC
 	# Headers
 	action-accel.h
 	cached_map.h
+	cast.h
 	const_char_ptr.h
 	enums.h
 	expression-evaluator.h
 	fixed_point.h
 	format.h
+	format_size.h
 	forward-pointer-iterator.h
+	funclog.h
 	longest-common-suffix.h
+    object-renderer.h
+	optstr.h
 	pages-skeleton.h
 	paper.h
+	parse-int-range.h
+	pool.h
 	preview.h
 	reference.h
+	scope_exit.h
 	share.h
 	signal-blocker.h
+	statics.h
 	trim.h
 	units.h
 	ziptool.h

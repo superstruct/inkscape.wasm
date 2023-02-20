@@ -52,7 +52,6 @@ enum PathChange {
 };
 
 } // anonymous namespace
-const double HANDLE_CUBIC_GAP = 0.001;
 const double NO_POWER = 0.0;
 const double DEFAULT_START_POWER = 1.0/3.0;
 
@@ -115,8 +114,8 @@ PathManipulator::PathManipulator(MultiPathManipulator &mpm, SPObject *path,
     , _edit_transform(et)
     , _lpe_key(std::move(lpe_key))
 {
-    LivePathEffectObject *lpeobj = dynamic_cast<LivePathEffectObject *>(_path);
-    SPPath *pathshadow = dynamic_cast<SPPath *>(_path);
+    auto lpeobj = cast<LivePathEffectObject>(_path);
+    auto pathshadow = cast<SPPath>(_path);
     if (!lpeobj) {
         _i2d_transform = pathshadow->i2dt_affine();
     } else {
@@ -127,7 +126,7 @@ PathManipulator::PathManipulator(MultiPathManipulator &mpm, SPObject *path,
 
     _getGeometry();
 
-    _outline = new Inkscape::CanvasItemBpath(_multi_path_manipulator._path_data.outline_group);
+    _outline = make_canvasitem<Inkscape::CanvasItemBpath>(_multi_path_manipulator._path_data.outline_group);
     _outline->hide();
     _outline->set_stroke(outline_color);
     _outline->set_fill(0x0, SP_WIND_RULE_NONZERO);
@@ -139,16 +138,16 @@ PathManipulator::PathManipulator(MultiPathManipulator &mpm, SPObject *path,
     _desktop->signal_zoom_changed.connect(
         sigc::hide( sigc::mem_fun(*this, &PathManipulator::_updateOutlineOnZoomChange)));
 
-    _createControlPointsFromGeometry();
     //Define if the path is BSpline on construction
     _recalculateIsBSpline();
+    _createControlPointsFromGeometry();
 }
 
 PathManipulator::~PathManipulator()
 {
     delete _dragpoint;
     delete _observer;
-    delete _outline;
+    _outline.reset();
     clear();
 }
 
@@ -402,7 +401,7 @@ void PathManipulator::duplicateNodes()
 void PathManipulator::copySelectedPath(Geom::PathBuilder *builder)
 {
     // Ignore LivePathEffect paths
-    if (!_path || dynamic_cast<LivePathEffectObject *>(_path))
+    if (!_path || cast<LivePathEffectObject>(_path))
         return;
     // Rebuild the selected parts of each subpath
     for (auto &subpath : _subpaths) {
@@ -1069,7 +1068,6 @@ NodeList::iterator PathManipulator::subdivideSegment(NodeList::iterator first, d
                 line_inside_nodes.lineto(second->position());
                 sbasis_inside_nodes = line_inside_nodes.first_segment()->toSBasis();
                 Geom::Point next = sbasis_inside_nodes.valueAt(DEFAULT_START_POWER);
-                next = Geom::Point(next[Geom::X] + HANDLE_CUBIC_GAP,next[Geom::Y] + HANDLE_CUBIC_GAP);
                 line_inside_nodes.reset();
                 n->front()->setPosition(next);
             }else{
@@ -1080,7 +1078,6 @@ NodeList::iterator PathManipulator::subdivideSegment(NodeList::iterator first, d
                 line_inside_nodes.lineto(first->position());
                 sbasis_inside_nodes = line_inside_nodes.first_segment()->toSBasis();
                 Geom::Point previous = sbasis_inside_nodes.valueAt(DEFAULT_START_POWER);
-                previous = Geom::Point(previous[Geom::X] + HANDLE_CUBIC_GAP,previous[Geom::Y] + HANDLE_CUBIC_GAP);
                 n->back()->setPosition(previous);
             }else{
                 n->back()->setPosition(seg1[2]);
@@ -1166,7 +1163,7 @@ void PathManipulator::_externalChange(unsigned type)
         _updateOutline();
         } break;
     case PATH_CHANGE_TRANSFORM: {
-        SPPath *path = dynamic_cast<SPPath *>(_path);
+        auto path = cast<SPPath>(_path);
         if (path) {
             Geom::Affine i2d_change = _d2i_transform;
             _i2d_transform = path->i2dt_affine();
@@ -1191,7 +1188,12 @@ void PathManipulator::_createControlPointsFromGeometry()
 
     // sanitize pathvector and store it in SPCurve,
     // so that _updateDragPoint doesn't crash on paths with naked movetos
-    Geom::PathVector pathv = pathv_to_linear_and_cubic_beziers(_spcurve.get_pathvector());
+    Geom::PathVector pathv;
+    if (_is_bspline) {
+        pathv = pathv_to_cubicbezier(_spcurve.get_pathvector(), false);
+    } else {
+        pathv = pathv_to_linear_and_cubic_beziers(_spcurve.get_pathvector());
+    }
     for (Geom::PathVector::iterator i = pathv.begin(); i != pathv.end(); ) {
         // NOTE: this utilizes the fact that Geom::PathVector is an std::vector.
         // When we erase an element, the next one slides into position,
@@ -1283,7 +1285,7 @@ int PathManipulator::_bsplineGetSteps() const {
 
     LivePathEffect::LPEBSpline const *lpe_bsp = nullptr;
 
-    SPLPEItem * path = dynamic_cast<SPLPEItem *>(_path);
+    auto path = cast<SPLPEItem>(_path);
     if (path){
         if(path->hasPathEffect()){
             Inkscape::LivePathEffect::Effect const *this_effect =
@@ -1302,7 +1304,7 @@ int PathManipulator::_bsplineGetSteps() const {
 
 // determines if the trace has bspline effect
 void PathManipulator::_recalculateIsBSpline(){
-    SPPath *path = dynamic_cast<SPPath *>(_path);
+    auto path = cast<SPPath>(_path);
     if (path && path->hasPathEffect()) {
         Inkscape::LivePathEffect::Effect const *this_effect =
             path->getFirstPathEffectOfType(Inkscape::LivePathEffect::BSPLINE);
@@ -1332,7 +1334,7 @@ double PathManipulator::_bsplineHandlePosition(Handle *h, bool check_other)
         line_inside_nodes.moveto(n->position());
         line_inside_nodes.lineto(next_node->position());
         if(!are_near(h->position(), n->position())){
-            pos = Geom::nearest_time(Geom::Point(h->position()[X] - HANDLE_CUBIC_GAP, h->position()[Y] - HANDLE_CUBIC_GAP), *line_inside_nodes.first_segment());
+            pos = Geom::nearest_time(h->position(), *line_inside_nodes.first_segment());
         }
     }
     if (pos == NO_POWER && check_other){
@@ -1363,8 +1365,7 @@ Geom::Point PathManipulator::_bsplineHandleReposition(Handle *h,double pos){
         line_inside_nodes.lineto(next_node->position());
         sbasis_inside_nodes = line_inside_nodes.first_segment()->toSBasis();
         ret = sbasis_inside_nodes.valueAt(pos);
-        ret = Geom::Point(ret[X] + HANDLE_CUBIC_GAP, ret[Y] + HANDLE_CUBIC_GAP);
-    }else{
+    } else{
         if(pos == NO_POWER){
             ret = n->position();
         }
@@ -1426,15 +1427,13 @@ void PathManipulator::_createGeometryFromControlPoints(bool alert_LPE)
     _spcurve = SPCurve(pathv);
     if (alert_LPE) {
         /// \todo note that _path can be an Inkscape::LivePathEffect::Effect* too, kind of confusing, rework member naming?
-        SPPath *path = dynamic_cast<SPPath *>(_path);
+        auto path = cast<SPPath>(_path);
         if (path && path->hasPathEffect()) {
-            Inkscape::LivePathEffect::Effect *this_effect =
+            Inkscape::LivePathEffect::Effect *this_effect = 
                 path->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERSTROKE);
-            if(this_effect){
-                LivePathEffect::LPEPowerStroke *lpe_pwr = dynamic_cast<LivePathEffect::LPEPowerStroke*>(this_effect->getLPEObj()->get_lpe());
-                if (lpe_pwr) {
-                    lpe_pwr->adjustForNewPath(pathv);
-                }
+            LivePathEffect::LPEPowerStroke *lpe_pwr = dynamic_cast<LivePathEffect::LPEPowerStroke*>(this_effect);
+            if (lpe_pwr) {
+               lpe_pwr->adjustForNewPath();
             }
         }
     }
@@ -1518,8 +1517,8 @@ void PathManipulator::_updateOutline()
 void PathManipulator::_getGeometry()
 {
     using namespace Inkscape::LivePathEffect;
-    LivePathEffectObject *lpeobj = dynamic_cast<LivePathEffectObject *>(_path);
-    SPPath *path = dynamic_cast<SPPath *>(_path);
+    auto lpeobj = cast<LivePathEffectObject>(_path);
+    auto path = cast<SPPath>(_path);
     if (lpeobj) {
         Effect *lpe = lpeobj->get_lpe();
         if (lpe) {
@@ -1539,8 +1538,8 @@ void PathManipulator::_getGeometry()
 void PathManipulator::_setGeometry()
 {
     using namespace Inkscape::LivePathEffect;
-    LivePathEffectObject *lpeobj = dynamic_cast<LivePathEffectObject *>(_path);
-    SPPath *path = dynamic_cast<SPPath *>(_path);
+    auto lpeobj = cast<LivePathEffectObject>(_path);
+    auto path = cast<SPPath>(_path);
     if (lpeobj) {
         // copied from nodepath.cpp
         // NOTE: if we are editing an LPE param, _path is not actually an SPPath, it is
@@ -1560,10 +1559,8 @@ void PathManipulator::_setGeometry()
         if (empty()) return;
         if (path->curveBeforeLPE()) {
             path->setCurveBeforeLPE(&_spcurve);
-            if (!path->hasPathEffectOfTypeRecursive(Inkscape::LivePathEffect::SLICE)) {
+            if (path->hasPathEffectRecursive()) {
                 sp_lpe_item_update_patheffect(path, true, false);
-            } else {
-                path->setCurve(&_spcurve);
             }
         } else {
             path->setCurve(&_spcurve);
@@ -1574,7 +1571,7 @@ void PathManipulator::_setGeometry()
 /** Figure out in what attribute to store the nodetype string. */
 Glib::ustring PathManipulator::_nodetypesKey()
 {
-    LivePathEffectObject *lpeobj = dynamic_cast<LivePathEffectObject *>(_path);
+    auto lpeobj = cast<LivePathEffectObject>(_path);
     if (!lpeobj) {
         return "sodipodi:nodetypes";
     } else {
@@ -1587,7 +1584,7 @@ Glib::ustring PathManipulator::_nodetypesKey()
 Inkscape::XML::Node *PathManipulator::_getXMLNode()
 {
     //XML Tree being used here directly while it shouldn't be.
-    LivePathEffectObject *lpeobj = dynamic_cast<LivePathEffectObject *>(_path);
+    auto lpeobj = cast<LivePathEffectObject>(_path);
     if (!lpeobj)
         return _path->getRepr();
     //XML Tree being used here directly while it shouldn't be.

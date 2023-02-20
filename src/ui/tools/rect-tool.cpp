@@ -38,8 +38,6 @@
 #include "ui/shape-editor.h"
 #include "ui/tools/rect-tool.h"
 
-#include "xml/node-event-vector.h"
-
 using Inkscape::DocumentUndo;
 
 namespace Inkscape {
@@ -61,7 +59,7 @@ RectTool::RectTool(SPDesktop *desktop)
 
     this->sel_changed_connection.disconnect();
     this->sel_changed_connection = desktop->getSelection()->connectChanged(
-    	sigc::mem_fun(this, &RectTool::selection_changed)
+        sigc::mem_fun(*this, &RectTool::selection_changed)
     );
 
     sp_event_context_read(this, "rx");
@@ -129,7 +127,7 @@ bool RectTool::item_handler(SPItem* item, GdkEvent* event) {
         break;
     }
 
-   	ret = ToolBase::item_handler(item, event);
+       ret = ToolBase::item_handler(item, event);
 
     return ret;
 }
@@ -219,7 +217,7 @@ bool RectTool::root_handler(GdkEvent* event) {
                 // no dragging, select clicked item if any
                 if (event->button.state & GDK_SHIFT_MASK) {
                     selection->toggle(this->item_to_select);
-                } else {
+                } else if (!selection->includes(this->item_to_select)) {
                     selection->set(this->item_to_select);
                 }
             } else {
@@ -320,7 +318,7 @@ bool RectTool::root_handler(GdkEvent* event) {
     }
 
     if (!ret) {
-    	ret = ToolBase::root_handler(event);
+        ret = ToolBase::root_handler(event);
     }
 
     return ret;
@@ -339,7 +337,7 @@ void RectTool::drag(Geom::Point const pt, guint state) {
         // Set style
         sp_desktop_apply_style_tool(_desktop, repr, "/tools/shapes/rect", false);
 
-        this->rect = SP_RECT(currentLayer()->appendChildRepr(repr));
+        this->rect = cast<SPRect>(currentLayer()->appendChildRepr(repr));
         Inkscape::GC::release(repr);
 
         this->rect->transform = currentLayer()->i2doc_affine().inverse();
@@ -351,14 +349,15 @@ void RectTool::drag(Geom::Point const pt, guint state) {
     this->rect->setPosition(r.min()[Geom::X], r.min()[Geom::Y], r.dimensions()[Geom::X], r.dimensions()[Geom::Y]);
 
     if (this->rx != 0.0) {
-    	this->rect->setRx(true, this->rx);
+        this->rect->setRx(true, this->rx);
     }
 
     if (this->ry != 0.0) {
-        if (this->rx == 0.0)
-        	this->rect->setRy(true, CLAMP(this->ry, 0, MIN(r.dimensions()[Geom::X], r.dimensions()[Geom::Y])/2));
-        else
-        	this->rect->setRy(true, CLAMP(this->ry, 0, r.dimensions()[Geom::Y]));
+        if (this->rx == 0.0) {
+            this->rect->setRy(true, CLAMP(this->ry, 0, MIN(r.dimensions()[Geom::X], r.dimensions()[Geom::Y])/2));
+        } else {
+            this->rect->setRy(true, CLAMP(this->ry, 0, r.dimensions()[Geom::Y]));
+        }
     }
 
     // status text

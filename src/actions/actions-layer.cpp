@@ -17,6 +17,7 @@
 #include <glibmm/i18n.h>
 
 #include "actions-layer.h"
+#include "actions-helper.h"
 #include "inkscape-application.h"
 #include "inkscape-window.h"
 #include "desktop.h"
@@ -400,11 +401,11 @@ layer_from_group (InkscapeWindow* win)
 
     std::vector<SPItem*> items(selection->items().begin(), selection->items().end());
     if (items.size() != 1) {
-        std::cerr << "layer_to_group: only one selected item allowed!" << std::endl;
+        show_output("layer_to_group: only one selected item allowed!");
         return;
     }
 
-    auto group = dynamic_cast<SPGroup*>(items[0]);
+    auto group = cast<SPGroup>(items[0]);
     if (group && group->isLayer()) {
         dt->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Group already layer."));
         return;
@@ -423,7 +424,7 @@ group_enter (InkscapeWindow* win)
     auto selection = dt->getSelection();
 
     std::vector<SPItem*> items(selection->items().begin(), selection->items().end());
-    if (items.size() == 1 && dynamic_cast<SPGroup*>(items[0])) {
+    if (items.size() == 1 && cast<SPGroup>(items[0])) {
         // Only one item and it is a group!
         dt->layerManager().setCurrentLayer(items[0]);
         selection->clear();
@@ -441,7 +442,7 @@ group_exit (InkscapeWindow* win)
     dt->layerManager().setCurrentLayer(parent);
 
     std::vector<SPItem*> items(selection->items().begin(), selection->items().end());
-    if (items.size() == 1 && dynamic_cast<SPGroup*>(items[0]->parent) ) {
+    if (items.size() == 1 && cast<SPGroup>(items[0]->parent) ) {
         // Only one item selected and the parent is a group!
         selection->set(items[0]->parent);
     } else {
@@ -457,8 +458,8 @@ std::vector<std::vector<Glib::ustring>> raw_data_layer =
     {"win.layer-delete",                    N_("Delete Current Layer"),             "Layers",     N_("Delete the current layer")},
     {"win.layer-rename",                    N_("Rename Layer"),                     "Layers",     N_("Rename the current layer")},
 
-    {"win.layer-toggle-hide",               N_("Show/Hide Current Layer"),          "Layers",     N_("Toggle visibility of current layer")},
-    {"win.layer-toggle-lock",               N_("Lock/Unlock Current Layer"),        "Layers",     N_("Toggle lock on current layer")},
+    {"win.layer-hide-toggle",               N_("Show/Hide Current Layer"),          "Layers",     N_("Toggle visibility of current layer")},
+    {"win.layer-lock-toggle",               N_("Lock/Unlock Current Layer"),        "Layers",     N_("Toggle lock on current layer")},
 
     {"win.layer-previous",                  N_("Switch to Layer Above"),            "Layers",     N_("Switch to the layer above the current")},
     {"win.layer-next",                      N_("Switch to Layer Below"),            "Layers",     N_("Switch to the layer below the current")},
@@ -521,7 +522,7 @@ add_actions_layer(InkscapeWindow* win)
 
     auto app = InkscapeApplication::instance();
     if (!app) {
-        std::cerr << "add_actions_layer: no app!" << std::endl;
+        show_output("add_actions_layer: no app!");
         return;
     }
     app->get_action_extra_data().add_data(raw_data_layer);

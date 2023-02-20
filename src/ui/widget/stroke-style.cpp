@@ -16,8 +16,6 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#define noSP_SS_VERBOSE
-
 #include "stroke-style.h"
 
 #include "object/sp-marker.h"
@@ -406,7 +404,7 @@ void StrokeStyle::setDesktop(SPDesktop *desktop)
         }
 
         _document_replaced_connection =
-            desktop->connectDocumentReplaced(sigc::mem_fun(this, &StrokeStyle::_handleDocumentReplaced));
+            desktop->connectDocumentReplaced(sigc::mem_fun(*this, &StrokeStyle::_handleDocumentReplaced));
 
         _handleDocumentReplaced(nullptr, desktop->getDocument());
 
@@ -500,34 +498,27 @@ void StrokeStyle::markerSelectCB(MarkerComboBox *marker_combo, SPMarkerLoc const
     gchar const *combo_id = marker_combo->get_id();
     sp_repr_css_set_property(css, combo_id, marker.c_str());
 
-    Inkscape::Selection *selection = desktop->getSelection();
-    auto itemlist= selection->items();
-    for(auto i=itemlist.begin();i!=itemlist.end();++i){
-        SPItem *item = *i;
-        if (!SP_IS_SHAPE(item)) {
+    for (auto item : desktop->getSelection()->items()) {
+        if (!is<SPShape>(item)) {
             continue;
         }
-        Inkscape::XML::Node *selrepr = item->getRepr();
-        if (selrepr) {
+        if (Inkscape::XML::Node* selrepr = item->getRepr()) {
             sp_repr_css_change_recursive(selrepr, css, "style");
         }
 
         item->requestModified(SP_OBJECT_MODIFIED_FLAG);
         item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
+        // perform update to make sure any previously referenced markers are released,
+        // so they can be collected by DocumentUndo::done collect orphans
+        document->ensureUpToDate();
 
         DocumentUndo::done(document, _("Set markers"), INKSCAPE_ICON("dialog-fill-and-stroke"));
     }
 
-    /* edit marker mode - update */
-    SPDesktop *desktop = SP_ACTIVE_DESKTOP;
-
-    if (desktop) {
-        Inkscape::UI::Tools::MarkerTool *mt = dynamic_cast<Inkscape::UI::Tools::MarkerTool*>(desktop->event_context);
-
-        if(mt) {
-            mt->editMarkerMode = which;
-            mt->selection_changed(desktop->getSelection());
-        }
+    // edit marker mode - update
+    if (auto mt = dynamic_cast<Inkscape::UI::Tools::MarkerTool*>(desktop->event_context)) {
+        mt->editMarkerMode = which;
+        mt->selection_changed(desktop->getSelection());
     }
 
     sp_repr_css_attr_unref(css);
@@ -562,12 +553,16 @@ void StrokeStyle::unitChangedCB()
         widthSpin->set_value(100);
     } else {
         // Remove the non-scaling-stroke effect and the hairline extensions
-        SPCSSAttr *css = sp_repr_css_attr_new();
-        sp_repr_css_unset_property(css, "vector-effect");
-        sp_repr_css_unset_property(css, "-inkscape-stroke");
-        sp_desktop_set_style(desktop, css);
-        sp_repr_css_attr_unref(css);
-        css = nullptr;
+        if (!update) {
+            SPCSSAttr *css = sp_repr_css_attr_new();
+            sp_repr_css_unset_property(css, "vector-effect");
+            sp_repr_css_unset_property(css, "-inkscape-stroke");
+            sp_desktop_set_style(desktop, css);
+            sp_repr_css_attr_unref(css);
+            css = nullptr;
+            DocumentUndo::done(desktop->getDocument(), _("Remove hairline stroke"),
+                INKSCAPE_ICON("dialog-fill-and-stroke"));
+        }
         if (_old_unit->type == Inkscape::Util::UNIT_TYPE_DIMENSIONLESS) {
             // Prevent update of unit (inf-loop) in updateLine
             _old_unit = new_unit;
@@ -1134,7 +1129,7 @@ StrokeStyle::setPaintOrderButtons(Gtk::ToggleButton *active)
  */
 static void buildGroupedItemList(SPObject *element, std::vector<SPObject*> &simple_list)
 {
-    if (SP_IS_GROUP(element)) {
+    if (is<SPGroup>(element)) {
         for (SPObject *i = element->firstChild(); i; i = i->getNext()) {
             buildGroupedItemList(i, simple_list);
         }
@@ -1165,7 +1160,7 @@ StrokeStyle::updateAllMarkers(std::vector<SPItem*> const &objects, bool skip_und
     }
 
     for (SPObject *object : simplified_list) {
-        if (!SP_IS_TEXT(object)) {
+        if (!is<SPText>(object)) {
             all_texts = false;
             break;
         }

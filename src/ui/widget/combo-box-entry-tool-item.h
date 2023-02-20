@@ -56,11 +56,9 @@ private:
     gpointer            _warning_cb; // Callback for clicking warning icon.
     gint                _warning_cb_id;
     gboolean            _warning_cb_blocked;
-    gboolean            _isload;
-    gboolean            _markup;
 
     // Signals
-    sigc::signal<void> _signal_changed;
+    sigc::signal<void ()> _signal_changed;
 
     static gint get_active_row_from_text(ComboBoxEntryToolItem *action,
                                          const gchar         *target_text,

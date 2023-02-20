@@ -7,6 +7,7 @@
 #include <glibmm/i18n.h>
 #include <gdkmm/general.h>
 
+#include "inkscape-preferences.h"
 #include "io/resource.h"
 #include "io/sys.h"
 #include "object/sp-gradient.h"
@@ -21,13 +22,6 @@
 #include "ui/icon-names.h"
 
 namespace {
-
-double get_perceptual_lightness(double r, double g, double b)
-{
-    double h, s, l;
-    Hsluv::rgb_to_hsluv(r, g, b, &h, &s, &l);
-    return l <= 0.885645168 ? l * 0.09032962963 : std::pow(l, 1.0 / 3.0) * 0.249914424 - 0.16;
-}
 
 class Globals
 {
@@ -81,11 +75,14 @@ ColorItem::ColorItem(PaintDef const &paintdef, DialogBase *dialog)
     : dialog(dialog)
 {
     if (paintdef.get_type() == PaintDef::RGB) {
+        pinned_default = false;
         data = RGBData{paintdef.get_rgb()};
     } else {
+        pinned_default = true;
         data = NoneData{};
     }
     description = paintdef.get_description();
+    color_id = paintdef.get_color_id();
 
     common_setup();
 }
@@ -94,19 +91,27 @@ ColorItem::ColorItem(SPGradient *gradient, DialogBase *dialog)
     : dialog(dialog)
 {
     data = GradientData{gradient};
-    description = gradient->getId();
+    description = gradient->defaultLabel();
+    color_id = gradient->getId();
 
     gradient->connectRelease(sigc::track_obj([this] (SPObject*) {
         boost::get<GradientData>(data).gradient = nullptr;
     }, *this));
 
-    gradient->connectModified(sigc::track_obj([this] (SPObject*, unsigned flags) {
+    gradient->connectModified(sigc::track_obj([this] (SPObject *obj, unsigned flags) {
         if (flags & SP_OBJECT_STYLE_MODIFIED_FLAG) {
             cache_dirty = true;
             queue_draw();
         }
+        description = obj->defaultLabel();
+        _signal_modified.emit();
+        if (is_pinned() != was_grad_pinned) {
+            was_grad_pinned = is_pinned();
+            _signal_pinned.emit();
+        }
     }, *this));
 
+    was_grad_pinned = is_pinned();
     common_setup();
 }
 
@@ -121,12 +126,18 @@ void ColorItem::common_setup()
     drag_source_set(Globals::get().mimetargets, Gdk::BUTTON1_MASK, Gdk::ACTION_MOVE | Gdk::ACTION_COPY);
 }
 
+void ColorItem::set_pinned_pref(const std::string &path)
+{
+    pinned_pref = path + "/pinned/" + color_id;
+}
+
 void ColorItem::draw_color(Cairo::RefPtr<Cairo::Context> const &cr, int w, int h) const
 {
     if (boost::get<NoneData>(&data)) {
         if (auto surface = Globals::get().removecolor) {
+            const auto device_scale = get_scale_factor();
             cr->save();
-            cr->scale((double)w / surface->get_width(), (double)h / surface->get_height());
+            cr->scale((double)w / surface->get_width() / device_scale, (double)h / surface->get_height() / device_scale);
             cr->set_source(surface, 0, 0);
             cr->paint();
             cr->restore();
@@ -159,14 +170,16 @@ bool ColorItem::on_draw(Cairo::RefPtr<Cairo::Context> const &cr)
     bool use_cache = boost::get<NoneData>(&data) || boost::get<GradientData>(&data);
 
     if (use_cache) {
+        auto scale = get_scale_factor();
         // Ensure cache exists and has correct size.
-        if (!cache || cache->get_width() != w || cache->get_height() != h) {
-            cache = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, w, h);
+        if (!cache || cache->get_width() != w * scale || cache->get_height() != h * scale) {
+            cache = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, w * scale, h * scale);
+            cairo_surface_set_device_scale(cache->cobj(), scale, scale);
             cache_dirty = true;
         }
         // Ensure cache contents is up-to-date.
         if (cache_dirty) {
-            draw_color(Cairo::Context::create(cache), w, h);
+            draw_color(Cairo::Context::create(cache), w * scale, h * scale);
             cache_dirty = false;
         }
         // Paint from cache.
@@ -179,19 +192,9 @@ bool ColorItem::on_draw(Cairo::RefPtr<Cairo::Context> const &cr)
 
     // Draw fill/stroke indicators.
     if (is_fill || is_stroke) {
-        auto [r, g, b] = average_color();
-        auto l = get_perceptual_lightness(r, g, b);
-
-        auto constexpr l_threshold = 0.85;
-        if (l > l_threshold) {
-            // Draw dark over light.
-            auto t = (l - l_threshold) / (1.0 - l_threshold);
-            cr->set_source_rgba(0.0, 0.0, 0.0, 0.4 - 0.1 * t);
-        } else {
-            // Draw light over dark.
-            auto t = (l_threshold - l) / l_threshold;
-            cr->set_source_rgba(1.0, 1.0, 1.0, 0.6 + 0.1 * t);
-        }
+        double const lightness = Hsluv::rgb_to_perceptual_lightness(average_color());
+        auto [gray, alpha] = Hsluv::get_contrasting_color(lightness);
+        cr->set_source_rgba(gray, gray, gray, alpha);
 
         // Scale so that the square -1...1 is the biggest possible square centred in the widget.
         auto minwh = std::min(w, h);
@@ -331,7 +334,7 @@ void ColorItem::on_rightclick(GdkEventButton *event)
                 int result = objects_query_fillstroke(items, &query, true);
                 if (result == QUERY_STYLE_MULTIPLE_SAME || result == QUERY_STYLE_SINGLE) {
                     if (query.fill.isPaintserver()) {
-                        if (dynamic_cast<SPGradient*>(query.getFillPaintServer()) == grad) {
+                        if (cast<SPGradient>(query.getFillPaintServer()) == grad) {
                             desktop->getContainer()->new_dialog("FillStroke");
                             return;
                         }
@@ -343,6 +346,18 @@ void ColorItem::on_rightclick(GdkEventButton *event)
             set_active_tool(desktop, "Gradient");
         });
     }
+
+    additem(is_pinned() ? _("Unpin Color") : _("Pin Color"), [this] {
+        if (boost::get<GradientData>(&data)) {
+            auto grad = boost::get<GradientData>(data).gradient;
+            if (!grad) return;
+
+            grad->setPinned(!is_pinned());
+            DocumentUndo::done(grad->document, is_pinned() ? _("Pin swatch") : _("Unpin swatch"), INKSCAPE_ICON("color-gradient"));
+        } else {
+            Inkscape::Preferences::get()->setBool(pinned_pref, !is_pinned());
+        }
+    });
 
     Gtk::Menu *convert_submenu = nullptr;
 
@@ -400,7 +415,8 @@ PaintDef ColorItem::to_paintdef() const
     } else if (auto rgbdata = boost::get<RGBData>(&data)) {
         return PaintDef(rgbdata->rgb, description);
     } else if (boost::get<GradientData>(&data)) {
-        return PaintDef({0, 0, 0}, description);
+        auto grad = boost::get<GradientData>(data).gradient;
+        return PaintDef({0, 0, 0}, grad->getId());
     }
 
     // unreachable
@@ -444,6 +460,19 @@ void ColorItem::set_stroke(bool b)
 {
     is_stroke = b;
     queue_draw();
+}
+
+bool ColorItem::is_pinned() const
+{
+    if (boost::get<GradientData>(&data)) {
+        auto grad = boost::get<GradientData>(data).gradient;
+        if (!grad) {
+            return false;
+        }
+        return grad->isPinned();
+    } else {
+        return Inkscape::Preferences::get()->getBool(pinned_pref, pinned_default);
+    }
 }
 
 std::array<double, 3> ColorItem::average_color() const

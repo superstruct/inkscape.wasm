@@ -17,6 +17,7 @@
  */
 
 #include <vector>
+#include <list>
 #include <map>
 #include <cstddef>
 #include <sigc++/sigc++.h>
@@ -142,6 +143,9 @@ public:
      */
     std::vector<Inkscape::SnapCandidatePoint> getSnapPoints(SnapPreferences const *snapprefs) const;
 
+    // Fixme: Hack should not exist, but used by live_effects.
+    void emitModified() { _emitModified(_flags); };
+
     /**
      * Connects a slot to be notified of selection changes.
      *
@@ -152,14 +156,8 @@ public:
      *
      * @return the resulting connection
      */
-    void emitModified(){ _emitModified(this->_flags); };
-    sigc::connection connectChanged(sigc::slot<void, Selection *> const &slot) {
-        return _changed_signal.connect(slot);
-    }
-    sigc::connection connectChangedFirst(sigc::slot<void, Selection *> const &slot)
-    {
-        return _changed_signal.slots().insert(_changed_signal.slots().begin(), slot);
-    }
+    sigc::connection connectChanged(sigc::slot<void (Selection *)> const &slot);
+    sigc::connection connectChangedFirst(sigc::slot<void (Selection *)> const &slot);
 
     /**
      * Set the anchor point of the selection, used for telling it how transforms
@@ -185,14 +183,8 @@ public:
      * @return the resulting connection
      *
      */
-    sigc::connection connectModified(sigc::slot<void, Selection *, unsigned int> const &slot)
-    {
-        return _modified_signal.connect(slot);
-    }
-    sigc::connection connectModifiedFirst(sigc::slot<void, Selection *, unsigned int> const &slot)
-    {
-        return _modified_signal.slots().insert(_modified_signal.slots().begin(), slot);
-    }
+    sigc::connection connectModified(sigc::slot<void (Selection *, unsigned)> const &slot);
+    sigc::connection connectModifiedFirst(sigc::slot<void (Selection *, unsigned)> const &slot);
 
     /**
      * Set a backup of current selection and store it also to be command line readable by extension system
@@ -238,8 +230,8 @@ private:
     std::map<SPObject *, sigc::connection> _modified_connections;
     sigc::connection _context_release_connection;
 
-    sigc::signal<void, Selection *> _changed_signal;
-    sigc::signal<void, Selection *, unsigned int> _modified_signal;
+    std::list<sigc::signal<void (Selection *)>> _changed_signals;
+    std::list<sigc::signal<void (Selection *, unsigned int)>> _modified_signals;
 };
 
 }

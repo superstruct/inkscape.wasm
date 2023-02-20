@@ -23,6 +23,7 @@
 
 #include "knot-enums.h"
 #include "display/control/canvas-item-enums.h"
+#include "display/control/canvas-item-ptr.h"
 #include "enums.h"
 
 class SPDesktop;
@@ -58,7 +59,7 @@ public:
     int ref_count; // FIXME encapsulation
 
     SPDesktop *desktop  = nullptr;                  /**< Desktop we are on. */
-    Inkscape::CanvasItemCtrl *ctrl = nullptr;       /**< Our CanvasItemCtrl. */
+    CanvasItemPtr<Inkscape::CanvasItemCtrl> ctrl;   /**< Our CanvasItemCtrl. */
     SPItem *owner       = nullptr;                  /**< Optional Owner Item */
     SPItem *sub_owner   = nullptr;                  /**< Optional SubOwner Item */
     unsigned int flags  = SP_KNOT_VISIBLE;
@@ -66,6 +67,7 @@ public:
     unsigned int size   = 9;                        /**< Always square. Must be odd. */
     bool size_set       = false;                    /**< Use default size unless explicitly set. */
     double angle        = 0.0;                      /**< Angle of mesh handle. */
+    bool is_lpe         = false;                    /**< is lpe knot. */
     Geom::Point pos;                                /**< Our desktop coordinates. */
     Geom::Point grabbed_rel_pos;                    /**< Grabbed relative position. */
     Geom::Point drag_origin;                        /**< Origin of drag. */
@@ -88,7 +90,6 @@ public:
     unsigned char *image[SP_KNOT_VISIBLE_STATES];
     Glib::RefPtr<Gdk::Cursor> _cursors[SP_KNOT_VISIBLE_STATES];
 
-    void* pixbuf            = nullptr;
     char *tip               = nullptr;
 
     sigc::connection _event_connection;
@@ -97,15 +98,15 @@ public:
 
     // FIXME: signals should NOT need to emit the object they came from, the callee should
     // be able to figure that out
-    sigc::signal<void, SPKnot *, unsigned int> click_signal;
-    sigc::signal<void, SPKnot*, unsigned int> doubleclicked_signal;
-    sigc::signal<void, SPKnot*, unsigned int> mousedown_signal;
-    sigc::signal<void, SPKnot*, unsigned int> grabbed_signal;
-    sigc::signal<void, SPKnot *, unsigned int> ungrabbed_signal;
-    sigc::signal<void, SPKnot *, Geom::Point const &, unsigned int> moved_signal;
-    sigc::signal<bool, SPKnot*, GdkEvent*> event_signal;
+    sigc::signal<void (SPKnot *, unsigned int)> click_signal;
+    sigc::signal<void (SPKnot*, unsigned int)> doubleclicked_signal;
+    sigc::signal<void (SPKnot*, unsigned int)> mousedown_signal;
+    sigc::signal<void (SPKnot*, unsigned int)> grabbed_signal;
+    sigc::signal<void (SPKnot *, unsigned int)> ungrabbed_signal;
+    sigc::signal<void (SPKnot *, Geom::Point const &, unsigned int)> moved_signal;
+    sigc::signal<bool (SPKnot*, GdkEvent*)> event_signal;
 
-    sigc::signal<bool, SPKnot*, Geom::Point*, unsigned int> request_signal;
+    sigc::signal<bool (SPKnot*, Geom::Point*, unsigned int)> request_signal;
 
 
     //TODO: all the members above should eventualle become private, accessible via setters/getters
@@ -113,7 +114,6 @@ public:
     void setShape(Inkscape::CanvasItemCtrlShape s);
     void setAnchor(unsigned int i);
     void setMode(Inkscape::CanvasItemCtrlMode m);
-    void setPixbuf(void* p);
     void setAngle(double i);
 
     void setFill(guint32 normal, guint32 mouseover, guint32 dragging, guint32 selected);
@@ -138,7 +138,7 @@ public:
     void setFlag(unsigned int flag, bool set);
 
     /**
-     * Update knot's pixbuf and set its control state.
+     * Update knot's control state.
      */
     void updateCtrl();
 

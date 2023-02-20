@@ -77,7 +77,7 @@ Inkscape::XML::Node* SPSpiral::write(Inkscape::XML::Document *xml_doc, Inkscape:
 
     // Nulls might be possible if this called iteratively
     if (!this->_curve) {
-            //g_warning("sp_spiral_write(): No path to copy\n");
+            //g_warning("sp_spiral_write(): No path to copy");
             return nullptr;
     }
 
@@ -336,12 +336,8 @@ void SPSpiral::set_shape() {
         this->fitAndDraw(&c, (1.0 - t) / (SAMPLE_SIZE - 1.0), darray, hat1, hat2, &t);
     }
 
-    if (prepareShapeForLPE(&c)) {
-        return;
-    }
+    prepareShapeForLPE(&c);
 
-    // This happends on undo, fix bug:#1791784
-    setCurveInsync(std::move(c));
 }
 
 /**
@@ -543,14 +539,14 @@ bool SPSpiral::isInvalid() const {
     this->getPolar(0.0, &rad, nullptr);
 
     if (rad < 0.0 || rad > SP_HUGE) {
-        g_print("rad(t=0)=%g\n", rad);
+        g_warning("rad(t=0)=%g", rad);
         return true;
     }
 
     this->getPolar(1.0, &rad, nullptr);
 
     if (rad < 0.0 || rad > SP_HUGE) {
-        g_print("rad(t=1)=%g\n", rad);
+        g_warning("rad(t=1)=%g", rad);
         return true;
     }
 

@@ -146,7 +146,7 @@ std::vector<SPItem *> SPAvoidRef::getAttachedShapes(const unsigned int type)
                     "found. Skipping.", connId);
             continue;
         }
-        SPItem *shapeItem = SP_ITEM(obj);
+        auto shapeItem = cast<SPItem>(obj);
         list.push_back(shapeItem);
     }
     return list;
@@ -170,7 +170,7 @@ std::vector<SPItem *> SPAvoidRef::getAttachedConnectors(const unsigned int type)
                     "found. Skipping.", connId);
             continue;
         }
-        SPItem *connItem = SP_ITEM(obj);
+        auto connItem = cast<SPItem>(obj);
         list.push_back(connItem);
     }
     return list;
@@ -237,16 +237,16 @@ static std::vector<Geom::Point> approxItemWithPoints(SPItem const *item, const G
 {
     auto item_mutable = const_cast<SPItem *>(item);
 
-    if (auto group = dynamic_cast<SPGroup *>(item_mutable)) {
+    if (auto group = cast<SPGroup>(item_mutable)) {
         std::vector<Geom::Point> poly_points;
         // consider all first-order children
-        std::vector<SPItem*> itemlist = sp_item_group_item_list(group);
+        std::vector<SPItem*> itemlist = group->item_list();
         for (auto child_item : itemlist) {
             std::vector<Geom::Point> child_points = approxItemWithPoints(child_item, item_transform * child_item->transform);
             poly_points.insert(poly_points.end(), child_points.begin(), child_points.end());
         }
         return poly_points;
-    } else if (auto shape = dynamic_cast<SPShape *>(item_mutable)) {
+    } else if (auto shape = cast<SPShape>(item_mutable)) {
         shape->set_shape();
         // make sure it has an associated curve
         if (shape->curve()) {
@@ -315,7 +315,7 @@ static Avoid::Polygon avoid_item_poly(SPItem const *item)
             else
             {
                 // something went wrong...
-                std::cout<<"conn-avoid-ref.cpp: avoid_item_poly: Geom:intersection failed."<<std::endl;
+                std::cerr<<"conn-avoid-ref.cpp: avoid_item_poly: Geom:intersection failed."<<std::endl;
             }
         }
         catch (Geom::InfiniteSolutions const &e) {
@@ -340,17 +340,17 @@ std::vector<SPItem *> get_avoided_items(SPObject *from, SPDesktop *desktop, bool
 static inline void get_avoided_items_rec(std::vector<SPItem *> &list, SPObject *from, SPDesktop *desktop, bool initialised)
 {
     for (auto& child: from->children) {
-        if (SP_IS_ITEM(&child) &&
-            !desktop->layerManager().isLayer(SP_ITEM(&child)) &&
-            !SP_ITEM(&child)->isLocked() &&
-            !desktop->itemIsHidden(SP_ITEM(&child)) &&
-            (!initialised || SP_ITEM(&child)->getAvoidRef().shapeRef)
+        if (is<SPItem>(&child) &&
+            !desktop->layerManager().isLayer(cast<SPItem>(&child)) &&
+            !cast_unsafe<SPItem>(&child)->isLocked() &&
+            !desktop->itemIsHidden(cast<SPItem>(&child)) &&
+            (!initialised || cast<SPItem>(&child)->getAvoidRef().shapeRef)
             )
         {
-            list.push_back(SP_ITEM(&child));
+            list.push_back(cast<SPItem>(&child));
         }
 
-        if (SP_IS_ITEM(&child) && desktop->layerManager().isLayer(SP_ITEM(&child))) {
+        if (is<SPItem>(&child) && desktop->layerManager().isLayer(cast<SPItem>(&child))) {
             get_avoided_items_rec(list, &child, desktop, initialised);
         }
     }

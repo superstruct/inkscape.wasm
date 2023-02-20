@@ -10,12 +10,14 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#ifndef SEEN_INKSCAPE_DISPLAY_DRAWING_PATTERN_H
-#define SEEN_INKSCAPE_DISPLAY_DRAWING_PATTERN_H
+#ifndef INKSCAPE_DISPLAY_DRAWING_PATTERN_H
+#define INKSCAPE_DISPLAY_DRAWING_PATTERN_H
 
-#include "display/drawing-group.h"
+#include <mutex>
+#include <cairomm/surface.h>
+#include "drawing-group.h"
 
-typedef struct _cairo_pattern cairo_pattern_t;
+using cairo_pattern_t = struct _cairo_pattern;
 
 namespace Inkscape {
 
@@ -24,7 +26,7 @@ namespace Inkscape {
  *
  * DrawingPattern is used for rendering patterns and hatches.
  *
- * It renders it's children to a cairo_pattern_t structure that can be
+ * It renders its children to a cairo_pattern_t structure that can be
  * applied as source for fill or stroke operations.
  */
 class DrawingPattern
@@ -32,17 +34,19 @@ class DrawingPattern
 {
 public:
     DrawingPattern(Drawing &drawing);
-    ~DrawingPattern() override;
+    int tag() const override { return tag_of<decltype(*this)>; }
 
     /**
      * Set the transformation from pattern to user coordinate systems.
      * @see SPPattern description for explanation of coordinate systems.
      */
-    void setPatternToUserTransform(Geom::Affine const &new_trans);
+    void setPatternToUserTransform(Geom::Affine const &);
+
     /**
      * Set the tile rect position and dimensions in content coordinate system
      */
-    void setTileRect(Geom::Rect const &tile_rect);
+    void setTileRect(Geom::Rect const &);
+
     /**
      * Turn on overflow rendering.
      *
@@ -50,15 +54,20 @@ public:
      * a translation transform is applied.
      */
     void setOverflow(Geom::Affine const &initial_transform, int steps, Geom::Affine const &step_transform);
+
     /**
      * Render the pattern.
      *
      * Returns cairo_pattern_t structure that can be set as source surface.
      */
-    cairo_pattern_t *renderPattern(float opacity);
+    cairo_pattern_t *renderPattern(RenderContext &rc, Geom::IntRect const &area, float opacity, int device_scale) const;
 
 protected:
+    ~DrawingPattern() override = default;
+
     unsigned _updateItem(Geom::IntRect const &area, UpdateContext const &ctx, unsigned flags, unsigned reset) override;
+
+    void _dropPatternCache() override;
 
     std::unique_ptr<Geom::Affine> _pattern_to_user;
 
@@ -69,14 +78,25 @@ protected:
 
     Geom::OptRect _tile_rect;
 
+    // Set on update.
     Geom::IntPoint _pattern_resolution;
+
+    struct Surface
+    {
+        Surface(Geom::IntRect const &rect, int device_scale);
+        Geom::IntRect rect;
+        Cairo::RefPtr<Cairo::ImageSurface> surface;
+    };
+
+    mutable std::mutex mutables;
+
+    // Parts of the pattern tile that have been rendered. Read/written on render, cleared on update.
+    mutable std::vector<Surface> surfaces;
 };
 
-bool is_drawing_group(DrawingItem *item);
+} // namespace Inkscape
 
-} // end namespace Inkscape
-
-#endif // !SEEN_INKSCAPE_DISPLAY_DRAWING_PATTERN_H
+#endif // INKSCAPE_DISPLAY_DRAWING_PATTERN_H
 
 /*
   Local Variables:

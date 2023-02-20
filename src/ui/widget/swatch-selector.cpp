@@ -18,53 +18,35 @@
 
 #include "object/sp-stop.h"
 
-#include "svg/css-ostringstream.h"
-#include "svg/svg-color.h"
-
 #include "ui/icon-names.h"
 #include "ui/widget/color-notebook.h"
 #include "ui/widget/gradient-selector.h"
-
-#include "xml/node.h"
 
 namespace Inkscape {
 namespace UI {
 namespace Widget {
 
-SwatchSelector::SwatchSelector() :
-    Gtk::Box(Gtk::ORIENTATION_VERTICAL),
-    _gsel(nullptr),
-    _updating_color(false)
+SwatchSelector::SwatchSelector()
+    : Gtk::Box(Gtk::ORIENTATION_VERTICAL)
 {
     using Inkscape::UI::Widget::ColorNotebook;
 
-    _gsel = Gtk::manage(new GradientSelector());
+    _gsel = Gtk::make_managed<GradientSelector>();
     _gsel->setMode(GradientSelector::MODE_SWATCH);
 
     _gsel->show();
 
     pack_start(*_gsel);
 
-    auto color_selector = Gtk::manage(new ColorNotebook(_selected_color));
+    auto color_selector = Gtk::make_managed<ColorNotebook>(_selected_color);
     color_selector->set_label(_("Swatch color"));
     color_selector->show();
     pack_start(*color_selector);
 
-    //_selected_color.signal_grabbed.connect(sigc::mem_fun(this, &SwatchSelector::_grabbedCb));
-    _selected_color.signal_dragged.connect(sigc::mem_fun(this, &SwatchSelector::_changedCb));
-    _selected_color.signal_released.connect(sigc::mem_fun(this, &SwatchSelector::_changedCb));
+    _selected_color.signal_dragged.connect(sigc::mem_fun(*this, &SwatchSelector::_changedCb));
+    _selected_color.signal_released.connect(sigc::mem_fun(*this, &SwatchSelector::_changedCb));
     // signal_changed doesn't get called if updating shape with colour.
-    _selected_color.signal_changed.connect(sigc::mem_fun(this, &SwatchSelector::_changedCb));
-}
-
-SwatchSelector::~SwatchSelector()
-{
-    _gsel = nullptr;
-}
-
-GradientSelector *SwatchSelector::getGradientSelector()
-{
-    return _gsel;
+    _selected_color.signal_changed.connect(sigc::mem_fun(*this, &SwatchSelector::_changedCb));
 }
 
 void SwatchSelector::_changedCb()
@@ -84,57 +66,28 @@ void SwatchSelector::_changedCb()
 
         ngr->ensureVector();
 
-
-        SPStop* stop = ngr->getFirstStop();
-        if (stop) {
-            SPColor color = _selected_color.color();
-            gfloat alpha = _selected_color.alpha();
-            guint32 rgb = color.toRGBA32( 0x00 );
-
-            // TODO replace with generic shared code that also handles icc-color
-            Inkscape::CSSOStringStream os;
-            gchar c[64];
-            sp_svg_write_color(c, sizeof(c), rgb);
-            os << "stop-color:" << c << ";stop-opacity:" << static_cast<gdouble>(alpha) <<";";
-            stop->setAttribute("style", os.str());
-
+        if (auto stop = ngr->getFirstStop()) {
+            stop->setColor(_selected_color.color(), _selected_color.alpha());
             DocumentUndo::done(ngr->document, _("Change swatch color"), INKSCAPE_ICON("color-gradient"));
         }
     }
 }
 
-void SwatchSelector::connectchangedHandler( GCallback handler, void *data )
-{
-    GObject* obj = G_OBJECT(_gsel);
-    g_signal_connect( obj, "changed", handler, data );
-}
-
 void SwatchSelector::setVector(SPDocument */*doc*/, SPGradient *vector)
 {
-    //GtkVBox * box = gobj();
-    _gsel->setVector((vector) ? vector->document : nullptr, vector);
+    _gsel->setVector(vector ? vector->document : nullptr, vector);
 
-    if ( vector && vector->isSolid() ) {
-        SPStop* stop = vector->getFirstStop();
-
-        guint32 const colorVal = stop->get_rgba32();
+    if (vector && vector->isSolid()) {
         _updating_color = true;
-        _selected_color.setValue(colorVal);
+        auto stop = vector->getFirstStop();
+        _selected_color.setColorAlpha(stop->getColor(), stop->getOpacity(), true);
         _updating_color = false;
-        // gtk_widget_show_all( GTK_WIDGET(_csel) );
-    } else {
-        //gtk_widget_hide( GTK_WIDGET(_csel) );
     }
-
-/*
-*/
 }
 
 } // namespace Widget
 } // namespace UI
 } // namespace Inkscape
-
-
 
 /*
   Local Variables:

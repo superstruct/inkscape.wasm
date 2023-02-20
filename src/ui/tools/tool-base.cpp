@@ -68,8 +68,6 @@
 
 #include "widgets/desktop-widget.h"
 
-#include "xml/node-event-vector.h"
-
 // globals for temporary switching to selector by space
 static bool selector_toggled = FALSE;
 static Glib::ustring switch_selector_to;
@@ -182,6 +180,52 @@ void ToolBase::use_cursor(Glib::RefPtr<Gdk::Cursor> cursor)
     if (auto window = _desktop->getCanvas()->get_window()) {
         window->set_cursor(cursor ? cursor : _cursor);
     }
+}
+
+/**
+ * Gobbles next key events on the queue with the same keyval and mask. Returns the number of events consumed.
+ */
+gint gobble_key_events(guint keyval, guint mask) {
+    GdkEvent *event_next;
+    gint i = 0;
+
+    event_next = gdk_event_get();
+    // while the next event is also a key notify with the same keyval and mask,
+    while (event_next && (event_next->type == GDK_KEY_PRESS || event_next->type
+            == GDK_KEY_RELEASE) && event_next->key.keyval == keyval && (!mask
+            || (event_next->key.state & mask))) {
+        if (event_next->type == GDK_KEY_PRESS)
+            i++;
+        // kill it
+        gdk_event_free(event_next);
+        // get next
+        event_next = gdk_event_get();
+    }
+    // otherwise, put it back onto the queue
+    if (event_next)
+        gdk_event_put(event_next);
+
+    return i;
+}
+
+/**
+ * Gobbles next motion notify events on the queue with the same mask. Returns the number of events consumed.
+ */
+void gobble_motion_events(guint mask) {
+    GdkEvent *event_next;
+
+    event_next = gdk_event_get();
+    // while the next event is also a key notify with the same keyval and mask,
+    while (event_next && event_next->type == GDK_MOTION_NOTIFY
+            && (event_next->motion.state & mask)) {
+        // kill it
+        gdk_event_free(event_next);
+        // get next
+        event_next = gdk_event_get();
+    }
+    // otherwise, put it back onto the queue
+    if (event_next)
+        gdk_event_put(event_next);
 }
 
 /**
@@ -606,7 +650,7 @@ bool ToolBase::root_handler(GdkEvent *event)
         case GDK_KEY_F:
         case GDK_KEY_f:
             if (!MOD__SHIFT(event) && !MOD__CTRL(event) && !MOD__ALT(event)) {
-                _desktop->setTempHideOverlays(true);
+                _desktop->quick_preview(true);
                 ret = true;
             }
             break;
@@ -758,7 +802,7 @@ bool ToolBase::root_handler(GdkEvent *event)
         // TODO: make these keys customizable
         case GDK_KEY_F:
         case GDK_KEY_f:
-            _desktop->setTempHideOverlays(false);
+            _desktop->quick_preview(false);
             ret = true;
             break;
 
@@ -1000,17 +1044,19 @@ bool ToolBase::item_handler(SPItem *item, GdkEvent *event)
 {
     bool ret = false;
 
-    switch (event->type) {
-    case GDK_BUTTON_PRESS:
+    if (event->type == GDK_BUTTON_PRESS) {
         if (!are_buttons_1_and_3_on(event) && event->button.button == 3 &&
             !((event->button.state & GDK_SHIFT_MASK) || (event->button.state & GDK_CONTROL_MASK))) {
             menu_popup(event);
             ret = true;
+        } else if (event->button.button == 1 && shape_editor && shape_editor->has_knotholder()) {
+            // This allows users to select an arbitary position in a pattern to edit on canvas.
+            auto knotholder = shape_editor->knotholder;
+            if (knotholder->getItem() == item) {
+                auto point = _desktop->w2d(Geom::Point(event->button.x, event->button.y));
+                ret = knotholder->set_item_clickpos(point * _desktop->dt2doc());
+            }
         }
-        break;
-
-    default:
-        break;
     }
 
     return ret;
@@ -1085,7 +1131,7 @@ bool ToolBase::hasGradientDrag() const
  */
 void ToolBase::grabCanvasEvents(Gdk::EventMask mask)
 {
-    _desktop->getCanvasCatchall()->grab(mask, nullptr); // Cursor is null.
+    _desktop->getCanvasCatchall()->grab(mask); // Cursor is null.
 }
 
 /**
@@ -1108,7 +1154,9 @@ void ToolBase::ungrabCanvasEvents()
   * to draw a line). Make sure to call it again and restore standard precision afterwards. **/
 void ToolBase::set_high_motion_precision(bool high_precision)
 {
-    _desktop->canvas->set_event_compression(!high_precision);
+    if (auto window = _desktop->getToplevel()->get_window()) {
+        window->set_event_compression(!high_precision);
+    }
 }
 
 Geom::Point ToolBase::setup_for_drag_start(GdkEvent *ev)
@@ -1120,24 +1168,6 @@ Geom::Point ToolBase::setup_for_drag_start(GdkEvent *ev)
     auto const p = Geom::Point(ev->button.x, ev->button.y);
     item_to_select = Inkscape::UI::Tools::sp_event_context_find_item(_desktop, p, ev->button.state & GDK_MOD1_MASK, true);
     return _desktop->w2d(p);
-}
-
-/**
- * Discard and count matching key events from top of event bucket.
- * Convenience function that just passes request to canvas.
- */
-int ToolBase::gobble_key_events(guint keyval, guint mask) const
-{
-    return _desktop->canvas->gobble_key_events(keyval, mask);
-}
-
-/**
- * Discard matching motion events from top of event bucket.
- * Convenience function that just passes request to canvas.
- */
-void ToolBase::gobble_motion_events(guint mask) const
-{
-    _desktop->canvas->gobble_motion_events(mask);
 }
 
 /**

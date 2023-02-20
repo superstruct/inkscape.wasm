@@ -52,8 +52,8 @@
 bool
 item_find_paths(const SPItem *item, Geom::PathVector& fill, Geom::PathVector& stroke, bool bbox_only = false)
 {
-    const SPShape *shape = dynamic_cast<const SPShape*>(item);
-    const SPText  *text  = dynamic_cast<const SPText*>(item);
+    auto shape = cast<SPShape>(item);
+    auto text = cast<SPText>(item);
 
     if (!shape && !text) {
         return false;
@@ -143,7 +143,7 @@ item_find_paths(const SPItem *item, Geom::PathVector& fill, Geom::PathVector& st
     origin->LoadPathVector(pathv);
     offset->SetBackData(false);
 
-    if (!style->stroke_dasharray.values.empty()) {
+    if (!style->stroke_dasharray.values.empty() && style->stroke_dasharray.is_valid()) {
         // We have dashes!
         origin->ConvertWithBackData(0.005); // Approximate by polyline
         origin->DashPolylineFromStyle(style, scale, 0);
@@ -192,10 +192,10 @@ void item_to_outline_add_marker_child( SPItem const *item, Geom::Affine marker_t
     tr = item->transform * tr;
 
     // note: a marker child item can be an item group!
-    if (SP_IS_GROUP(item)) {
+    if (is<SPGroup>(item)) {
         // recurse through all childs:
         for (auto& o: item->children) {
-            if (auto childitem = dynamic_cast<SPItem const *>(&o)) {
+            if (auto childitem = cast<SPItem>(&o)) {
                 item_to_outline_add_marker_child(childitem, tr, pathv_in);
             }
         }
@@ -215,7 +215,7 @@ static
 void item_to_outline_add_marker( SPObject const *marker_object, Geom::Affine marker_transform,
                               Geom::Scale stroke_scale, Geom::PathVector* pathv_in )
 {
-    SPMarker const * marker = SP_MARKER(marker_object);
+    SPMarker const * marker = cast<SPMarker>(marker_object);
 
     Geom::Affine tr(marker_transform);
     if (marker->markerUnits == SP_MARKER_UNITS_STROKEWIDTH) {
@@ -262,7 +262,7 @@ Geom::PathVector* item_to_outline(SPItem const *item, bool exclude_markers)
         return ret_pathv;
     }
 
-    const SPShape *shape = dynamic_cast<const SPShape *>(item);
+    auto shape = cast<SPShape>(item);
     if (shape && shape->hasMarkers()) {
 
         SPStyle *style = shape->style;
@@ -349,7 +349,7 @@ void item_to_paths_add_marker( SPItem *context,
                                Inkscape::XML::Node *g_repr, Inkscape::XML::Document *xml_doc,
                                SPDocument * doc, bool legacy)
 {
-    SPMarker* marker = SP_MARKER (marker_object);
+    auto marker = cast<SPMarker>(marker_object);
     SPItem* marker_item = sp_item_first_item_child(marker_object);
     if (!marker_item) {
         return;
@@ -391,30 +391,28 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
     SPDocument *doc = item->document;
     bool flatten = false;
     // flatten all paths effects
-    SPLPEItem *lpeitem = SP_LPE_ITEM(item);
+    auto lpeitem = cast<SPLPEItem>(item);
     if (lpeitem && lpeitem->hasPathEffect()) {
         lpeitem->removeAllPathEffects(true);
         SPObject *elemref = doc->getObjectById(id);
         if (elemref && elemref != item) {
             // If the LPE item is a shape, it is converted to a path 
             // so we need to reupdate the item
-            item = dynamic_cast<SPItem *>(elemref);
+            item = cast<SPItem>(elemref);
         }
-        auto flat_item = dynamic_cast<SPLPEItem *>(elemref);
+        auto flat_item = cast<SPLPEItem>(elemref);
         if (!flat_item || !flat_item->hasPathEffect()) {
             flatten = true;
         }
     }
     // convert text/3dbox to path
-    if (dynamic_cast<SPText *>(item)
-        || dynamic_cast<SPFlowtext *>(item)
-        || dynamic_cast<SPBox3D *>(item)) {
+    if (is<SPText>(item) || is<SPFlowtext>(item) || is<SPBox3D>(item)) {
         if (legacy) {
             return nullptr;
         }
 
         Inkscape::ObjectSet original_objects {doc}; // doc or desktop shouldn't be necessary
-        original_objects.add(dynamic_cast<SPObject *>(item));
+        original_objects.add(item);
         original_objects.toCurves(true);
         SPItem * new_item = original_objects.singleItem();
         if (new_item && new_item != item) {
@@ -426,12 +424,12 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
         }
     }
     // if group, recurse
-    SPGroup *group = dynamic_cast<SPGroup *>(item);
+    auto group = cast<SPGroup>(item);
     if (group) {
         if (legacy) {
             return nullptr;
         }
-        std::vector<SPItem*> const item_list = sp_item_group_item_list(group);
+        std::vector<SPItem*> const item_list = group->item_list();
         bool did = false;
         for (auto subitem : item_list) {
             if (item_to_paths(subitem, legacy)) {
@@ -446,7 +444,7 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
         }
     }
 
-    SPShape* shape = dynamic_cast<SPShape *>(item);
+    auto shape = cast<SPShape>(item);
     if (!shape) {
         return nullptr;
     }
@@ -766,7 +764,7 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
     sp_repr_css_change(out, r_style, "style");
 
     sp_repr_css_attr_unref(r_style);
-    if (unique) {
+    if (unique && out != markers) { // markers are already a child of g_repr
         g_assert(out != g_repr);
         parent->addChild(out, g_repr);
         parent->removeChild(g_repr);

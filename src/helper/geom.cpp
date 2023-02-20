@@ -11,11 +11,14 @@
  */
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include "helper/geom.h"
 #include "helper/geom-curves.h"
 #include <2geom/curves.h>
 #include <2geom/sbasis-to-bezier.h>
 #include <2geom/path-intersection.h>
+#include <2geom/convex-hull.h>
 
 using Geom::X;
 using Geom::Y;
@@ -221,6 +224,19 @@ pathv_similar(Geom::PathVector const &apv, Geom::PathVector const &bpv, double p
         }
     }
     return true;
+}
+
+size_t
+pathv_real_size(Geom::Path path) 
+{
+    size_t psize = path.size_default();
+    if (path.closed()) {
+        const Geom::Curve &closingline = path.back_closed(); 
+        if (are_near(closingline.initialPoint(), closingline.finalPoint())) {
+        psize = path.size_open();
+        }
+    }
+    return psize;
 }
 
 static void
@@ -496,9 +512,18 @@ pathv_matrix_point_bbox_wind_distance (Geom::PathVector const & pathv, Geom::Aff
 //#################################################################################
 
 /**
- * Basic check on intersecting path vectors
+ * An exact check for whether the two pathvectors intersect or overlap, including the case of
+ * a line crossing through a solid shape.
  */
-bool is_intersecting(Geom::PathVector const&a, Geom::PathVector const&b) {
+bool pathvs_have_nonempty_overlap(Geom::PathVector const &a, Geom::PathVector const &b)
+{
+    // Fast negative check using bounds.
+    auto intersected_bounds = a.boundsFast() & b.boundsFast();
+    if (!intersected_bounds) {
+        return false;
+    }
+
+    // Slightly slower positive check using vertex containment.
     for (auto &node : b.nodes()) {
         if (a.winding(node)) {
             return true;
@@ -509,18 +534,7 @@ bool is_intersecting(Geom::PathVector const&a, Geom::PathVector const&b) {
             return true;
         }
     }
-    return false;
-}
 
-/**
- * An exact check for whether the two pathvectors intersect or overlap, including the case of
- * a line crossing through a solid shape.
- */
-bool pathvs_have_nonempty_overlap(Geom::PathVector const &a, Geom::PathVector const &b)
-{
-    if (is_intersecting(a, b)) {
-        return true;
-    }
     // The winding method may not detect nodeless Bézier arcs in one pathvector glancing
     // the edge of the other pathvector. We must deal with this possibility by also checking for
     // intersections of boundaries.
@@ -638,10 +652,9 @@ pathv_to_linear( Geom::PathVector const &pathv, double /*maxdisp*/)
  * The straight curve part is needed as is for the effect to work appropriately
  */
 Geom::PathVector
-pathv_to_cubicbezier( Geom::PathVector const &pathv)
+pathv_to_cubicbezier( Geom::PathVector const &pathv, bool nolines)
 {
     Geom::PathVector output;
-    double cubicGap = 0.01;
     for (const auto & pit : pathv) {
         if (pit.empty()) {
             continue;
@@ -663,9 +676,14 @@ pathv_to_cubicbezier( Geom::PathVector const &pathv)
             pitCubic.close(true);
         }
         for (Geom::Path::iterator cit = pitCubic.begin(); cit != pitCubic.end_open(); ++cit) {
-            if (is_straight_curve(*cit)) {
-                Geom::CubicBezier b(cit->initialPoint(), cit->pointAt(0.3334) + Geom::Point(cubicGap,cubicGap), cit->finalPoint(), cit->finalPoint());
+            Geom::BezierCurve const *curve = dynamic_cast<Geom::BezierCurve const *>(&*cit);
+            // is_straight curves dont work for bspline
+            if (nolines && is_straight_curve(*cit)) {
+                Geom::CubicBezier b(cit->initialPoint(), cit->pointAt(0.3334), cit->finalPoint(), cit->finalPoint());
                 output.back().append(b);
+            } else if (Geom::are_near((*curve)[0],(*curve)[1]) && Geom::are_near((*curve)[2],(*curve)[3])){
+                Geom::LineSegment ls(cit->initialPoint(), cit->finalPoint());
+                output.back().append(ls);
             } else {
                 Geom::BezierCurve const *curve = dynamic_cast<Geom::BezierCurve const *>(&*cit);
                 if (curve && curve->order() == 3) {
@@ -684,10 +702,10 @@ pathv_to_cubicbezier( Geom::PathVector const &pathv)
 }
 
 //Study move to 2Geom
-size_t 
+size_t
 count_pathvector_nodes(Geom::PathVector const &pathv) {
     size_t tot = 0;
-    for (auto subpath : pathv) {
+    for (auto const &subpath : pathv) {
         tot += count_path_nodes(subpath);
     }
     return tot;
@@ -959,11 +977,86 @@ recursive_bezier4(const double x1, const double y1,
         recursive_bezier4(x1234, y1234, x234, y234, x34, y34, x4, y4, m_points, level + 1); 
 }
 
-void 
-swap(Geom::Point &A, Geom::Point &B){
-    Geom::Point tmp = A;
-    A = B;
-    B = tmp;
+/**
+ * Returns whether an affine transformation is approximately a dihedral transformation, i.e.
+ * it maps the axis-aligned unit square centred at the origin to itself.
+ */
+bool approx_dihedral(Geom::Affine const &affine, double eps)
+{
+    // Ensure translation is zero.
+    if (std::abs(affine[4]) > eps || std::abs(affine[5]) > eps) return false;
+
+    // Ensure matrix has integer components.
+    std::array<int, 4> arr;
+    for (int i = 0; i < 4; i++) {
+        arr[i] = std::round(affine[i]);
+        if (std::abs(affine[i] - arr[i]) > eps) return false;
+        arr[i] = std::abs(arr[i]);
+    }
+
+    // Ensure rounded matrix is correct.
+    return arr == std::array {1, 0, 0, 1 } || arr == std::array{ 0, 1, 1, 0 };
+}
+
+/**
+ * Computes the rotation which puts a set of points in a position where they can be wrapped in the
+ * smallest possible axis-aligned rectangle, and returns it along with the rectangle.
+ */
+std::pair<Geom::Affine, Geom::Rect> min_bounding_box(std::vector<Geom::Point> const &pts)
+{
+    // Compute the convex hull.
+    auto const hull = Geom::ConvexHull(pts);
+
+    // Move the point i along until it maximises distance in the direction n.
+    auto advance = [&] (int &i, Geom::Point const &n) {
+        auto ih = Geom::dot(hull[i], n);
+        while (true) {
+            int j = (i + 1) % hull.size();
+            auto jh = Geom::dot(hull[j], n);
+            if (ih >= jh) break;
+            i = j;
+            ih = jh;
+        }
+    };
+
+    double mina = std::numeric_limits<double>::max();
+    std::pair<Geom::Affine, Geom::Rect> result;
+
+    // Run rotating callipers.
+    int j, k, l;
+    for (int i = 0; i < hull.size(); i++) {
+        // Get the current segment.
+        auto &p1 = hull[i];
+        auto &p2 = hull[(i + 1) % hull.size()];
+        auto v = (p2 - p1).normalized();
+        auto n = Geom::Point(-v.y(), v.x());
+
+        if (i == 0) {
+            // Initialise the points.
+            j = 0; advance(j,  v);
+            k = j; advance(k,  n);
+            l = k; advance(l, -v);
+        } else {
+            // Advance the points.
+            advance(j,  v);
+            advance(k,  n);
+            advance(l, -v);
+        }
+
+        // Compute the dimensions of the unconstrained rectangle.
+        auto w = Geom::dot(hull[j] - hull[l], v);
+        auto h = Geom::dot(hull[k] - hull[i], n);
+        auto a = w * h;
+
+        // Track the minimum.
+        if (a < mina) {
+            mina = a;
+            result = std::make_pair(Geom::Affine(v.x(), -v.y(), v.y(), v.x(), 0.0, 0.0),
+                                    Geom::Rect::from_xywh(Geom::dot(hull[l], v), Geom::dot(hull[i], n), w, h));
+        }
+    }
+
+    return result;
 }
 
 /*

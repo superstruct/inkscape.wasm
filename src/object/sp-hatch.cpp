@@ -21,13 +21,11 @@
 #include <2geom/transforms.h>
 #include <sigc++/functors/mem_fun.h>
 
+#include "style.h"
 #include "attributes.h"
 #include "bad-uri-exception.h"
 #include "document.h"
 
-#include "display/cairo-utils.h"
-#include "display/drawing-context.h"
-#include "display/drawing-surface.h"
 #include "display/drawing.h"
 #include "display/drawing-pattern.h"
 
@@ -36,26 +34,18 @@
 #include "sp-item.h"
 
 #include "svg/svg.h"
+#include "xml/href-attribute-helper.h"
 
 SPHatch::SPHatch()
-    : SPPaintServer(),
-      href(),
-      ref(nullptr), // avoiding 'this' in initializer list
+    : ref(nullptr), // avoiding 'this' in initializer list
       _hatchUnits(UNITS_OBJECTBOUNDINGBOX),
       _hatchUnits_set(false),
       _hatchContentUnits(UNITS_USERSPACEONUSE),
       _hatchContentUnits_set(false),
-      _hatchTransform(Geom::identity()),
-      _hatchTransform_set(false),
-      _x(),
-      _y(),
-      _pitch(),
-      _rotate(),
-      _modified_connection(),
-      _display()
+      _hatchTransform_set(false)
 {
     ref = new SPHatchReference(this);
-    ref->changedSignal().connect(sigc::mem_fun(this, &SPHatch::_onRefChanged));
+    ref->changedSignal().connect(sigc::mem_fun(*this, &SPHatch::_onRefChanged));
 
     // TODO check that these should start already as unset:
     _x.unset();
@@ -91,14 +81,14 @@ void SPHatch::release()
         document->removeResource("hatch", this);
     }
 
-    std::vector<SPHatchPath *> children(hatchPaths());
-    for (auto &view_iter : _display) {
+    auto children = hatchPaths();
+    for (auto &v : views) {
         for (auto child : children) {
-            child->hide(view_iter.key);
+            child->hide(v.key);
         }
-        delete view_iter.arenaitem;
-        view_iter.arenaitem = nullptr;
+        v.drawingitem.reset();
     }
+    views.clear();
 
     if (ref) {
         _modified_connection.disconnect();
@@ -114,16 +104,16 @@ void SPHatch::child_added(Inkscape::XML::Node* child, Inkscape::XML::Node* ref)
 {
     SPObject::child_added(child, ref);
 
-    SPHatchPath *path_child = dynamic_cast<SPHatchPath *>(document->getObjectByRepr(child));
+    auto path_child = cast<SPHatchPath>(document->getObjectByRepr(child));
 
     if (path_child) {
-        for (auto & iter : _display) {
-            Geom::OptInterval extents = _calculateStripExtents(iter.bbox);
-            Inkscape::DrawingItem *ac = path_child->show(iter.arenaitem->drawing(), iter.key, extents);
+        for (auto &v : views) {
+            Geom::OptInterval extents = _calculateStripExtents(v.bbox);
+            auto ac = path_child->show(v.drawingitem->drawing(), v.key, extents);
 
             path_child->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             if (ac) {
-                iter.arenaitem->prependChild(ac);
+                v.drawingitem->prependChild(ac);
             }
         }
     }
@@ -238,7 +228,7 @@ void SPHatch::set(SPAttr key, const gchar* value)
 bool SPHatch::_hasHatchPatchChildren(SPHatch const *hatch)
 {
     for (auto &child: hatch->children) {
-        SPHatchPath const *hatchPath = dynamic_cast<SPHatchPath const *>(&child);
+        SPHatchPath const *hatchPath = cast<SPHatchPath>(&child);
         if (hatchPath) {
             return true;
         }
@@ -253,7 +243,7 @@ std::vector<SPHatchPath*> SPHatch::hatchPaths()
 
     if (src) {
         for (auto &child: src->children) {
-            SPHatchPath *hatchPath = dynamic_cast<SPHatchPath *>(&child);
+            auto hatchPath = cast<SPHatchPath>(&child);
             if (hatchPath) {
                 list.push_back(hatchPath);
             }
@@ -269,7 +259,7 @@ std::vector<SPHatchPath const*> SPHatch::hatchPaths() const
 
     if (src) {
         for (auto &child: src->children) {
-            SPHatchPath const *hatchPath = dynamic_cast<SPHatchPath const*>(&child);
+            SPHatchPath const *hatchPath = cast<SPHatchPath>(&child);
             if (hatchPath) {
                 list.push_back(hatchPath);
             }
@@ -294,9 +284,9 @@ void SPHatch::update(SPCtx* ctx, unsigned int flags)
     for (auto child : children) {
         sp_object_ref(child, nullptr);
 
-        for (auto &view_iter : _display) {
-            Geom::OptInterval strip_extents = _calculateStripExtents(view_iter.bbox);
-            child->setStripExtents(view_iter.key, strip_extents);
+        for (auto &v : views) {
+            Geom::OptInterval strip_extents = _calculateStripExtents(v.bbox);
+            child->setStripExtents(v.key, strip_extents);
         }
 
         if (flags || (child->mflags & (SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_CHILD_MODIFIED_FLAG))) {
@@ -306,8 +296,8 @@ void SPHatch::update(SPCtx* ctx, unsigned int flags)
         sp_object_unref(child, nullptr);
     }
 
-    for (auto &iter : _display) {
-        _updateView(iter);
+    for (auto &v : views) {
+        _updateView(v);
     }
 }
 
@@ -338,9 +328,9 @@ void SPHatch::_onRefChanged(SPObject *old_ref, SPObject *ref)
         _modified_connection.disconnect();
     }
 
-    SPHatch *hatch = dynamic_cast<SPHatch *>(ref);
+    auto hatch = cast<SPHatch>(ref);
     if (hatch) {
-        _modified_connection = ref->connectModified(sigc::mem_fun(this, &SPHatch::_onRefModified));
+        _modified_connection = ref->connectModified(sigc::mem_fun(*this, &SPHatch::_onRefModified));
     }
 
     if (!_hasHatchPatchChildren(this)) {
@@ -349,7 +339,7 @@ void SPHatch::_onRefChanged(SPObject *old_ref, SPObject *ref)
         std::vector<SPHatchPath *> oldhatchPaths;
         std::vector<SPHatchPath *> newhatchPaths;
 
-        SPHatch *old_hatch = dynamic_cast<SPHatch *>(old_ref);
+        auto old_hatch = cast<SPHatch>(old_ref);
         if (old_hatch) {
             old_shown = old_hatch->rootHatch();
             oldhatchPaths = old_shown->hatchPaths();
@@ -360,17 +350,17 @@ void SPHatch::_onRefChanged(SPObject *old_ref, SPObject *ref)
         }
         if (old_shown != new_shown) {
 
-            for (auto & iter : _display) {
-                Geom::OptInterval extents = _calculateStripExtents(iter.bbox);
+            for (auto &v : views) {
+                Geom::OptInterval extents = _calculateStripExtents(v.bbox);
 
                 for (auto child : oldhatchPaths) {
-                    child->hide(iter.key);
+                    child->hide(v.key);
                 }
                 for (auto child : newhatchPaths) {
-                    Inkscape::DrawingItem *cai = child->show(iter.arenaitem->drawing(), iter.key, extents);
+                    auto cai = child->show(v.drawingitem->drawing(), v.key, extents);
                     child->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
                     if (cai) {
-                        iter.arenaitem->appendChild(cai);
+                        v.drawingitem->appendChild(cai);
                     }
 
                 }
@@ -486,12 +476,12 @@ guint SPHatch::_countHrefs(SPObject *o) const
     guint i = 0;
 
     SPStyle *style = o->style;
-    if (style && style->fill.isPaintserver() && SP_IS_HATCH(SP_STYLE_FILL_SERVER(style)) &&
-        SP_HATCH(SP_STYLE_FILL_SERVER(style)) == this) {
+    if (style && style->fill.isPaintserver() && is<SPHatch>(SP_STYLE_FILL_SERVER(style)) &&
+        cast<SPHatch>(SP_STYLE_FILL_SERVER(style)) == this) {
         i++;
     }
-    if (style && style->stroke.isPaintserver() && SP_IS_HATCH(SP_STYLE_STROKE_SERVER(style)) &&
-        SP_HATCH(SP_STYLE_STROKE_SERVER(style)) == this) {
+    if (style && style->stroke.isPaintserver() && is<SPHatch>(SP_STYLE_STROKE_SERVER(style)) &&
+        cast<SPHatch>(SP_STYLE_STROKE_SERVER(style)) == this) {
         i++;
     }
 
@@ -512,14 +502,14 @@ SPHatch *SPHatch::clone_if_necessary(SPItem *item, const gchar *property)
         Inkscape::XML::Node *repr = xml_doc->createElement("svg:hatch");
         repr->setAttribute("inkscape:collect", "always");
         Glib::ustring parent_ref = Glib::ustring::compose("#%1", getRepr()->attribute("id"));
-        repr->setAttribute("xlink:href", parent_ref);
+        Inkscape::setHrefAttribute(*repr, parent_ref);
 
         defsrepr->addChild(repr, nullptr);
         const gchar *child_id = repr->attribute("id");
         SPObject *child = document->getObjectById(child_id);
-        g_assert(SP_IS_HATCH(child));
+        g_assert(is<SPHatch>(child));
 
-        hatch = SP_HATCH(child);
+        hatch = cast<SPHatch>(child);
 
         Glib::ustring href = Glib::ustring::compose("url(#%1)", hatch->getRepr()->attribute("id"));
 
@@ -549,12 +539,14 @@ bool SPHatch::isValid() const
     bool valid = false;
 
     if (pitch() > 0) {
-        std::vector<SPHatchPath const *> children(hatchPaths());
+        auto children = hatchPaths();
         if (!children.empty()) {
             valid = true;
-            for (ConstChildIterator iter = children.begin(); (iter != children.end()) && valid; ++iter) {
-                SPHatchPath const *child = *iter;
-                valid = child->isValid();
+            for (auto c : children) {
+                valid = c->isValid();
+                if (!valid) {
+                    break;
+                }
             }
         }
     }
@@ -562,12 +554,13 @@ bool SPHatch::isValid() const
     return valid;
 }
 
-Inkscape::DrawingPattern *SPHatch::show(Inkscape::Drawing &drawing, unsigned int key, Geom::OptRect bbox)
+Inkscape::DrawingPattern *SPHatch::show(Inkscape::Drawing &drawing, unsigned key, Geom::OptRect const &bbox)
 {
-    Inkscape::DrawingPattern *ai = new Inkscape::DrawingPattern(drawing);
-    _display.push_front({ai, bbox, key});
+    views.emplace_back(make_drawingitem<Inkscape::DrawingPattern>(drawing), bbox, key);
+    auto &v = views.back();
+    auto ai = v.drawingitem.get();
 
-    std::vector<SPHatchPath *> children(hatchPaths());
+    auto children = hatchPaths();
 
     Geom::OptInterval extents = _calculateStripExtents(bbox);
     for (auto child : children) {
@@ -577,8 +570,7 @@ Inkscape::DrawingPattern *SPHatch::show(Inkscape::Drawing &drawing, unsigned int
         }
     }
 
-    View &view = _display.front();
-    _updateView(view);
+    _updateView(v);
 
     return ai;
 }
@@ -591,12 +583,13 @@ void SPHatch::hide(unsigned int key)
         child->hide(key);
     }
 
-    for (ViewIterator iter = _display.begin(); iter != _display.end(); ++iter) {
-        if (iter->key == key) {
-            delete iter->arenaitem;
-            _display.erase(iter);
-            return;
-        }
+    auto it = std::find_if(views.begin(), views.end(), [=] (auto &v) {
+        return v.key == key;
+    });
+
+    if (it != views.end()) {
+        views.erase(it);
+        return;
     }
 
     g_assert_not_reached();
@@ -605,7 +598,7 @@ void SPHatch::hide(unsigned int key)
 Geom::Interval SPHatch::bounds() const
 {
     Geom::Interval result;
-    std::vector<SPHatchPath const *> children(hatchPaths());
+    auto children = hatchPaths();
 
     for (auto child : children) {
         if (result.extent() == 0) {
@@ -620,9 +613,9 @@ Geom::Interval SPHatch::bounds() const
 SPHatch::RenderInfo SPHatch::calculateRenderInfo(unsigned key) const
 {
     RenderInfo info;
-    for (auto const &iter : _display) {
-        if (iter.key == key) {
-            return _calculateRenderInfo(iter);
+    for (auto const &v : views) {
+        if (v.key == key) {
+            return _calculateRenderInfo(v);
         }
     }
     g_assert_not_reached();
@@ -638,11 +631,11 @@ void SPHatch::_updateView(View &view)
     //as drawing whole strips in left-to-right order.
 
 
-    view.arenaitem->setChildTransform(info.child_transform);
-    view.arenaitem->setPatternToUserTransform(info.pattern_to_user_transform);
-    view.arenaitem->setTileRect(info.tile_rect);
-    view.arenaitem->setStyle(style);
-    view.arenaitem->setOverflow(info.overflow_initial_transform, info.overflow_steps, info.overflow_step_transform);
+    view.drawingitem->setChildTransform(info.child_transform);
+    view.drawingitem->setPatternToUserTransform(info.pattern_to_user_transform);
+    view.drawingitem->setTileRect(info.tile_rect);
+    view.drawingitem->setStyle(style);
+    view.drawingitem->setOverflow(info.overflow_initial_transform, info.overflow_steps, info.overflow_step_transform);
 }
 
 SPHatch::RenderInfo SPHatch::_calculateRenderInfo(View const &view) const
@@ -744,13 +737,18 @@ Geom::OptInterval SPHatch::_calculateStripExtents(Geom::OptRect const &bbox) con
 
 void SPHatch::setBBox(unsigned int key, Geom::OptRect const &bbox)
 {
-    for (auto & iter : _display) {
-        if (iter.key == key) {
-            iter.bbox = bbox;
+    for (auto &v : views) {
+        if (v.key == key) {
+            v.bbox = bbox;
             break;
         }
     }
 }
+
+SPHatch::View::View(DrawingItemPtr<Inkscape::DrawingPattern> drawingitem, Geom::OptRect const &bbox, unsigned key)
+    : drawingitem(std::move(drawingitem))
+    , bbox(bbox)
+    , key(key) {}
 
 /*
  Local Variables:

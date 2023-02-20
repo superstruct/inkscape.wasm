@@ -24,10 +24,12 @@
 #include <2geom/forward.h>
 #include <2geom/affine.h>
 #include <2geom/rect.h>
+#include "live_effects/effect-enum.h"
 #include <vector>
 
 #include "sp-object.h"
-
+#include "sp-marker-loc.h"
+#include "display/drawing-item-ptr.h"
 #include "xml/repr.h"
 
 class SPGroup;
@@ -89,7 +91,18 @@ struct SPItemView
 {
     unsigned flags;
     unsigned key;
-    Inkscape::DrawingItem *drawingitem;
+    DrawingItemPtr<Inkscape::DrawingItem> drawingitem;
+    SPItemView(unsigned flags, unsigned key, DrawingItemPtr<Inkscape::DrawingItem> drawingitem);
+};
+
+enum SPItemKey
+{
+    ITEM_KEY_CLIP,
+    ITEM_KEY_MASK,
+    ITEM_KEY_FILL,
+    ITEM_KEY_STROKE,
+    ITEM_KEY_MARKERS,
+    ITEM_KEY_SIZE = ITEM_KEY_MARKERS + SP_MARKER_LOC_QTY
 };
 
 /* flags */
@@ -139,6 +152,7 @@ public:
 
     SPItem();
     ~SPItem() override;
+    int tag() const override { return tag_of<decltype(*this)>; }
 
     unsigned int sensitive : 1;
     unsigned int stop_paint: 1;
@@ -146,6 +160,10 @@ public:
     double transform_center_x;
     double transform_center_y;
     bool freeze_stroke_width;
+
+    // Used in the layers/objects dialog, this remembers if this item's
+    // children are visible in the expanded state in the tree.
+    bool _is_expanded = false;
 
     Geom::Affine transform;
     mutable Geom::OptRect doc_bbox;
@@ -158,7 +176,7 @@ public:
     SPMaskReference &getMaskRef();
 
     SPAvoidRef &getAvoidRef();
-
+    std::vector<std::pair <Glib::ustring, Glib::ustring> > rootsatellites;
   private:
     SPClipPathReference *clip_ref;
     SPMaskReference *mask_ref;
@@ -169,7 +187,7 @@ public:
   public:
     std::vector<SPItemView> views;
 
-    sigc::signal<void, Geom::Affine const *, SPItem *> _transformed_signal;
+    sigc::signal<void (Geom::Affine const *, SPItem *)> _transformed_signal;
 
     bool isLocked() const;
     void setLocked(bool lock);
@@ -191,7 +209,7 @@ public:
     bool isEvaluated() const;
     void setEvaluated(bool visible);
     void resetEvaluated();
-
+    bool unoptimized();
     bool isHidden(unsigned display_key) const;
 
     /**
@@ -237,7 +255,7 @@ public:
      */
     void moveTo(SPItem *target, bool intoafter);
 
-    sigc::connection connectTransformed(sigc::slot<void, Geom::Affine const *, SPItem *> slot)  {
+    sigc::connection connectTransformed(sigc::slot<void (Geom::Affine const *, SPItem *)> slot)  {
         return _transformed_signal.connect(slot);
     }
 
@@ -328,7 +346,15 @@ public:
      * @return First allocated key; hence if the returned key is n
      * you can use n, n + 1, ..., n + (numkeys - 1)
      */
-    static unsigned int display_key_new(unsigned int numkeys);
+    static unsigned int display_key_new(unsigned numkeys);
+
+    /**
+     * Ensures that a drawing item's key is the first of a block of ITEM_KEY_SIZE keys,
+     * assigning it such a key if necessary.
+     *
+     * @return The value of di->key() after assignment.
+     */
+    static unsigned ensure_key(Inkscape::DrawingItem *di);
 
     Inkscape::DrawingItem *invoke_show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags);
 
@@ -364,6 +390,15 @@ public:
     bool collidesWith(SPItem const &other) const;
 
     /**
+     * Combine all the pathvectors for this SPShape and SPGroup children
+     * into a single pathvector with multiple curves.
+     *
+     * @param depth - Number of group depths to recurse for shapes.
+     */
+
+    Geom::PathVector combined_pathvector(int depth = -1) const;
+
+    /**
      * Set a new transform on an object.
      *
      * Compensate for stroke scaling and gradient/pattern fill transform, if
@@ -389,7 +424,7 @@ public:
 
     /**
      * Returns the accumulated transformation of the item and all its ancestors, including root's viewport.
-     * @pre (item != NULL) and SP_IS_ITEM(item).
+     * @pre (item != NULL) and is<SPItem>(item).
      */
     Geom::Affine i2doc_affine() const;
 
@@ -407,19 +442,25 @@ public:
 
     guint32 _highlightColor;
 
+    bool isExpanded() const { return _is_expanded; }
+    void setExpanded(bool expand) { _is_expanded = expand; }
+
 private:
     enum EvaluatedStatus
     {
-        StatusUnknown, StatusCalculated, StatusSet
+        StatusUnknown,
+        StatusCalculated,
+        StatusSet
     };
 
     mutable bool _is_evaluated;
     mutable EvaluatedStatus _evaluated_status;
 
     void clip_ref_changed(SPObject *old_clip, SPObject *clip);
-    void mask_ref_changed(SPObject *old_clip, SPObject *clip);
-    void fill_ps_ref_changed(SPObject *old_clip, SPObject *clip);
-    void stroke_ps_ref_changed(SPObject *old_clip, SPObject *clip);
+    void mask_ref_changed(SPObject *old_mask, SPObject *mask);
+    void fill_ps_ref_changed(SPObject *old_ps, SPObject *ps);
+    void stroke_ps_ref_changed(SPObject *old_ps, SPObject *ps);
+    void filter_ref_changed(SPObject *old_obj, SPObject *obj);
 
 public:
     void rotate_rel(Geom::Rotate const &rotation);
@@ -470,12 +511,8 @@ inline bool sp_item_repr_compare_position_bool(SPObject const *first, SPObject c
             second->getRepr())<0;
 }
 
-
 SPItem *sp_item_first_item_child (SPObject *obj);
 SPItem const *sp_item_first_item_child (SPObject const *obj);
-
-MAKE_SP_OBJECT_DOWNCAST_FUNCTIONS(SP_ITEM, SPItem)
-MAKE_SP_OBJECT_TYPECHECK_FUNCTIONS(SP_IS_ITEM, SPItem)
 
 #endif // SEEN_SP_ITEM_H
 

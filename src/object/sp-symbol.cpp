@@ -45,9 +45,15 @@ void SPSymbol::build(SPDocument *document, Inkscape::XML::Node *repr) {
     this->readAttr(SPAttr::PRESERVEASPECTRATIO);
 
     SPGroup::build(document, repr);
+
+    document->addResource("symbol", this);
 }
 
 void SPSymbol::release() {
+    if (document) {
+        document->removeResource("symbol", this);
+    }
+
 	SPGroup::release();
 }
 
@@ -133,7 +139,7 @@ void SPSymbol::unSymbol()
     // group that only adds a transform to the symbol content).
     if( children.size() == 1 ) {
         SPObject *object = children[0];
-        if ( dynamic_cast<SPGroup *>( object ) ) {
+        if (is<SPGroup>( object ) ) {
             if( object->getAttribute("style") == nullptr ||
                 object->getAttribute("class") == nullptr ) {
 
@@ -174,7 +180,7 @@ std::optional<Geom::PathVector> SPSymbol::documentExactBounds() const
     Geom::PathVector shape;
     bool is_empty = true;
     for (auto &child : children) {
-        if (auto const item = dynamic_cast<SPItem const *>(&child)) {
+        if (auto const item = cast<SPItem>(&child)) {
             if (auto bounds = item->documentExactBounds()) {
                 shape.insert(shape.end(), bounds->begin(), bounds->end());
                 is_empty = false;
@@ -194,7 +200,7 @@ void SPSymbol::update(SPCtx *ctx, guint flags) {
         SPItemCtx *ictx = (SPItemCtx *) ctx;
 
         // Calculate x, y, width, height from parent/initial viewport
-        this->calcDimsFromParentViewport(ictx, false, dynamic_cast<SPUse const *>(parent));
+        this->calcDimsFromParentViewport(ictx, false, cast<SPUse>(parent));
 
         SPItemCtx rctx = *ictx;
         rctx.viewport = Geom::Rect::from_xywh(x.computed, y.computed, width.computed, height.computed);
@@ -213,7 +219,7 @@ void SPSymbol::update(SPCtx *ctx, guint flags) {
 
         // As last step set additional transform of drawing group
         for (auto &v : views) {
-            Inkscape::DrawingGroup *g = dynamic_cast<Inkscape::DrawingGroup *>(v.drawingitem);
+            auto g = cast<Inkscape::DrawingGroup>(v.drawingitem.get());
             g->setChildTransform(this->c2p);
         }
     } else {
@@ -248,15 +254,15 @@ Inkscape::XML::Node* SPSymbol::write(Inkscape::XML::Document *xml_doc, Inkscape:
     return repr;
 }
 
-Inkscape::DrawingItem* SPSymbol::show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) {
+Inkscape::DrawingItem* SPSymbol::show(Inkscape::Drawing &drawing, unsigned int key, unsigned int flags)
+{
     Inkscape::DrawingItem *ai = nullptr;
 
-    if (this->cloned) {
+    if (cloned) {
         // Cloned <symbol> is actually renderable
         ai = SPGroup::show(drawing, key, flags);
-        Inkscape::DrawingGroup *g = dynamic_cast<Inkscape::DrawingGroup *>(ai);
 
-		if (g) {
+        if (auto g = cast<Inkscape::DrawingGroup>(ai)) {
 			g->setChildTransform(this->c2p);
 		}
     }
@@ -272,17 +278,10 @@ void SPSymbol::hide(unsigned int key) {
 }
 
 
-Geom::OptRect SPSymbol::bbox(Geom::Affine const &transform, SPItem::BBoxType type) const {
-    Geom::OptRect bbox;
-
-    // We don't need a bounding box for Symbols dialog when selecting
-    // symbols. They have no canvas location. But cloned symbols are.
-    if (this->cloned) {
-    	Geom::Affine const a( this->c2p * transform );
-    	bbox = SPGroup::bbox(a, type);
-    }
-
-    return bbox;
+Geom::OptRect SPSymbol::bbox(Geom::Affine const &transform, SPItem::BBoxType type) const
+{
+    Geom::Affine const a = cloned ? c2p * transform : Geom::identity();
+    return SPGroup::bbox(a, type);
 }
 
 void SPSymbol::print(SPPrintContext* ctx) {

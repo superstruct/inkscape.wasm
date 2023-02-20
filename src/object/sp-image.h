@@ -31,10 +31,11 @@
 #define SP_IMAGE_HREF_MODIFIED_FLAG SP_OBJECT_USER_MODIFIED_FLAG_A
 
 namespace Inkscape { class Pixbuf; }
-class SPImage : public SPItem, public SPViewBox, public SPDimensions {
+class SPImage final : public SPItem, public SPViewBox, public SPDimensions {
 public:
     SPImage();
     ~SPImage() override;
+    int tag() const override { return tag_of<decltype(*this)>; }
 
     Geom::Rect clipbox;
     double sx, sy;
@@ -69,6 +70,8 @@ public:
 
     SPCurve const *get_curve() const;
     void refresh_if_outdated();
+    bool cropToArea(Geom::Rect area);
+    bool cropToArea(const Geom::IntRect &area);
 private:
     static Inkscape::Pixbuf *readImage(gchar const *href, gchar const *absref, gchar const *base, double svgdpi = 0);
     static Inkscape::Pixbuf *getBrokenImage(double width, double height);
@@ -77,8 +80,5 @@ private:
 /* Return duplicate of curve or NULL */
 void sp_embed_image(Inkscape::XML::Node *imgnode, Inkscape::Pixbuf *pb);
 void sp_embed_svg(Inkscape::XML::Node *image_node, std::string const &fn);
-
-MAKE_SP_OBJECT_DOWNCAST_FUNCTIONS(SP_IMAGE, SPImage)
-MAKE_SP_OBJECT_TYPECHECK_FUNCTIONS(SP_IS_IMAGE, SPImage)
 
 #endif

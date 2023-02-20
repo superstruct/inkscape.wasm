@@ -22,6 +22,7 @@
 #include "ui/dialog/object-attributes.h"
 
 #include "widgets/sp-attribute-widget.h"
+#include "xml/href-attribute-helper.h"
 
 namespace Inkscape {
 namespace UI {
@@ -95,35 +96,22 @@ void ObjectAttributes::widget_setup ()
 
     blocked = true;
 
-    // CPPIFY
     SPObject *obj = item; //to get the selected item
-//    GObjectClass *klass = G_OBJECT_GET_CLASS(obj); //to deduce the object's type
-//    GType type = G_TYPE_FROM_CLASS(klass);
     const SPAttrDesc *desc;
 
-//    if (type == SP_TYPE_ANCHOR)
-    if (SP_IS_ANCHOR(item))
-    {
+    if (is<SPAnchor>(item)) {
         desc = anchor_desc;
-    }
-//    else if (type == SP_TYPE_IMAGE)
-    else if (SP_IS_IMAGE(item))
-    {
+    } else if (is<SPImage>(item)) {
         Inkscape::XML::Node *ir = obj->getRepr();
-        const gchar *href = ir->attribute("xlink:href");
-        if ( (!href) || ((strncmp(href, "data:", 5) == 0)) )
-        {
+        const gchar *href = Inkscape::getHrefAttribute(*ir).second;
+        if (!href || std::strncmp(href, "data:", 5) == 0) {
             desc = image_nohref_desc;
-        }
-        else
-        {
+        } else {
             desc = image_desc;
         }
-    }
-    else
-    {
+    } else {
         blocked = false;
-        set_sensitive (false);
+        set_sensitive(false);
         return;
     }
 

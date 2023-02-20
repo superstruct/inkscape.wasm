@@ -69,8 +69,6 @@ FontLister::FontLister()
     , current_style ("Normal")
     , block (false)
 {
-    font_list_store = Gtk::ListStore::create(FontList);
-    font_list_store->freeze_notify();
     
     /* Create default styles for use when font-family is unknown on system. */
     default_styles = g_list_append(nullptr, new StyleNames("Normal"));
@@ -78,33 +76,7 @@ FontLister::FontLister()
     default_styles = g_list_append(default_styles, new StyleNames("Bold"));
     default_styles = g_list_append(default_styles, new StyleNames("Bold Italic"));
 
-    // Get sorted font families from Pango
-    std::vector<PangoFontFamily *> familyVector;
-    FontFactory::get().GetUIFamilies(familyVector);
-
-    // Traverse through the family names and set up the list store
-    for (auto & i : familyVector) {
-        const char* displayName = sp_font_family_get_name(i);
-        
-        if (displayName == nullptr || *displayName == '\0') {
-            continue;
-        }
-        
-        Glib::ustring familyName = displayName;
-        if (!familyName.empty()) {
-            Gtk::TreeModel::iterator treeModelIter = font_list_store->append();
-            (*treeModelIter)[FontList.family] = familyName;
-
-            // we don't set this now (too slow) but the style will be cached if the user 
-            // ever decides to use this font
-            (*treeModelIter)[FontList.styles] = NULL;
-            // store the pango representation for generating the style
-            (*treeModelIter)[FontList.pango_family] = i;
-            (*treeModelIter)[FontList.onSystem] = true;
-        }
-    }
-
-    font_list_store->thaw_notify();
+    init_font_families();
 
     style_list_store = Gtk::ListStore::create(FontStyleList);
 
@@ -136,6 +108,66 @@ FontLister::~FontLister()
         }
         ++iter;
     }
+}
+
+int FontLister::get_font_families_size() {
+    std::vector<PangoFontFamily *> familyVector;
+    FontFactory::get().GetUIFamilies(familyVector);
+    return familyVector.size();
+}
+
+void FontLister::init_font_families(int group_offset, int group_size)
+{
+    static bool first_call = true;
+
+    if (first_call)
+    {
+        font_list_store = Gtk::ListStore::create(FontList);
+        first_call = false;
+    }
+
+    if (group_offset <= 0) {
+        font_list_store->clear();
+        if (group_offset == 0)
+            insert_font_family("sans-serif");
+    }
+
+    font_list_store->freeze_notify();
+    // Get sorted font families from Pango
+    std::vector<PangoFontFamily *> familyVector;
+    FontFactory::get().GetUIFamilies(familyVector);
+    int i = group_offset*group_size;
+
+    // Traverse through the family names and set up the list store
+    while(true) {
+        if (i >= familyVector.size())
+            break;
+
+        if ((group_offset >= 0) && (group_size > 0) &&
+            (i >= group_offset*group_size + group_size))
+            break;
+
+        PangoFontFamily *pff = familyVector[i++];
+        const char* displayName = sp_font_family_get_name(pff);
+
+        if (displayName == nullptr || *displayName == '\0') {
+            continue;
+        }
+
+        Glib::ustring familyName = displayName;
+        if (!familyName.empty()) {
+            Gtk::TreeModel::iterator treeModelIter = font_list_store->append();
+            (*treeModelIter)[FontList.family] = familyName;
+            // we don't set this now (too slow) but the style will be cached if the user
+            // ever decides to use this font
+            (*treeModelIter)[FontList.styles] = NULL;
+            // store the pango representation for generating the style
+            (*treeModelIter)[FontList.pango_family] = pff;
+            (*treeModelIter)[FontList.onSystem] = true;
+        }
+    }
+
+    font_list_store->thaw_notify();
 }
 
 FontLister *FontLister::get_instance()
@@ -404,17 +436,17 @@ void FontLister::update_font_data_recursive(SPObject& r, std::map<Glib::ustring,
     }
     pango_font_description_free(descr);
 
-    if (SP_IS_GROUP(&r)    ||
-        SP_IS_ANCHOR(&r)   ||
-        SP_IS_ROOT(&r)     ||
-        SP_IS_TEXT(&r)     ||
-        SP_IS_TSPAN(&r)    ||
-        SP_IS_TEXTPATH(&r) ||
-        SP_IS_TREF(&r)     ||
-        SP_IS_FLOWTEXT(&r) ||
-        SP_IS_FLOWDIV(&r)  ||
-        SP_IS_FLOWPARA(&r) ||
-        SP_IS_FLOWLINE(&r)) {
+    if (is<SPGroup>(&r)    ||
+        is<SPAnchor>(&r)   ||
+        is<SPRoot>(&r)     ||
+        is<SPText>(&r)     ||
+        is<SPTSpan>(&r)    ||
+        is<SPTextPath>(&r) ||
+        is<SPTRef>(&r)     ||
+        is<SPFlowtext>(&r) ||
+        is<SPFlowdiv>(&r)  ||
+        is<SPFlowpara>(&r) ||
+        is<SPFlowline>(&r)) {
         for (auto& child: r.children) {
             update_font_data_recursive(child, font_data);
         }
@@ -1059,7 +1091,7 @@ Glib::ustring FontLister::get_best_style_match(Glib::ustring family, Glib::ustri
     }
     catch (...)
     {
-        std::cerr << "FontLister::get_best_style_match(): can't find family: " << family << std::endl;
+        std::cerr << "FontLister::get_best_style_match(): can't find family: " << family.raw() << std::endl;
         return (target_style);
     }
 
@@ -1262,7 +1294,7 @@ void font_lister_style_cell_data_func (Gtk::CellRenderer *renderer, Gtk::TreeIte
     Glib::ustring markup;
 
     markup = "<span font='" + font_desc + "'>" + style_escaped + "</span>";
-    std::cout << "  markup: " << markup << std::endl;
+    // std::cout << "  markup: " << markup.raw() << std::endl;
 
     renderer->set_property("markup", markup);
 }

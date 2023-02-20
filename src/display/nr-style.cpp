@@ -15,36 +15,35 @@
 
 #include "display/drawing-context.h"
 #include "display/drawing-pattern.h"
+#include "display/drawing-surface.h"
 
 #include "object/sp-paint-server.h"
 
-void NRStyle::Paint::clear()
+namespace Inkscape {
+
+void NRStyleData::Paint::clear()
 {
-    if (server) {
-        sp_object_unref(server, nullptr);
-        server = nullptr;
-    }
-    type = PAINT_NONE;
+    server.reset();
+    type = PaintType::NONE;
 }
 
-void NRStyle::Paint::set(SPColor const &c)
+void NRStyleData::Paint::set(SPColor const &c)
 {
     clear();
-    type = PAINT_COLOR;
+    type = PaintType::COLOR;
     color = c;
 }
 
-void NRStyle::Paint::set(SPPaintServer *ps)
+void NRStyleData::Paint::set(SPPaintServer *ps)
 {
     clear();
     if (ps) {
-        type = PAINT_SERVER;
-        server = ps;
-        sp_object_ref(server, nullptr);
+        type = PaintType::SERVER;
+        server = ps->create_drawing_paintserver();
     }
 }
 
-void NRStyle::Paint::set(const SPIPaint* paint)
+void NRStyleData::Paint::set(SPIPaint const *paint)
 {
     if (paint->isPaintserver()) {
         SPPaintServer* server = paint->value.href->getObject();
@@ -62,13 +61,13 @@ void NRStyle::Paint::set(const SPIPaint* paint)
     } else if (paint->paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_FILL ||
                paint->paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_STROKE) {
         // A marker in the defs section will result in ending up here.
-        // std::cerr << "NRStyle::Paint::set: Double" << std::endl;
+        // std::cerr << "NRStyleData::Paint::set: Double" << std::endl;
     } else {
         g_assert_not_reached();
     }
 }
 
-NRStyle::NRStyle()
+NRStyleData::NRStyleData()
     : fill()
     , stroke()
     , stroke_width(0.0)
@@ -99,7 +98,12 @@ NRStyle::NRStyle()
     paint_order_layer[0] = PAINT_ORDER_NORMAL;
 }
 
-void NRStyle::set(SPStyle const *style, SPStyle const *context_style)
+bool NRStyleData::Paint::ditherable() const
+{
+    return type == PaintType::SERVER && server && server->ditherable();
+}
+
+NRStyleData::NRStyleData(SPStyle const *style, SPStyle const *context_style)
 {
     // Handle 'context-fill' and 'context-stroke': Work in progress
     const SPIPaint *style_fill = &style->fill;
@@ -108,13 +112,13 @@ void NRStyle::set(SPStyle const *style, SPStyle const *context_style)
             style_fill = &context_style->fill;
         } else {
             // A marker in the defs section will result in ending up here.
-            //std::cerr << "NRStyle::set: 'context-fill': 'context_style' is NULL" << std::endl;
+            //std::cerr << "NRStyleData::set: 'context-fill': 'context_style' is NULL" << std::endl;
         }
     } else if (style_fill->paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_STROKE) {
         if (context_style) {
             style_fill = &context_style->stroke;
         } else {
-            //std::cerr << "NRStyle::set: 'context-stroke': 'context_style' is NULL" << std::endl;
+            //std::cerr << "NRStyleData::set: 'context-stroke': 'context_style' is NULL" << std::endl;
         }
     }
     
@@ -137,13 +141,13 @@ void NRStyle::set(SPStyle const *style, SPStyle const *context_style)
         if (context_style) {
             style_stroke = &context_style->fill;
         } else {
-            //std::cerr << "NRStyle::set: 'context-fill': 'context_style' is NULL" << std::endl;
+            //std::cerr << "NRStyleData::set: 'context-fill': 'context_style' is NULL" << std::endl;
         }
     } else if (style_stroke->paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_STROKE) {
         if (context_style) {
             style_stroke = &context_style->stroke;
         } else {
-            //std::cerr << "NRStyle::set: 'context-stroke': 'context_style' is NULL" << std::endl;
+            //std::cerr << "NRStyleData::set: 'context-stroke': 'context_style' is NULL" << std::endl;
         }
     }
 
@@ -180,7 +184,7 @@ void NRStyle::set(SPStyle const *style, SPStyle const *context_style)
     miter_limit = style->stroke_miterlimit.value;
 
     n_dash = style->stroke_dasharray.values.size();
-    if (n_dash > 0) {
+    if (n_dash > 0 && style->stroke_dasharray.is_valid()) {
         dash_offset = style->stroke_dashoffset.computed;
         dash.resize(n_dash);
         for (int i = 0; i < n_dash; ++i) {
@@ -294,93 +298,109 @@ void NRStyle::set(SPStyle const *style, SPStyle const *context_style)
     }
 
     text_direction = style->direction.computed;
-
-    update();
 }
 
-NRStyle::CairoPatternUniqPtr NRStyle::preparePaint(Inkscape::DrawingContext &dc, Geom::OptRect const &paintbox, Inkscape::DrawingPattern *pattern, Paint &paint)
+auto NRStyle::preparePaint(Inkscape::DrawingContext &dc, Inkscape::RenderContext &rc, Geom::IntRect const &area, Geom::OptRect const &paintbox, Inkscape::DrawingPattern const *pattern, NRStyleData::Paint const &paint, CachedPattern const &cp) const -> CairoPatternUniqPtr
 {
-    switch (paint.type) {
-        case PAINT_SERVER:
-            if (pattern) {
-                return CairoPatternUniqPtr(pattern->renderPattern(paint.opacity));
-            } else {
-                return CairoPatternUniqPtr(paint.server->pattern_new(dc.raw(), paintbox, paint.opacity));
-            }
-        case PAINT_COLOR: {
-            auto const &c = paint.color.v.c;
-            return CairoPatternUniqPtr(cairo_pattern_create_rgba(c[0], c[1], c[2], paint.opacity));
-        }
-        default:
-            return {};
+    if (paint.type == NRStyleData::PaintType::SERVER && pattern) {
+        // If a DrawingPattern, then always regenerate the pattern, because it may depend on 'area'.
+        // Even if not, regenerating the pattern is a no-op because DrawingPattern has a cache.
+        return CairoPatternUniqPtr(pattern->renderPattern(rc, area, paint.opacity, dc.surface()->device_scale()));
     }
+
+    // Otherwise, init or re-use cached pattern.
+    cp.inited.init([&, this] {
+        // Handle remaining non-DrawingPattern cases.
+        switch (paint.type) {
+            case NRStyleData::PaintType::SERVER:
+                if (paint.server) {
+                    cp.pattern = CairoPatternUniqPtr(paint.server->create_pattern(dc.raw(), paintbox, paint.opacity));
+                } else {
+                    std::cerr << "Null pattern detected" << std::endl;
+                    cp.pattern = CairoPatternUniqPtr(cairo_pattern_create_rgba(0, 0, 0, 0));
+                }
+                break;
+            case NRStyleData::PaintType::COLOR: {
+                auto const &c = paint.color.v.c;
+                cp.pattern = CairoPatternUniqPtr(cairo_pattern_create_rgba(c[0], c[1], c[2], paint.opacity));
+                break;
+            }
+            default:
+                cp.pattern.reset();
+                break;
+        }
+    });
+
+    return copy(cp.pattern);
 }
 
-bool NRStyle::prepareFill(Inkscape::DrawingContext &dc, Geom::OptRect const &paintbox, Inkscape::DrawingPattern *pattern)
+void NRStyle::set(NRStyleData &&data_)
 {
-    if (!fill_pattern) fill_pattern = preparePaint(dc, paintbox, pattern, fill);
-    return (bool)fill_pattern;
+    data = std::move(data_);
+    invalidate();
 }
 
-bool NRStyle::prepareStroke(Inkscape::DrawingContext &dc, Geom::OptRect const &paintbox, Inkscape::DrawingPattern *pattern)
+auto NRStyle::prepareFill(Inkscape::DrawingContext &dc, Inkscape::RenderContext &rc, Geom::IntRect const &area, Geom::OptRect const &paintbox, Inkscape::DrawingPattern const *pattern) const -> CairoPatternUniqPtr
 {
-    if (!stroke_pattern) stroke_pattern = preparePaint(dc, paintbox, pattern, stroke);
-    return (bool)stroke_pattern;
+    return preparePaint(dc, rc, area, paintbox, pattern, data.fill, fill_pattern);
 }
 
-bool NRStyle::prepareTextDecorationFill(Inkscape::DrawingContext &dc, Geom::OptRect const &paintbox, Inkscape::DrawingPattern *pattern)
+auto NRStyle::prepareStroke(Inkscape::DrawingContext &dc, Inkscape::RenderContext &rc, Geom::IntRect const &area, Geom::OptRect const &paintbox, Inkscape::DrawingPattern const *pattern) const -> CairoPatternUniqPtr
 {
-    if (!text_decoration_fill_pattern) text_decoration_fill_pattern = preparePaint(dc, paintbox, pattern, text_decoration_fill);
-    return (bool)text_decoration_fill_pattern;
+    return preparePaint(dc, rc, area, paintbox, pattern, data.stroke, stroke_pattern);
 }
 
-bool NRStyle::prepareTextDecorationStroke(Inkscape::DrawingContext &dc, Geom::OptRect const &paintbox, Inkscape::DrawingPattern *pattern)
+auto NRStyle::prepareTextDecorationFill(Inkscape::DrawingContext &dc, Inkscape::RenderContext &rc, Geom::IntRect const &area, Geom::OptRect const &paintbox, Inkscape::DrawingPattern const *pattern) const -> CairoPatternUniqPtr
 {
-    if (!text_decoration_stroke_pattern) text_decoration_stroke_pattern = preparePaint(dc, paintbox, pattern, text_decoration_stroke);
-    return (bool)text_decoration_stroke_pattern;
+    return preparePaint(dc, rc, area, paintbox, pattern, data.text_decoration_fill, text_decoration_fill_pattern);
 }
 
-void NRStyle::applyFill(Inkscape::DrawingContext &dc)
+auto NRStyle::prepareTextDecorationStroke(Inkscape::DrawingContext &dc, Inkscape::RenderContext &rc, Geom::IntRect const &area, Geom::OptRect const &paintbox, Inkscape::DrawingPattern const *pattern) const -> CairoPatternUniqPtr
 {
-    dc.setSource(fill_pattern.get());
-    dc.setFillRule(fill_rule);
+    return preparePaint(dc, rc, area, paintbox, pattern, data.text_decoration_stroke, text_decoration_stroke_pattern);
 }
 
-void NRStyle::applyTextDecorationFill(Inkscape::DrawingContext &dc)
+void NRStyle::applyFill(Inkscape::DrawingContext &dc, CairoPatternUniqPtr const &cp) const
 {
-    dc.setSource(text_decoration_fill_pattern.get());
+    dc.setSource(cp.get());
+    dc.setFillRule(data.fill_rule);
+}
+
+void NRStyle::applyTextDecorationFill(Inkscape::DrawingContext &dc, CairoPatternUniqPtr const &cp) const
+{
+    dc.setSource(cp.get());
     // Fill rule does not matter, no intersections.
 }
 
-void NRStyle::applyStroke(Inkscape::DrawingContext &dc)
+void NRStyle::applyStroke(Inkscape::DrawingContext &dc, CairoPatternUniqPtr const &cp) const
 {
-    dc.setSource(stroke_pattern.get());
-    if (hairline) {
+    dc.setSource(cp.get());
+    if (data.hairline) {
         dc.setHairline();
     } else {
-        dc.setLineWidth(stroke_width);
+        dc.setLineWidth(data.stroke_width);
     }
-    dc.setLineCap(line_cap);
-    dc.setLineJoin(line_join);
-    dc.setMiterLimit(miter_limit);
-    cairo_set_dash(dc.raw(), dash.empty() ? nullptr : dash.data(), n_dash, dash_offset); // fixme
+    dc.setLineCap(data.line_cap);
+    dc.setLineJoin(data.line_join);
+    dc.setMiterLimit(data.miter_limit);
+    cairo_set_dash(dc.raw(), data.dash.empty() ? nullptr : data.dash.data(), data.dash.empty() ? 0 : data.n_dash, data.dash_offset); // fixme
 }
 
-void NRStyle::applyTextDecorationStroke(Inkscape::DrawingContext &dc)
+void NRStyle::applyTextDecorationStroke(Inkscape::DrawingContext &dc, CairoPatternUniqPtr const &cp) const
 {
-    dc.setSource(text_decoration_stroke_pattern.get());
-    if (hairline) {
+    dc.setSource(cp.get());
+    if (data.hairline) {
         dc.setHairline();
     } else {
-        dc.setLineWidth(text_decoration_stroke_width);
+        dc.setLineWidth(data.text_decoration_stroke_width);
     }
     dc.setLineCap(CAIRO_LINE_CAP_BUTT);
     dc.setLineJoin(CAIRO_LINE_JOIN_MITER);
-    dc.setMiterLimit(miter_limit);
+    dc.setMiterLimit(data.miter_limit);
     cairo_set_dash(dc.raw(), nullptr, 0, 0.0); // fixme (no dash)
 }
 
-void NRStyle::update()
+void NRStyle::invalidate()
 {
     // force pattern update
     fill_pattern.reset();
@@ -388,6 +408,8 @@ void NRStyle::update()
     text_decoration_fill_pattern.reset();
     text_decoration_stroke_pattern.reset();
 }
+
+} // namespace Inkscape
 
 /*
   Local Variables:

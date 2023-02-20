@@ -15,6 +15,7 @@
 #define INKSCAPE_EXTENSION_IMPEMENTATION_SCRIPT_H_SEEN
 
 #include "implementation.h"
+#include "xml/node.h"
 #include <gtkmm/enums.h>
 #include <gtkmm/window.h>
 #include <glibmm/main.h>
@@ -41,9 +42,9 @@ public:
     void unload(Inkscape::Extension::Extension *module) override;
     bool check(Inkscape::Extension::Extension *module) override;
 
-    ImplementationDocumentCache * newDocCache(Inkscape::Extension::Extension * ext, Inkscape::UI::View::View * view) override;
-
     SPDocument *new_from_template(Inkscape::Extension::Template *module) override;
+    void resize_to_template(Inkscape::Extension::Template *tmod, SPDocument *doc, SPPage *page) override;
+
     SPDocument *open(Inkscape::Extension::Input *module, gchar const *filename) override;
     void save(Inkscape::Extension::Output *module, SPDocument *doc, gchar const *filename) override;
     void export_raster(Inkscape::Extension::Output *module,
@@ -55,6 +56,8 @@ private:
     bool _canceled;
     Glib::Pid _pid;
     Glib::RefPtr<Glib::MainLoop> _main_loop;
+
+    void _change_extension(Inkscape::Extension::Extension *mod, SPDocument *doc, std::list<std::string> &params, bool ignore_stderr);
 
     /**
      * The command that has been derived from
@@ -77,7 +80,6 @@ private:
       */
     Gtk::Window *parent_window;
 
-    void copy_doc(Inkscape::XML::Node * olddoc, Inkscape::XML::Node * newdoc);
     void checkStderr (Glib::ustring const& filename, Gtk::MessageType type, Glib::ustring const& message);
 
     class file_listener {
@@ -104,7 +106,8 @@ private:
     int execute (const std::list<std::string> &in_command,
                  const std::list<std::string> &in_params,
                  const Glib::ustring &filein,
-                 file_listener &fileout);
+                 file_listener &fileout,
+                 bool ignore_stderr = false);
 
     void pump_events();
 

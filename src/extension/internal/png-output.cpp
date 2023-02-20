@@ -33,9 +33,9 @@ void PngOutput::export_raster(Inkscape::Extension::Output * /*module*/,
     Glib::RefPtr<Gio::File> input_fn = Gio::File::create_for_path(png_file);
     Glib::RefPtr<Gio::File> output_fn = Gio::File::create_for_path(filename);
     try {
-        // NOTE: if the underlying filesystem doesn't support moving
-        //       GIO will fall back to a copy and remove operation.
-        input_fn->move(output_fn, Gio::FILE_COPY_OVERWRITE);
+        // This file must be copied because the permissions must be created
+        // based on it's target location and not the temp directory.
+        input_fn->copy(output_fn, Gio::FILE_COPY_OVERWRITE | Gio::FILE_COPY_TARGET_DEFAULT_PERMS);
     }
     catch (const Gio::Error& e) {
         std::cerr << "Moving resource " << png_file
@@ -79,7 +79,7 @@ void PngOutput::init()
             "</param>"
             "<param name='png_phys' gui-text='" N_("pHYs DPI") "' type='float' min='0.0' max='100000.0'>0.0</param>"
             "<param name='png_antialias' gui-text='" N_("Antialias") "' type='int' min='0' max='3'>2</param>"
-            "<output raster=\"true\">\n"
+            "<output raster=\"true\" priority=\"1\">\n"
                 "<extension>.png</extension>\n"
                 "<mimetype>image/png</mimetype>\n"
                 "<filetypename>" N_("Portable Network Graphic (*.png)") "</filetypename>\n"

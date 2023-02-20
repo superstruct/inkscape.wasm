@@ -116,15 +116,16 @@ public:
     bool has_empty_widget() { return (bool)_empty_widget; }
 
     // Signals
-    sigc::signal<void, const Glib::RefPtr<Gdk::DragContext>> signal_prepend_drag_data();
-    sigc::signal<void, const Glib::RefPtr<Gdk::DragContext>> signal_append_drag_data();
-    sigc::signal<void> signal_now_empty();
+    sigc::signal<void (const Glib::RefPtr<Gdk::DragContext>)> signal_prepend_drag_data();
+    sigc::signal<void (const Glib::RefPtr<Gdk::DragContext>)> signal_append_drag_data();
+    sigc::signal<void ()> signal_now_empty();
 
     // UI functions
     void set_dropzone_sizes(int start, int end);
     void toggle_multipaned_children(bool show);
     void children_toggled();
     void ensure_multipaned_children();
+    void set_restored_width(int width);
 
 protected:
     // Overrides
@@ -142,9 +143,9 @@ protected:
     void on_remove(Gtk::Widget *child) override;
 
     // Signals
-    sigc::signal<void, const Glib::RefPtr<Gdk::DragContext>> _signal_prepend_drag_data;
-    sigc::signal<void, const Glib::RefPtr<Gdk::DragContext>> _signal_append_drag_data;
-    sigc::signal<void> _signal_now_empty;
+    sigc::signal<void (const Glib::RefPtr<Gdk::DragContext>)> _signal_prepend_drag_data;
+    sigc::signal<void (const Glib::RefPtr<Gdk::DragContext>)> _signal_append_drag_data;
+    sigc::signal<void ()> _signal_now_empty;
 
 private:
     // We must manage children ourselves.
@@ -181,6 +182,7 @@ private:
     void add_empty_widget();
     void remove_empty_widget();
     std::vector<sigc::connection> _connections;
+    int _natural_width = 0;
 };
 
 } // namespace Dialog

@@ -138,9 +138,7 @@ class SvgFontsDialog : public DialogBase
 {
 public:
     SvgFontsDialog();
-    ~SvgFontsDialog() override {};
-
-    static SvgFontsDialog &getInstance() { return *new SvgFontsDialog(); }
+    ~SvgFontsDialog() override = default;
 
     void documentReplaced() override;
 
@@ -216,13 +214,13 @@ private:
 
     void add_kerning_pair();
 
-    void create_glyphs_popup_menu(Gtk::Widget& parent, sigc::slot<void> rem);
+    void create_glyphs_popup_menu(Gtk::Widget& parent, sigc::slot<void ()> rem);
     void glyphs_list_button_release(GdkEventButton* event);
 
-    void create_fonts_popup_menu(Gtk::Widget& parent, sigc::slot<void> rem);
+    void create_fonts_popup_menu(Gtk::Widget& parent, sigc::slot<void ()> rem);
     void fonts_list_button_release(GdkEventButton* event);
 
-    void create_kerning_pairs_popup_menu(Gtk::Widget& parent, sigc::slot<void> rem);
+    void create_kerning_pairs_popup_menu(Gtk::Widget& parent, sigc::slot<void ()> rem);
     void kerning_pairs_list_button_release(GdkEventButton* event);
 
     Gtk::TreeModel::iterator get_selected_glyph_iter();

@@ -100,6 +100,8 @@ inkscape:linux:
 
 
 appimage:linux:
+  image: registry.gitlab.com/inkscape/inkscape-ci-docker/ubuntu-2004
+  # appimage creator script does not support recent OS (yet)
   stage: build
   rules:
     - *do_not_run_for_schedules
@@ -117,7 +119,7 @@ appimage:linux:
       - Inkscape*.AppImage*
 
 
-inkscape:macos:
+inkscape:macos:x64:
   stage: build
   tags:
     - mac
@@ -128,21 +130,49 @@ inkscape:macos:
     - if: '$CI_PROJECT_NAMESPACE == "dehesselle"'
   variables:
     SDKROOT: /opt/sdks/MacOSX10.13.sdk
-  before_script:
-    # workaround: after_script doesn't run for cancelled/timed out jobs, leaving
-    #             non-ephemeral runners in an unclean state
-    #             https://gitlab.com/gitlab-org/gitlab/-/issues/15603
-    - packaging/macos/uninstall_toolset.sh
-    - packaging/macos/install_toolset.sh
+    INK_BUILD: $CI_PIPELINE_IID
   script:
-    - packaging/macos/build_inkscape.sh
+    - packaging/macos/build.sh
   after_script:
-    - packaging/macos/uninstall_toolset.sh save_overlay
+    - packaging/macos/mibap/uninstall_toolset.sh
   artifacts:
     expire_in: 1 year
     paths:
-      - Inkscape.dmg
+      - Inkscape*.dmg
       - toolset_overlay.tar.xz
+
+
+inkscape:macos:arm:
+  extends: inkscape:macos:x64
+  tags:
+    - macarm
+  when: manual   # on-demand only as we don't have a 24/7 runner
+  variables:
+    SDKROOT: /opt/sdks/MacOSX11.3.sdk
+
+# This job uses GitLab's shared runners for macOS. Please note:
+#   - Its purpose is to verify that our CI works on common platforms. The
+#     artifacts produced here are neither used for testing nor official
+#     releases.
+#   - The produced artifact does not provide the same backward compatibility
+#     as the one from 'inkscape:macos'. The minimum supported OS version is
+#     the one from the image being used.
+#   - This job is "on demand only" on purpose as it is very expensive.
+#     https://docs.gitlab.com/ee/ci/pipelines/cicd_minutes.html#cost-factor
+inkscape:macos:x64:gitlab:
+  extends: inkscape:macos:x64
+  tags:
+    - shared-macos-amd64
+  image: macos-10.15-xcode-11
+  when: manual
+  variables:
+    CCACHE_DIR: $CI_PROJECT_DIR/ccache
+    SYS_USRLOCAL_IGNORE: "true"
+    SDKROOT: ""
+  cache:
+    key: "cache-macos"
+    paths:
+      - $CI_PROJECT_DIR/ccache
 
 
 inkscape:windows:x64: &windows_job
@@ -199,9 +229,10 @@ test:linux:
   artifacts:
     paths:
       - build/testfiles
+      - build/Testing
     when: on_failure
 
-test:macos:
+test:macos:x64:
   stage: test
   tags:
     - mac
@@ -211,20 +242,14 @@ test:macos:
     - if: '$CI_PROJECT_NAMESPACE == "inkscape"'
     - if: '$CI_PROJECT_NAMESPACE == "dehesselle"'
   dependencies:
-    - inkscape:macos
-  needs: ["inkscape:macos"]
+    - inkscape:macos:x64
+  needs: ["inkscape:macos:x64"]
   variables:
     SDKROOT: /opt/sdks/MacOSX10.13.sdk
-  before_script:
-    # workaround: after_script doesn't run for cancelled/timed out jobs, leaving
-    #             non-ephemeral runners in an unclean state
-    #             https://gitlab.com/gitlab-org/gitlab/-/issues/15603
-    - packaging/macos/uninstall_toolset.sh
-    - packaging/macos/install_toolset.sh restore_overlay
   script:
-    - packaging/macos/310-inkscape_test.sh
+    - packaging/macos/test.sh
   after_script:
-    - packaging/macos/uninstall_toolset.sh save_testfiles
+    - packaging/macos/mibap/uninstall_toolset.sh save_testfiles
   artifacts:
     paths:
       - testfiles.tar.xz

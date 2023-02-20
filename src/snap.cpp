@@ -41,13 +41,13 @@
 #include "inkscape.h"
 #include "pure-transform.h"
 
-#include "display/control/canvas-grid.h"
 #include "display/control/snap-indicator.h"
 
 #include "helper/mathfns.h"
 
 #include "object/sp-namedview.h"
 #include "object/sp-guide.h"
+#include "object/sp-grid.h"
 
 #include "ui/tools/tool-base.h"
 
@@ -94,9 +94,9 @@ SnapManager::SnapperList SnapManager::getGridSnappers() const
 {
     SnapperList s;
 
-    if (_desktop && _desktop->gridsEnabled() && snapprefs.isTargetSnappable(Inkscape::SNAPTARGET_GRID)) {
+    if (_desktop && _desktop->getNamedView()->getShowGrids() && snapprefs.isTargetSnappable(Inkscape::SNAPTARGET_GRID)) {
         for(auto grid : _named_view->grids) {
-            s.push_back(grid->snapper);
+            s.push_back(grid->snapper());
         }
     }
 
@@ -186,7 +186,8 @@ Geom::Point SnapManager::multipleOfGridPitch(Geom::Point const &t, Geom::Point c
     if (!snapprefs.getSnapEnabledGlobally() || snapprefs.getSnapPostponedGlobally())
         return t;
 
-    if (_desktop && _desktop->gridsEnabled()) {
+    // get from pref
+    if (_desktop && _desktop->getNamedView()->getShowGrids()) {
         bool success = false;
         Geom::Point nearest_multiple;
         Geom::Coord nearest_distance = Geom::infinity();
@@ -199,13 +200,13 @@ Geom::Point SnapManager::multipleOfGridPitch(Geom::Point const &t, Geom::Point c
         // Cannot use getGridSnappers() because we need both the grids AND their snappers
         // Therefore we iterate through all grids manually
         for (auto grid : _named_view->grids) {
-            const Inkscape::Snapper* snapper = grid->snapper;
+            const Inkscape::Snapper* snapper = grid->snapper();
             if (snapper && snapper->ThisSnapperMightSnap()) {
                 // To find the nearest multiple of the grid pitch for a given translation t, we
                 // will use the grid snapper. Simply snapping the value t to the grid will do, but
                 // only if the origin of the grid is at (0,0). If it's not then compensate for this
                 // in the translation t
-                Geom::Point const t_offset = t + grid->origin;
+                Geom::Point const t_offset = t + grid->getOrigin();
                 IntermSnapResults isr;
                 // Only the first three parameters are being used for grid snappers
                 snapper->freeSnap(isr, Inkscape::SnapCandidatePoint(t_offset, Inkscape::SNAPSOURCE_GRID_PITCH),Geom::OptRect(), nullptr, nullptr);
@@ -218,7 +219,7 @@ Geom::Point SnapManager::multipleOfGridPitch(Geom::Point const &t, Geom::Point c
                     // use getSnapDistance() instead of getWeightedDistance() here because the pointer's position
                     // doesn't tell us anything about which node to snap
                     success = true;
-                    nearest_multiple = s.getPoint() - grid->origin;
+                    nearest_multiple = s.getPoint() - grid->getOrigin();
                     nearest_distance = s.getSnapDistance();
                     bestSnappedPoint = s;
                 }
@@ -815,7 +816,7 @@ void SnapManager::displaySnapsource(Inkscape::SnapCandidatePoint const &p) const
 SPGuide const *SnapManager::getGuideToIgnore() const
 {
     for (auto item : _objects_to_ignore) {
-        if (auto guide = dynamic_cast<SPGuide const *>(item)) {
+        if (auto guide = cast<SPGuide>(item)) {
             return guide;
         }
     }
@@ -824,7 +825,7 @@ SPGuide const *SnapManager::getGuideToIgnore() const
 SPPage const *SnapManager::getPageToIgnore() const
 {
     for (auto item : _objects_to_ignore) {
-        if (auto page = dynamic_cast<SPPage const *>(item)) {
+        if (auto page = cast<SPPage>(item)) {
             return page;
         }
     }
@@ -861,7 +862,7 @@ void SnapManager::_findCandidates(SPObject* parent,
     bbox_to_snap_incl.expandBy(object.getSnapperTolerance()); // see?
 
     for (auto& o: parent->children) {
-        SPItem *item = dynamic_cast<SPItem *>(&o);
+        auto item = cast<SPItem>(&o);
         if (item && !(dt->itemIsHidden(item) && !clip_or_mask)) {
             // Fix LPE boolops self-snapping
             bool stop = false;
@@ -870,7 +871,7 @@ void SnapManager::_findCandidates(SPObject* parent,
                 if (filt && filt->getId() && strcmp(filt->getId(), "selectable_hidder_filter") == 0) {
                     stop = true;
                 }
-                SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(item);
+                auto lpeitem = cast<SPLPEItem>(item);
                 if (lpeitem && lpeitem->hasPathEffectOfType(Inkscape::LivePathEffect::EffectType::BOOL_OP)) {
                     stop = true;
                 }
@@ -879,7 +880,7 @@ void SnapManager::_findCandidates(SPObject* parent,
                 stop = false;
                 for (auto skipitem : *it) {
                     if (skipitem && skipitem->style) {
-                        SPItem *toskip = dynamic_cast<SPItem *>(const_cast<SPObject *>(skipitem));
+                        auto toskip = cast<SPItem>(const_cast<SPObject *>(skipitem));
                         if (toskip) {
                             SPFilter *filt = toskip->style->getFilter();
                             if (filt && filt->getId() && strcmp(filt->getId(), "selectable_hidder_filter") == 0) {
@@ -887,7 +888,7 @@ void SnapManager::_findCandidates(SPObject* parent,
                                 break;
                             }
 
-                            SPLPEItem *lpeitem = dynamic_cast<SPLPEItem *>(toskip);
+                            auto lpeitem = cast<SPLPEItem>(toskip);
                             if (!stop && lpeitem &&
                                 lpeitem->hasPathEffectOfType(Inkscape::LivePathEffect::EffectType::BOOL_OP)) {
                                 stop = true;
@@ -927,7 +928,7 @@ void SnapManager::_findCandidates(SPObject* parent,
                         }
                     }
 
-                    if (dynamic_cast<SPGroup *>(item)) {
+                    if (is<SPGroup>(item)) {
                         _findCandidates(&o, it, bbox_to_snap, clip_or_mask, additional_affine);
                     } else {
                         Geom::OptRect bbox_of_item;
@@ -974,7 +975,7 @@ void SnapManager::_findCandidates(SPObject* parent,
                                 static Glib::Timer timer;
                                 if (timer.elapsed() > 1.0) {
                                     timer.reset();
-                                    std::cout << "Warning: limit of 200 snap target paths reached, some will be ignored" << std::endl;
+                                    std::cerr << "Warning: limit of 200 snap target paths reached, some will be ignored" << std::endl;
                                 }
                                 break;
                             }

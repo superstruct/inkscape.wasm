@@ -41,7 +41,6 @@
 #include "ui/tools/tool-base.h"
 
 #include "xml/repr.h"
-#include "xml/node-event-vector.h"
 
 using Inkscape::DocumentUndo;
 
@@ -64,7 +63,7 @@ ArcTool::ArcTool(SPDesktop *desktop)
 
     this->sel_changed_connection.disconnect();
     this->sel_changed_connection = selection->connectChanged(
-        sigc::mem_fun(this, &ArcTool::selection_changed)
+        sigc::mem_fun(*this, &ArcTool::selection_changed)
     );
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
@@ -192,7 +191,7 @@ bool ArcTool::root_handler(GdkEvent* event) {
                     // no dragging, select clicked item if any
                     if (event->button.state & GDK_SHIFT_MASK) {
                         selection->toggle(this->item_to_select);
-                    } else {
+                    } else if (!selection->includes(this->item_to_select)) {
                         selection->set(this->item_to_select);
                     }
                 } else {
@@ -313,7 +312,7 @@ void ArcTool::drag(Geom::Point pt, guint state) {
         sp_desktop_apply_style_tool(_desktop, repr, "/tools/shapes/arc", false);
 
         auto layer = currentLayer();
-        this->arc = SP_GENERICELLIPSE(layer->appendChildRepr(repr));
+        this->arc = cast<SPGenericEllipse>(layer->appendChildRepr(repr));
         Inkscape::GC::release(repr);
         this->arc->transform = layer->i2doc_affine().inverse();
         this->arc->updateRepr();

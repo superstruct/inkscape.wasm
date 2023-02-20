@@ -48,13 +48,9 @@
 #include "object/box3d.h"
 #include "style.h"
 
-#include "ui/cursor-utils.h"
 #include "ui/modifiers.h"
-
 #include "ui/tools/select-tool.h"
-
 #include "ui/widget/canvas.h"
-
 
 using Inkscape::DocumentUndo;
 using Inkscape::Modifiers::Modifier;
@@ -205,7 +201,7 @@ sp_select_context_up_one_layer(SPDesktop *desktop)
      */
     if (SPObject *const current_layer = desktop->layerManager().currentLayer()) {
         SPObject *const parent = current_layer->parent;
-        SPGroup *current_group = dynamic_cast<SPGroup *>(current_layer);
+        auto current_group = cast<SPGroup>(current_layer);
         if ( parent
              && ( parent->parent
                   || !( current_group
@@ -439,7 +435,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                 if (!selection->isEmpty()) {
                     SPItem *clicked_item = selection->items().front();
 
-                    if (dynamic_cast<SPGroup *>(clicked_item) && !dynamic_cast<SPBox3D *>(clicked_item)) { // enter group if it's not a 3D box
+                    if (is<SPGroup>(clicked_item) && !is<SPBox3D>(clicked_item)) { // enter group if it's not a 3D box
                         _desktop->layerManager().setCurrentLayer(clicked_item);
                         _desktop->getSelection()->clear();
                         this->dragging = false;
@@ -553,7 +549,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                             group_at_point = _desktop->getGroupAtPoint(Geom::Point(event->button.x, event->button.y));
 
                             {
-                                SPGroup *selGroup = dynamic_cast<SPGroup *>(selection->single());
+                                auto selGroup = cast<SPGroup>(selection->single());
                                 if (selGroup && (selGroup->layerMode() == SPGroup::LAYER)) {
                                     group_at_point = selGroup;
                                 }
@@ -590,7 +586,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                             _seltrans->moveTo(p, event->button.state);
                         }
 
-                        _desktop->scroll_to_point(p);
+                        _desktop->getCanvas()->enable_autoscroll();
                         gobble_motion_events(GDK_BUTTON1_MASK);
                         ret = TRUE;
                     } else {
@@ -626,7 +622,6 @@ bool SelectTool::root_handler(GdkEvent* event) {
 
             if ((event->button.button == 1) && (this->grabbed)) {
                 if (this->dragging) {
-
                     if (this->moved) {
                         // item has been moved
                         _seltrans->ungrab();
@@ -640,7 +635,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                                 selection->toggle(this->item);
                             } else {
                                 SPObject* single = selection->single();
-                                SPGroup *singleGroup = dynamic_cast<SPGroup *>(single);
+                                auto singleGroup = cast<SPGroup>(single);
                                 // without shift, increase state (i.e. toggle scale/rotation handles)
                                 if (selection->includes(this->item)) {
                                     _seltrans->increaseState();
@@ -658,8 +653,6 @@ bool SelectTool::root_handler(GdkEvent* event) {
                     }
 
                     this->dragging = FALSE;
-
-                    auto window = _desktop->getCanvas()->get_window();
 
                     if (!_alt_on) {
                         if (_force_dragging) {
@@ -793,7 +786,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
             while(item != nullptr) {
                 this->cycling_items.push_back(item);
                 item = _desktop->getItemAtPoint(p, true, item);
-                if (selection->includes(item)) tmp = item;
+                if (item && selection->includes(item)) tmp = item;
             }
 
             /* Compare current item list with item list during previous scroll ... */
@@ -832,8 +825,8 @@ bool SelectTool::root_handler(GdkEvent* event) {
 
         case GDK_KEY_PRESS: // keybindings for select context
             {
-            {
             guint keyval = get_latin_keyval(&event->key);
+            {
             
                 bool alt = ( MOD__ALT(event)
                                     || (keyval == GDK_KEY_Alt_L)
@@ -879,11 +872,11 @@ bool SelectTool::root_handler(GdkEvent* event) {
             int const snaps = prefs->getInt("/options/rotationsnapsperpi/value", 12);
             auto const y_dir = _desktop->yaxisdir();
 
-            switch (get_latin_keyval (&event->key)) {
+            switch (keyval) {
                 case GDK_KEY_Left: // move selection left
                 case GDK_KEY_KP_Left:
                     if (!MOD__CTRL(event)) { // not ctrl
-                        gint mul = 1 + gobble_key_events( get_latin_keyval(&event->key), 0); // with any mask
+                        gint mul = 1 + gobble_key_events(keyval, 0); // with any mask
                         
                         if (MOD__ALT(event)) { // alt
                             if (MOD__SHIFT(event)) {
@@ -906,7 +899,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                 case GDK_KEY_Up: // move selection up
                 case GDK_KEY_KP_Up:
                     if (!MOD__CTRL(event)) { // not ctrl
-                        gint mul = 1 + gobble_key_events(get_latin_keyval(&event->key), 0); // with any mask
+                        gint mul = 1 + gobble_key_events(keyval, 0); // with any mask
                         mul *= -y_dir;
                         
                         if (MOD__ALT(event)) { // alt
@@ -930,7 +923,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                 case GDK_KEY_Right: // move selection right
                 case GDK_KEY_KP_Right:
                     if (!MOD__CTRL(event)) { // not ctrl
-                        gint mul = 1 + gobble_key_events(get_latin_keyval(&event->key), 0); // with any mask
+                        gint mul = 1 + gobble_key_events(keyval, 0); // with any mask
                         
                         if (MOD__ALT(event)) { // alt
                             if (MOD__SHIFT(event)) {
@@ -953,7 +946,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                 case GDK_KEY_Down: // move selection down
                 case GDK_KEY_KP_Down:
                     if (!MOD__CTRL(event)) { // not ctrl
-                        gint mul = 1 + gobble_key_events(get_latin_keyval(&event->key), 0); // with any mask
+                        gint mul = 1 + gobble_key_events(keyval, 0); // with any mask
                         mul *= -y_dir;
                         
                         if (MOD__ALT(event)) { // alt
@@ -991,10 +984,11 @@ bool SelectTool::root_handler(GdkEvent* event) {
                     break;
                     
                 case GDK_KEY_space:
+                case GDK_KEY_c:
+                case GDK_KEY_C:
                     /* stamping mode: show outline mode moving */
-                    /* FIXME: Is next condition ok? (lauris) */
                     if (this->dragging && this->grabbed) {
-                        _seltrans->stamp();
+                        _seltrans->stamp(keyval != GDK_KEY_space);
                         ret = TRUE;
                     }
                     break;
@@ -1009,7 +1003,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                     
                 case GDK_KEY_bracketleft:
                     if (MOD__ALT(event)) {
-                        gint mul = 1 + gobble_key_events(get_latin_keyval(&event->key), 0); // with any mask
+                        gint mul = 1 + gobble_key_events(keyval, 0); // with any mask
                         selection->rotateScreen(-mul * y_dir);
                     } else if (MOD__CTRL(event)) {
                         selection->rotate(-90 * y_dir);
@@ -1022,7 +1016,7 @@ bool SelectTool::root_handler(GdkEvent* event) {
                     
                 case GDK_KEY_bracketright:
                     if (MOD__ALT(event)) {
-                        gint mul = 1 + gobble_key_events(get_latin_keyval(&event->key), 0); // with any mask
+                        gint mul = 1 + gobble_key_events(keyval, 0); // with any mask
                         selection->rotateScreen(mul * y_dir);
                     } else if (MOD__CTRL(event)) {
                         selection->rotate(90 * y_dir);
@@ -1037,8 +1031,8 @@ bool SelectTool::root_handler(GdkEvent* event) {
                     if (MOD__CTRL_ONLY(event)) {
                         if (selection->singleItem()) {
                             SPItem *clicked_item = selection->singleItem();
-                            SPGroup *clickedGroup = dynamic_cast<SPGroup *>(clicked_item);
-                            if ( (clickedGroup && (clickedGroup->layerMode() != SPGroup::LAYER)) || dynamic_cast<SPBox3D *>(clicked_item)) { // enter group or a 3D box
+                            auto clickedGroup = cast<SPGroup>(clicked_item);
+                            if ( (clickedGroup && (clickedGroup->layerMode() != SPGroup::LAYER)) || is<SPBox3D>(clicked_item)) { // enter group or a 3D box
                                 _desktop->layerManager().setCurrentLayer(clicked_item);
                                 _desktop->getSelection()->clear();
                             } else {
@@ -1128,6 +1122,14 @@ bool SelectTool::root_handler(GdkEvent* event) {
     }
 
     return ret;
+}
+
+/**
+ * Update the toolbar description to this selection.
+ */
+void SelectTool::updateDescriber(Inkscape::Selection *selection)
+{
+    _describer->updateMessage(selection);
 }
 
 }

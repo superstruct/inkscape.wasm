@@ -14,7 +14,11 @@
 #include <gtkmm.h>
 #include <gtkmm/label.h>
 #include <gtkmm/overlay.h>
+#include <gtkmm/menubutton.h>
+#include <gtkmm/builder.h>
 
+class SPPage;
+class SPDocument;
 class SPCanvas;
 class SPDesktopWidget;
 
@@ -36,6 +40,7 @@ class Ruler;
  */ 
 class CanvasGrid : public Gtk::Grid
 {
+    using parent_type = Gtk::Grid;
 public:
     CanvasGrid(SPDesktopWidget *dtw);
     ~CanvasGrid() override;
@@ -58,14 +63,14 @@ public:
     Gtk::Adjustment *GetHAdj() { return _hadj.get(); };
     Gtk::Adjustment *GetVAdj() { return _vadj.get(); };
     Gtk::ToggleButton *GetGuideLock()  { return &_guide_lock; }
-    Gtk::ToggleButton *GetPreviewMode()  { return &_preview_mode; }
     Gtk::ToggleButton *GetCmsAdjust()  { return &_cms_adjust; }
-    Gtk::ToggleButton *GetStickyZoom() { return &_sticky_zoom; };
+    Gtk::ToggleButton *GetStickyZoom();
 
 private:
     // Signal callbacks
     void on_size_allocate(Gtk::Allocation& allocation) override;
     bool SignalEvent(GdkEvent *event);
+    void on_realize() override;
 
     // The widgets
     std::unique_ptr<Inkscape::UI::Widget::Canvas> _canvas;
@@ -82,10 +87,9 @@ private:
     std::unique_ptr<Inkscape::UI::Widget::Ruler> _vruler;
 
     Gtk::ToggleButton _guide_lock;
-    Gtk::ToggleButton _preview_mode;
     Gtk::ToggleButton _cms_adjust;
-    Gtk::ToggleButton _sticky_zoom;
-    Gtk::Box _preview_mode_and_scroll;
+    Gtk::MenuButton _quick_actions;
+    Glib::RefPtr<Gtk::Builder> _display_popup;
 
     // To be replaced by stateful Gio::Actions
     bool _show_scrollbars = true;
@@ -93,9 +97,16 @@ private:
 
     // Hopefully temp
     SPDesktopWidget *_dtw;
+    SPDocument *_document = nullptr;
 
     // Store allocation so we don't redraw too often.
     Gtk::Allocation _allocation;
+
+    // Connections for page and selection tracking
+    sigc::connection _page_selected_connection;
+    sigc::connection _page_modified_connection;
+    sigc::connection _sel_changed_connection;
+    sigc::connection _sel_modified_connection;
 };
 
 } // namespace Widget

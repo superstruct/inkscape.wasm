@@ -40,6 +40,7 @@
 #include "sp-image.h"
 #include "sp-clippath.h"
 #include "xml/quote.h"
+#include "xml/href-attribute-helper.h"
 #include "preferences.h"
 #include "io/sys.h"
 
@@ -321,7 +322,7 @@ void SPImage::update(SPCtx *ctx, unsigned int flags) {
                 svgdpi = g_ascii_strtod(getRepr()->attribute("inkscape:svg-dpi"), nullptr);
             }
             dpi = svgdpi;
-            pb = readImage(getRepr()->attribute("xlink:href"),
+            pb = readImage(Inkscape::getHrefAttribute(*getRepr()).second,
                            getRepr()->attribute("sodipodi:absref"),
                            document->getDocumentBase(), svgdpi);
             if (!pb) {
@@ -429,19 +430,18 @@ void SPImage::modified(unsigned int flags) {
 
     if (flags & SP_OBJECT_STYLE_MODIFIED_FLAG) {
         for (auto &v : views) {
-            auto img = dynamic_cast<Inkscape::DrawingImage *>(v.drawingitem);
+            auto img = cast<Inkscape::DrawingImage>(v.drawingitem.get());
             img->setStyle(style);
         }
     }
 }
-
 
 Inkscape::XML::Node *SPImage::write(Inkscape::XML::Document *xml_doc, Inkscape::XML::Node *repr, guint flags ) {
     if ((flags & SP_OBJECT_WRITE_BUILD) && !repr) {
         repr = xml_doc->createElement("svg:image");
     }
 
-    repr->setAttribute("xlink:href", this->href);
+    Inkscape::setHrefAttribute(*repr, this->href);
 
     /* fixme: Reset attribute if needed (Lauris) */
     if (this->x._set) {
@@ -538,7 +538,7 @@ gchar* SPImage::description() const {
         if (this->getRepr()->attribute("inkscape:svg-dpi")) {
             svgdpi = g_ascii_strtod(this->getRepr()->attribute("inkscape:svg-dpi"), nullptr);
         }
-        pb = readImage(this->getRepr()->attribute("xlink:href"),
+        pb = readImage(Inkscape::getHrefAttribute(*this->getRepr()).second,
                        this->getRepr()->attribute("sodipodi:absref"),
                        this->document->getDocumentBase(), svgdpi);
 
@@ -667,7 +667,7 @@ sp_image_update_arenaitem (SPImage *image, Inkscape::DrawingImage *ai)
 static void sp_image_update_canvas_image(SPImage *image)
 {
     for (auto &v : image->views) {
-        sp_image_update_arenaitem(image, dynamic_cast<Inkscape::DrawingImage*>(v.drawingitem));
+        sp_image_update_arenaitem(image, cast<Inkscape::DrawingImage>(v.drawingitem.get()));
     }
 }
 
@@ -799,7 +799,7 @@ void sp_embed_image(Inkscape::XML::Node *image_node, Inkscape::Pixbuf *pb)
     // TODO: this is very wasteful memory-wise.
     // It would be better to only keep the binary data around,
     // and base64 encode on the fly when saving the XML.
-    image_node->setAttribute("xlink:href", buffer);
+    Inkscape::setHrefAttribute(*image_node, buffer);
 
     g_free(buffer);
     if (free_data) g_free(data);
@@ -852,7 +852,7 @@ void sp_embed_svg(Inkscape::XML::Node *image_node, std::string const &fn)
         // TODO: this is very wasteful memory-wise.
         // It would be better to only keep the binary data around,
         // and base64 encode on the fly when saving the XML.
-        image_node->setAttribute("xlink:href", buffer);
+        Inkscape::setHrefAttribute(*image_node, buffer);
 
         g_free(buffer);
         g_free(data);
@@ -877,6 +877,64 @@ void SPImage::refresh_if_outdated()
             }
         }
     }
+}
+
+/**
+ * Crop the image (remove pixels) based on the area rectangle
+ * and translate image to componsate for movement.
+ *
+ * @param area - Rectangle in document units
+ *
+ * @returns true if any pixels were removed.
+ */
+bool SPImage::cropToArea(Geom::Rect area)
+{
+    area *= i2doc_affine().inverse();
+
+    // Apply the image's viewbox and scal to get us image pixels
+    area *= Geom::Translate(-x.computed, -y.computed);
+    area *= Geom::Scale(pixbuf->width() / width.computed, pixbuf->height() / height.computed);
+
+    // Any precision problems and we choose to retain more pixels (roundOut)
+    return cropToArea(area.roundOutwards());
+}
+
+/**
+ * Crop to the actual pixel area of the image, and adjusting the
+ * image's coordinates to compensate for the changes.
+ *
+ * @param area - Rectangle in image pixel units
+ *
+ * @returns true if any pixels were removed.
+ */
+bool SPImage::cropToArea(const Geom::IntRect &area)
+{
+    // Contrain requested area to the available pixels.
+    auto px = Geom::IntRect::from_xywh(0.0, 0.0, pixbuf->width(), pixbuf->height());
+    auto px_area = area & px;
+    if (!px_area)
+        return false;
+
+    if (auto pb = pixbuf->cropTo(*px_area)) {
+        // Crop ended up with bad pixels, this should rarely happen.
+        if (pb->width() <= 0 || pb->height() <= 0)
+            return false;
+
+        // Cropping is done, now embed this image back into image tag.
+        sp_embed_image(getRepr(), pb);
+
+        // Our new image has new sizes, so adjust image tag's internal viewbox
+        auto repr = getRepr();
+        auto scale_x = px.width() / width.computed;
+        auto scale_y = px.height() / height.computed;
+        repr->setAttributeSvgDouble("x", this->x.computed + (px_area->left() / scale_x));
+        repr->setAttributeSvgDouble("y", this->y.computed + (px_area->top() / scale_y));
+        repr->setAttributeSvgDouble("width", px_area->width() / scale_x);
+        repr->setAttributeSvgDouble("height", px_area->height() / scale_y);
+
+        return true;
+    }
+    return false;
 }
 
 /*

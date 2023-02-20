@@ -17,26 +17,34 @@
 
 namespace Inkscape {
 
-const EnumData<SPBlendMode> SPBlendModeData[SP_CSS_BLEND_ENDMODE] = {
+// Blend modes are in six groups according to the types of changes they make to luminosity
+// See: https://typefully.com/DanHollick/blending-modes-KrBa0JP
+// Add 5 to ENDMODE for the five additional separators in the list
+const int SP_CSS_BLEND_COUNT = SP_CSS_BLEND_ENDMODE + 5;
+const EnumData<SPBlendMode> SPBlendModeData[SP_CSS_BLEND_COUNT] = {
     { SP_CSS_BLEND_NORMAL, _("Normal"), "normal" },
-    { SP_CSS_BLEND_MULTIPLY, _("Multiply"), "multiply" },
-    { SP_CSS_BLEND_SCREEN, _("Screen"), "screen" },
+    { SP_CSS_BLEND_ENDMODE, "-", "-" },
     { SP_CSS_BLEND_DARKEN, _("Darken"), "darken" },
-    { SP_CSS_BLEND_LIGHTEN, _("Lighten"), "lighten" },
-    // New in Compositing and Blending Level 1
-    { SP_CSS_BLEND_OVERLAY, _("Overlay"), "overlay" },
-    { SP_CSS_BLEND_COLORDODGE, _("Color Dodge"), "color-dodge" },
+    { SP_CSS_BLEND_MULTIPLY, _("Multiply"), "multiply" },
     { SP_CSS_BLEND_COLORBURN, _("Color Burn"), "color-burn" },
-    { SP_CSS_BLEND_HARDLIGHT, _("Hard Light"), "hard-light" },
+    { SP_CSS_BLEND_ENDMODE, "-", "-" },
+    { SP_CSS_BLEND_LIGHTEN, _("Lighten"), "lighten" },
+    { SP_CSS_BLEND_SCREEN, _("Screen"), "screen" },
+    { SP_CSS_BLEND_COLORDODGE, _("Color Dodge"), "color-dodge" },
+    { SP_CSS_BLEND_ENDMODE, "-", "-" },
+    { SP_CSS_BLEND_OVERLAY, _("Overlay"), "overlay" },
     { SP_CSS_BLEND_SOFTLIGHT, _("Soft Light"), "soft-light" },
+    { SP_CSS_BLEND_HARDLIGHT, _("Hard Light"), "hard-light" },
+    { SP_CSS_BLEND_ENDMODE, "-", "-" },
     { SP_CSS_BLEND_DIFFERENCE, _("Difference"), "difference" },
     { SP_CSS_BLEND_EXCLUSION, _("Exclusion"), "exclusion" },
+    { SP_CSS_BLEND_ENDMODE, "-", "-" },
     { SP_CSS_BLEND_HUE, _("Hue"), "hue" },
     { SP_CSS_BLEND_SATURATION, _("Saturation"), "saturation" },
     { SP_CSS_BLEND_COLOR, _("Color"), "color" },
     { SP_CSS_BLEND_LUMINOSITY, _("Luminosity"), "luminosity" }
 };
-const EnumDataConverter<SPBlendMode> SPBlendModeConverter(SPBlendModeData, SP_CSS_BLEND_ENDMODE);
+const EnumDataConverter<SPBlendMode> SPBlendModeConverter(SPBlendModeData, SP_CSS_BLEND_COUNT);
 
 
 namespace UI {
@@ -110,7 +118,7 @@ SimpleFilterModifier::SimpleFilterModifier(int flags)
     _isolation.signal_toggled().connect(signal_isolation_changed());
 }
 
-sigc::signal<void> &SimpleFilterModifier::signal_isolation_changed()
+sigc::signal<void ()> &SimpleFilterModifier::signal_isolation_changed()
 {
     if (_notify) {
         return _signal_isolation_changed;
@@ -119,7 +127,7 @@ sigc::signal<void> &SimpleFilterModifier::signal_isolation_changed()
     return _signal_null;
 }
 
-sigc::signal<void>& SimpleFilterModifier::signal_blend_changed()
+sigc::signal<void ()>& SimpleFilterModifier::signal_blend_changed()
 {
     if (_notify) {
         return _signal_blend_changed;
@@ -128,13 +136,13 @@ sigc::signal<void>& SimpleFilterModifier::signal_blend_changed()
     return _signal_null;
 }
 
-sigc::signal<void>& SimpleFilterModifier::signal_blur_changed()
+sigc::signal<void ()>& SimpleFilterModifier::signal_blur_changed()
 {
     // we dont use notifi to block use aberaje for multiple
     return _signal_blur_changed;
 }
 
-sigc::signal<void>& SimpleFilterModifier::signal_opacity_changed()
+sigc::signal<void ()>& SimpleFilterModifier::signal_opacity_changed()
 {
     // we dont use notifi to block use averaje for multiple
     return _signal_opacity_changed;
@@ -164,7 +172,7 @@ SPBlendMode SimpleFilterModifier::get_blend_mode()
 void SimpleFilterModifier::set_blend_mode(const SPBlendMode val, bool notify)
 {
     _notify = notify;
-    _blend.set_active(val);
+    _blend.set_active_by_id(val);
 }
 
 double SimpleFilterModifier::get_blur_value() const

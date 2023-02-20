@@ -36,6 +36,7 @@
 #include "actions/actions-tools.h"
 #include "actions/actions-view-mode.h"
 #include "actions/actions-view-window.h"
+#include "actions/actions-pages.h"
 
 #include "object/sp-namedview.h"  // TODO Remove need for this!
 
@@ -115,6 +116,7 @@ InkscapeWindow::InkscapeWindow(SPDocument* document)
     add_actions_tools(this);                // Actions to switch between tools.
     add_actions_view_mode(this);            // Actions to change how Inkscape canvas is displayed.
     add_actions_view_window(this);          // Actions to add/change window of Inkscape
+    add_actions_page_tools(this);           // Actions specific to pages tool and toolbar
 
     // Add document action group to window and export to DBus.
     insert_action_group("doc", document->getActionGroup());
@@ -158,10 +160,17 @@ InkscapeWindow::InkscapeWindow(SPDocument* document)
     // ================= Shift Icons =================
     // Note: The menu is defined at the app level but shifting icons requires actual widgets and
     // must be done on the window level.
-    for (auto child : get_children()) {
-        auto menubar = dynamic_cast<Gtk::MenuBar *>(child);
-        if (menubar) {
-            shift_icons_recursive(menubar);
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    if (prefs->getInt("/theme/shiftIcons", true)) {
+        bool shifted = false;
+        for (auto child : get_children()) {
+            auto menubar = dynamic_cast<Gtk::MenuBar *>(child);
+            if (menubar) {
+                menubar->get_style_context()->add_class("shifticonmenu");
+                if (!shifted) {
+                    shifted = shift_icons(menubar);
+                }
+            }
         }
     }
 

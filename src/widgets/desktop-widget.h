@@ -19,16 +19,15 @@
 # include "config.h"  // only include where actually required!
 #endif
 
+#include <cstddef>
+#include <2geom/point.h>
+#include <sigc++/connection.h>
 #include <gtkmm.h>
 
 #include "message.h"
 #include "preferences.h"
 #include "ui/view/view-widget.h"
-#include "preferences.h"
-
-#include <cstddef>
-#include <sigc++/connection.h>
-#include <2geom/point.h>
+#include "display/control/canvas-item-ptr.h"
 
 // forward declaration
 typedef struct _EgeColorProfTracker EgeColorProfTracker;
@@ -85,6 +84,8 @@ public:
     Inkscape::UI::Widget::CanvasGrid *get_canvas_grid() { return _canvas_grid; }  // Temp, I hope!
     Inkscape::UI::Widget::Canvas     *get_canvas()      { return _canvas; }
 
+    Gio::ActionMap* get_action_map();
+
     void on_size_allocate(Gtk::Allocation &) override;
     void on_realize() override;
     void on_unrealize() override;
@@ -102,7 +103,7 @@ private:
 
     bool update = false;
 
-    Inkscape::CanvasItemGuideLine *_active_guide = nullptr; ///< The guide being handled during a ruler event
+    CanvasItemPtr<Inkscape::CanvasItemGuideLine> _active_guide; ///< The guide being handled during a ruler event
     Geom::Point _normal; ///< Normal to the guide currently being handled during ruler event
     int _xp = 0; ///< x coordinate for start of drag
     int _yp = 0; ///< y coordinate for start of drag
@@ -152,7 +153,6 @@ private:
     unsigned int _interaction_disabled_counter = 0;
 
 public:
-    Geom::Point _ruler_origin;
     double _dt2r;
 
 private:
@@ -190,7 +190,6 @@ public:
 
     void updateNamedview();
     void update_guides_lock();
-    void toggle_preview_mode();
 
     // Canvas Grid Widget
     void cms_adjust_set_sensitive(bool enabled);

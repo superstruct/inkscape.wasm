@@ -19,16 +19,17 @@
 
 #include <glibmm/ustring.h>
 
-#include "sp-object.h"
 #include "color.h"
+#include "sp-object.h"
 
 typedef unsigned int guint32;
 
 /** Gradient stop. */
-class SPStop : public SPObject {
+class SPStop final : public SPObject {
 public:
 	SPStop();
 	~SPStop() override;
+    int tag() const override { return tag_of<decltype(*this)>; }
 
     /// \todo fixme: Should be SPSVGPercentage
     float offset;
@@ -42,6 +43,9 @@ public:
     SPColor getColor() const;
     gfloat getOpacity() const;
     guint32 get_rgba32() const;
+    void setColor(SPColor color, double opacity);
+
+    static void setColorRepr(Inkscape::XML::Node *node, SPColor color, double opacity);
 
 protected:
 	void build(SPDocument* doc, Inkscape::XML::Node* repr) override;
@@ -49,9 +53,6 @@ protected:
         void modified(guint flags) override;
 	Inkscape::XML::Node* write(Inkscape::XML::Document* doc, Inkscape::XML::Node* repr, unsigned int flags) override;
 };
-
-MAKE_SP_OBJECT_DOWNCAST_FUNCTIONS(SP_STOP, SPStop)
-MAKE_SP_OBJECT_TYPECHECK_FUNCTIONS(SP_IS_STOP, SPStop)
 
 #endif /* !SEEN_SP_STOP_H */
 

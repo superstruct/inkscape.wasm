@@ -12,21 +12,53 @@
 
 #include "attrdialog.h"
 
+#include "preferences.h"
 #include "selection.h"
 #include "document-undo.h"
 #include "message-context.h"
 #include "message-stack.h"
 #include "style.h"
 
+#include "io/resource.h"
+
+#include "ui/builder-utils.h"
+#include "ui/dialog/inkscape-preferences.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
-#include "ui/widget/iconrenderer.h"
-
-#include "xml/node-event-vector.h"
+#include "ui/syntax.h"
+#include "ui/util.h"
+#include "ui/widget/shapeicon.h"
+#include "util/numeric/converters.h"
+#include "util/trim.h"
 #include "xml/attribute-record.h"
 
+#include <cstddef>
 #include <gdk/gdkkeysyms.h>
 #include <glibmm/i18n.h>
+#include <glibmm/main.h>
+#include <glibmm/regex.h>
+#include <glibmm/timer.h>
+#include <glibmm/ustring.h>
+#include <gtkmm/box.h>
+#include <gtkmm/button.h>
+#include <gtkmm/enums.h>
+#include <gtkmm/label.h>
+#include <gtkmm/liststore.h>
+#include <gtkmm/menuitem.h>
+#include <gtkmm/object.h>
+#include <gtkmm/popover.h>
+#include <gtkmm/scrolledwindow.h>
+#include <gtkmm/targetlist.h>
+#include <gtkmm/textview.h>
+#include <gtkmm/treeview.h>
+#include <gtkmm/widget.h>
+#include <memory>
+#include <string>
+
+#include "config.h"
+#if WITH_GSOURCEVIEW
+#   include <gtksourceview/gtksource.h>
+#endif
 
 /**
  * Return true if `node` is a text or comment node
@@ -42,43 +74,43 @@ static bool is_text_or_comment_node(Inkscape::XML::Node const &node)
     }
 }
 
-static void on_attr_changed (Inkscape::XML::Node * repr,
-                         const gchar * name,
-                         const gchar * /*old_value*/,
-                         const gchar * new_value,
-                         bool /*is_interactive*/,
-                         gpointer data)
+static Glib::ustring get_syntax_theme()
 {
-    ATTR_DIALOG(data)->onAttrChanged(repr, name, new_value);
+    return Inkscape::Preferences::get()->getString("/theme/syntax-color-theme", "-none-");
 }
 
-static void on_content_changed (Inkscape::XML::Node * repr,
-                                gchar const * oldcontent,
-                                gchar const * newcontent,
-                                gpointer data)
+namespace Inkscape::UI::Dialog {
+
+// arbitrarily selected size limits
+constexpr int MAX_POPOVER_HEIGHT = 450;
+constexpr int MAX_POPOVER_WIDTH = 520;
+constexpr int TEXT_MARGIN = 3;
+
+std::unique_ptr<Syntax::TextEditView> AttrDialog::init_text_view(AttrDialog* owner, Syntax::SyntaxMode coloring, bool map)
 {
-    auto self = ATTR_DIALOG(data);
-    auto buffer = self->_content_tv->get_buffer();
-    if (!buffer->get_modified()) {
-        const char *c = repr->content();
-        buffer->set_text(c ? c : "");
+    auto edit = Syntax::TextEditView::create(coloring);
+    auto& textview = edit->getTextView();
+    textview.set_wrap_mode(Gtk::WrapMode::WRAP_WORD);
+
+    // this actually sets padding rather than margin and extends textview's background color to the sides
+    textview.set_top_margin(TEXT_MARGIN);
+    textview.set_left_margin(TEXT_MARGIN);
+    textview.set_right_margin(TEXT_MARGIN);
+    textview.set_bottom_margin(TEXT_MARGIN);
+
+    if (map) {
+        textview.signal_map().connect([owner](){
+            // this is not effective: text view recalculates its size on idle, so it's too early to call on 'map';
+            // (note: there's no signal on a TextView to tell us that formatting has been done)
+            // delay adjustment; this will work if UI is fast enough, but at the cost of popup jumping,
+            // but at least it will be sized properly
+            owner->_adjust_size = Glib::signal_timeout().connect([=](){ owner->adjust_popup_edit_size(); return false; }, 50);
+        });
     }
-    buffer->set_modified(false);
+
+    return edit;
 }
 
-Inkscape::XML::NodeEventVector _repr_events = {
-    nullptr, /* child_added */
-    nullptr, /* child_removed */
-    on_attr_changed,
-    on_content_changed, /* content_changed */
-    nullptr  /* order_changed */
-};
-
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
-
-static gboolean key_callback(GtkWidget *widget, GdkEventKey *event, AttrDialog *attrdialog);
 /**
  * Constructor
  * A treeview whose each row corresponds to an XML attribute of a selected node
@@ -86,47 +118,45 @@ static gboolean key_callback(GtkWidget *widget, GdkEventKey *event, AttrDialog *
  */
 AttrDialog::AttrDialog()
     : DialogBase("/dialogs/attr", "AttrDialog")
-    , _repr(nullptr)
-    , _mainBox(Gtk::ORIENTATION_VERTICAL)
-    , status_box(Gtk::ORIENTATION_HORIZONTAL)
+    , _builder(create_builder("attribute-edit-component.glade"))
+    , _scrolled_text_view(get_widget<Gtk::ScrolledWindow>(_builder, "scroll-wnd"))
+    , _content_sw(get_widget<Gtk::ScrolledWindow>(_builder, "content-sw"))
+    , _scrolled_window(get_widget<Gtk::ScrolledWindow>(_builder, "scrolled-wnd"))
+    , _treeView(get_widget<Gtk::TreeView>(_builder, "tree-view"))
+    , _popover(&get_widget<Gtk::Popover>(_builder, "popup"))
+    , _status_box(get_widget<Gtk::Box>(_builder, "status-box"))
+    , _status(get_widget<Gtk::Label>(_builder, "status-label"))
 {
+    // Attribute value editing (with syntax highlighting).
+    using namespace Syntax;
+    _css_edit = init_text_view(this, SyntaxMode::InlineCss, true);
+    _svgd_edit = init_text_view(this, SyntaxMode::SvgPathData, true);
+    _points_edit = init_text_view(this, SyntaxMode::SvgPolyPoints, true);
+    _attr_edit = init_text_view(this, SyntaxMode::PlainText, true);
+
+    // string content editing
+    _text_edit = init_text_view(this, SyntaxMode::PlainText, false);
+    _style_edit = init_text_view(this, SyntaxMode::CssStyle, false);
+
     set_size_request(20, 15);
-    _mainBox.pack_start(_scrolledWindow, Gtk::PACK_EXPAND_WIDGET);
 
-    // For text and comment nodes
-    _content_tv = Gtk::manage(new Gtk::TextView());
-    _content_tv->show();
-    _content_tv->set_wrap_mode(Gtk::WrapMode::WRAP_CHAR);
-    _content_tv->set_monospace(true);
-    _content_tv->set_border_width(4);
-    _content_tv->set_buffer(Gtk::TextBuffer::create());
-    _content_tv->get_buffer()->signal_end_user_action().connect([this]() {
-        if (_repr) {
-            _repr->setContent(_content_tv->get_buffer()->get_text().c_str());
-            setUndo(_("Type text"));
-        }
-    });
-    _content_sw = Gtk::manage(new Gtk::ScrolledWindow());
-    _content_sw->hide();
-    _content_sw->set_no_show_all();
-    _content_sw->add(*_content_tv);
-    _mainBox.pack_start(*_content_sw);
-
-    // For element nodes
-    _treeView.set_headers_visible(true);
-    _treeView.set_hover_selection(true);
-    _treeView.set_activate_on_single_click(true);
-    _treeView.set_can_focus(false);
-    _scrolledWindow.add(_treeView);
-    _scrolledWindow.set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
+    // For text and comment nodes: update XML on the fly, as users type
+    for (auto tv : {&_text_edit->getTextView(), &_style_edit->getTextView()}) {
+        tv->get_buffer()->signal_end_user_action().connect([=]() {
+            if (_repr) {
+                _repr->setContent(tv->get_buffer()->get_text().c_str());
+                setUndo(_("Type text"));
+            }
+        });
+    }
 
     _store = Gtk::ListStore::create(_attrColumns);
     _treeView.set_model(_store);
 
-    Inkscape::UI::Widget::IconRenderer * addRenderer = manage(new Inkscape::UI::Widget::IconRenderer());
-    addRenderer->add_icon("edit-delete");
-
-    _treeView.append_column("", *addRenderer);
+    // high-res aware icon renderer for a trash can
+    auto delete_renderer = manage(new Inkscape::UI::Widget::CellRendererItemIcon());
+    delete_renderer->property_shape_type().set_value("edit-delete");
+    _treeView.append_column("", *delete_renderer);
     Gtk::TreeViewColumn *col = _treeView.get_column(0);
     if (col) {
         auto add_icon = Gtk::manage(sp_get_icon_image("list-add", Gtk::ICON_SIZE_SMALL_TOOLBAR));
@@ -139,11 +169,10 @@ AttrDialog::AttrDialog()
         // isn't in this exact way, the onAttrDelete is called when the header lines are pressed.
         button->signal_button_release_event().connect(sigc::mem_fun(*this, &AttrDialog::onAttrCreate), false);
     }
-    addRenderer->signal_activated().connect(sigc::mem_fun(*this, &AttrDialog::onAttrDelete));
+    delete_renderer->signal_activated().connect(sigc::mem_fun(*this, &AttrDialog::onAttrDelete));
     _treeView.signal_key_press_event().connect(sigc::mem_fun(*this, &AttrDialog::onKeyPressed));
-    _treeView.set_search_column(-1);
 
-    _nameRenderer = Gtk::manage(new Gtk::CellRendererText());
+    _nameRenderer = Gtk::make_managed<Gtk::CellRendererText>();
     _nameRenderer->property_editable() = true;
     _nameRenderer->property_placeholder_text().set_value(_("Attribute Name"));
     _nameRenderer->signal_edited().connect(sigc::mem_fun(*this, &AttrDialog::nameEdited));
@@ -154,114 +183,176 @@ AttrDialog::AttrDialog()
         _nameCol->set_resizable(true);
         _nameCol->add_attribute(_nameRenderer->property_text(), _attrColumns._attributeName);
     }
-    status.set_halign(Gtk::ALIGN_START);
-    status.set_valign(Gtk::ALIGN_CENTER);
-    status.set_size_request(1, -1);
-    status.set_markup("");
-    status.set_line_wrap(true);
-    status.get_style_context()->add_class("inksmall");
-    status_box.pack_start(status, TRUE, TRUE, 0);
-    pack_end(status_box, false, false, 2);
 
     _message_stack = std::make_shared<Inkscape::MessageStack>();
-    _message_context = std::unique_ptr<Inkscape::MessageContext>(new Inkscape::MessageContext(_message_stack));
-    _message_changed_connection =
-        _message_stack->connectChanged(sigc::bind(sigc::ptr_fun(_set_status_message), GTK_WIDGET(status.gobj())));
+    _message_context = std::make_unique<Inkscape::MessageContext>(_message_stack);
+    _message_changed_connection = _message_stack->connectChanged([=](MessageType, const char* message) {
+        _status.set_markup(message ? message : "");
+    });
 
-    _valueRenderer = Gtk::manage(new Gtk::CellRendererText());
+    _valueRenderer = Gtk::make_managed<Gtk::CellRendererText>();
     _valueRenderer->property_editable() = true;
     _valueRenderer->property_placeholder_text().set_value(_("Attribute Value"));
     _valueRenderer->property_ellipsize().set_value(Pango::ELLIPSIZE_END);
     _valueRenderer->signal_edited().connect(sigc::mem_fun(*this, &AttrDialog::valueEdited));
-    _valueRenderer->signal_editing_started().connect(sigc::mem_fun(*this, &AttrDialog::startValueEdit));
+    _valueRenderer->signal_editing_started().connect(sigc::mem_fun(*this, &AttrDialog::startValueEdit), true);
     _treeView.append_column(_("Value"), *_valueRenderer);
     _valueCol = _treeView.get_column(2);
     if (_valueCol) {
         _valueCol->add_attribute(_valueRenderer->property_text(), _attrColumns._attributeValueRender);
     }
-    _popover = Gtk::manage(new Gtk::Popover());
-    Gtk::Box *vbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    Gtk::Box *hbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
-    _textview = Gtk::manage(new Gtk::TextView());
-    _textview->set_wrap_mode(Gtk::WrapMode::WRAP_CHAR);
-    _textview->set_editable(true);
-    _textview->set_monospace(true);
-    _textview->set_border_width(6);
-    _textview->signal_map().connect(sigc::mem_fun(*this, &AttrDialog::textViewMap));
-    Glib::RefPtr<Gtk::TextBuffer> textbuffer = Gtk::TextBuffer::create();
-    textbuffer->set_text("");
-    _textview->set_buffer(textbuffer);
-    _scrolled_text_view.add(*_textview);
-    _scrolled_text_view.set_max_content_height(450);
-    _scrolled_text_view.set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
-    _scrolled_text_view.set_propagate_natural_width(true);
-    Gtk::Label *helpreturn = Gtk::manage(new Gtk::Label(_("Shift+Return for a new line")));
-    helpreturn->get_style_context()->add_class("inksmall");
-    Gtk::Button *apply = Gtk::manage(new Gtk::Button());
-    Gtk::Image *icon = Gtk::manage(sp_get_icon_image("on-outline", 26));
-    apply->set_relief(Gtk::RELIEF_NONE);
-    icon->show();
-    apply->add(*icon);
-    apply->signal_clicked().connect(sigc::mem_fun(*this, &AttrDialog::valueEditedPop));
-    Gtk::Button *cancel = Gtk::manage(new Gtk::Button());
-    icon = Gtk::manage(sp_get_icon_image("off-outline", 26));
-    cancel->set_relief(Gtk::RELIEF_NONE);
-    icon->show();
-    cancel->add(*icon);
-    cancel->signal_clicked().connect(sigc::mem_fun(*this, &AttrDialog::valueCanceledPop));
-    hbox->pack_end(*apply, Gtk::PACK_SHRINK, 3);
-    hbox->pack_end(*cancel, Gtk::PACK_SHRINK, 3);
-    hbox->pack_end(*helpreturn, Gtk::PACK_SHRINK, 3);
-    vbox->pack_start(_scrolled_text_view, Gtk::PACK_EXPAND_WIDGET, 3);
-    vbox->pack_start(*hbox, Gtk::PACK_EXPAND_WIDGET, 3);
-    _popover->add(*vbox);
-    _popover->show();
-    _popover->set_relative_to(_treeView);
-    _popover->set_position(Gtk::PositionType::POS_BOTTOM);
-    _popover->signal_closed().connect(sigc::mem_fun(*this, &AttrDialog::popClosed));
-    _popover->get_style_context()->add_class("attrpop");
-    attr_reset_context(0);
-    pack_start(_mainBox, Gtk::PACK_EXPAND_WIDGET);
-    // I couldn't get the signal go well not using C way signals
-    g_signal_connect(GTK_WIDGET(_popover->gobj()), "key-press-event", G_CALLBACK(key_callback), this);
+
+    set_current_textedit(_attr_edit.get());
+    _scrolled_text_view.set_max_content_height(MAX_POPOVER_HEIGHT);
+
+    auto& apply = get_widget<Gtk::Button>(_builder, "btn-ok");
+    apply.signal_clicked().connect([=]() { valueEditedPop(); });
+
+    auto& cancel = get_widget<Gtk::Button>(_builder, "btn-cancel");
+    cancel.signal_clicked().connect([=](){
+        if (!_value_editing.empty()) {
+            _activeTextView().get_buffer()->set_text(_value_editing);
+        }
+        _popover->popdown();
+    });
+
+    _popover->signal_closed().connect([=]() { popClosed(); });
+    _popover->signal_key_press_event().connect([=](GdkEventKey* ev) { return key_callback(ev); }, false);
     _popover->hide();
+
+    get_widget<Gtk::Button>(_builder, "btn-truncate").signal_clicked().connect([=](){ truncateDigits(); });
+
+    const int N = 5;
+    _rounding_precision = Inkscape::Preferences::get()->getIntLimited("/dialogs/attrib/precision", 2, 0, N);
+    for (int n = 0; n <= N; ++n) {
+        auto id = '_' + std::to_string(n);
+        auto item = &get_widget<Gtk::MenuItem>(_builder, id.c_str());
+        auto action = [=](){
+            _rounding_precision = n;
+            get_widget<Gtk::Label>(_builder, "precision").set_label(' ' + item->get_label());
+            Inkscape::Preferences::get()->setInt("/dialogs/attrib/precision", n);
+        };
+        item->signal_activate().connect(action);
+
+        if (n == _rounding_precision) {
+            action();
+        }
+    }
+
+    attr_reset_context(0);
+    pack_start(get_widget<Gtk::Box>(_builder, "main-box"), Gtk::PACK_EXPAND_WIDGET);
     _updating = false;
 }
 
-void AttrDialog::textViewMap()
+AttrDialog::~AttrDialog()
 {
-    auto vscroll = _scrolled_text_view.get_vadjustment();
-    int height = vscroll->get_upper() + 12; // padding 6+6
-    if (height < 450) {
-        _scrolled_text_view.set_min_content_height(height);
-        vscroll->set_value(vscroll->get_lower());
+    _current_text_edit = nullptr;
+    _popover->hide();
+
+    // remove itself from the list of node observers
+    setRepr(nullptr);
+}
+
+static int fmt_number(_GMatchInfo const *match, _GString *ret, void *prec)
+{
+    auto number = g_match_info_fetch(match, 1);
+
+    char *end;
+    double val = g_ascii_strtod(number, &end);
+    if (*number && (end == nullptr || end > number)) {
+        auto precision = *static_cast<int*>(prec);
+        auto fmt = Util::format_number(val, precision);
+        g_string_append(ret, fmt.c_str());
     } else {
-        _scrolled_text_view.set_min_content_height(450);
+        g_string_append(ret, number);
+    }
+
+    auto text = g_match_info_fetch(match, 2);
+    g_string_append(ret, text);
+
+    g_free(number);
+    g_free(text);
+
+    return false;
+}
+
+Glib::ustring AttrDialog::round_numbers(const Glib::ustring& text, int precision)
+{
+    // match floating point number followed by something else (not a number); repeat
+    static const auto numbers = Glib::Regex::create("([-+]?(?:(?:\\d+\\.?\\d*)|(?:\\.\\d+))(?:[eE][-+]?\\d*)?)([^+\\-0-9]*)", Glib::REGEX_MULTILINE);
+
+    return numbers->replace_eval(text, text.size(), 0, Glib::RegexMatchFlags::REGEX_MATCH_NOTEMPTY, &fmt_number, &precision);
+}
+
+/** Round the selected floating point numbers in the attribute edit popover. */
+void AttrDialog::truncateDigits() const
+{
+    if (!_current_text_edit) {
+        return;
+    }
+
+    auto buffer = _current_text_edit->getTextView().get_buffer();
+    auto start = buffer->begin();
+    auto end = buffer->end();
+
+    bool const had_selection = buffer->get_has_selection();
+    int start_idx = 0, end_idx = 0;
+    if (had_selection) {
+        buffer->get_selection_bounds(start, end);
+        start_idx = start.get_offset();
+        end_idx = end.get_offset();
+    }
+
+    auto text = buffer->get_text(start, end);
+    auto ret = round_numbers(text, _rounding_precision);
+    buffer->erase(start, end);
+    buffer->insert_at_cursor(ret);
+
+    if (had_selection) {
+        // Restore selection but note that its length may have decreased.
+        end_idx -= text.size() - ret.size();
+        if (end_idx < start_idx) {
+            end_idx = start_idx;
+        }
+        buffer->select_range(buffer->get_iter_at_offset(start_idx), buffer->get_iter_at_offset(end_idx));
     }
 }
 
-gboolean sp_show_pop_map(gpointer data)
+void AttrDialog::set_current_textedit(Syntax::TextEditView* edit)
 {
-    AttrDialog *attrdialog = reinterpret_cast<AttrDialog *>(data);
-    attrdialog->textViewMap();
-    return FALSE;
+    _current_text_edit = edit ? edit : _attr_edit.get();
+    _scrolled_text_view.remove();
+    _scrolled_text_view.add(_current_text_edit->getTextView());
+    _scrolled_text_view.show_all();
 }
 
-static gboolean key_callback(GtkWidget *widget, GdkEventKey *event, AttrDialog *attrdialog)
+void AttrDialog::adjust_popup_edit_size()
 {
+    auto vscroll = _scrolled_text_view.get_vadjustment();
+    int height = vscroll->get_upper() + 2 * TEXT_MARGIN;
+    if (height < MAX_POPOVER_HEIGHT) {
+        _scrolled_text_view.set_min_content_height(height);
+        vscroll->set_value(vscroll->get_lower());
+    } else {
+        _scrolled_text_view.set_min_content_height(MAX_POPOVER_HEIGHT);
+    }
+}
+
+bool AttrDialog::key_callback(GdkEventKey* event) {
     switch (event->keyval) {
         case GDK_KEY_Return:
-        case GDK_KEY_KP_Enter: {
-            if (attrdialog->_popover->is_visible()) {
-                if (!(event->state & GDK_SHIFT_MASK)) {
-                    attrdialog->valueEditedPop();
-                    attrdialog->_popover->hide();
+        case GDK_KEY_KP_Enter:
+            if (_popover->is_visible()) {
+                if (event->state & GDK_SHIFT_MASK) {
+                    valueEditedPop();
                     return true;
-                } else {
-                    g_timeout_add(50, &sp_show_pop_map, attrdialog);
+                }
+                else {
+                    // as we type and content grows, resize the popup to accommodate it
+                    _adjust_size = Glib::signal_timeout().connect([=](){ adjust_popup_edit_size(); return false; }, 50);
                 }
             }
-        } break;
+        break;
     }
     return false;
 }
@@ -279,7 +370,6 @@ static Glib::ustring prepare_rendervalue(const char *value)
 {
     constexpr int MAX_LENGTH = 500; // maximum length of string before it's truncated for performance reasons
                                     // ~400 characters fit horizontally on a WQHD display, so 500 should be plenty
-
     Glib::ustring renderval;
 
     // truncate to MAX_LENGTH
@@ -298,16 +388,25 @@ static Glib::ustring prepare_rendervalue(const char *value)
     return renderval;
 }
 
-
-/**
- * @brief AttrDialog::~AttrDialog
- * Class destructor
- */
-AttrDialog::~AttrDialog()
+void set_mono_class(Gtk::Widget* widget, bool mono)
 {
-    _message_changed_connection.disconnect();
-    _message_context = nullptr;
-    _message_stack = nullptr;
+    if (!widget) {
+        return;
+    }
+    Glib::ustring class_name = "mono-font";
+    auto style = widget->get_style_context();
+    auto has_class = style->has_class(class_name);
+
+    if (mono && !has_class) {
+        style->add_class(class_name);
+    } else if (!mono && has_class) {
+        style->remove_class(class_name);
+    }
+}
+
+void AttrDialog::set_mono_font(bool mono)
+{
+    set_mono_class(&_treeView, mono);
 }
 
 void AttrDialog::startNameEdit(Gtk::CellEditable *cell, const Glib::ustring &path)
@@ -316,65 +415,100 @@ void AttrDialog::startNameEdit(Gtk::CellEditable *cell, const Glib::ustring &pat
     entry->signal_key_press_event().connect(sigc::bind(sigc::mem_fun(*this, &AttrDialog::onNameKeyPressed), entry));
 }
 
-
-gboolean sp_show_attr_pop(gpointer data)
+Gtk::TextView &AttrDialog::_activeTextView() const
 {
-    AttrDialog *attrdialog = reinterpret_cast<AttrDialog *>(data);
-    attrdialog->_popover->show_all();
-
-    return FALSE;
-}
-
-gboolean sp_close_entry(gpointer data)
-{
-    Gtk::CellEditable *cell = reinterpret_cast<Gtk::CellEditable *>(data);
-    if (cell) {
-        cell->property_editing_canceled() = true;
-        cell->remove_widget();
-    }
-    return FALSE;
+    return _current_text_edit->getTextView();
 }
 
 void AttrDialog::startValueEdit(Gtk::CellEditable *cell, const Glib::ustring &path)
 {
-    Gtk::Entry *entry = dynamic_cast<Gtk::Entry *>(cell);
-    int width = 0;
-    int height = 0;
-    int colwidth = _valueCol->get_width();
-    _textview->set_size_request(510, -1);
-    _popover->set_size_request(520, -1);
-    valuepath = path;
-    entry->get_layout()->get_pixel_size(width, height);
+    _value_path = path;
     Gtk::TreeIter iter = *_store->get_iter(path);
     Gtk::TreeModel::Row row = *iter;
-    if (row && this->_repr) {
-        Glib::ustring name = row[_attrColumns._attributeName];
-        if (row[_attrColumns._attributeValue] != row[_attrColumns._attributeValueRender] || colwidth - 10 < width) {
-            valueediting = entry->get_text();
-            Gdk::Rectangle rect;
-            _treeView.get_cell_area((Gtk::TreeModel::Path)iter, *_valueCol, rect);
-            if (_popover->get_position() == Gtk::PositionType::POS_BOTTOM) {
-                rect.set_y(rect.get_y() + 20);
-            }
-            _popover->set_pointing_to(rect);
-            Glib::RefPtr<Gtk::TextBuffer> textbuffer = Gtk::TextBuffer::create();
-            textbuffer->set_text(row[_attrColumns._attributeValue]);
-            _textview->set_buffer(textbuffer);
-            g_timeout_add(50, &sp_close_entry, cell);
-            g_timeout_add(50, &sp_show_attr_pop, this);
-        } else {
-            entry->signal_key_press_event().connect(
-                sigc::bind(sigc::mem_fun(*this, &AttrDialog::onValueKeyPressed), entry));
+    if (!row || !_repr || !cell) {
+        return;
+    }
+
+    // popover in GTK3 is clipped to dialog window (in a floating dialog); limit size:
+    const int dlg_width = get_allocated_width() - 10;
+    _popover->set_size_request(std::min(MAX_POPOVER_WIDTH, dlg_width), -1);
+
+    auto const attribute = row[_attrColumns._attributeName];
+    bool edit_in_popup =
+#if WITH_GSOURCEVIEW
+    true;
+#else
+    false;
+#endif
+    bool enable_rouding = false;
+
+    if (attribute == "style") {
+        set_current_textedit(_css_edit.get());
+    } else if (attribute == "d") {
+        enable_rouding = true;
+        set_current_textedit(_svgd_edit.get());
+    } else if (attribute == "points") {
+        enable_rouding = true;
+        set_current_textedit(_points_edit.get());
+    } else {
+        set_current_textedit(_attr_edit.get());
+        edit_in_popup = false;
+    }
+
+    // number rounding functionality
+    widget_show(get_widget<Gtk::Box>(_builder, "rounding-box"), enable_rouding);
+
+    _activeTextView().set_size_request(std::min(MAX_POPOVER_WIDTH - 10, dlg_width), -1);
+
+    auto theme = get_syntax_theme();
+
+    auto entry = dynamic_cast<Gtk::Entry*>(cell);
+    int width, height;
+    entry->get_layout()->get_pixel_size(width, height);
+    int colwidth = _valueCol->get_width();
+
+    if (row[_attrColumns._attributeValue] != row[_attrColumns._attributeValueRender] ||
+        edit_in_popup || colwidth - 10 < width)
+    {
+        _value_editing = entry->get_text();
+        Gdk::Rectangle rect;
+        _treeView.get_cell_area((Gtk::TreeModel::Path)iter, *_valueCol, rect);
+        if (_popover->get_position() == Gtk::PositionType::POS_BOTTOM) {
+            rect.set_y(rect.get_y() + 20);
         }
+        if (rect.get_x() >= dlg_width) {
+            rect.set_x(dlg_width - 1);
+        }
+        _popover->set_pointing_to(rect);
+
+        auto current_value = row[_attrColumns._attributeValue];
+        _current_text_edit->setStyle(theme);
+        _current_text_edit->setText(current_value);
+
+        // close in-line entry
+        cell->property_editing_canceled() = true;
+        cell->remove_widget();
+        // cannot dismiss it right away without warning from GTK, so delay it
+        Glib::signal_timeout().connect_once([=](){
+            cell->editing_done(); // only this call will actually remove in-line edit widget
+            cell->remove_widget();
+        }, 0);
+        // and show popup edit instead
+        Glib::signal_timeout().connect_once([=](){ _popover->popup(); }, 10);
+    } else {
+        entry->signal_key_press_event().connect(
+            sigc::bind(sigc::mem_fun(*this, &AttrDialog::onValueKeyPressed), entry));
     }
 }
 
 void AttrDialog::popClosed()
 {
-    Glib::RefPtr<Gtk::TextBuffer> textbuffer = Gtk::TextBuffer::create();
-    textbuffer->set_text("");
-    _textview->set_buffer(textbuffer);
-    _scrolled_text_view.set_min_content_height(20);
+    if (!_current_text_edit) {
+        return;
+    }
+    _activeTextView().get_buffer()->set_text("");
+    // delay this resizing, so it is not visible as popover fades out
+    _close_popup = Glib::signal_timeout().connect([=](){ _scrolled_text_view.set_min_content_height(20); return false; }, 250);
 }
 
 /**
@@ -383,36 +517,44 @@ void AttrDialog::popClosed()
  */
 void AttrDialog::setRepr(Inkscape::XML::Node * repr)
 {
-    if ( repr == _repr ) return;
+    if (repr == _repr) {
+        return;
+    }
     if (_repr) {
         _store->clear();
-        _repr->removeListenerByData(this);
+        _repr->removeObserver(*this);
         Inkscape::GC::release(_repr);
         _repr = nullptr;
     }
     _repr = repr;
     if (repr) {
         Inkscape::GC::anchor(_repr);
-        _repr->addListener(&_repr_events, this);
-        _repr->synthesizeEvents(&_repr_events, this);
+        _repr->addObserver(*this);
 
         // show either attributes or content
         bool show_content = is_text_or_comment_node(*_repr);
-        _scrolledWindow.set_visible(!show_content);
-        _content_sw->set_visible(show_content);
+        if (show_content) {
+            _content_sw.remove();
+            auto type = repr->name();
+            auto elem = repr->parent();
+            if (type && strcmp(type, "string") == 0 && elem && elem->name() && strcmp(elem->name(), "svg:style") == 0) {
+                // editing embedded CSS style
+                _style_edit->setStyle(get_syntax_theme());
+                _content_sw.add(_style_edit->getTextView());
+            } else {
+                _content_sw.add(_text_edit->getTextView());
+            }
+        }
+
+        _repr->synthesizeEvents(*this);
+        _scrolled_window.set_visible(!show_content);
+        _content_sw.set_visible(show_content);
     }
 }
 
 void AttrDialog::setUndo(Glib::ustring const &event_description)
 {
     DocumentUndo::done(getDocument(), event_description, INKSCAPE_ICON("dialog-xml-editor"));
-}
-
-void AttrDialog::_set_status_message(Inkscape::MessageType /*type*/, const gchar *message, GtkWidget *widget)
-{
-    if (widget) {
-        gtk_label_set_markup(GTK_LABEL(widget), message ? message : "");
-    }
 }
 
 /**
@@ -431,27 +573,29 @@ void AttrDialog::attr_reset_context(gint attr)
 }
 
 /**
- * @brief AttrDialog::onAttrChanged
+ * @brief AttrDialog::notifyAttributeChanged
  * This is called when the XML has an updated attribute
  */
-void AttrDialog::onAttrChanged(Inkscape::XML::Node *repr, const gchar * name, const gchar * new_value)
+void AttrDialog::notifyAttributeChanged(XML::Node&, GQuark name_, Util::ptr_shared, Util::ptr_shared new_value)
 {
     if (_updating) {
         return;
     }
+
+	auto const name = g_quark_to_string(name_);
+
     Glib::ustring renderval;
     if (new_value) {
-        renderval = prepare_rendervalue(new_value);
+        renderval = prepare_rendervalue(new_value.pointer());
     }
-    for(auto iter: this->_store->children())
-    {
+    for (auto&& iter : _store->children()) {
         Gtk::TreeModel::Row row = *iter;
         Glib::ustring col_name = row[_attrColumns._attributeName];
-        if(name == col_name) {
-            if(new_value) {
-                row[_attrColumns._attributeValue] = new_value;
+        if (name == col_name) {
+            if (new_value) {
+                row[_attrColumns._attributeValue] = new_value.pointer();
                 row[_attrColumns._attributeValueRender] = renderval;
-                new_value = nullptr; // Don't make a new one
+                new_value = Util::ptr_shared(); // Don't make a new one
             } else {
                 _store->erase(iter);
             }
@@ -459,9 +603,9 @@ void AttrDialog::onAttrChanged(Inkscape::XML::Node *repr, const gchar * name, co
         }
     }
     if (new_value) {
-        Gtk::TreeModel::Row row = *(_store->prepend());
+        Gtk::TreeModel::Row row = *_store->prepend();
         row[_attrColumns._attributeName] = name;
-        row[_attrColumns._attributeValue] = new_value;
+        row[_attrColumns._attributeValue] = new_value.pointer();
         row[_attrColumns._attributeValueRender] = renderval;
     }
 }
@@ -501,6 +645,23 @@ void AttrDialog::onAttrDelete(Glib::ustring path)
     }
 }
 
+void AttrDialog::notifyContentChanged(XML::Node &,
+									  Util::ptr_shared,
+									  Util::ptr_shared new_content)
+{
+    auto textview = dynamic_cast<Gtk::TextView *>(_content_sw.get_child());
+    if (!textview) {
+        return;
+    }
+    auto buffer = textview->get_buffer();
+    if (!buffer->get_modified()) {
+        auto str = new_content.pointer();
+        buffer->set_text(str ? str : "");
+    }
+    buffer->set_modified(false);
+}
+
+
 /**
  * @brief AttrDialog::onKeyPressed
  * @param event
@@ -510,45 +671,41 @@ void AttrDialog::onAttrDelete(Glib::ustring path)
 bool AttrDialog::onKeyPressed(GdkEventKey *event)
 {
     bool ret = false;
-    if(this->_repr) {
-        auto selection = this->_treeView.get_selection();
-        Gtk::TreeModel::Row row = *(selection->get_selected());
-        Gtk::TreeIter iter = *(selection->get_selected());
-        switch (event->keyval)
-        {
-            case GDK_KEY_Delete:
-            case GDK_KEY_KP_Delete: {
-                // Create new attribute (repeat code, fold into above event!)
-                Glib::ustring name = row[_attrColumns._attributeName];
-                {
-                    this->_store->erase(row);
-                    this->_repr->removeAttribute(name);
-                    this->setUndo(_("Delete attribute"));
-                }
-                ret = true;
-            } break;
-            case GDK_KEY_plus:
-            case GDK_KEY_Insert:
-              {
-                // Create new attribute (repeat code, fold into above event!)
-                Gtk::TreeIter iter = this->_store->prepend();
-                Gtk::TreeModel::Path path = (Gtk::TreeModel::Path)iter;
-                this->_treeView.set_cursor(path, *this->_nameCol, true);
-                grab_focus();
-                ret = true;
-            } break;
-            case GDK_KEY_Return:
-            case GDK_KEY_KP_Enter: {
-                if (_popover->is_visible()) {
-                    if (!(event->state & GDK_SHIFT_MASK)) {
-                        valueEditedPop();
-                        _popover->hide();
-                        ret = true;
-                    }
-                }
-            } break;
-        }
+    if (!_repr) {
+        return ret;
     }
+    auto selection = _treeView.get_selection();
+    auto row = *selection->get_selected();
+
+    switch (event->keyval) {
+        case GDK_KEY_Delete:
+        case GDK_KEY_KP_Delete: {
+            // Create new attribute (repeat code, fold into above event!)
+            Glib::ustring name = row[_attrColumns._attributeName];
+            _store->erase(row);
+            _repr->removeAttribute(name);
+            setUndo(_("Delete attribute"));
+            ret = true;
+            } break;
+
+        case GDK_KEY_plus:
+        case GDK_KEY_Insert: {
+            // Create new attribute (repeat code, fold into above event!)
+            Gtk::TreeIter iter = _store->prepend();
+            Gtk::TreeModel::Path path = (Gtk::TreeModel::Path)iter;
+            _treeView.set_cursor(path, *_nameCol, true);
+            grab_focus();
+            ret = true;
+            } break;
+
+        case GDK_KEY_Return:
+        case GDK_KEY_KP_Enter:
+            if (_popover->is_visible() && (event->state & GDK_SHIFT_MASK)) {
+                valueEditedPop();
+                ret = true;
+            } break;
+    }
+
     return ret;
 }
 
@@ -566,7 +723,6 @@ bool AttrDialog::onNameKeyPressed(GdkEventKey *event, Gtk::Entry *entry)
     return ret;
 }
 
-
 bool AttrDialog::onValueKeyPressed(GdkEventKey *event, Gtk::Entry *entry)
 {
     g_debug("StyleDialog::_onValueKeyPressed");
@@ -581,37 +737,30 @@ bool AttrDialog::onValueKeyPressed(GdkEventKey *event, Gtk::Entry *entry)
     return ret;
 }
 
-gboolean sp_attrdialog_store_move_to_next(gpointer data)
+void AttrDialog::storeMoveToNext(Gtk::TreeModel::Path modelpath)
 {
-    AttrDialog *attrdialog = reinterpret_cast<AttrDialog *>(data);
-    auto selection = attrdialog->_treeView.get_selection();
-    Gtk::TreeIter iter = *(selection->get_selected());
-    Gtk::TreeModel::Path path = (Gtk::TreeModel::Path)iter;
+    auto selection = _treeView.get_selection();
+    auto iter = *(selection->get_selected());
+    auto path = static_cast<Gtk::TreeModel::Path>(iter);
     Gtk::TreeViewColumn *focus_column;
-    attrdialog->_treeView.get_cursor(path, focus_column);
-    if (path == attrdialog->_modelpath && focus_column == attrdialog->_treeView.get_column(1)) {
-        attrdialog->_treeView.set_cursor(attrdialog->_modelpath, *attrdialog->_valueCol, true);
+    _treeView.get_cursor(path, focus_column);
+    if (path == modelpath && focus_column == _treeView.get_column(1)) {
+        _treeView.set_cursor(modelpath, *_valueCol, true);
     }
-    return FALSE;
 }
 
 /**
- *
- *
- * @brief AttrDialog::nameEdited
- * @param event
- * @return
  * Called when the name is edited in the TreeView editable column
  */
 void AttrDialog::nameEdited (const Glib::ustring& path, const Glib::ustring& name)
 {
     Gtk::TreeIter iter = *_store->get_iter(path);
-    _modelpath = (Gtk::TreeModel::Path)iter;
+    auto modelpath = static_cast<Gtk::TreeModel::Path>(iter);
     Gtk::TreeModel::Row row = *iter;
     if(row && this->_repr) {
         Glib::ustring old_name = row[_attrColumns._attributeName];
         if (old_name == name) {
-            g_timeout_add(50, &sp_attrdialog_store_move_to_next, this);
+            Glib::signal_timeout().connect_once([=](){ storeMoveToNext(modelpath); }, 50);
             grab_focus();
             return;
         }
@@ -644,27 +793,16 @@ void AttrDialog::nameEdited (const Glib::ustring& path, const Glib::ustring& nam
         _updating = true;
         _repr->setAttributeOrRemoveIfEmpty(name, value); // use char * overload (allows empty attribute values)
         _updating = false;
-        g_timeout_add(50, &sp_attrdialog_store_move_to_next, this);
-        this->setUndo(_("Rename attribute"));
+        Glib::signal_timeout().connect_once([=](){ storeMoveToNext(modelpath); }, 50);
+        setUndo(_("Rename attribute"));
     }
 }
 
 void AttrDialog::valueEditedPop()
 {
-    Glib::ustring value = _textview->get_buffer()->get_text();
-    valueEdited(valuepath, value);
-    valueediting = "";
-    _popover->hide();
-}
-
-void AttrDialog::valueCanceledPop()
-{
-    if (!valueediting.empty()) {
-        Glib::RefPtr<Gtk::TextBuffer> textbuffer = Gtk::TextBuffer::create();
-        textbuffer->set_text(valueediting);
-        _textview->set_buffer(textbuffer);
-    }
-    _popover->hide();
+    valueEdited(_value_path, _current_text_edit->getText());
+    _value_editing.clear();
+    _popover->popdown();
 }
 
 /**
@@ -675,37 +813,27 @@ void AttrDialog::valueCanceledPop()
  */
 void AttrDialog::valueEdited (const Glib::ustring& path, const Glib::ustring& value)
 {
-    auto selection = getSelection();
-    if (!selection)
+    if (!getDesktop()) {
         return;
+    }
 
     Gtk::TreeModel::Row row = *_store->get_iter(path);
-    if(row && this->_repr) {
+    if (row && _repr) {
         Glib::ustring name = row[_attrColumns._attributeName];
         Glib::ustring old_value = row[_attrColumns._attributeValue];
-        if (old_value == value) {
+        if (old_value == value || name.empty()) {
             return;
         }
-        if(name.empty()) return;
-        {
-            _repr->setAttributeOrRemoveIfEmpty(name, value);
-        }
-        if(!value.empty()) {
+
+        _repr->setAttributeOrRemoveIfEmpty(name, value);
+
+        if (!value.empty()) {
             row[_attrColumns._attributeValue] = value;
             Glib::ustring renderval = prepare_rendervalue(value.c_str());
             row[_attrColumns._attributeValueRender] = renderval;
         }
-        SPObject *obj = nullptr;
-        if (selection->objects().size() == 1) {
-            obj = selection->objects().back();
-
-            obj->style->readFromObject(obj);
-            obj->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
-        }
-        this->setUndo(_("Change attribute value"));
+        setUndo(_("Change attribute value"));
     }
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
