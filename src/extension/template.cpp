@@ -18,6 +18,7 @@
 #include "io/resource.h"
 #include "xml/attribute-record.h"
 #include "xml/repr.h"
+#include "document.h"
 
 using namespace Inkscape::IO::Resource;
 using Inkscape::Util::unit_table;
@@ -109,7 +110,11 @@ bool TemplatePreset::setup_prefs(const TemplatePrefs &others)
 
     bool ret = _mod->prefs();
     for (auto pref : _prefs) {
-        _mod->set_param_hidden(pref.first.c_str(), false);
+        try {
+            _mod->set_param_hidden(pref.first.c_str(), false);
+        } catch (Extension::param_not_exist) {
+            // pass
+        }
     }
     return ret;
 }
@@ -268,6 +273,8 @@ SPDocument *Template::new_from_template()
     }
 
     SPDocument *const doc = imp->new_from_template(this);
+    DocumentUndo::clearUndo(doc);
+    doc->setModifiedSinceSave(false);
     return doc;
 }
 
