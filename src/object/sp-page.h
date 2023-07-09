@@ -43,6 +43,7 @@ public:
     void hidePage(Inkscape::UI::Widget::Canvas *canvas) { _canvas_item->remove(canvas); }
     void showPage() { _canvas_item->show(); }
     void hidePage() { _canvas_item->hide(); }
+    void set_guides_visible(bool show);
 
     double getMarginSide(int side);
     const SVGBox &getMargin() const { return margin; }
@@ -65,6 +66,15 @@ public:
     bool setPagePosition(int position, bool swap_page) { return setPageIndex(position - 1, swap_page); }
     bool isBarePage() const;
 
+    // To sort the pages in the set by index/page number
+    struct PageIndexOrder
+    {
+        bool operator()(const SPPage* Page1, const SPPage* Page2) const
+        {
+            return (Page1->getPageIndex() < Page2->getPageIndex());
+        }
+    };
+
     SPPage *getNextPage();
     SPPage *getPreviousPage();
 
@@ -73,13 +83,15 @@ public:
     Geom::Rect getDesktopMargin() const;
     Geom::Rect getDesktopBleed() const;
     Geom::Rect getDocumentRect() const;
+    Geom::Rect getDocumentMargin() const;
+    Geom::Rect getDocumentBleed() const;
     Geom::Rect getSensitiveRect() const;
     void setRect(Geom::Rect rect);
     void setDocumentRect(Geom::Rect rect, bool add_margins = false);
     void setDesktopRect(Geom::Rect rect);
     void setSize(double width, double height);
-    std::vector<SPItem *> getExclusiveItems(bool hidden = true) const;
-    std::vector<SPItem *> getOverlappingItems(bool hidden = true) const;
+    std::vector<SPItem *> getExclusiveItems(bool hidden = true, bool in_bleed = false, bool in_layers = true) const;
+    std::vector<SPItem *> getOverlappingItems(bool hidden = true, bool in_bleed = false, bool in_layers = true) const;
     bool itemOnPage(SPItem *item, bool contains = false) const;
     bool isViewportPage() const;
     std::string getDefaultLabel() const;

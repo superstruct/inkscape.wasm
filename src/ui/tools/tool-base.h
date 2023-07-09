@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef SEEN_SP_EVENT_CONTEXT_H
-#define SEEN_SP_EVENT_CONTEXT_H
+#ifndef INKSCAPE_UI_TOOLS_TOOL_BASE_H
+#define INKSCAPE_UI_TOOLS_TOOL_BASE_H
 
 /*
  * Authors:
@@ -17,16 +17,16 @@
 #include <string>
 #include <memory>
 #include <optional>
-
 #include <boost/noncopyable.hpp>
-#include <gdkmm/device.h>  // EventMask
-#include <gdkmm/cursor.h>
-#include <glib-object.h>
-#include <sigc++/trackable.h>
 
 #include <2geom/point.h>
 
+#include <sigc++/trackable.h>
+#include <gdkmm/cursor.h>
+
+#include "helper/auto-connection.h"
 #include "preferences.h"
+#include "ui/widget/events/enums.h"
 
 class GrDrag;
 class SPDesktop;
@@ -38,6 +38,9 @@ class KnotHolder;
 namespace Inkscape {
 class MessageContext;
 class SelCue;
+class CanvasEvent;
+class MotionEvent;
+class KeyEvent;
 
 namespace UI {
 class ShapeEditor;
@@ -48,9 +51,9 @@ class ToolBase;
 class DelayedSnapEvent
 {
 public:
-    enum DelayedSnapEventOrigin
+    enum Origin
     {
-        UNDEFINED_HANDLER = 0,
+        UNDEFINED_HANDLER,
         EVENTCONTEXT_ROOT_HANDLER,
         EVENTCONTEXT_ITEM_HANDLER,
         KNOT_HANDLER,
@@ -60,34 +63,20 @@ public:
         GUIDE_VRULER
     };
 
-    DelayedSnapEvent(ToolBase *tool, gpointer item, gpointer item2, GdkEventMotion const *event,
-                     DelayedSnapEvent::DelayedSnapEventOrigin origin)
-        : _tool(tool)
-        , _item(item)
-        , _item2(item2)
-        , _origin(origin)
-    {
-        _event = gdk_event_copy(reinterpret_cast<GdkEvent const*>(event));
-        _event->motion.time = GDK_CURRENT_TIME;
-    }
-
-    ~DelayedSnapEvent()
-    {
-        gdk_event_free(_event);
-    }
+    DelayedSnapEvent(ToolBase *tool, gpointer item, gpointer item2, MotionEvent const &event, DelayedSnapEvent::Origin origin);
 
     ToolBase *getEventContext() const { return _tool; }
     gpointer getItem() const { return _item; }
     gpointer getItem2() const { return _item2; }
-    GdkEvent *getEvent() const { return _event; }
-    DelayedSnapEventOrigin getOrigin() const { return _origin; }
+    CanvasEvent const &getEvent() const { return *_event; }
+    Origin getOrigin() const { return _origin; }
 
 private:
     ToolBase *_tool;
     gpointer _item;
     gpointer _item2;
-    GdkEvent *_event;
-    DelayedSnapEventOrigin _origin;
+    std::unique_ptr<CanvasEvent> _event;
+    Origin _origin;
 };
 
 /**
@@ -99,7 +88,7 @@ private:
  * ToolBase is an abstract base class of all tools. As the name
  * indicates, event context implementations process UI events (mouse
  * movements and keypresses) and take actions (like creating or modifying
- * objects).  There is one event context implementation for each tool,
+ * objects). There is one event context implementation for each tool,
  * plus few abstract base classes. Writing a new tool involves
  * subclassing ToolBase.
  */
@@ -108,48 +97,40 @@ class ToolBase
     , boost::noncopyable
 {
 public:
-    ToolBase(SPDesktop *desktop, std::string prefs_path, std::string cursor_filename, bool uses_snap = true);
+    ToolBase(SPDesktop *desktop, std::string &&prefs_path, std::string &&cursor_filename, bool uses_snap = true);
     virtual ~ToolBase();
 
-    virtual void set(const Inkscape::Preferences::Entry &val);
-    virtual bool root_handler(GdkEvent *event);
-    virtual bool item_handler(SPItem *item, GdkEvent *event);
-    virtual void menu_popup(GdkEvent *event, SPObject *obj = nullptr);
+    virtual void set(Preferences::Entry const &val);
+    virtual bool root_handler(CanvasEvent const &event);
+    virtual bool item_handler(SPItem *item, CanvasEvent const &event);
+    virtual void menu_popup(CanvasEvent const &event, SPObject *obj = nullptr);
     virtual bool catch_undo(bool redo = false) { return false; }
     virtual bool can_undo(bool redo = false) { return false; }
-
-    void set_on_buttons(GdkEvent *event);
-    bool are_buttons_1_and_3_on() const;
-    bool are_buttons_1_and_3_on(GdkEvent *event);
+    virtual bool is_ready() const { return true; }
+    virtual void switching_away(std::string const &new_tool) {}
 
     std::string const &getPrefsPath() const { return _prefs_path; };
     void enableSelectionCue(bool enable = true);
 
-    Inkscape::MessageContext *defaultMessageContext() const { return message_context.get(); }
+    MessageContext *defaultMessageContext() const { return message_context.get(); }
 
     SPDesktop *getDesktop() const { return _desktop; }
     SPGroup *currentLayer() const;
 
-    // Commonly used CanvasItemCatchall grab/ungrab.
-    void grabCanvasEvents(Gdk::EventMask mask =
-                          Gdk::KEY_PRESS_MASK      |
-                          Gdk::BUTTON_RELEASE_MASK |
-                          Gdk::POINTER_MOTION_MASK |
-                          Gdk::BUTTON_PRESS_MASK);
-    void ungrabCanvasEvents();
-
-    virtual void switching_away(const std::string &new_tool) {}
 private:
-    std::unique_ptr<Inkscape::Preferences::PreferencesObserver> pref_observer;
+    std::unique_ptr<Preferences::PreferencesObserver> pref_observer;
     std::string _prefs_path;
+
+    void set_on_buttons(CanvasEvent const &event);
+    bool are_buttons_1_and_3_on() const;
+    bool are_buttons_1_and_3_on(CanvasEvent const &event);
 
 protected:
     Glib::RefPtr<Gdk::Cursor> _cursor;
     std::string _cursor_filename = "select.svg";
     std::string _cursor_default = "select.svg";
 
-    int xp = 0;           ///< where drag started
-    int yp = 0;           ///< where drag started
+    Geom::IntPoint xyp;           ///< where drag started
     int tolerance = 0;
     bool within_tolerance = false;  ///< are we still within tolerance of origin
     bool _button1on = false;
@@ -160,24 +141,33 @@ protected:
 
     Geom::Point setup_for_drag_start(GdkEvent *ev);
 
+    // Commonly used CanvasItemCatchall grab/ungrab.
+    void grabCanvasEvents(EventMask mask =
+                          EventType::KEY_PRESS |
+                          EventType::BUTTON_RELEASE |
+                          EventType::MOTION |
+                          EventType::BUTTON_PRESS);
+    void ungrabCanvasEvents();
+
 private:
-    enum
+    enum Panning
     {
         PANNING_NONE = 0,          //
         PANNING_SPACE_BUTTON1 = 1, // TODO is this mode relevant?
         PANNING_BUTTON2 = 2,       //
         PANNING_BUTTON3 = 3,       //
         PANNING_SPACE = 4
-    } panning = PANNING_NONE;
+    };
+    Panning panning = PANNING_NONE;
 
     bool rotating = false;
     double start_angle, current_angle;
 
 public:
-    gint start_root_handler(GdkEvent *event);
-    gint tool_root_handler(GdkEvent *event);
-    gint start_item_handler(SPItem *item, GdkEvent *event);
-    gint virtual_item_handler(SPItem *item, GdkEvent *event);
+    bool start_root_handler(CanvasEvent const &event);
+    bool tool_root_handler(CanvasEvent const &event);
+    bool start_item_handler(SPItem *item, CanvasEvent const &event);
+    bool virtual_item_handler(SPItem *item, CanvasEvent const &event);
 
     /// True if we're panning with any method (space bar, middle-mouse, right-mouse+Ctrl)
     bool is_panning() const { return panning != 0; }
@@ -185,14 +175,14 @@ public:
     /// True if we're panning with the space bar
     bool is_space_panning() const { return panning == PANNING_SPACE || panning == PANNING_SPACE_BUTTON1; }
 
-    std::unique_ptr<Inkscape::MessageContext> message_context;
-    Inkscape::SelCue *_selcue = nullptr;
+    std::unique_ptr<MessageContext> message_context;
+    SelCue *_selcue = nullptr;
 
     GrDrag *_grdrag = nullptr;
 
     ShapeEditor *shape_editor = nullptr;
 
-    void snap_delay_handler(gpointer item, gpointer item2, GdkEventMotion const *event, DelayedSnapEvent::DelayedSnapEventOrigin origin);
+    void snap_delay_handler(gpointer item, gpointer item2, MotionEvent const &event, DelayedSnapEvent::Origin origin);
     void process_delayed_snap_event();
     void discard_delayed_snap_event();
     bool _uses_snap = false;
@@ -215,22 +205,22 @@ protected:
     SPDesktop *_desktop = nullptr;
 
 private:
-    bool _keyboardMove(GdkEventKey const &event, Geom::Point const &dir);
+    void _filterEventForSnapping(SPItem *item, CanvasEvent const &event, DelayedSnapEvent::Origin origin);
+    bool _keyboardMove(KeyEvent const &event, Geom::Point const &dir);
 
     std::optional<DelayedSnapEvent> _dse;
     void _schedule_delayed_snap_event();
-    sigc::connection _dse_timeout_conn;
+    auto_connection _dse_timeout_conn;
     bool _dse_callback_in_process = false;
 };
 
 void sp_event_context_read(ToolBase *ec, char const *key);
 
-void sp_event_root_menu_popup(SPDesktop *desktop, SPItem *item, GdkEvent *event);
-
+// Todo: These functions are destined for removal, since events cannot be gobbled in GTK4.
 gint gobble_key_events(guint keyval, guint mask);
 void gobble_motion_events(guint mask);
 
-void sp_event_show_modifier_tip(Inkscape::MessageContext *message_context, GdkEvent *event,
+void sp_event_show_modifier_tip(MessageContext *message_context, GdkEvent *event,
                                 char const *ctrl_tip, char const *shift_tip, char const *alt_tip);
 
 void init_latin_keys_group();
@@ -241,13 +231,11 @@ SPItem *sp_event_context_over_item(SPDesktop *desktop, SPItem *item, Geom::Point
 
 void sp_toggle_dropper(SPDesktop *dt);
 
-bool sp_event_context_knot_mouseover(ToolBase *ec);
-
 } // namespace Tools
 } // namespace UI
 } // namespace Inkscape
 
-#endif // SEEN_SP_EVENT_CONTEXT_H
+#endif // INKSCAPE_UI_TOOLS_TOOL_BASE_H
 
 /*
   Local Variables:

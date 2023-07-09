@@ -349,7 +349,7 @@ GLGraphics::GLGraphics(Prefs const &prefs, Stores const &stores, PageInfo const 
     texturecache = TextureCache::create();
 
     // Create the PixelStreamer.
-    pixelstreamer = PixelStreamer::create(pref_to_pixelstreamer(prefs.pixelstreamer_method));
+    pixelstreamer = PixelStreamer::create_supported(pref_to_pixelstreamer(prefs.pixelstreamer_method));
 
     // Set the last known state as unspecified, forcing a pipeline recreation whatever the next operation is.
     state = State::None;
@@ -764,7 +764,7 @@ void GLGraphics::paint_widget(Fragment const &view, PaintArgs const &a, Cairo::R
         glUniform1i(prog.loc("tex"), drawmode == DrawMode::Outline ? 2 : 0);
         if (drawmode == DrawMode::Combine) {
             glUniform1i(prog.loc("tex_outline"), 2);
-            glUniform1f(prog.loc("opacity"), 1.0 - prefs.outline_overlay_opacity / 100.0);
+            glUniform1f(prog.loc("opacity"), prefs.outline_overlay_opacity / 100.0);
         }
 
         if (stores.mode() == Stores::Mode::Normal) {

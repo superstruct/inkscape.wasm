@@ -48,6 +48,7 @@
 #include "object/sp-string.h"
 
 #include "svg/css-ostringstream.h"
+#include "ui/dialog/dialog-container.h"
 #include "ui/icon-names.h"
 #include "ui/tools/select-tool.h"
 #include "ui/tools/text-tool.h"
@@ -57,6 +58,7 @@
 #include "ui/widget/spin-button-tool-item.h"
 #include "ui/widget/unit-tracker.h"
 #include "util/units.h"
+#include "util/font-collections.h"
 
 #include "widgets/style-utils.h"
 
@@ -226,6 +228,81 @@ TextToolbar::TextToolbar(SPDesktop *desktop)
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
+    /* Font Collections popover */
+    {
+        auto font_collection_item = Gtk::manage(new Gtk::ToolItem);
+        add(*font_collection_item);
+
+        auto font_collection_button = Gtk::manage(new Gtk::MenuButton);
+        font_collection_button->set_image_from_icon_name(INKSCAPE_ICON("font_collections"));
+        font_collection_button->set_always_show_image(true);
+        font_collection_button->set_tooltip_text(_("Select Font Collections"));
+        font_collection_item->add(*font_collection_button);
+
+        // Popover.
+        auto font_collection_popover = Gtk::manage(new Gtk::Popover(*font_collection_button));
+        // font_collection_popover->set_modal(false); // Stay open until button clicked again.
+        font_collection_button->set_popover(*font_collection_popover);
+
+        // Grid inside the popover.
+        auto popover_grid = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+        popover_grid->set_margin_top(4);
+        popover_grid->set_margin_bottom(4);
+        popover_grid->set_margin_start(4);
+        popover_grid->set_margin_end(4);
+        popover_grid->show_all();
+
+        // This frame will contain the list of the font collections.
+        auto popover_frame = Gtk::manage(new Gtk::Frame);
+        popover_frame->show_all();
+        popover_frame->set_label(_("Font Collections"));
+        popover_frame->set_margin_top(4);
+        popover_grid->add(*popover_frame);
+
+        // The ListBox widget will display the names of the font collections.
+        font_collections_list = Gtk::manage(new Gtk::ListBox);
+        popover_frame->add(*font_collections_list);
+        font_collections_list->show_all();
+
+        // To open the Font Collections Manager dialogue.
+        auto fcm_btn = Gtk::manage(new Gtk::Button);
+        fcm_btn->set_tooltip_text(_("Open the Font Collections Manager dialog"));
+        fcm_btn->set_label(_("Open Collections Editor"));
+        fcm_btn->set_margin_top(4);
+        popover_grid->add(*fcm_btn);
+        fcm_btn->show_all();
+        fcm_btn->signal_clicked().connect([=](){ TextToolbar::on_fcm_button_pressed(); });
+
+        // To reset the selected font collections and the font list.
+        auto reset_item = Gtk::manage(new Gtk::ToolItem);
+        add(*reset_item);
+
+        auto reset_btn = Gtk::manage(new Gtk::Button);
+        reset_btn->set_tooltip_text(_("Show all available fonts"));
+        reset_btn->set_image_from_icon_name(INKSCAPE_ICON("view-refresh"));
+        reset_btn->set_always_show_image(true);
+        reset_item->add(*reset_btn);
+        reset_btn->show_all();
+        // reset_btn->set_hexpand(false);
+        reset_btn->signal_clicked().connect([=](){ TextToolbar::on_reset_button_pressed(); });
+        font_collection_popover->add(*popover_grid);
+
+        // Attach the signal to display the popover.
+        font_collection_popover->signal_show().connect([=](){
+                display_font_collections();
+        }, false);
+
+        FontCollections *font_collections = Inkscape::FontCollections::get();
+
+        // This signal will keep both the Text and Font dialogue and
+        // TextToolbar popovers in sync with each other.
+        fc_changed_selection = font_collections->connect_selection_update([=]() { display_font_collections(); });
+
+        // This one will keep the text toolbar Font Collections
+        // updated in case of any change in the Font Collections.
+        fc_update = font_collections->connect_update([=]() { display_font_collections(); });
+    }
+
     /* Font family */
     {
         // Font list
@@ -233,6 +310,11 @@ TextToolbar::TextToolbar(SPDesktop *desktop)
         fontlister->update_font_list(desktop->getDocument());
         Glib::RefPtr<Gtk::ListStore> store = fontlister->get_font_list();
         GtkListStore* model = store->gobj();
+
+        // Keep font list up to date with document fonts when refreshed.
+        _fonts_updated_signal = fontlister->connectNewFonts([=](){
+            fontlister->update_font_list(desktop->getDocument());
+        });
 
         _font_family_item =
             Gtk::manage(new UI::Widget::ComboBoxEntryToolItem( "TextFontFamilyAction",
@@ -254,7 +336,7 @@ TextToolbar::TextToolbar(SPDesktop *desktop)
         _font_family_item->set_warning_cb( (gpointer)sp_text_toolbox_select_cb );
 
         //ink_comboboxentry_action_set_warning_callback( act, sp_text_fontfamily_select_all );
-        _font_family_item->signal_changed().connect( sigc::mem_fun(*this, &TextToolbar::fontfamily_value_changed) );
+        _font_family_item->signal_changed().connect([=](){ fontfamily_value_changed(); });
         add(*_font_family_item);
 
         // Change style of drop-down from menu to list
@@ -289,7 +371,7 @@ TextToolbar::TextToolbar(SPDesktop *desktop)
                                                                nullptr,   // Separator
                                                                GTK_WIDGET(desktop->getCanvas()->gobj()))); // Focus widget
 
-        _font_style_item->signal_changed().connect(sigc::mem_fun(*this, &TextToolbar::fontstyle_value_changed));
+        _font_style_item->signal_changed().connect([=](){ fontstyle_value_changed(); });
         _font_style_item->focus_on_click(false);
         add(*_font_style_item);
     }
@@ -319,7 +401,7 @@ TextToolbar::TextToolbar(SPDesktop *desktop)
                                                                nullptr,   // Separator
                                                                GTK_WIDGET(desktop->getCanvas()->gobj()))); // Focus widget
 
-        _font_size_item->signal_changed().connect(sigc::mem_fun(*this, &TextToolbar::fontsize_value_changed));
+        _font_size_item->signal_changed().connect([=](){ fontsize_value_changed(); });
         _font_size_item->focus_on_click(false);
         add(*_font_size_item);
     }
@@ -343,7 +425,7 @@ TextToolbar::TextToolbar(SPDesktop *desktop)
         _line_height_item->set_tooltip_text(_("Spacing between baselines"));
         _line_height_item->set_custom_numeric_menu_data(values, labels);
         _line_height_item->set_focus_widget(desktop->getCanvas());
-        _line_height_adj->signal_value_changed().connect(sigc::mem_fun(*this, &TextToolbar::lineheight_value_changed));
+        _line_height_adj->signal_value_changed().connect([=](){ lineheight_value_changed(); });
         //_tracker->addAdjustment(_line_height_adj->gobj()); // (Alex V) Why is this commented out?
         _line_height_item->set_sensitive(true);
         _line_height_item->set_icon(INKSCAPE_ICON("text_line_spacing"));
@@ -446,7 +528,6 @@ TextToolbar::TextToolbar(SPDesktop *desktop)
 
     auto positioning_grid = Gtk::manage(new Gtk::Grid);
     positioning_popover->add(*positioning_grid);
-
 
     /* Letter spacing */
     {
@@ -715,7 +796,7 @@ TextToolbar::fontfamily_value_changed()
     // TODO: Think about how to handle handle multiple selections. While
     // the font-family may be the same for all, the styles might be different.
     // See: TextEdit::onApply() for example of looping over selected items.
-    Inkscape::FontLister* fontlister = Inkscape::FontLister::get_instance();
+    Inkscape::FontLister *fontlister = Inkscape::FontLister::get_instance();
 #ifdef DEBUG_TEXT
     std::cout << "  Old family: " << fontlister->get_font_family() << std::endl;
     std::cout << "  New family: " << new_family << std::endl;
@@ -740,21 +821,18 @@ TextToolbar::fontfamily_value_changed()
         SPCSSAttr *css = sp_repr_css_attr_new ();
         fontlister->fill_css( css );
 
-        SPDesktop   *desktop    = _desktop;
-        if( desktop->getSelection()->isEmpty() ) {
-            // Update default
-            Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-            prefs->mergeStyle("/tools/text/style", css);
-        } else {
+        if (mergeDefaultStyle(css)) {
             // If there is a selection, update
-            sp_desktop_set_style (desktop, css, true, true); // Results in selection change called twice.
-            DocumentUndo::done(desktop->getDocument(), _("Text: Change font family"), INKSCAPE_ICON("draw-text"));
+            DocumentUndo::done(_desktop->getDocument(), _("Text: Change font family"), INKSCAPE_ICON("draw-text"));
         }
         sp_repr_css_attr_unref (css);
     }
 
     // unfreeze
     _freeze = false;
+
+    SPDocument *document = _desktop->getDocument();
+    fontlister->add_document_fonts_at_top(document);
 
 #ifdef DEBUG_TEXT
     std::cout << "sp_text_toolbox_fontfamily_changes: exit"  << std::endl;
@@ -818,17 +896,8 @@ TextToolbar::fontsize_value_changed()
         _line_height_adj->set_value(lineheight * factor);
         _freeze = true;
     }
-    // If no selected objects, set default.
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    } else {
-        // Save for undo
-        sp_desktop_set_style (_desktop, css, true, true);
+
+    if (mergeDefaultStyle(css)) {
         DocumentUndo::maybeDone(_desktop->getDocument(), "ttb:size", _("Text: Change font size"), INKSCAPE_ICON("draw-text"));
     }
 
@@ -861,16 +930,7 @@ TextToolbar::fontstyle_value_changed()
         SPDesktop   *desktop    = _desktop;
         sp_desktop_set_style (desktop, css, true, true);
 
-
-        // If no selected objects, set default.
-        SPStyle query(_desktop->getDocument());
-        int result_style =
-            sp_desktop_query_style (desktop, &query, QUERY_STYLE_PROPERTY_FONTSTYLE);
-        if (result_style == QUERY_STYLE_NOTHING) {
-            Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-            prefs->mergeStyle("/tools/text/style", css);
-        } else {
-            // Save for undo
+        if (mergeDefaultStyle(css)) {
             DocumentUndo::done(desktop->getDocument(), _("Text: Change font style"), INKSCAPE_ICON("draw-text"));
         }
 
@@ -1083,20 +1143,7 @@ TextToolbar::align_mode_changed(int mode)
         }
     }
 
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
-
-    // If querying returned nothing, update default style.
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    }
-
-    sp_desktop_set_style (desktop, css, true, true);
-    if (result_numbers != QUERY_STYLE_NOTHING)
-    {
+    if (mergeDefaultStyle(css)) {
         DocumentUndo::done(_desktop->getDocument(), _("Text: Change alignment"), INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref (css);
@@ -1137,20 +1184,7 @@ TextToolbar::writing_mode_changed(int mode)
             }
     }
 
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_WRITINGMODES);
-
-    // If querying returned nothing, update default style.
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    }
-
-    sp_desktop_set_style (_desktop, css, true, true);
-    if(result_numbers != QUERY_STYLE_NOTHING)
-    {
+    if (mergeDefaultStyle(css)) {
         DocumentUndo::done(_desktop->getDocument(), _("Text: Change writing mode"), INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref (css);
@@ -1191,20 +1225,7 @@ TextToolbar::orientation_changed(int mode)
         }
     }
 
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_WRITINGMODES);
-
-    // If querying returned nothing, update default style.
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    }
-
-    sp_desktop_set_style (_desktop, css, true, true);
-    if(result_numbers != QUERY_STYLE_NOTHING)
-    {
+    if (mergeDefaultStyle(css)) {
         DocumentUndo::done(_desktop->getDocument(), _("Text: Change orientation"), INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref (css);
@@ -1238,20 +1259,7 @@ TextToolbar::direction_changed(int mode)
         }
     }
 
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_WRITINGMODES);
-
-    // If querying returned nothing, update default style.
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    }
-
-    sp_desktop_set_style (_desktop, css, true, true);
-    if(result_numbers != QUERY_STYLE_NOTHING)
-    {
+    if (mergeDefaultStyle(css)) {
         DocumentUndo::done(_desktop->getDocument(), _("Text: Change direction"), INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref (css);
@@ -1356,18 +1364,32 @@ TextToolbar::lineheight_value_changed()
         DocumentUndo::maybeDone(desktop->getDocument(), "ttb:line-height", _("Text: Change line-height"), INKSCAPE_ICON("draw-text"));
     }
 
-    // If no selected objects, set default.
-    SPStyle query(_desktop->getDocument());
-    int result_numbers = sp_desktop_query_style(desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    }
+    mergeDefaultStyle(css);
 
     sp_repr_css_attr_unref (css);
 
     _freeze = false;
+}
+
+/**
+ * Merge the style into either the tool or the desktop style depending on
+ * which one the user has decided to use in the preferences.
+ *
+ * @returns true if style was set to an object.
+ */
+bool TextToolbar::mergeDefaultStyle(SPCSSAttr *css)
+{
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+
+    // If no selected objects, set default.
+    SPStyle query(_desktop->getDocument());
+    int result_numbers = sp_desktop_query_style(_desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
+    if (result_numbers == QUERY_STYLE_NOTHING) {
+        prefs->mergeStyle("/tools/text/style", css);
+    }
+    // This updates the global style
+    sp_desktop_set_style (_desktop, css, true, true);
+    return result_numbers != QUERY_STYLE_NOTHING;
 }
 
 void
@@ -1573,15 +1595,7 @@ TextToolbar::lineheight_unit_changed(int /* Not Used */)
         DocumentUndo::maybeDone(_desktop->getDocument(), "ttb:line-height", _("Text: Change line-height unit"), INKSCAPE_ICON("draw-text"));
     }
 
-    // If no selected objects, set default.
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    }
+    mergeDefaultStyle(css);
 
     sp_repr_css_attr_unref (css);
 
@@ -1621,16 +1635,7 @@ TextToolbar::wordspacing_value_changed()
     sp_repr_css_set_property (css, "word-spacing", osfs.str().c_str());
     text_outer_set_style(css);
 
-    // If no selected objects, set default.
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    } else {
-        // Save for undo
+    if (mergeDefaultStyle(css)) {
         DocumentUndo::maybeDone(_desktop->getDocument(), "ttb:word-spacing", _("Text: Change word-spacing"), INKSCAPE_ICON("draw-text"));
     }
 
@@ -1656,18 +1661,7 @@ TextToolbar::letterspacing_value_changed()
     sp_repr_css_set_property (css, "letter-spacing", osfs.str().c_str());
     text_outer_set_style(css);
 
-    // If no selected objects, set default.
-    SPStyle query(_desktop->getDocument());
-    int result_numbers =
-        sp_desktop_query_style (_desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
-    if (result_numbers == QUERY_STYLE_NOTHING)
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->mergeStyle("/tools/text/style", css);
-    }
-    else
-    {
-        // Save for undo
+    if (mergeDefaultStyle(css)) {
         DocumentUndo::maybeDone(_desktop->getDocument(), "ttb:letter-spacing", _("Text: Change letter-spacing"), INKSCAPE_ICON("draw-text"));
     }
 
@@ -1905,6 +1899,7 @@ void TextToolbar::selection_changed(Inkscape::Selection *selection) // don't bot
                 sp_desktop_query_style(desktop, &query, QUERY_STYLE_PROPERTY_FONTNUMBERS);
     }
     
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     /*
      * If no text in selection (querying returned nothing), read the style from
      * the /tools/text preferences (default style for new texts). Return if
@@ -1914,8 +1909,14 @@ void TextToolbar::selection_changed(Inkscape::Selection *selection) // don't bot
         result_style   == QUERY_STYLE_NOTHING ||
         result_numbers == QUERY_STYLE_NOTHING ||
         result_wmode   == QUERY_STYLE_NOTHING ) {
+
         // There are no texts in selection, read from preferences.
-        query.readFromPrefs("/tools/text");
+        if (prefs->getBool("/tools/text/usecurrent")) {
+            query.mergeCSS(sp_desktop_get_style(desktop, true));
+        } else {
+            query.readFromPrefs("/tools/text");
+        }
+
 #ifdef DEBUG_TEXT
         std::cout << "    read style from prefs:" << std::endl;
         sp_print_font( &query );
@@ -1945,7 +1946,6 @@ void TextToolbar::selection_changed(Inkscape::Selection *selection) // don't bot
     {
         // Size (average of text selected)
 
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
         int unit = prefs->getInt("/options/font/unitType", SP_CSS_UNIT_PT);
         double size = 0;
         if (!size && _cusor_numbers != QUERY_STYLE_NOTHING) {
@@ -2463,6 +2463,88 @@ Inkscape::XML::Node *TextToolbar::unindent_node(Inkscape::XML::Node *repr, Inksc
     }
     std::cerr << "TextToolbar::unindent_node error: node has no (grand)parent, nothing done.\n";
     return repr;
+}
+
+void TextToolbar::display_font_collections()
+{
+    for (auto row : font_collections_list->get_children()) {
+        if (row) {
+            font_collections_list->remove(*row);
+        }
+    }
+
+    FontCollections *font_collections = Inkscape::FontCollections::get();
+
+    // Insert system collections.
+    for(auto const& col: font_collections->get_collections(true)) {
+        auto btn = Gtk::make_managed<Gtk::CheckButton>(col);
+        btn->set_margin_bottom(2);
+        btn->set_active(font_collections->is_collection_selected(col));
+        btn->signal_toggled().connect([=](){
+            // toggle font system collection
+            font_collections->update_selected_collections(col);
+        });
+// g_message("tag: %s", tag.display_name.c_str());
+        auto row = Gtk::make_managed<Gtk::ListBoxRow>();
+        row->set_can_focus(false);
+        row->add(*btn);
+        row->show_all();
+        font_collections_list->append(*row);
+    }
+
+    // Insert row separator.
+    auto sep = Gtk::manage(new Gtk::Separator());
+    sep->set_margin_bottom(2);
+    auto sep_row = Gtk::make_managed<Gtk::ListBoxRow>();
+    sep_row->set_can_focus(false);
+    sep_row->add(*sep);
+    sep_row->show_all();
+    font_collections_list->append(*sep_row);
+
+    // Insert user collections.
+    for (auto const& col: font_collections->get_collections()) {
+        auto btn = Gtk::make_managed<Gtk::CheckButton>(col);
+        btn->set_margin_bottom(2);
+        btn->set_active(font_collections->is_collection_selected(col));
+        btn->signal_toggled().connect([=](){
+            // toggle font collection
+            font_collections->update_selected_collections(col);
+        });
+// g_message("tag: %s", tag.display_name.c_str());
+        auto row = Gtk::make_managed<Gtk::ListBoxRow>();
+        row->set_can_focus(false);
+        row->add(*btn);
+        row->show_all();
+        font_collections_list->append(*row);
+    }
+}
+
+void TextToolbar::on_fcm_button_pressed()
+{
+    // Inkscape::UI::Dialog::FontCollectionsManager::getInstance();
+    if(auto desktop = SP_ACTIVE_DESKTOP) {
+        if (auto container = desktop->getContainer()) {
+            container->new_floating_dialog("FontCollections");
+        }
+    }
+}
+
+void TextToolbar::on_reset_button_pressed()
+{
+    FontCollections *font_collections = Inkscape::FontCollections::get();
+    font_collections->clear_selected_collections();
+
+    Inkscape::FontLister* font_lister = Inkscape::FontLister::get_instance();
+    font_lister->init_font_families();
+    font_lister->init_default_styles();
+
+    SPDocument *document = _desktop->getDocument();
+
+    if(!document) {
+        return;
+    }
+
+    font_lister->add_document_fonts_at_top(document);
 }
 
 void TextToolbar::subselection_changed(Inkscape::UI::Tools::TextTool* tc)

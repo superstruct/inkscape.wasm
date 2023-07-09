@@ -294,7 +294,31 @@ if(WITH_GSOURCEVIEW)
     endif()
 endif()
 
-find_package(Boost 1.19.0 REQUIRED COMPONENTS filesystem)
+# stacktrace print on crash
+if(WIN32)
+    find_package(Boost 1.19.0 REQUIRED COMPONENTS filesystem stacktrace_windbg)
+    list(APPEND INKSCAPE_LIBS "-lole32")
+    list(APPEND INKSCAPE_LIBS "-ldbgeng")
+    add_definitions("-DBOOST_STACKTRACE_USE_WINDBG")
+elseif(APPLE)
+    find_package(Boost 1.19.0 REQUIRED COMPONENTS filesystem stacktrace_basic)
+    list(APPEND INKSCAPE_CXX_FLAGS "-D_GNU_SOURCE")
+else()
+    find_package(Boost 1.19.0 REQUIRED COMPONENTS filesystem)
+    # The package stacktrace_backtrace may not be available on all distros.
+    find_package(Boost 1.19.0 COMPONENTS stacktrace_backtrace)
+    if (BOOST_FOUND)
+        list(APPEND INKSCAPE_LIBS "-lbacktrace")
+        add_definitions("-DBOOST_STACKTRACE_USE_BACKTRACE")
+    else() # fall back to stacktrace_basic
+        find_package(Boost 1.19.0 REQUIRED COMPONENTS stacktrace_basic)
+        list(APPEND INKSCAPE_CXX_FLAGS "-D_GNU_SOURCE")
+    endif()
+endif()
+# enable explicit debug symbols
+set(CMAKE_ENABLE_EXPORTS ON)
+
+
 
 if (CMAKE_COMPILER_IS_GNUCC AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER 7 AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
     list(APPEND INKSCAPE_LIBS "-lstdc++fs")
@@ -398,11 +422,7 @@ endif(WITH_NLS)
 pkg_check_modules(SIGC++ REQUIRED sigc++-2.0 )
 sanitize_ldflags_for_libs(SIGC++_LDFLAGS)
 list(APPEND INKSCAPE_LIBS ${SIGC++_LDFLAGS})
-list(APPEND INKSCAPE_CXX_FLAGS ${SIGC++_CFLAGS_OTHER})
-if(SIGC++_VERSION VERSION_LESS "2.12")
-    # 2.12 and 3.4 deprecate track_obj which we still use
-    list(APPEND INKSCAPE_CXX_FLAGS "-DSIGCXX_DISABLE_DEPRECATED")
-endif()
+list(APPEND INKSCAPE_CXX_FLAGS ${SIGC++_CFLAGS_OTHER} "-DSIGCXX_DISABLE_DEPRECATED")
 
 pkg_check_modules(EPOXY REQUIRED epoxy )
 sanitize_ldflags_for_libs(EPOXY_LDFLAGS)

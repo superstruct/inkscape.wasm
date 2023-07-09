@@ -40,7 +40,8 @@ namespace Inkscape {
 enum class GridType
 {
     RECTANGULAR,
-    AXONOMETRIC
+    AXONOMETRIC,
+    MODULAR
 };
 
 class SPGrid final : public SPObject {
@@ -48,6 +49,10 @@ public:
     SPGrid();
     ~SPGrid() override;
     int tag() const override { return tag_of<decltype(*this)>; }
+
+    static void create_new(SPDocument *doc, Inkscape::XML::Node *parent, GridType type);
+
+    void setPrefValues();
 
     void show(SPDesktop *desktop);
     void hide(SPDesktop const *desktop);
@@ -76,12 +81,6 @@ public:
     Geom::Point getSpacing() const;
     void setSpacing(Geom::Point const &spacing);
 
-    float getMajorOpacity() const { return _major_opacity; }
-    void setMajorOpacity(float f);
-
-    float getMinorOpacity() const { return _minor_opacity; }
-    void setMinorOpacity(float f);
-
     guint32 getMajorLineInterval() const { return _major_line_interval; }
     void setMajorLineInterval(guint32 interval);
 
@@ -91,6 +90,9 @@ public:
     double getAngleZ() const { return _angle_z.computed; }
     void setAngleZ(double deg);
 
+    Geom::Point get_gap() const { return Geom::Point(_gap_x.computed, _gap_y.computed); }
+    Geom::Point get_margin() const { return Geom::Point(_margin_x.computed, _margin_y.computed); }
+
     const char *typeName() const;
     const char *displayName() const;
 
@@ -98,8 +100,8 @@ public:
     const char *getSVGType() const;
     void setSVGType(const char *svgtype);
 
-    void setUnits(const Glib::ustring units);
-    const Inkscape::Util::Unit *getUnit();
+    void setUnit(const Glib::ustring &units);
+    const Inkscape::Util::Unit *getUnit() const;
 
     bool isPixel() const { return _pixel; }
     bool isLegacy() const { return _legacy; }
@@ -109,7 +111,7 @@ public:
 
     Inkscape::Snapper *snapper();
 
-    std::pair<Geom::Point, Geom::Point> getEffectiveOriginAndSpacing() const;
+    std::pair<Geom::Point, Geom::Point> getEffectiveOriginAndSpacing(int index = -1) const;
 
     std::vector<CanvasItemPtr<Inkscape::CanvasItemGrid>> views;
 
@@ -134,14 +136,15 @@ private:
     SVGLength _spacing_y;
     SVGAngle _angle_x; // only for axonomgrid, stored in degrees
     SVGAngle _angle_z; // only for axonomgrid, stored in degrees
+    SVGLength _gap_x; // only for modular grid
+    SVGLength _gap_y;
+    SVGLength _margin_x; // only for modular grid
+    SVGLength _margin_y;
 
-    guint32 _major_line_interval;
+    guint32 _major_line_interval = 0;
 
-    guint32 _major_color;
-    guint32 _minor_color;
-
-    float _major_opacity;
-    float _minor_opacity;
+    guint32 _major_color = 0;
+    guint32 _minor_color = 0;
 
     bool _pixel;        // is in user units
     bool _legacy;       // a grid from versions prior to inkscape 0.98
@@ -149,6 +152,8 @@ private:
     GridType _grid_type;
 
     std::unique_ptr<Inkscape::Snapper> _snapper;
+
+    Inkscape::Util::Unit const *_display_unit;
 
     sigc::connection _page_selected_connection;
     sigc::connection _page_modified_connection;

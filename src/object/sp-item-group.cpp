@@ -313,7 +313,7 @@ const char *SPGroup::displayName() const {
 gchar *SPGroup::description() const {
     gint len = this->getItemCount();
     return g_strdup_printf(
-        ngettext(_("of <b>%d</b> object"), _("of <b>%d</b> objects"), len), len);
+        ngettext("of <b>%d</b> object", "of <b>%d</b> objects", len), len);
 }
 
 void SPGroup::set(SPAttr key, gchar const* value) {
@@ -570,8 +570,9 @@ sp_item_group_ungroup (SPGroup *group, std::vector<SPItem*> &children)
         if (clip_obj) {
             tmp_clip_set.unsetMask(true, false, true);
             tmp_clip_set.remove(group);
-            tmp_clip_set.group();
             clip = tmp_clip_set.singleItem();
+            // TODO: handle multiple children of a <clipPath>. Currently,
+            // ObjectSet::setMask() can only set a single item as clip.
         } 
         if (mask_obj) {
             tmp_mask_set.unsetMask(false, false, true);
@@ -1002,16 +1003,6 @@ void SPGroup::update_patheffect(bool write) {
             auto lpe_item = cast<SPLPEItem>(sub_item);
             if (lpe_item) {
                 lpe_item->update_patheffect(write);
-                // update satellites
-                if (!lpe_item->hasPathEffect()) {
-                    if (auto classes = lpe_item->getAttribute("class")) {
-                        auto classdata = Glib::ustring(classes);
-                        size_t pos = classdata.find("UnoptimicedTransforms");
-                        if (pos != Glib::ustring::npos) {
-                            lpe_item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
-                        }
-                    }
-                }
             }
         }
     }

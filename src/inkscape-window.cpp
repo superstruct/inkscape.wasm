@@ -53,7 +53,6 @@
 
 #include "ui/drag-and-drop.h"
 
-#include "ui/event-debug.h"
 #include "ui/shortcuts.h"
 
 #include "widgets/desktop-widget.h"
@@ -73,7 +72,6 @@ static gboolean _resize_children(Gtk::Window *win)
 
 InkscapeWindow::InkscapeWindow(SPDocument* document)
     : _document(document)
-    , _app(nullptr)
 {
     if (!_document) {
         std::cerr << "InkscapeWindow::InkscapeWindow: null document!" << std::endl;
@@ -119,7 +117,7 @@ InkscapeWindow::InkscapeWindow(SPDocument* document)
     add_actions_page_tools(this);           // Actions specific to pages tool and toolbar
 
     // Add document action group to window and export to DBus.
-    insert_action_group("doc", document->getActionGroup());
+    add_document_actions();
 
     auto connection = _app->gio_app()->get_dbus_connection();
     if (connection) {
@@ -194,8 +192,7 @@ InkscapeWindow::change_document(SPDocument* document)
 
     _document = document;
     _app->set_active_document(_document);
-    remove_action_group("doc");
-    insert_action_group("doc", document->getActionGroup());
+    add_document_actions();
 
     setup_view();
     update_dialogs();
@@ -220,7 +217,7 @@ InkscapeWindow::setup_view()
     //       the window, but a call to hide() causes Inkscape to just exit since the migration to Gtk::Application
     show();
     
-    sp_namedview_zoom_and_view_from_document(_desktop);
+    _desktop->schedule_zoom_from_document();
     sp_namedview_update_layers_from_document(_desktop);
 
     SPNamedView *nv = _desktop->namedview;
@@ -229,12 +226,14 @@ InkscapeWindow::setup_view()
     }
 }
 
-bool
-InkscapeWindow::on_key_press_event(GdkEventKey* event)
+bool InkscapeWindow::on_key_press_event(GdkEventKey *event)
 {
-#ifdef EVENT_DEBUG
-    ui_dump_event(reinterpret_cast<GdkEvent *>(event), "\nInkscapeWindow::on_key_press_event");
-#endif
+    if constexpr (false) {
+        std::cout << "InkscapeWindow::on_key_press_event: GDK_KEY_PRESS: " << std::hex
+                  << " hardware: " << event->hardware_keycode
+                  << " state: "    << event->state
+                  << " keyval: "   << event->keyval << std::endl;
+    }
 
     // Key press and release events are normally sent first to Gtk::Window for processing as
     // accelerators and menomics before bubbling up from the "grab" or "focus" widget (unlike other
@@ -371,6 +370,27 @@ void InkscapeWindow::update_dialogs()
 
     // Update the docked dialogs in this InkscapeWindow
     _desktop->updateDialogs();
+}
+
+/**
+ * Make document actions accessible from the window
+ */
+void InkscapeWindow::add_document_actions()
+{
+    auto doc_action_group = _document->getActionGroup();
+
+    insert_action_group("doc", doc_action_group);
+
+#ifdef __APPLE__
+    // Workaround for https://gitlab.gnome.org/GNOME/gtk/-/issues/5667
+    // Copy the document ("doc") actions to the window ("win") so that the
+    // application menu on macOS can handle them. The menu only handles the
+    // window actions (in gtk_application_impl_quartz_active_window_changed),
+    // not the ones attached with "insert_action_group".
+    for (auto const &action_name : doc_action_group->list_actions()) {
+        add_action(doc_action_group->lookup_action(action_name));
+    }
+#endif
 }
 
 /*

@@ -17,38 +17,36 @@
 #define INKSCAPE_UI_DIALOG_INKSCAPE_PREFERENCES_H
 
 // checking if cairo supports dithering
-#include <gtkmm/sizegroup.h>
 #ifdef  WITH_PATCHED_CAIRO
 #include "3rdparty/cairo/src/cairo.h"
 #else
 #include <cairo.h>
 #endif
 
-
-
-#include <gtkmm/treerowreference.h>
 #include <iostream>
 #include <iterator>
 #include <vector>
-#include "ui/widget/preferences-widget.h"
 #include <cstddef>
+
+#include <glibmm/regex.h>
 #include <gtkmm/colorbutton.h>
 #include <gtkmm/comboboxtext.h>
-#include <gtkmm/treestore.h>
-#include <gtkmm/treeview.h>
-#include <gtkmm/treemodelfilter.h>
-#include <gtkmm/treemodelsort.h>
 #include <gtkmm/frame.h>
-#include <gtkmm/notebook.h>
-#include <gtkmm/textview.h>
-#include <gtkmm/searchentry.h>
-#include <gtkmm/scrolledwindow.h>
 #include <gtkmm/liststore.h>
+#include <gtkmm/notebook.h>
+#include <gtkmm/scrolledwindow.h>
+#include <gtkmm/searchentry.h>
+#include <gtkmm/sizegroup.h>
+#include <gtkmm/textview.h>
 #include <gtkmm/treemodel.h>
 #include <gtkmm/treemodelfilter.h>
-#include <glibmm/regex.h>
+#include <gtkmm/treemodelsort.h>
+#include <gtkmm/treerowreference.h>
+#include <gtkmm/treestore.h>
+#include <gtkmm/treeview.h>
 
 #include "ui/dialog/dialog-base.h"
+#include "ui/widget/preferences-widget.h"
 
 // UPDATE THIS IF YOU'RE ADDING PREFS PAGES.
 // Otherwise the commands that open the dialog with the new page will fail.
@@ -214,7 +212,7 @@ protected:
     UI::Widget::DialogPage _page_spellcheck;
 
     UI::Widget::DialogPage _page_keyshortcuts;
-
+    Glib::RefPtr<Gtk::SizeGroup> _keyboard_sizegroup;
     UI::Widget::PrefSpinButton _mouse_sens;
     UI::Widget::PrefSpinButton _mouse_thres;
     UI::Widget::PrefSlider      _mouse_grabsize;
@@ -432,6 +430,7 @@ protected:
     UI::Widget::PrefCheckButton _export_all_extensions;
     UI::Widget::PrefCheckButton _misc_forkvectors;
     UI::Widget::PrefSpinButton  _misc_gradientangle;
+    UI::Widget::PrefSpinButton  _recently_used_fonts_size;
     UI::Widget::PrefCheckButton _misc_gradient_collect;
     UI::Widget::PrefCheckButton _misc_scripts;
 
@@ -504,7 +503,7 @@ protected:
     UI::Widget::PrefSpinButton  _save_autosave_max;
 
     Gtk::ComboBoxText   _cms_display_profile;
-    UI::Widget::PrefCheckButton     _cms_from_display;
+    UI::Widget::PrefCheckButton     _cms_from_user;
     UI::Widget::PrefCombo           _cms_intent;
 
     UI::Widget::PrefCheckButton     _cms_softproof;
@@ -513,7 +512,6 @@ protected:
     Gtk::ComboBoxText   _cms_proof_profile;
     UI::Widget::PrefCombo           _cms_proof_intent;
     UI::Widget::PrefCheckButton     _cms_proof_blackpoint;
-    UI::Widget::PrefCheckButton     _cms_proof_preserveblack;
 
     Gtk::Notebook       _grids_notebook;
     UI::Widget::PrefRadioButton     _grids_no_emphasize_on_zoom;
@@ -577,27 +575,6 @@ protected:
     /*
      * Keyboard shortcut members
      */
-    class ModelColumns: public Gtk::TreeModel::ColumnRecord {
-    public:
-        ModelColumns() {
-            add(name);
-            add(id);
-            add(shortcut);
-            add(description);
-            add(shortcutkey);
-            add(user_set);
-        }
-        ~ModelColumns() override = default;
-
-        Gtk::TreeModelColumn<Glib::ustring> name;
-        Gtk::TreeModelColumn<Glib::ustring> id;
-        Gtk::TreeModelColumn<Glib::ustring> shortcut;
-        Gtk::TreeModelColumn<Glib::ustring> description;
-        Gtk::TreeModelColumn<Gtk::AccelKey> shortcutkey;
-        Gtk::TreeModelColumn<unsigned int> user_set;
-    };
-    ModelColumns _kb_columns;
-    static ModelColumns &onKBGetCols();
     Glib::RefPtr<Gtk::TreeStore> _kb_store;
     Gtk::TreeView _kb_tree;
     Gtk::CellRendererAccel _kb_shortcut_renderer;
@@ -666,6 +643,8 @@ protected:
 
     static void AddSelcueCheckbox(UI::Widget::DialogPage& p, Glib::ustring const &prefs_path, bool def_value);
     static void AddGradientCheckbox(UI::Widget::DialogPage& p, Glib::ustring const &prefs_path, bool def_value);
+    static void AddLayerChangeCheckbox(UI::Widget::DialogPage &p, Glib::ustring const &prefs_path, bool def_value);
+    static void AddPageChangeCheckbox(UI::Widget::DialogPage &p, Glib::ustring const &prefs_path, bool def_value);
     static void AddConvertGuidesCheckbox(UI::Widget::DialogPage& p, Glib::ustring const &prefs_path, bool def_value);
     static void AddFirstAndLastCheckbox(UI::Widget::DialogPage& p, Glib::ustring const &prefs_path, bool def_value);
     static void AddDotSizeSpinbutton(UI::Widget::DialogPage& p, Glib::ustring const &prefs_path, double def_value);

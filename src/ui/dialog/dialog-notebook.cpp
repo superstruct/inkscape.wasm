@@ -960,10 +960,10 @@ void DialogNotebook::add_close_tab_callback(Gtk::Widget *page)
     auto *close = static_cast<Gtk::Button *>(*children.crbegin());
 
     sigc::connection close_connection = close->signal_clicked().connect(
-            sigc::bind<Gtk::Widget *>(sigc::mem_fun(*this, &DialogNotebook::on_close_button_click_event), page), true);
+            sigc::bind(sigc::mem_fun(*this, &DialogNotebook::on_close_button_click_event), page), true);
 
     sigc::connection tab_connection = tab->signal_button_press_event().connect(
-        sigc::bind<Gtk::Widget *>(sigc::mem_fun(*this, &DialogNotebook::on_tab_click_event), page), true);
+        sigc::bind(sigc::mem_fun(*this, &DialogNotebook::on_tab_click_event), page), true);
 
     _tab_connections.insert(std::pair<Gtk::Widget *, sigc::connection>(page, tab_connection));
     _tab_connections.insert(std::pair<Gtk::Widget *, sigc::connection>(page, close_connection));
@@ -985,15 +985,21 @@ void DialogNotebook::remove_close_tab_callback(Gtk::Widget *page)
 
 void DialogNotebook::get_preferred_height_for_width_vfunc(int width, int& minimum_height, int& natural_height) const {
     Gtk::ScrolledWindow::get_preferred_height_for_width_vfunc(width, minimum_height, natural_height);
-    if (_natural_height > natural_height) {
+    if (_natural_height > 0) {
         natural_height = _natural_height;
+        if (minimum_height > _natural_height) {
+            minimum_height = _natural_height;
+        }
     }
 }
 
 void DialogNotebook::get_preferred_height_vfunc(int& minimum_height, int& natural_height) const {
     Gtk::ScrolledWindow::get_preferred_height_vfunc(minimum_height, natural_height);
-    if (_natural_height > natural_height) {
+    if (_natural_height > 0) {
         natural_height = _natural_height;
+        if (minimum_height > _natural_height) {
+            minimum_height = _natural_height;
+        }
     }
 }
 

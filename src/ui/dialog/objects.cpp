@@ -40,6 +40,7 @@
 #include "document.h"
 #include "filter-chemistry.h"
 #include "inkscape.h"
+#include "inkscape-window.h"
 #include "layer-manager.h"
 #include "message-stack.h"
 
@@ -696,6 +697,20 @@ ObjectsPanel::ObjectsPanel()
     _searchBox.signal_activate().connect(sigc::mem_fun(*this, &ObjectsPanel::_searchActivated));
     _searchBox.signal_search_changed().connect(sigc::mem_fun(*this, &ObjectsPanel::_searchChanged));
 
+    // Buttons
+    auto& _move_up_button = get_widget<Gtk::Button>(_builder, "move-up");
+    auto& _move_down_button = get_widget<Gtk::Button>(_builder, "move-down");
+    auto& _object_delete_button = get_widget<Gtk::Button>(_builder, "remove-object");
+    _move_up_button.signal_clicked().connect([this]() {
+        _activateAction("layer-raise", "selection-stack-up");
+    });
+    _move_down_button.signal_clicked().connect([this]() {
+        _activateAction("layer-lower", "selection-stack-down");
+    });
+    _object_delete_button.signal_clicked().connect([this]() {
+        _activateAction("layer-delete", "delete-selection");
+    });
+
     //Label
     _name_column = Gtk::manage(new Gtk::TreeViewColumn());
     _text_renderer = Gtk::manage(new Gtk::CellRendererText());
@@ -752,7 +767,8 @@ ObjectsPanel::ObjectsPanel()
             "<span>%1 %2%%\n</span><span>\n</span><span>%3\n<i>%4</i></span>";
         auto label = Glib::ustring::compose(templt,
             _("Opacity:"), Util::format_number(opacity * 100.0, 1),
-            _("Blend mode:"), _blend_mode_names[blend]);
+            _("Blend mode:"), _blend_mode_names[blend]
+        );
         tooltip->set_markup(label);
         _tree.set_tooltip_cell(tooltip, nullptr, _blend_mode_column, _item_state_toggler);
         return true;
@@ -787,6 +803,7 @@ ObjectsPanel::ObjectsPanel()
     int width = 2;
     for (size_t i = 0; i < Inkscape::SPBlendModeConverter._length; ++i) {
         auto& data = Inkscape::SPBlendModeConverter.data(i);
+        auto label = _blend_mode_names[data.id] = g_dpgettext2(nullptr, "BlendMode", data.label.c_str());
         if (Inkscape::SPBlendModeConverter.get_key(data.id) == "-") {
             if (top >= (Inkscape::SPBlendModeConverter._length + 1) / 2) {
                 ++left;
@@ -802,7 +819,7 @@ ObjectsPanel::ObjectsPanel()
                 top++;
 
             auto check = Gtk::make_managed<Gtk::ModelButton>();
-            check->set_label(data.label);
+            check->set_label(label);
             check->property_role().set_value(Gtk::BUTTON_ROLE_RADIO);
             check->property_inverted().set_value(true);
             check->property_centered().set_value(false);
@@ -817,7 +834,7 @@ ObjectsPanel::ObjectsPanel()
                 }
             });
             _blend_items[data.id] = check;
-            _blend_mode_names[data.id] = data.label;
+            _blend_mode_names[data.id] = label;
             check->show();
             modes.attach(*check, left, top, width, 1);
             width = 1; // First element takes whole width
@@ -905,8 +922,8 @@ ObjectsPanel::ObjectsPanel()
     // Before expanding a row, replace the dummy child with the actual children
     _tree.signal_test_expand_row().connect([this](const Gtk::TreeModel::iterator &iter, const Gtk::TreeModel::Path &) {
         if (cleanDummyChildren(*iter)) {
-            if (auto selection = getSelection()) {
-                selectionChanged(selection);
+            if (getSelection()) {
+                _selectionChanged();
             }
         }
         return false;
@@ -1015,7 +1032,7 @@ void ObjectsPanel::setRootWatcher()
         root_watcher = new ObjectWatcher(this, document->getRoot(), nullptr, filtered);
         root_watcher->rememberExtendedItems();
         layerChanged(getDesktop()->layerManager().currentLayer());
-        selectionChanged(getSelection());
+        _selectionChanged();
     }
 }
 
@@ -1085,13 +1102,25 @@ ObjectWatcher *ObjectsPanel::unpackToObject(SPObject *item)
     return watcher;
 }
 
-void ObjectsPanel::selectionChanged(Selection *selected)
+// Same definition as in 'document.cpp'
+#define SP_DOCUMENT_UPDATE_PRIORITY (G_PRIORITY_HIGH_IDLE - 2)
+
+void ObjectsPanel::selectionChanged(Selection *selected /* not used */)
+{
+    if (!_idle_connection.connected()) {
+        auto handler = sigc::mem_fun(*this, &ObjectsPanel::_selectionChanged);
+        int priority = SP_DOCUMENT_UPDATE_PRIORITY + 1;
+        _idle_connection = Glib::signal_idle().connect(handler, priority);
+    }
+}
+
+bool ObjectsPanel::_selectionChanged()
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     root_watcher->setSelectedBitRecursive(SELECTED_OBJECT, false);
     bool keep_current_item = false;
 
-    for (auto item : selected->items()) {
+    for (auto item : getSelection()->items()) {
         keep_current_item |= (item == current_item);
         // Failing to find the watchers here means the object is filtered out
         // of the current object view and can be safely skipped.
@@ -1114,6 +1143,10 @@ void ObjectsPanel::selectionChanged(Selection *selected)
     if (!keep_current_item) {
         current_item = nullptr;
     }
+    _scroll_lock = false;
+
+    // Returning 'false' disconnects idle signal handler
+    return false;
 }
 
 /**
@@ -1125,7 +1158,7 @@ void ObjectsPanel::layerChanged(SPObject *layer)
 {
     root_watcher->setSelectedBitRecursive(LAYER_FOCUS_CHILD | LAYER_FOCUSED, false);
 
-    if (!layer) return;
+    if (!layer || !layer->getRepr()) return;
     auto watcher = getWatcher(layer->getRepr());
     if (watcher && watcher != root_watcher) {
         watcher->setSelectedBitChildren(LAYER_FOCUS_CHILD, true);
@@ -1134,6 +1167,22 @@ void ObjectsPanel::layerChanged(SPObject *layer)
     _layer = layer;
 }
 
+/**
+ * Special context-aware functions - If nothing is selected
+ * or layers-only mode is active, move/delete layers.
+ */
+void ObjectsPanel::_activateAction(const std::string& layerAction, const std::string& selectionAction)
+{
+    auto selection = getSelection();
+    auto *prefs = Inkscape::Preferences::get();
+    if (selection->isEmpty() || prefs->getBool("/dialogs/objects/layers_only", false)) {
+        InkscapeWindow* win = InkscapeApplication::instance()->get_active_window();
+        win->activate_action(layerAction);
+    } else {
+        Glib::RefPtr<Gio::Application> app = Gio::Application::get_default();
+        app->activate_action(selectionAction);
+    }
+}
 
 /**
  * Stylizes a button using the given icon name and tooltip
@@ -1256,7 +1305,6 @@ bool ObjectsPanel::_handleKeyPress(GdkEventKey *event)
     Gtk::TreeViewColumn *column;
     _tree.get_cursor(path, column);
 
-    auto selection = getSelection();
     bool shift = event->state & GDK_SHIFT_MASK;
     Gtk::AccelKey shortcut = Inkscape::Shortcuts::get_from_event(event);
     switch (shortcut.get_key()) {
@@ -1288,34 +1336,34 @@ bool ObjectsPanel::_handleKeyPress(GdkEventKey *event)
         case GDK_KEY_Delete:
         case GDK_KEY_KP_Delete:
         case GDK_KEY_BackSpace:
-            getSelection()->deleteItems();
+            _activateAction("layer-delete", "delete-selection");
             // NOTE: We could select a sibling object here to make deleting many objects easier.
             return true;
         case GDK_KEY_Page_Up:
         case GDK_KEY_KP_Page_Up:
             if (shift) {
-                selection->raiseToTop();
+                _activateAction("layer-top", "selection-top");
                 return true;
             }
             break;
         case GDK_KEY_Page_Down:
         case GDK_KEY_KP_Page_Down:
             if (shift) {
-                selection->lowerToBottom();
+                _activateAction("layer-bottom", "selection-bottom");
                 return true;
             }
             break;
         case GDK_KEY_Up:
         case GDK_KEY_KP_Up:
             if (shift) {
-                selection->stackUp();
+                _activateAction("layer-raise", "selection-stack-up");
                 return true;
             }
             break;
         case GDK_KEY_Down:
         case GDK_KEY_KP_Down:
             if (shift) {
-                selection->stackDown();
+                _activateAction("layer-lower", "selection-stack-down");
                 return true;
             }
             break;
@@ -1527,17 +1575,29 @@ bool ObjectsPanel::_handleButtonEvent(GdkEventButton* event)
         // Select items on button release to not confuse drag (unless it's a right-click)
         // Right-click selects too to set up the stage for context menu which frequently relies on current selection!
         if (!_is_editing && (event->type == GDK_BUTTON_RELEASE || context_menu)) {
-            if (context_menu) {
+            if (group && group->layerMode() == SPGroup::LAYER) {
                 // if right-clicking on a layer, make it current for context menu actions to work correctly
-                if (group && group->layerMode() == SPGroup::LAYER && getDesktop()->layerManager().currentLayer() != item) {
+                if (context_menu && getDesktop()->layerManager().currentLayer() != item) {
                     getDesktop()->layerManager().setCurrentLayer(item, true);
                 }
+                // Clicking on layers firstly switches to that layer.
+                else if (selection->includes(item)) {
+                    selection->clear();
+                } else if (_layer != item) {
+                    getDesktop()->layerManager().setCurrentLayer(item, true);
+                } else {
+                    selection->set(item);
+                }
+
+            } else if (!context_menu) {
+                selectCursorItem(event->state);
+            }
+
+            if (context_menu) {
                 ContextMenu *menu = new ContextMenu(getDesktop(), item, true); // true == hide menu item for opening this dialog!
                 menu->attach_to_widget(*this); // So actions work!
                 menu->show();
                 menu->popup_at_pointer(nullptr);
-            } else {
-                selectCursorItem(event->state);
             }
             return true;
         } else {
@@ -1636,8 +1696,10 @@ bool ObjectsPanel::cleanDummyChildren(Gtk::TreeModel::Row const &row)
 {
     if (removeDummyChildren(row)) {
         assert(row);
-        getWatcher(getRepr(row))->addChildren(getItem(row));
-        return true;
+        if (auto watcher = getWatcher(getRepr(row))) {
+            watcher->addChildren(getItem(row));
+            return true;
+        }
     }
     return false;
 }
@@ -1663,16 +1725,8 @@ bool ObjectsPanel::on_drag_motion(const Glib::RefPtr<Gdk::DragContext> &context,
     if (path) {
         auto item = getItem(*_store->get_iter(path));
 
-        bool const drop_into = pos != Gtk::TREE_VIEW_DROP_BEFORE && //
-                               pos != Gtk::TREE_VIEW_DROP_AFTER;
-
         // don't drop on self
         if (selection->includes(item)) {
-            goto finally;
-        }
-
-        // only groups can have children
-        if (drop_into && !is<SPGroup>(item)) {
             goto finally;
         }
 
@@ -1709,11 +1763,13 @@ bool ObjectsPanel::on_drag_drop(const Glib::RefPtr<Gdk::DragContext> &context, i
     auto selection = getSelection();
     auto document = getDocument();
     if (selection && document) {
-        if (drop_into) {
-            selection->toLayer(document->getObjectByRepr(drop_repr));
+        auto item = document->getObjectByRepr(drop_repr);
+        // We always try to drop the item, even if we end up dropping it after the non-group item
+        if (drop_into && is<SPGroup>(item)) {
+            selection->toLayer(item);
         } else {
             Node *after = (pos == Gtk::TREE_VIEW_DROP_BEFORE) ? drop_repr : drop_repr->prev();
-            selection->toLayer(document->getObjectByRepr(drop_repr->parent()), after);
+            selection->toLayer(item->parent, after);
         }
         DocumentUndo::done(document, _("Move items"), INKSCAPE_ICON("selection-move-to-layer"));
     }
@@ -1724,6 +1780,8 @@ bool ObjectsPanel::on_drag_drop(const Glib::RefPtr<Gdk::DragContext> &context, i
 
 void ObjectsPanel::on_drag_start(const Glib::RefPtr<Gdk::DragContext> &context)
 {
+    _scroll_lock = true;
+
     auto selection = _tree.get_selection();
     selection->set_mode(Gtk::SELECTION_MULTIPLE);
     selection->unselect_all();
@@ -1803,7 +1861,6 @@ bool ObjectsPanel::selectCursorItem(unsigned int state)
             }
             selection->set(item);
         }
-        _scroll_lock = false;
         return true;
     }
     return false;

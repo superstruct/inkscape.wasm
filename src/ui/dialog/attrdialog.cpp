@@ -444,7 +444,7 @@ void AttrDialog::startValueEdit(Gtk::CellEditable *cell, const Glib::ustring &pa
 
     if (attribute == "style") {
         set_current_textedit(_css_edit.get());
-    } else if (attribute == "d") {
+    } else if (attribute == "d" || attribute == "inkscape:original-d") {
         enable_rouding = true;
         set_current_textedit(_svgd_edit.get());
     } else if (attribute == "points") {
@@ -728,6 +728,15 @@ bool AttrDialog::onValueKeyPressed(GdkEventKey *event, Gtk::Entry *entry)
     g_debug("StyleDialog::_onValueKeyPressed");
     bool ret = false;
     switch (event->keyval) {
+        case GDK_KEY_Return:
+        case GDK_KEY_KP_Enter:
+            if (event->state & GDK_SHIFT_MASK) {
+                int pos = entry->get_position();
+                entry->insert_text("\n", 1, pos);
+                entry->set_position(pos + 1);
+                ret = true;
+            }
+            break;
         case GDK_KEY_Tab:
         case GDK_KEY_KP_Tab:
             entry->editing_done();

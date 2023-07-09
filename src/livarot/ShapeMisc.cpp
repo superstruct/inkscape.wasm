@@ -74,7 +74,7 @@ Shape::ConvertToForme (Path * dest)
   // suivParc: next in the stack
   for (int i = 0; i < numberOfEdges(); i++)
   {
-    swdData[i].misc = nullptr;
+    swdData[i].misc = 0;
     swdData[i].precParc = swdData[i].suivParc = -1;
   }
   
@@ -91,7 +91,7 @@ Shape::ConvertToForme (Path * dest)
       int fi = 0;
       for (fi = lastPtUsed; fi < numberOfPoints(); fi++)
       {
-        if (getPoint(fi).incidentEdge[FIRST] >= 0 && swdData[getPoint(fi).incidentEdge[FIRST]].misc == nullptr)
+        if (getPoint(fi).incidentEdge[FIRST] >= 0 && swdData[getPoint(fi).incidentEdge[FIRST]].misc == 0)
           break;
       }
       lastPtUsed = fi + 1;
@@ -112,7 +112,7 @@ Shape::ConvertToForme (Path * dest)
     if (startBord >= 0)
     {
       // parcours en profondeur pour mettre les leF et riF a leurs valeurs
-      swdData[startBord].misc = (void *) 1;
+      swdData[startBord].misc = 1;
       //                      printf("part de %d\n",startBord);
       int curBord = startBord;
       bool back = false; // a variable that if true, means we are back tracking
@@ -137,7 +137,7 @@ Shape::ConvertToForme (Path * dest)
           if (nb < 0 || nb == curBord) // if we got to the same edge, we break, cuz now we need to back track
             break;
         }
-	      while (swdData[nb].misc != nullptr || getEdge(nb).st != cPt); // keep finding a new edge until we find an edge that we haven't seen or an edge
+          while (swdData[nb].misc != 0 || getEdge(nb).st != cPt); // keep finding a new edge until we find an edge that we haven't seen or an edge
         // that starts at the point
         
         if (nb < 0 || nb == curBord)
@@ -163,7 +163,7 @@ Shape::ConvertToForme (Path * dest)
             dest->MoveTo (getPoint(cPt).x);
             back = false; // we are no longer backtracking, we will follow this new edge now
           }
-          swdData[nb].misc = (void *) 1;
+          swdData[nb].misc = 1;
           swdData[nb].ind = searchInd++;
           swdData[nb].precParc = curBord;
           swdData[curBord].suivParc = nb;
@@ -189,8 +189,7 @@ Shape::ConvertToForme (Path * dest)
 // same as before, but each time we have a contour, try to reassemble the segments on it to make chunks of
 // the original(s) path(s)
 // originals are in the orig array, whose size is nbP
-void
-Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
+void Shape::ConvertToForme(Path *dest, int nbP, Path *const *orig)
 {
   // the function is similar to the other version of ConvertToForme, I'm adding comments
   // where there are significant differences to explain
@@ -225,7 +224,7 @@ Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
   
   for (int i = 0; i < numberOfEdges(); i++)
   {
-    swdData[i].misc = nullptr;
+    swdData[i].misc = 0;
     swdData[i].precParc = swdData[i].suivParc = -1;
   }
   
@@ -239,7 +238,7 @@ Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
       int fi = 0;
       for (fi = lastPtUsed; fi < numberOfPoints(); fi++)
       {
-        if (getPoint(fi).incidentEdge[FIRST] >= 0 && swdData[getPoint(fi).incidentEdge[FIRST]].misc == nullptr)
+        if (getPoint(fi).incidentEdge[FIRST] >= 0 && swdData[getPoint(fi).incidentEdge[FIRST]].misc == 0)
           break;
       }
       lastPtUsed = fi + 1;
@@ -257,7 +256,7 @@ Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
     if (startBord >= 0)
     {
       // parcours en profondeur pour mettre les leF et riF a leurs valeurs
-      swdData[startBord].misc = (void *) 1;
+      swdData[startBord].misc = 1;
       //printf("part de %d\n",startBord);
       int curBord = startBord;
       bool back = false;
@@ -282,7 +281,7 @@ Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
           if (nb < 0 || nb == curBord) // if we get the same edge, we break
             break;
         }
-	      while (swdData[nb].misc != nullptr || getEdge(nb).st != cPt);
+          while (swdData[nb].misc != 0 || getEdge(nb).st != cPt);
         
 	      if (nb < 0 || nb == curBord)
         { // we are backtracking
@@ -296,7 +295,7 @@ Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
             else // if not, we now have a contour to add
             {
               swdData[curBord].suivParc = -1;
-              AddContour (dest, nbP, orig, startBord, curBord,splitWhenForced);
+              AddContour(dest, nbP, orig, startBord);
             }
             //                                              dest->Close();
           }
@@ -318,11 +317,11 @@ Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
             if ( getEdge(curBord).en == curStartPt ) { // if we are going forward and the endpoint of this edge is the actual start point
               //printf("contour %i ",curStartPt);
               swdData[curBord].suivParc = -1; //  why tho? seems useless since we set it right after this block ends
-              AddContour (dest, nbP, orig, startBord, curBord,splitWhenForced); // add the contour
+              AddContour(dest, nbP, orig, startBord); // add the contour
               startBord=nb; // set startBord to this edge
             }
           }
-          swdData[nb].misc = (void *) 1;
+          swdData[nb].misc = 1;
           swdData[nb].ind = searchInd++;
           swdData[nb].precParc = curBord;
           swdData[curBord].suivParc = nb;
@@ -340,8 +339,8 @@ Shape::ConvertToForme (Path * dest, int nbP, Path * *orig, bool splitWhenForced)
   MakeEdgeData (false);
   MakeSweepDestData (false);
 }
-void 
-Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*/,int &nbNest,int *&nesting,int *&contStart,bool splitWhenForced)
+
+void Shape::ConvertToFormeNested(Path *dest, int nbP, Path *const *orig, int &nbNest, int *&nesting, int *&contStart)
 {
   nesting=nullptr;
   contStart=nullptr;
@@ -378,7 +377,7 @@ Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*
   
   for (int i = 0; i < numberOfEdges(); i++)
   {
-    swdData[i].misc = nullptr;
+    swdData[i].misc = 0;
     swdData[i].precParc = swdData[i].suivParc = -1;
   }
   
@@ -395,7 +394,7 @@ Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*
       int fi = 0;
       for (fi = lastPtUsed; fi < numberOfPoints(); fi++)
       {
-        if (getPoint(fi).incidentEdge[FIRST] >= 0 && swdData[getPoint(fi).incidentEdge[FIRST]].misc == nullptr)
+        if (getPoint(fi).incidentEdge[FIRST] >= 0 && swdData[getPoint(fi).incidentEdge[FIRST]].misc == 0)
           break;
       }
       {
@@ -407,7 +406,7 @@ Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*
             parentContour=-1;
           } else {
             if (getEdge(askTo).prevS >= 0) {
-                parentContour = GPOINTER_TO_INT(swdData[askTo].misc);
+                parentContour = swdData[askTo].misc;
                 parentContour-=1; // pour compenser le decalage
             }
             childEdge = getPoint(fi).incidentEdge[FIRST];
@@ -429,7 +428,7 @@ Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*
     if (startBord >= 0)
     {
       // parcours en profondeur pour mettre les leF et riF a leurs valeurs
-      swdData[startBord].misc = (void *)(intptr_t)(1 + nbNest);
+      swdData[startBord].misc = 1 + nbNest;
       if (startBord == childEdge) {
           foundChild = true;
       }
@@ -457,7 +456,7 @@ Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*
           if (nb < 0 || nb == curBord)
             break;
         }
-	      while (swdData[nb].misc != nullptr || getEdge(nb).st != cPt);
+          while (swdData[nb].misc != 0 || getEdge(nb).st != cPt);
         
 	      if (nb < 0 || nb == curBord)
         {
@@ -489,7 +488,7 @@ Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*
                 nesting[nbNest++]=-1; // contient des bouts de coupure -> a part
               }
               swdData[curBord].suivParc = -1;
-              AddContour (dest, nbP, orig, startBord, curBord,splitWhenForced);
+              AddContour(dest, nbP, orig, startBord);
             }
             //                                              dest->Close();
           }
@@ -530,11 +529,11 @@ Shape::ConvertToFormeNested (Path * dest, int nbP, Path * *orig, int /*wildPath*
                 nesting[nbNest++]=-1; // contient des bouts de coupure -> a part
               }
               swdData[curBord].suivParc = -1;
-              AddContour (dest, nbP, orig, startBord, curBord,splitWhenForced);
+              AddContour(dest, nbP, orig, startBord);
               startBord=nb;
             }
           }
-          swdData[nb].misc = (void *)(intptr_t)(1 + nbNest);
+          swdData[nb].misc = 1 + nbNest;
           swdData[nb].ind = searchInd++;
           swdData[nb].precParc = curBord;
           swdData[curBord].suivParc = nb;
@@ -895,125 +894,105 @@ Shape::MakeOffset (Shape * a, double dec, JoinType join, double miter, bool do_p
   return (done_something? 0 : shape_nothing_to_do);
 }
 
-
-
 // we found a contour, now reassemble the edges on it, instead of dumping them in the Path "dest" as a
 // polyline. since it was a DFS, the precParc and suivParc make a nice doubly-linked list of the edges in
-// the contour. the first and last edges of the contour are startBord and curBord
-void
-Shape::AddContour (Path * dest, int nbP, Path * *orig, int startBord, int curBord, bool splitWhenForced)
+// the contour. the first edge of the contour is start_edge.
+void Shape::AddContour(Path *dest, int num_orig, Path *const *orig, int start_edge)
 {
-  int bord = startBord; // start at the first edge
-  
-  {
-    dest->MoveTo (getPoint(getEdge(bord).st).x); // do a MoveTo to the starting point
-  }
-  
-  while (bord >= 0)
-  {
-    int nPiece = ebData[bord].pieceID; // get the piece and the path ID
-    int nPath = ebData[bord].pathID;
-    
-    if (nPath < 0 || nPath >= nbP || orig[nPath] == nullptr) // if the path id is invalid in any way, just add the edge as line segment
-    {
-      // segment batard
-      dest->LineTo (getPoint(getEdge(bord).en).x);
-      bord = swdData[bord].suivParc;
-    }
-    else
-    {
-      Path *from = orig[nPath]; // Get pointer to the path object where this edge comes from
-      if (nPiece < 0 || nPiece >= int(from->descr_cmd.size())) // if the piece id is invalid in anyway, again add the edge as just a line segment
-	    {
-	      // segment batard
-	      dest->LineTo (getPoint(getEdge(bord).en).x);
-	      bord = swdData[bord].suivParc;
-	    }
-      else
-	    {
-	      int nType = from->descr_cmd[nPiece]->getType(); // get the type of the description
-	      if (nType == descr_close || nType == descr_moveto // if a moveTo, close or forced, we just do a lineTo
-            || nType == descr_forced)
-        {
-          // devrait pas arriver
-          dest->LineTo (getPoint(getEdge(bord).en).x);
-          bord = swdData[bord].suivParc;
+    int edge = start_edge;
+
+    // Move to the starting point.
+    dest->MoveTo(getPoint(getEdge(edge).st).x);
+
+    while (true) {
+        // Get the piece and path id.
+        int nPiece = ebData[edge].pieceID;
+        int nPath = ebData[edge].pathID;
+
+        // If the path id is invalid in any way, just add the edge as a line segment.
+        if (nPath < 0 || nPath >= num_orig || !orig[nPath]) {
+            dest->LineTo(getPoint(getEdge(edge).en).x);
+            edge = swdData[edge].suivParc;
+            continue;
         }
-	      else if (nType == descr_lineto) // for the other ones, call the appropriate function, bord gets the return value which tells us the next edge we should look at
-        {
-          bord = ReFormeLineTo (bord, curBord, dest, from);
+
+        // Get pointer to the path where this edge came from.
+        auto from = orig[nPath];
+
+        // If the piece id is invalid in any way, again just add the edge as a line segment.
+        if (nPiece < 0 || nPiece >= from->descr_cmd.size()) {
+            dest->LineTo(getPoint(getEdge(edge).en).x);
+            edge = swdData[edge].suivParc;
+            continue;
         }
-	      else if (nType == descr_arcto)
-        {
-          bord = ReFormeArcTo (bord, curBord, dest, from);
-        }
-	      else if (nType == descr_cubicto)
-        {
-          bord = ReFormeCubicTo (bord, curBord, dest, from);
-        }
-	      else if (nType == descr_bezierto)
-        {
-          PathDescrBezierTo* nBData =
-	    dynamic_cast<PathDescrBezierTo *>(from->descr_cmd[nPiece]);
-	  
-          if (nBData->nb == 0)
-          {
-            bord = ReFormeLineTo (bord, curBord, dest, from);
-          }
-          else
-          {
-            bord = ReFormeBezierTo (bord, curBord, dest, from);
-          }
-        }
-	      else if (nType == descr_interm_bezier)
-        {
-          bord = ReFormeBezierTo (bord, curBord, dest, from);
-        }
-	      else
-        {
-          // devrait pas arriver non plus
-          dest->LineTo (getPoint(getEdge(bord).en).x);
-          bord = swdData[bord].suivParc;
-        }
-        // Hard to say what this block of code does really
-        // ForcedPoint gets added in dest but then while dumping the SVG d attribute it has no use so never appears
-        // You can see the code for PathDescrForced in path-description.h to confirm this
-        // Also, I'm not sure if there is anything that increases the degree so oldDegree and totalDegree() would differ
-        // at all.
-	      if (bord >= 0 && getPoint(getEdge(bord).st).totalDegree() > 2 ) {
-          dest->ForcePoint ();
-        } else if ( bord >= 0 && getPoint(getEdge(bord).st).oldDegree > 2 && getPoint(getEdge(bord).st).totalDegree() == 2)  {
-          if ( splitWhenForced ) {
-            // pour les coupures
-            dest->ForcePoint ();
-         } else {
-            if ( _has_back_data ) {
-              int   prevEdge=getPoint(getEdge(bord).st).incidentEdge[FIRST];
-              int   nextEdge=getPoint(getEdge(bord).st).incidentEdge[LAST];
-              if ( getEdge(prevEdge).en != getEdge(bord).st ) {
-                int  swai=prevEdge;prevEdge=nextEdge;nextEdge=swai;
-              }
-              if ( ebData[prevEdge].pieceID == ebData[nextEdge].pieceID  && ebData[prevEdge].pathID == ebData[nextEdge].pathID ) {
-                if ( fabs(ebData[prevEdge].tEn-ebData[nextEdge].tSt) < 0.05 ) {
+
+        // Handle the path command. This consumes multiple edges, and sets edge to the next edge to process.
+        switch (from->descr_cmd[nPiece]->getType()) {
+            case descr_lineto:
+                edge = ReFormeLineTo(edge, dest);
+                break;
+            case descr_arcto:
+                edge = ReFormeArcTo(edge, dest, from);
+                break;
+            case descr_cubicto:
+                edge = ReFormeCubicTo(edge, dest, from);
+                break;
+            case descr_bezierto: {
+                auto nBData = static_cast<PathDescrBezierTo*>(from->descr_cmd[nPiece]);
+                if (nBData->nb == 0) {
+                    edge = ReFormeLineTo(edge, dest);
                 } else {
-                  dest->ForcePoint ();
+                    edge = ReFormeBezierTo(edge, dest, from);
                 }
-              } else {
-                dest->ForcePoint ();
-              }
-            } else {
-              dest->ForcePoint ();
-            }    
-          }
+                break;
+            }
+            case descr_interm_bezier:
+                edge = ReFormeBezierTo(edge, dest, from);
+                break;
+            default:
+                // Shouldn't happen, but if it does, just add a line segment.
+                dest->LineTo(getPoint(getEdge(edge).en).x);
+                edge = swdData[edge].suivParc;
+                break;
         }
-      }
+
+        // No more edges - exit.
+        if (edge < 0) {
+            break;
+        }
+
+        // Insert forced points.
+        // Although forced points make no difference to the dumped SVG path, they do have some internal use.
+        // For example, some functions like ConvertForcedToMoveTo() pay attention to them.
+        // It's not clear exactly when or why these points are inserted. Nor is it obvious what would cause
+        // oldDegree and totalDegree() to differ.
+        if (getPoint(getEdge(edge).st).totalDegree() > 2) {
+            dest->ForcePoint();
+        } else if (getPoint(getEdge(edge).st).oldDegree > 2 && getPoint(getEdge(edge).st).totalDegree() == 2)  {
+            if (_has_back_data) {
+                int prevEdge = getPoint(getEdge(edge).st).incidentEdge[FIRST];
+                int nextEdge = getPoint(getEdge(edge).st).incidentEdge[LAST];
+                if (getEdge(prevEdge).en != getEdge(edge).st) {
+                    std::swap(prevEdge, nextEdge);
+                }
+                if (ebData[prevEdge].pieceID == ebData[nextEdge].pieceID && ebData[prevEdge].pathID == ebData[nextEdge].pathID) {
+                    if (std::abs(ebData[prevEdge].tEn - ebData[nextEdge].tSt) < 0.05) {
+                    } else {
+                        dest->ForcePoint();
+                    }
+                } else {
+                    dest->ForcePoint();
+                }
+            } else {
+                dest->ForcePoint();
+            }
+        }
     }
-  }
-  dest->Close ();
+
+    dest->Close();
 }
 
-int
-Shape::ReFormeLineTo (int bord, int /*curBord*/, Path * dest, Path * /*orig*/)
+int Shape::ReFormeLineTo(int bord, Path *dest)
 {
   int nPiece = ebData[bord].pieceID;
   int nPath = ebData[bord].pathID;
@@ -1046,8 +1025,7 @@ Shape::ReFormeLineTo (int bord, int /*curBord*/, Path * dest, Path * /*orig*/)
   return bord;
 }
 
-int
-Shape::ReFormeArcTo (int bord, int /*curBord*/, Path * dest, Path * from)
+int Shape::ReFormeArcTo(int bord, Path *dest, Path *from)
 {
   int nPiece = ebData[bord].pieceID;
   int nPath = ebData[bord].pathID;
@@ -1124,8 +1102,7 @@ Shape::ReFormeArcTo (int bord, int /*curBord*/, Path * dest, Path * from)
   return bord;
 }
 
-int
-Shape::ReFormeCubicTo (int bord, int /*curBord*/, Path * dest, Path * from)
+int Shape::ReFormeCubicTo(int bord, Path *dest, Path *from)
 {
   int nPiece = ebData[bord].pieceID;
   int nPath = ebData[bord].pathID;
@@ -1170,8 +1147,7 @@ Shape::ReFormeCubicTo (int bord, int /*curBord*/, Path * dest, Path * from)
   return bord;
 }
 
-int
-Shape::ReFormeBezierTo (int bord, int /*curBord*/, Path * dest, Path * from)
+int Shape::ReFormeBezierTo(int bord, Path *dest, Path *from)
 {
   int nPiece = ebData[bord].pieceID;
   int nPath = ebData[bord].pathID;

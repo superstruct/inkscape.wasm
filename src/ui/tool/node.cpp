@@ -18,7 +18,6 @@
 #include <2geom/bezier-utils.h>
 
 #include "desktop.h"
-#include "multi-path-manipulator.h"
 #include "snap.h"
 
 #include "display/control/canvas-item-group.h"
@@ -28,7 +27,8 @@
 #include "ui/tool/event-utils.h"
 #include "ui/tool/path-manipulator.h"
 #include "ui/tools/node-tool.h"
-#include "ui/widget/canvas.h"
+#include "ui/modifiers.h"
+#include "ui/widget/events/canvas-event.h"
 
 namespace {
 
@@ -352,10 +352,11 @@ char const *Handle::handle_type_to_localized_string(NodeType type)
     }
 }
 
-bool Handle::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, GdkEvent *event)
+bool Handle::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, CanvasEvent const &canvas_event)
 {
-    switch (event->type)
-    {
+    auto event = canvas_event.original();
+
+    switch (event->type) {
     case GDK_KEY_PRESS:
 
         switch (shortcut_key(event->key))
@@ -422,7 +423,7 @@ bool Handle::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, GdkEven
         break;
     }
 
-    return ControlPoint::_eventHandler(event_context, event);
+    return ControlPoint::_eventHandler(event_context, canvas_event);
 }
 
 // this function moves the handle and its opposite to the position specified by DEFAULT_START_POWER
@@ -601,20 +602,20 @@ Glib::ustring Handle::_getTip(unsigned state) const
     Handle *h = const_cast<Handle *>(this);
     bool isBSpline = _pm()._isBSpline();
     bool can_shift_rotate = _parent->type() == NODE_CUSP && !other()->isDegenerate();
-    Glib::ustring s = C_("Path handle tip",
+    Glib::ustring s = C_("Status line hint",
                          "node control handle");   // not expected
 
     if (state_held_alt(state) && !isBSpline) {
         if (state_held_control(state)) {
             if (state_held_shift(state) && can_shift_rotate) {
-                s = format_tip(C_("Path handle tip",
+                s = format_tip(C_("Status line hint",
                     "<b>Shift+Ctrl+Alt</b>: "
                     "preserve length and snap rotation angle to %g° increments, "
                     "and rotate both handles"),
                     snap_increment_degrees());
             }
             else {
-                s = format_tip(C_("Path handle tip",
+                s = format_tip(C_("Status line hint",
                     "<b>Ctrl+Alt</b>: "
                     "preserve length and snap rotation angle to %g° increments"),
                     snap_increment_degrees());
@@ -664,27 +665,27 @@ Glib::ustring Handle::_getTip(unsigned state) const
             char const *more;
 
             if (can_shift_rotate && !isBSpline) {
-                more = C_("Path handle tip",
+                more = C_("Status line hint",
                           "Shift, Ctrl, Alt");
             }
             else if (isBSpline) {
-                more = C_("Path handle tip",
+                more = C_("Status line hint",
                           "Shift, Ctrl");
             }
             else {
-                more = C_("Path handle tip",
+                more = C_("Status line hint",
                           "Ctrl, Alt");
             }
             if (isBSpline) {
                 double power = _pm()._bsplineHandlePosition(h);
-                s = format_tip(C_("Path handle tip",
+                s = format_tip(C_("Status line hint",
                                   "<b>BSpline node handle</b> (%.3g power): "
                                   "Shift-drag to move, "
                                   "double-click to reset. "
                                   "(more: %s)"),
                                power, more);
             } else if (_parent->type() == NODE_CUSP) {
-                s = format_tip(C_("Path handle tip",
+                s = format_tip(C_("Status line hint",
                                   "<b>%s</b>: "
                                   "drag to shape the path"  ", "
                                   "hover to lock"  ", "
@@ -694,7 +695,7 @@ Glib::ustring Handle::_getTip(unsigned state) const
                                handletype, more);
             }
             else if (_parent->type() == NODE_SMOOTH) {
-                s = format_tip(C_("Path handle tip",
+                s = format_tip(C_("Status line hint",
                                   "<b>%s</b>: "
                                   "drag to shape the path"  ", "
                                   "hover to lock"  ", "
@@ -703,7 +704,7 @@ Glib::ustring Handle::_getTip(unsigned state) const
                                handletype, more);
             }
             else if (_parent->type() == NODE_AUTO) {
-                s = format_tip(C_("Path handle tip",
+                s = format_tip(C_("Status line hint",
                                   "<b>%s</b>: "
                                   "drag to make smooth, "
                                   "hover to lock"  ", "
@@ -712,14 +713,14 @@ Glib::ustring Handle::_getTip(unsigned state) const
                                handletype, more);
             }
             else if (_parent->type() == NODE_SYMMETRIC) {
-                s = format_tip(C_("Path handle tip",
+                s = format_tip(C_("Status line hint",
                                   "<b>%s</b>: "
                                   "drag to shape the path" ". "
                                   "(more: %s)"),
                                handletype, more);
             }
             else {
-                s = C_("Path handle tip",
+                s = C_("Status line hint",
                        "<b>unknown node handle</b>");   // not expected
             }
         }
@@ -742,7 +743,7 @@ Glib::ustring Handle::_getDragTip(GdkEventMotion */*event*/) const
     Glib::ustring x = x_q.string(_desktop->namedview->display_units);
     Glib::ustring y = y_q.string(_desktop->namedview->display_units);
     Glib::ustring len = len_q.string(_desktop->namedview->display_units);
-    Glib::ustring ret = format_tip(C_("Path handle tip",
+    Glib::ustring ret = format_tip(C_("Status line hint",
         "Move handle by %s, %s; angle %.2f°, length %s"), x.c_str(), y.c_str(), angle, len.c_str());
     return ret;
 }
@@ -1145,13 +1146,16 @@ NodeType Node::parse_nodetype(char x)
     }
 }
 
-bool Node::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, GdkEvent *event)
+bool Node::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, CanvasEvent const &canvas_event)
 {
+    auto event = canvas_event.original();
     int dir = 0;
+    int state = 0;
 
     switch (event->type)
     {
     case GDK_SCROLL:
+        state = event->scroll.state;
         if (event->scroll.direction == GDK_SCROLL_UP) {
             dir = 1;
         } else if (event->scroll.direction == GDK_SCROLL_DOWN) {
@@ -1161,13 +1165,9 @@ bool Node::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, GdkEvent 
         } else {
             break;
         }
-        if (held_control(event->scroll)) {
-            _linearGrow(dir);
-        } else {
-            _selection.spatialGrow(this, dir);
-        }
-        return true;
+        break;
     case GDK_KEY_PRESS:
+        state = event->key.state;
         switch (shortcut_key(event->key))
         {
         case GDK_KEY_Page_Up:
@@ -1176,22 +1176,26 @@ bool Node::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, GdkEvent 
         case GDK_KEY_Page_Down:
             dir = -1;
             break;
-        default: goto bail_out;
+        default:
+            break;
         }
-
-        if (held_control(event->key)) {
-            _linearGrow(dir);
-        } else {
-            _selection.spatialGrow(this, dir);
-        }
-        return true;
-
     default:
         break;
     }
-    
-    bail_out:
-    return ControlPoint::_eventHandler(event_context, event);
+
+    using namespace Inkscape::Modifiers;
+    auto linear_grow = Modifier::get(Modifiers::Type::NODE_GROW_LINEAR)->active(state);
+    auto spatial_grow = Modifier::get(Modifiers::Type::NODE_GROW_SPATIAL)->active(state);
+
+    if (dir && (linear_grow || spatial_grow)) {
+        if (linear_grow)
+            _linearGrow(dir);
+        else if (spatial_grow)
+            _selection.spatialGrow(this, dir);
+        return true;
+    }
+
+    return ControlPoint::_eventHandler(event_context, canvas_event);
 }
 
 void Node::_linearGrow(int dir)

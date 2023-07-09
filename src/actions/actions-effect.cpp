@@ -55,12 +55,32 @@ last_effect_pref(InkscapeApplication *app)
     effect->prefs(InkscapeApplication::instance()->get_active_view());
 }
 
+void
+enable_effect_actions(InkscapeApplication* app, bool enabled)
+{
+    auto gapp = app->gio_app();
+    auto le_action = gapp->lookup_action("last-effect");
+    auto lep_action = gapp->lookup_action("last-effect-pref");
+    auto le_saction = Glib::RefPtr<Gio::SimpleAction>::cast_dynamic(le_action);
+    auto lep_saction = Glib::RefPtr<Gio::SimpleAction>::cast_dynamic(lep_action);
+    // GTK4
+    // auto le_saction = dynamic_cast<Gio::SimpleAction*>(le_action);
+    // auto lep_saction = dynamic_cast<Gio::SimpleAction*>(lep_action);
+    if (!le_saction || !lep_saction) {
+        g_warning("Unable to find Extension actions.");
+        return;
+    }
+    // Enable/disable menu items.
+    le_saction->set_enabled(enabled);
+    lep_saction->set_enabled(enabled);
+}
+
 std::vector<std::vector<Glib::ustring>> raw_data_effect =
 {
     // clang-format off
-    {"app.edit-remove-filter",      N_("Remove Filters"),                   "Filter",           N_("Remove any filters from selected objects")},
-    {"app.last-effect",             N_("Previous Extension"),               "Extension",        N_("Repeat the last extension with the same settings")},
-    {"app.last-effect-pref",        N_("Previous Extension Settings"),      "Extension",        N_("Repeat the last extension with new settings")}
+    {"app.edit-remove-filter",      N_("Remove Filters"),                   "Filters",          N_("Remove any filters from selected objects")},
+    {"app.last-effect",             N_("Previous Extension"),               "Extensions",       N_("Repeat the last extension with the same settings")},
+    {"app.last-effect-pref",        N_("Previous Extension Settings"),      "Extensions",       N_("Repeat the last extension with new settings")}
     // clang-format on
 };
 
@@ -70,9 +90,9 @@ add_actions_effect(InkscapeApplication* app)
     auto *gapp = app->gio_app();
 
     // clang-format off
-    gapp->add_action( "edit-remove-filter",     sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&edit_remove_filter), app));
-    gapp->add_action( "last-effect",            sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&last_effect), app));
-    gapp->add_action( "last-effect-pref",       sigc::bind<InkscapeApplication*>(sigc::ptr_fun(&last_effect_pref), app));
+    gapp->add_action( "edit-remove-filter",     sigc::bind(sigc::ptr_fun(&edit_remove_filter), app));
+    gapp->add_action( "last-effect",            sigc::bind(sigc::ptr_fun(&last_effect), app));
+    gapp->add_action( "last-effect-pref",       sigc::bind(sigc::ptr_fun(&last_effect_pref), app));
     // clang-format on
 
     if (!app) {

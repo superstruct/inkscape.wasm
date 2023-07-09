@@ -56,6 +56,9 @@ public:
     /// Returns the static instance.
     static FontFactory &get();
 
+    // Refresh pango font configuration
+    void refreshConfig();
+
     ///< The fontsize used as workaround for hinting.
     static constexpr double fontSize = 512;
 
@@ -70,8 +73,8 @@ public:
     Glib::ustring GetUIStyleString(PangoFontDescription const *fontDescr);
     bool hasFontFamily(const std::string &family);
 
-    // Helpfully inserts all font families into the provided vector
-    void GetUIFamilies(std::vector<PangoFontFamily*> &out);
+    // Helpfully inserts all font families into the provided map.
+    std::map <std::string, PangoFontFamily*> GetUIFamilies();
     // Retrieves style information about a family in a newly allocated GList.
     GList *GetUIStyles(PangoFontFamily *in);
 

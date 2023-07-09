@@ -62,6 +62,8 @@
 #include "actions/actions-pages.h"
 
 #include "display/drawing.h"
+#include "display/control/canvas-item-drawing.h"
+#include "ui/widget/canvas.h"
 
 #include "3rdparty/adaptagrams/libavoid/router.h"
 
@@ -534,7 +536,7 @@ std::unique_ptr<SPDocument> SPDocument::copy() const
 }
 
 /*
-    Rebase the document with de a new XMLDoc.
+    Rebase the document with a new XMLDoc.
     passing the same file is like revert but keep history
 */
 void SPDocument::rebase(const gchar * file, bool keep_namedview)
@@ -596,6 +598,10 @@ void SPDocument::rebase(Inkscape::XML::Document * new_xmldoc, bool keep_namedvie
             Inkscape::GC::release(new_child);
         }
     }
+    // Copy svg root attributes
+    for (const auto & iter : new_xmldoc->root()->attributeList()) {
+        origin_xmldoc->root()->setAttribute(g_quark_to_string(iter.key), iter.value);
+    }
     emitReconstructionFinish();
     new_xmldoc->release();
 }
@@ -656,7 +662,6 @@ void SPDocument::fix_lpe_data() {
     std::vector<SPObject*> l(getDefs()->childList(true));
     std::reverse(l.begin(), l.end());
     for(auto child : l){
-        std::vector<SPObject*> l2(child->childList(true));
         auto *lpeobj = cast<LivePathEffectObject>(child);
         if (lpeobj) {
             auto lpe = lpeobj->get_lpe();
@@ -672,13 +677,16 @@ void SPDocument::fix_lpe_data() {
                 lpe->on_undo = false;
             }
         } else { // TODO: get a better wey to uplate clipmask lpe item (eye in athumgaze.svg duplicate)
+            std::vector<SPObject*> l2(child->childList(true));
             for(auto child2 : l2){
                 auto lpeitem = cast<SPLPEItem>(child2);
                 if (lpeitem) {
                     sp_lpe_item_update_patheffect(lpeitem, true, true);
                 }
+                sp_object_unref(child2);
             }
         }
+        sp_object_unref(child);
     }
 }
 
@@ -1104,7 +1112,9 @@ void SPDocument::do_change_filename(gchar const *const filename, bool const reba
     this->document_base = new_document_base;
     this->document_filename = new_document_filename;
 
-    this->filename_set_signal.emit(this->document_filename);
+    // In case of new document the filename is nullptr
+    gchar *new_filename = this->document_filename ? this->document_filename : this->document_name;
+    this->filename_set_signal.emit(new_filename);
 }
 
 /**
@@ -1523,7 +1533,18 @@ static bool overlaps(Geom::Rect const &area, Geom::Rect const &box)
 }
 
 /**
+ * Return a vector list of items in a given area.
+ *
+ * @param s The returned list
+ * @param group The starting group
+ * @param dkey The display control group to traverse
  * @param area Area in document coordinates
+ * @param test A function called for each item's bbox
+ * @param take_hidden (false) picks hidden items
+ * @param take_insensitive (false) picks insensitive items
+ * @param take_groups (true) doesn't tranverse into groups
+ * @param enter_groups (false) traverse into regular groups
+ * @param enter_layers (true) traverse into layer groups
  */
 static std::vector<SPItem*> &find_items_in_area(std::vector<SPItem*> &s,
                                                 SPGroup *group, unsigned int dkey,
@@ -1532,7 +1553,8 @@ static std::vector<SPItem*> &find_items_in_area(std::vector<SPItem*> &s,
                                                 bool take_hidden = false,
                                                 bool take_insensitive = false,
                                                 bool take_groups = true,
-                                                bool enter_groups = false)
+                                                bool enter_groups = false,
+                                                bool enter_layers = true)
 {
     g_return_val_if_fail(group, s);
 
@@ -1548,10 +1570,10 @@ static std::vector<SPItem*> &find_items_in_area(std::vector<SPItem*> &s,
 
             if (auto childgroup = cast<SPGroup>(item)) {
                 bool is_layer = childgroup->effectiveLayerMode(dkey) == SPGroup::LAYER;
-                if (is_layer || (enter_groups)) {
-                    s = find_items_in_area(s, childgroup, dkey, area, test, take_hidden, take_insensitive, take_groups, enter_groups);
+                if ((enter_layers && is_layer) || (enter_groups)) {
+                    s = find_items_in_area(s, childgroup, dkey, area, test, take_hidden, take_insensitive, take_groups, enter_groups, enter_layers);
                 }
-                if (!take_groups || is_layer) {
+                if (!take_groups || (enter_layers && is_layer)) {
                     continue;
                 }
             }
@@ -1571,11 +1593,18 @@ SPItem *SPDocument::getItemFromListAtPointBottom(unsigned dkey, SPGroup *group, 
     }
 
     double const delta = Inkscape::Preferences::get()->getDouble("/options/cursortolerance/value", 1.0);
+    std::optional<bool> outline;
 
     for (auto &c: group->children) {
         if (auto item = cast<SPItem>(&c)) {
             if (auto di = item->get_arenaitem(dkey)) {
-                if (di->pick(p, delta, Inkscape::DrawingItem::PICK_STICKY) && (take_insensitive || item->isVisibleAndUnlocked(dkey))) {
+                if (!outline) {
+                    if (auto cid = di->drawing().getCanvasItemDrawing()) {
+                        auto canvas = cid->get_canvas();
+                        outline = canvas->canvas_point_in_outline_zone(p - canvas->get_pos());
+                    }
+                }
+                if (di->pick(p, delta, Inkscape::DrawingItem::PICK_STICKY | outline.value_or(false) * Inkscape::DrawingItem::PICK_OUTLINE) && (take_insensitive || item->isVisibleAndUnlocked(dkey))) {
                     if (std::find(list.begin(), list.end(), item) != list.end()) {
                         return item;
                     }
@@ -1629,6 +1658,7 @@ static std::vector<SPItem*> find_items_at_point(std::deque<SPItem*> const &nodes
                                                 Geom::Point const &p, int items_count = 0, SPItem *upto = nullptr)
 {
     double const delta = Inkscape::Preferences::get()->getDouble("/options/cursortolerance/value", 1.0);
+    std::optional<bool> outline;
 
     std::vector<SPItem*> result;
 
@@ -1641,7 +1671,13 @@ static std::vector<SPItem*> find_items_at_point(std::deque<SPItem*> const &nodes
             continue;
         }
         if (auto di = node->get_arenaitem(dkey)) {
-            if (di->pick(p, delta, Inkscape::DrawingItem::PICK_STICKY)) {
+            if (!outline) {
+                if (auto cid = di->drawing().getCanvasItemDrawing()) {
+                    auto canvas = cid->get_canvas();
+                    outline = canvas->canvas_point_in_outline_zone(p - canvas->get_pos());
+                }
+            }
+            if (di->pick(p, delta, Inkscape::DrawingItem::PICK_STICKY | outline.value_or(false) * Inkscape::DrawingItem::PICK_OUTLINE)) {
                 result.emplace_back(node);
                 if (--items_count == 0) {
                     break;
@@ -1669,6 +1705,7 @@ static SPItem *find_item_at_point(std::deque<SPItem*> const &nodes, unsigned dke
 static SPItem *find_group_at_point(unsigned dkey, SPGroup *group, Geom::Point const &p)
 {
     double const delta = Inkscape::Preferences::get()->getDouble("/options/cursortolerance/value", 1.0);
+    std::optional<bool> outline;
 
     for (auto &c : boost::adaptors::reverse(group->children)) {
         if (auto group = cast<SPGroup>(&c)) {
@@ -1677,7 +1714,13 @@ static SPItem *find_group_at_point(unsigned dkey, SPGroup *group, Geom::Point co
                     return ret;
                 }
             } else if (auto di = group->get_arenaitem(dkey)) {
-                if (di->pick(p, delta, Inkscape::DrawingItem::PICK_STICKY)) {
+                if (!outline) {
+                    if (auto cid = di->drawing().getCanvasItemDrawing()) {
+                        auto canvas = cid->get_canvas();
+                        outline = canvas->canvas_point_in_outline_zone(p - canvas->get_pos());
+                    }
+                }
+                if (di->pick(p, delta, Inkscape::DrawingItem::PICK_STICKY | outline.value_or(false) * Inkscape::DrawingItem::PICK_OUTLINE)) {
                     return group;
                 }
             }
@@ -1693,10 +1736,10 @@ static SPItem *find_group_at_point(unsigned dkey, SPGroup *group, Geom::Point co
  * @param box area to find items, in document coordinates
  */
 
-std::vector<SPItem*> SPDocument::getItemsInBox(unsigned int dkey, Geom::Rect const &box, bool take_hidden, bool take_insensitive, bool take_groups, bool enter_groups) const
+std::vector<SPItem*> SPDocument::getItemsInBox(unsigned int dkey, Geom::Rect const &box, bool take_hidden, bool take_insensitive, bool take_groups, bool enter_groups, bool enter_layers) const
 {
     std::vector<SPItem*> x;
-    return find_items_in_area(x, this->root, dkey, box, is_within, take_hidden, take_insensitive, take_groups, enter_groups);
+    return find_items_in_area(x, this->root, dkey, box, is_within, take_hidden, take_insensitive, take_groups, enter_groups, enter_layers);
 }
 
 /**
@@ -1710,10 +1753,10 @@ std::vector<SPItem*> SPDocument::getItemsInBox(unsigned int dkey, Geom::Rect con
  * @return Return list of items, that the parts of the item contained in box
  */
 
-std::vector<SPItem*> SPDocument::getItemsPartiallyInBox(unsigned int dkey, Geom::Rect const &box, bool take_hidden, bool take_insensitive, bool take_groups, bool enter_groups) const
+std::vector<SPItem*> SPDocument::getItemsPartiallyInBox(unsigned int dkey, Geom::Rect const &box, bool take_hidden, bool take_insensitive, bool take_groups, bool enter_groups, bool enter_layers) const
 {
     std::vector<SPItem*> x;
-    return find_items_in_area(x, this->root, dkey, box, overlaps, take_hidden, take_insensitive, take_groups, enter_groups);
+    return find_items_in_area(x, this->root, dkey, box, overlaps, take_hidden, take_insensitive, take_groups, enter_groups, enter_layers);
 }
 
 std::vector<SPItem*> SPDocument::getItemsAtPoints(unsigned const key, std::vector<Geom::Point> points, bool all_layers, bool topmost_only, size_t limit) const
@@ -1944,10 +1987,13 @@ void SPDocument::setModifiedSinceSave(bool modified) {
     this->modified_since_save = modified;
     this->modified_since_autosave = modified;
     if (SP_ACTIVE_DESKTOP) {
-        InkscapeWindow *window = SP_ACTIVE_DESKTOP->getInkscapeWindow();
-        if (window) { // during load, SP_ACTIVE_DESKTOP may be !nullptr, but parent might still be nullptr
-            SPDesktopWidget *dtw = window->get_desktop_widget();
-            dtw->updateTitle( this->getDocumentName() );
+        if (InkscapeWindow *window = SP_ACTIVE_DESKTOP->getInkscapeWindow()) {
+            // During load, SP_ACTIVE_DESKTOP may be != nullptr, but parent might still be nullptr.
+            // Moreover, the desktop widget may still not be fully constructed, in which case
+            // window->get_desktop_widget() will return nullptr.
+            if (auto *dtw = window->get_desktop_widget()) {
+                dtw->updateTitle(getDocumentName());
+            }
         }
     }
 }

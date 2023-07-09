@@ -42,7 +42,7 @@ set(PROJECT_NAME inkscape)
 
 # see https://gitlab.com/inkscape/inkscape/-/issues/551 for versioning suffixes
 set(INKSCAPE_VERSION_MAJOR  1)
-set(INKSCAPE_VERSION_MINOR  3)
+set(INKSCAPE_VERSION_MINOR  4)
 set(INKSCAPE_VERSION_PATCH  0)
 set(INKSCAPE_VERSION_SUFFIX "-dev")
 
@@ -292,6 +292,7 @@ message("WITH_LIBWPG:             ${WITH_LIBWPG}")
 message("WITH_NLS:                ${WITH_NLS}")
 message("WITH_OPENMP:             ${WITH_OPENMP}")
 message("WITH_JEMALLOC:           ${WITH_JEMALLOC}")
+message("WITH_ASAN:               ${WITH_ASAN}")
 message("WITH_INTERNAL_2GEOM:     ${WITH_INTERNAL_2GEOM}")
 message("WITH_INTERNAL_CAIRO:     ${WITH_INTERNAL_CAIRO}")
 message("WITH_X11:                ${WITH_X11}")

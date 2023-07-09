@@ -73,9 +73,16 @@ public:
     bool _optimizeTextpathText = false;
 
     /** Union all exclusion shapes. */
-    Shape* getExclusionShape() const;
+    std::unique_ptr<Shape> getExclusionShape() const;
     /** Add a single inclusion shape with padding */
-    Shape* getInclusionShape(SPShape *shape, bool padding = false) const;
+    Shape* getInclusionShape(SPShape *shape) const;
+    /** Compute the final effective shapes:
+     *  All inclusion shapes shrunk by the padding,
+     *  from which we subtract the exclusion shapes expanded by their padding.
+     *
+     *  @return A vector of pointers to a newly allocated Shape objects which must be eventually freed manually.
+     */
+    std::vector<Shape *> makeEffectiveShapes() const;
 
     std::optional<Geom::Point> getBaselinePoint() const;
 
@@ -118,7 +125,7 @@ private:
     void hide(unsigned int key) override;
     void snappoints(std::vector<Inkscape::SnapCandidatePoint> &p, Inkscape::SnapPreferences const *snapprefs) const override;
     Geom::Affine set_transform(Geom::Affine const &transform) override;
-    void getLinked(std::vector<SPObject *> &objects) const override;
+    void getLinked(std::vector<SPObject *> &objects, bool ignore_clones) const override;
 
     // For 'inline-size', need to also remove any 'x' and 'y' added by SVG 1.1 fallback.
     void remove_svg11_fallback();

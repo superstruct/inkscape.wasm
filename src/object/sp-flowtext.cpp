@@ -58,6 +58,7 @@ SPFlowtext::~SPFlowtext() = default;
 void SPFlowtext::release()
 {
     view_style_attachments.clear();
+    SPItem::release();
 }
 
 void SPFlowtext::child_added(Inkscape::XML::Node* child, Inkscape::XML::Node* ref) {
@@ -438,8 +439,6 @@ void SPFlowtext::_buildLayoutInput(SPObject *root, Shape const *exclusion_shape,
         }
     }
     
-    if (is<SPFlowpara>(root) && !root->hasChildren()) return;
-
     if (is<SPFlowdiv>(root) || is<SPFlowpara>(root) || is<SPFlowregionbreak>(root) || is<SPFlowline>(root)) {
         if (!root->hasChildren()) {
             layout.appendText("", root->style, root);

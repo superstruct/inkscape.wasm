@@ -29,11 +29,14 @@
 #include "page-manager.h"
 #include "snapper.h"
 #include "svg/svg-color.h"
+#include "svg/svg-length.h"
 #include "util/units.h"
 
 #include <glibmm/i18n.h>
 #include <string>
 #include <optional>
+
+using Inkscape::Util::unit_table;
 
 SPGrid::SPGrid()
     : _visible(true)
@@ -42,15 +45,29 @@ SPGrid::SPGrid()
     , _snap_to_visible_only(true)
     , _legacy(false)
     , _pixel(true)
-    , _major_color(GRID_DEFAULT_MAJOR_COLOR)
-    , _minor_color(GRID_DEFAULT_MINOR_COLOR)
     , _grid_type(GridType::RECTANGULAR)
-    , _major_opacity(0.38)
-    , _minor_opacity(0.15)
-    , _major_line_interval(5)
+{ }
+
+void SPGrid::create_new(SPDocument *document, Inkscape::XML::Node *parent, GridType type)
 {
-    _angle_x.unset(SVGAngle::Unit::DEG, 30, 30);
-    _angle_z.unset(SVGAngle::Unit::DEG, 30, 30);
+    auto new_node = document->getReprDoc()->createElement("inkscape:grid");
+    if (type == GridType::AXONOMETRIC) {
+        new_node->setAttribute("type", "axonomgrid");
+    }
+    else if (type == GridType::MODULAR) {
+        new_node->setAttribute("type", "modular");
+    }
+
+    parent->appendChild(new_node);
+
+    auto new_grid = dynamic_cast<SPGrid *>(document->getObjectByRepr(new_node));
+    if (new_grid)
+        new_grid->setPrefValues();
+
+    new_grid->setEnabled(true);
+    new_grid->setVisible(true);
+    new_grid->setUnit(document->getDisplayUnit()->abbr);
+    Inkscape::GC::release(new_node);
 }
 
 SPGrid::~SPGrid() = default;
@@ -67,6 +84,10 @@ void SPGrid::build(SPDocument *doc, Inkscape::XML::Node *repr)
     readAttr(SPAttr::SPACINGY);
     readAttr(SPAttr::ANGLE_X);
     readAttr(SPAttr::ANGLE_Z);
+    readAttr(SPAttr::GAP_X);
+    readAttr(SPAttr::GAP_Y);
+    readAttr(SPAttr::MARGIN_X);
+    readAttr(SPAttr::MARGIN_Y);
     readAttr(SPAttr::COLOR);
     readAttr(SPAttr::EMPCOLOR);
     readAttr(SPAttr::VISIBLE);
@@ -107,6 +128,8 @@ static std::optional<GridType> readGridType(char const *value)
         return GridType::RECTANGULAR;
     } else if (!std::strcmp(value, "axonomgrid")) {
         return GridType::AXONOMETRIC;
+    } else if (!std::strcmp(value, "modular")) {
+        return GridType::MODULAR;
     } else {
         return {};
     }
@@ -120,31 +143,57 @@ void SPGrid::set(SPAttr key, const gchar* value)
             if (grid_type != _grid_type) {
                 _grid_type = grid_type;
                 _recreateViews();
+                requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+            }
+            break;
+        }
+        case SPAttr::UNITS:
+        {
+            auto unit = unit_table.getUnit(value);
+            if (_display_unit != unit) {
+                _display_unit = unit;
+                requestModified(SP_OBJECT_MODIFIED_FLAG);
             }
             break;
         }
         case SPAttr::ORIGINX:
-            _origin_x.readOrUnset(value);
+            _origin_x.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::ORIGINY:
-            _origin_y.readOrUnset(value);
+            _origin_y.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::SPACINGX:
-            _spacing_x.readOrUnset(value, SVGLength::Unit::PX, 1.0, 1.0);
+            _spacing_x.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::SPACINGY:
-            _spacing_y.readOrUnset(value, SVGLength::Unit::PX, 1.0, 1.0);
+            _spacing_y.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::ANGLE_X: // only meaningful for axonomgrid
-            _angle_x.readOrUnset(value, SVGAngle::Unit::DEG, 30, 30);
+            _angle_x.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::ANGLE_Z: // only meaningful for axonomgrid
-            _angle_z.readOrUnset(value, SVGAngle::Unit::DEG, 30, 30);
+            _angle_z.read(value);
+            requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+            break;
+        case SPAttr::GAP_X: // only meaningful for modular
+            _gap_x.read(value);
+            requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+            break;
+        case SPAttr::GAP_Y: // only meaningful for modular
+            _gap_y.read(value);
+            requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+            break;
+        case SPAttr::MARGIN_X: // only meaningful for modular
+            _margin_x.read(value);
+            requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+            break;
+        case SPAttr::MARGIN_Y: // only meaningful for modular
+            _margin_y.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::COLOR:
@@ -156,32 +205,32 @@ void SPGrid::set(SPAttr key, const gchar* value)
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::VISIBLE:
-            _visible.readOrUnset(value);
+            _visible.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::ENABLED:
-            _enabled.readOrUnset(value);
+            _enabled.read(value);
             if (_snapper) _snapper->setEnabled(_enabled);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::OPACITY:
-            _minor_opacity = sp_ink_read_opacity(value, &_minor_color, GRID_DEFAULT_MINOR_COLOR);
+            sp_ink_read_opacity(value, &_minor_color, GRID_DEFAULT_MINOR_COLOR);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::EMPOPACITY:
-            _major_opacity = sp_ink_read_opacity(value, &_major_color, GRID_DEFAULT_MAJOR_COLOR);
+            sp_ink_read_opacity(value, &_major_color, GRID_DEFAULT_MAJOR_COLOR);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::MAJOR_LINE_INTERVAL:
             _major_line_interval = value ? std::max(std::stoi(value), 1) : 5;
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
-        case SPAttr::DOTTED:
-            _dotted.readOrUnset(value);
+        case SPAttr::DOTTED:    // only meaningful for rectangular grid
+            _dotted.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::SNAP_TO_VISIBLE_ONLY:
-            _snap_to_visible_only.readOrUnset(value);
+            _snap_to_visible_only.read(value);
             if (_snapper) _snapper->setSnapVisibleOnly(_snap_to_visible_only);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
@@ -276,6 +325,118 @@ void SPGrid::_checkOldGrid(SPDocument *doc, Inkscape::XML::Node *repr)
         repr->removeAttribute("gridempopacity");
         repr->removeAttribute("gridempspacing");
     }
+    else if (repr->attribute("id")) {
+        // fix v1.2 grids without spacing, units, origin defined
+        auto fix = [=](SPAttr attr, const char* value) {
+            auto key = sp_attribute_name(attr);
+            if (!repr->attribute(key)) {
+                repr->setAttribute(key, value);
+                set(attr, value);
+            }
+        };
+
+        fix(SPAttr::ORIGINX, "0");
+        fix(SPAttr::ORIGINY, "0");
+        fix(SPAttr::SPACINGY, "1");
+        switch (readGridType(repr->attribute("type")).value_or(GridType::RECTANGULAR)) {
+            case GridType::RECTANGULAR:
+                fix(SPAttr::SPACINGX, "1");
+                break;
+            case GridType::AXONOMETRIC:
+                fix(SPAttr::ANGLE_X, "30");
+                fix(SPAttr::ANGLE_Z, "30");
+                break;
+            case GridType::MODULAR:
+                break;
+            default:
+                break;
+        }
+
+        const char* unit = nullptr;
+        if (auto nv = repr->parent()) {
+            // check display unit from named view (parent)
+            unit = nv->attribute("units");
+            // check document units if there are no display units defined
+            if (!unit) {
+                unit = nv->attribute("inkscape:document-units");
+                auto display_units = sp_parse_document_units(unit);
+                unit = display_units->abbr.c_str();
+            }
+        }
+        fix(SPAttr::UNITS, unit ? unit : "px");
+    }
+}
+
+/*
+ * The grid needs to be initialized based on user preferences.
+ * When a grid is created by either DocumentProperties or SPNamedView,
+ * update the attributes to the corresponding grid type.
+ */
+void SPGrid::setPrefValues()
+{
+    auto prefs = Inkscape::Preferences::get();
+
+    std::string prefix;
+    switch (getType()) {
+        case GridType::RECTANGULAR: prefix = "/options/grids/xy"; break;
+        case GridType::AXONOMETRIC: prefix = "/options/grids/axonom"; break;
+        case GridType::MODULAR: prefix = "/options/grids/modular"; break;
+        default: g_assert_not_reached(); break;
+    }
+
+    const auto modular = _grid_type == GridType::MODULAR;
+
+    auto display_unit = document->getDisplayUnit();
+    auto unit_pref = prefs->getString(prefix + "/units", display_unit->abbr);
+    setUnit(unit_pref);
+
+    _display_unit = unit_table.getUnit(unit_pref);
+
+    // Origin and Spacing are the only two properties that vary depending on selected units
+    // SPGrid should only store values in document units, convert whatever preferences are set to "px"
+    // and then scale "px" to the document unit.
+    using Inkscape::Util::Quantity;
+    auto scale = document->getDocumentScale().inverse();
+    setOrigin(Geom::Point(
+                Quantity::convert(prefs->getDouble(prefix + "/origin_x"), _display_unit, "px"),
+                Quantity::convert(prefs->getDouble(prefix + "/origin_y"), _display_unit, "px")) * scale);
+
+    auto default_spacing = modular ? 100.0 : 1.0;
+    setSpacing(Geom::Point(
+                Quantity::convert(prefs->getDouble(prefix + "/spacing_x", default_spacing), _display_unit, "px"),
+                Quantity::convert(prefs->getDouble(prefix + "/spacing_y", default_spacing), _display_unit, "px")) * scale);
+
+    setMajorColor(prefs->getColor(prefix + "/empcolor", modular ? GRID_DEFAULT_BLOCK_COLOR : GRID_DEFAULT_MAJOR_COLOR));
+    setMinorColor(prefs->getColor(prefix + "/color", GRID_DEFAULT_MINOR_COLOR));
+    setMajorLineInterval(prefs->getInt(prefix + "/empspacing"));
+
+    // these prefs are bound specifically to one type of grid
+    if (_grid_type == GridType::AXONOMETRIC) {
+        setDotted(prefs->getBool("/options/grids/xy/dotted"));
+        setAngleX(prefs->getDouble("/options/grids/axonom/angle_x"));
+        setAngleZ(prefs->getDouble("/options/grids/axonom/angle_z"));
+    }
+
+    // modular grid properties
+    if (_grid_type == GridType::MODULAR) {
+        auto m = prefix + "/";
+
+        auto margin = Geom::Point(
+            Quantity::convert(prefs->getDouble(m + "marginx", 0), _display_unit, "px"),
+            Quantity::convert(prefs->getDouble(m + "marginy", 0), _display_unit, "px")
+        ) * scale;
+        auto gap = Geom::Point(
+            Quantity::convert(prefs->getDouble(m + "gapx", 20), _display_unit, "px"),
+            Quantity::convert(prefs->getDouble(m + "gapy", 20), _display_unit, "px")
+        ) * scale;
+
+        getRepr()->setAttributeSvgDouble("marginx", margin.x());
+        getRepr()->setAttributeSvgDouble("marginy", margin.y());
+        getRepr()->setAttributeSvgDouble("gapx", gap.x());
+        getRepr()->setAttributeSvgDouble("gapy", gap.y());
+
+        requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+    }
 }
 
 static CanvasItemPtr<Inkscape::CanvasItemGrid> create_view(GridType grid_type, Inkscape::CanvasItemGroup *canvasgrids)
@@ -283,6 +444,7 @@ static CanvasItemPtr<Inkscape::CanvasItemGrid> create_view(GridType grid_type, I
     switch (grid_type) {
         case GridType::RECTANGULAR: return make_canvasitem<Inkscape::CanvasItemGridXY>    (canvasgrids); break;
         case GridType::AXONOMETRIC: return make_canvasitem<Inkscape::CanvasItemGridAxonom>(canvasgrids); break;
+        case GridType::MODULAR:     return make_canvasitem<Inkscape::CanvasItemGridTiles> (canvasgrids); break;
         default: g_assert_not_reached(); return {};
     }
 }
@@ -321,6 +483,15 @@ void SPGrid::update(SPCtx *ctx, unsigned int flags)
             if (auto axonom = dynamic_cast<Inkscape::CanvasItemGridAxonom *>(view.get())) {
                 axonom->set_angle_x(_angle_x.computed);
                 axonom->set_angle_z(_angle_z.computed);
+            }
+
+            if (auto modular = dynamic_cast<Inkscape::CanvasItemGridTiles*>(view.get())) {
+                const auto scale = document->getDocumentScale();
+                // "set_spacing" above sets block size; add gaps:
+                auto gap = Geom::Point(_gap_x.computed,_gap_y.computed) * scale;
+                auto margin = Geom::Point(_margin_x.computed, _margin_y.computed) * scale;
+                modular->set_gap_size(gap);
+                modular->set_margin_size(margin);
             }
         }
     }
@@ -376,26 +547,62 @@ Inkscape::Snapper *SPGrid::snapper()
     return _snapper.get();
 }
 
-static auto ensure_min(double s)
+std::pair<Geom::Point, Geom::Point> SPGrid::getEffectiveOriginAndSpacing(int index) const
 {
-    return std::max(s, 0.00001); // clamping, spacing must be > 0
-}
+    auto origin = getOrigin();
+    auto spacing = getSpacing();
+    auto pitch = Geom::Point(_spacing_x.computed + _gap_x.computed, _spacing_y.computed + _gap_y.computed);
+    if (index >= 0) {
+        spacing = pitch;
+    }
 
-static auto ensure_min(Geom::Point const &s)
-{
-    return Geom::Point(ensure_min(s.x()), ensure_min(s.y()));
-}
+    // modular grid snapping can be supported by making it look like a series of rectangular grids (up to 4)
+    switch (index) {
+        case -1: // rectangular grid case
+            break;
+        case 0: // modular: left/top edge
+            origin += Geom::Point(_gap_x.computed, _gap_y.computed) / 2;
+            break;
+        case 1: // modular: right/bottom edge
+            origin += Geom::Point(_gap_x.computed, _gap_y.computed) / 2 + Geom::Point(_spacing_x.computed, _spacing_y.computed);
+            break;
+        case 2: // modular: left/top with margin
+            if (_margin_x.computed || _margin_y.computed) {
+                origin += Geom::Point(_gap_x.computed, _gap_y.computed) / 2 - Geom::Point(_margin_x.computed, _margin_y.computed);
+            }
+            else {
+                spacing = Geom::Point();
+            }
+            break;
+        case 3: // modular: right/bottom with margin
+            if (_margin_x.computed || _margin_y.computed) {
+                origin += Geom::Point(_gap_x.computed, _gap_y.computed) / 2 + Geom::Point(_spacing_x.computed, _spacing_y.computed) + Geom::Point(_margin_x.computed, _margin_y.computed);
+            }
+            else {
+                spacing = Geom::Point();
+            }
+            break;
+        default: // end of sequence
+            spacing = Geom::Point();
+            break;
+    }
 
-std::pair<Geom::Point, Geom::Point> SPGrid::getEffectiveOriginAndSpacing() const
-{
-    auto const scale = document->getDocumentScale();
-    auto origin = getOrigin() * scale;
+    constexpr auto MIN_VAL = 0.00001;
+    if (spacing.x() < MIN_VAL || spacing.y() < MIN_VAL) {
+        // too small a spacing can choke snapping; skip
+        spacing = Geom::Point();
+    }
+    else {
+        auto const scale = document->getDocumentScale();
+        origin *= scale;
+        spacing *= scale;
+    }
 
     auto prefs = Inkscape::Preferences::get();
     if (prefs->getBool("/options/origincorrection/page", true))
         origin *= document->getPageManager().getSelectedPageAffine();
 
-    return { origin, ensure_min(getSpacing()) * scale };
+    return { origin, spacing };
 }
 
 const char *SPGrid::displayName() const
@@ -403,6 +610,7 @@ const char *SPGrid::displayName() const
     switch (_grid_type) {
         case GridType::RECTANGULAR: return _("Rectangular Grid");
         case GridType::AXONOMETRIC: return _("Axonometric Grid");
+        case GridType::MODULAR:     return _("Modular Grid");
         default: g_assert_not_reached();
     }
 }
@@ -412,6 +620,7 @@ const char *SPGrid::getSVGType() const
     switch (_grid_type) {
         case GridType::RECTANGULAR: return "xygrid";
         case GridType::AXONOMETRIC: return "axonomgrid";
+        case GridType::MODULAR:     return "modular";
         default: g_assert_not_reached();
     }
 }
@@ -460,10 +669,10 @@ void SPGrid::setEnabled(bool v)
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
+// returns values in "px"
 Geom::Point SPGrid::getOrigin() const
 {
-    return Geom::Point(_origin_x ? _origin_x.computed : 0.0,
-                       _origin_y ? _origin_y.computed : 0.0);
+    return Geom::Point(_origin_x.computed, _origin_y.computed);
 }
 
 void SPGrid::setOrigin(Geom::Point const &new_origin)
@@ -482,6 +691,9 @@ void SPGrid::setMajorColor(const guint32 color)
 
     getRepr()->setAttribute("empcolor", color_str);
 
+    double opacity = (color & 0xff) / 255.0; // convert to value between [0.0, 1.0]
+    getRepr()->setAttributeSvgDouble("empopacity", opacity);
+
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
@@ -490,19 +702,19 @@ void SPGrid::setMinorColor(const guint32 color)
     char color_str[16];
     sp_svg_write_color(color_str, 16, color);
 
+
     getRepr()->setAttribute("color", color_str);
+
+    double opacity = (color & 0xff) / 255.0; // convert to value between [0.0, 1.0]
+    getRepr()->setAttributeSvgDouble("opacity", opacity);
 
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
+// returns values in "px"
 Geom::Point SPGrid::getSpacing() const
 {
-    // the value for spacing is interpreted differently based on the type of grid
-    // values are copied from XML in previous Inkscape version for rectangular
-    double default_value = (_grid_type == GridType::RECTANGULAR) ? 0.26458333 : 1.0;
-
-    return Geom::Point(_spacing_x ? _spacing_x.computed : default_value,
-                       _spacing_y ? _spacing_y.computed : default_value);
+    return Geom::Point(_spacing_x.computed, _spacing_y.computed);
 }
 
 void SPGrid::setSpacing(const Geom::Point &spacing)
@@ -517,20 +729,6 @@ void SPGrid::setSpacing(const Geom::Point &spacing)
 void SPGrid::setMajorLineInterval(const guint32 interval)
 {
     getRepr()->setAttributeInt("empspacing", interval);
-
-    requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
-}
-
-void SPGrid::setMinorOpacity(const float opacity)
-{
-    getRepr()->setAttributeSvgDouble("opacity", opacity);
-
-    requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
-}
-
-void SPGrid::setMajorOpacity(const float opacity)
-{
-    getRepr()->setAttributeSvgDouble("empopacity", opacity);
 
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
@@ -569,23 +767,21 @@ const char *SPGrid::typeName() const
     switch (_grid_type) {
         case GridType::RECTANGULAR: return "grid-rectangular";
         case GridType::AXONOMETRIC: return "grid-axonometric";
+        case GridType::MODULAR:     return "grid-modular";
         default: g_assert_not_reached(); return "grid";
     }
 }
 
-const Inkscape::Util::Unit *SPGrid::getUnit()
+const Inkscape::Util::Unit *SPGrid::getUnit() const
 {
-    auto prefs = Inkscape::Preferences::get();
-    switch (_grid_type) {
-        case GridType::RECTANGULAR: return Inkscape::Util::unit_table.getUnit(prefs->getString("/options/grids/xy/units"));
-        case GridType::AXONOMETRIC: return Inkscape::Util::unit_table.getUnit(prefs->getString("/options/grids/axonom/units"));
-        default: g_assert_not_reached();
-    }
+    return _display_unit;
 }
 
-void SPGrid::setUnits(const Glib::ustring units)
+void SPGrid::setUnit(const Glib::ustring &units)
 {
-    getRepr()->setAttribute("units", units);
+    if (units.empty()) return;
+
+    getRepr()->setAttribute("units", units.c_str());
 
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }

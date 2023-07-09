@@ -140,6 +140,7 @@ void SPNamedView::build(SPDocument *document, Inkscape::XML::Node *repr) {
     this->readAttr(SPAttr::INKSCAPE_CONNECTOR_SPACING);
     this->readAttr(SPAttr::INKSCAPE_LOCKGUIDES);
     readAttr(SPAttr::INKSCAPE_CLIP_TO_PAGE_RENDERING);
+    readAttr(SPAttr::INKSCAPE_ANTIALIAS_RENDERING);
 
     /* Construct guideline and pages list */
     for (auto &child : children) {
@@ -203,12 +204,14 @@ void SPNamedView::modified(unsigned int flags)
         }
 
         updateGuides();
-        updateGrids();
     }
     // Add desk color and checkerboard pattern to desk view
     for (auto desktop : views) {
         set_desk_color(desktop);
         set_clip_to_page(desktop, clip_to_page);
+        if (desktop) {
+            desktop->getCanvas()->set_antialiasing_enabled(antialias_rendering);
+        }
     }
 
     for (auto child : this->childList(false)) {
@@ -236,6 +239,37 @@ void SPNamedView::update(SPCtx *ctx, guint flags)
     }
 }
 
+const Inkscape::Util::Unit* sp_parse_document_units(const char* value) {
+    /* The default display unit if the document doesn't override this: e.g. for files saved as
+        * `plain SVG', or non-inkscape files, or files created by an inkscape 0.40 &
+        * earlier.
+        *
+        * Note that these units are not the same as the units used for the values in SVG!
+        *
+        * We default to `px'.
+        */
+    static Inkscape::Util::Unit const *px = unit_table.getUnit("px");
+    Inkscape::Util::Unit const *new_unit = px;
+
+    if (value) {
+        Inkscape::Util::Unit const *const req_unit = unit_table.getUnit(value);
+        if ( !unit_table.hasUnit(value) ) {
+            g_warning("Unrecognized unit `%s'", value);
+            /* fixme: Document errors should be reported in the status bar or
+                * the like (e.g. as per
+                * http://www.w3.org/TR/SVG11/implnote.html#ErrorProcessing); g_log
+                * should be only for programmer errors. */
+        } else if ( req_unit->isAbsolute() ) {
+            new_unit = req_unit;
+        } else {
+            g_warning("Document units must be absolute like `mm', `pt' or `px', but found `%s'", value);
+            /* fixme: Don't use g_log (see above). */
+        }
+    }
+
+    return new_unit;
+}
+
 void SPNamedView::set(SPAttr key, const gchar* value) {
     // Send page attributes to the page manager.
     if (document->getPageManager().subset(key, value)) {
@@ -255,9 +289,10 @@ void SPNamedView::set(SPAttr key, const gchar* value) {
         break;
     case SPAttr::SHOWGRIDS:
         this->grids_visible.readOrUnset(value);
+        updateGrids();
         break;
     case SPAttr::GRIDTOLERANCE:
-        this->snap_manager.snapprefs.setGridTolerance(value ? g_ascii_strtod(value, nullptr) : 10000);
+        this->snap_manager.snapprefs.setGridTolerance(value ? g_ascii_strtod(value, nullptr) : 10);
         break;
     case SPAttr::GUIDETOLERANCE:
         this->snap_manager.snapprefs.setGuideTolerance(value ? g_ascii_strtod(value, nullptr) : 20);
@@ -344,38 +379,14 @@ void SPNamedView::set(SPAttr key, const gchar* value) {
     case SPAttr::INKSCAPE_CONNECTOR_SPACING:
         this->connector_spacing = value ? g_ascii_strtod(value, nullptr) : defaultConnSpacing;
         break;
-    case SPAttr::INKSCAPE_DOCUMENT_UNITS: {
-        /* The default display unit if the document doesn't override this: e.g. for files saved as
-            * `plain SVG', or non-inkscape files, or files created by an inkscape 0.40 &
-            * earlier.
-            *
-            * Note that these units are not the same as the units used for the values in SVG!
-            *
-            * We default to `px'.
-            */
-        static Inkscape::Util::Unit const *px = unit_table.getUnit("px");
-        Inkscape::Util::Unit const *new_unit = px;
-
-        if (value) {
-            Inkscape::Util::Unit const *const req_unit = unit_table.getUnit(value);
-            if ( !unit_table.hasUnit(value) ) {
-                g_warning("Unrecognized unit `%s'", value);
-                /* fixme: Document errors should be reported in the status bar or
-                    * the like (e.g. as per
-                    * http://www.w3.org/TR/SVG11/implnote.html#ErrorProcessing); g_log
-                    * should be only for programmer errors. */
-            } else if ( req_unit->isAbsolute() ) {
-                new_unit = req_unit;
-            } else {
-                g_warning("Document units must be absolute like `mm', `pt' or `px', but found `%s'", value);
-                /* fixme: Don't use g_log (see above). */
-            }
-        }
-        this->display_units = new_unit;
+    case SPAttr::INKSCAPE_DOCUMENT_UNITS:
+        display_units = sp_parse_document_units(value);
         break;
-    }
     case SPAttr::INKSCAPE_CLIP_TO_PAGE_RENDERING:
         clip_to_page.readOrUnset(value);
+        break;
+    case SPAttr::INKSCAPE_ANTIALIAS_RENDERING:
+        antialias_rendering.readOrUnset(value);
         break;
     /*
     case SPAttr::UNITS: {
@@ -584,7 +595,8 @@ void sp_namedview_window_from_document(SPDesktop *desktop)
             win->fullscreen();
         }
     } else if ((window_geometry == PREFS_WINDOW_GEOMETRY_FILE && nv->window_maximized) ||
-               (new_document && (default_size == PREFS_WINDOW_SIZE_MAXIMIZED))) {
+               ((new_document || window_geometry == PREFS_WINDOW_GEOMETRY_NONE) &&
+                default_size == PREFS_WINDOW_SIZE_MAXIMIZED)) {
         win->maximize();
     } else {
         const int MIN_WINDOW_SIZE = 600;
@@ -793,18 +805,14 @@ void SPNamedView::toggleShowGrids()
 
 void SPNamedView::setShowGrids(bool v)
 {
-    bool saved = DocumentUndo::getUndoSensitive(document);
-    DocumentUndo::setUndoSensitive(document, false);
+    {
+        DocumentUndo::ScopedInsensitive ice(document);
 
-    if (v && grids.empty()) {
-        Inkscape::XML::Node *new_node = document->getReprDoc()->createElement("inkscape:grid");
-        this->getRepr()->appendChild(new_node);
-        Inkscape::GC::release(new_node);
+        if (v && grids.empty())
+            SPGrid::create_new(document, this->getRepr(), GridType::RECTANGULAR);
+
+        getRepr()->setAttributeBoolean("showgrid", v);
     }
-
-    getRepr()->setAttributeBoolean("showgrid", v);
-
-    DocumentUndo::setUndoSensitive(document, saved);
     requestModified(SP_OBJECT_MODIFIED_FLAG);
 }
 
@@ -862,6 +870,14 @@ bool SPNamedView::getLockGuides()
     return false;
 }
 
+void SPNamedView::newGridCreated() {
+    if (grids_visible) return;
+
+    _sync_grids = false;
+    setShowGrids(true);
+    _sync_grids = true;
+}
+
 void SPNamedView::updateGrids()
 {
     if (auto saction = Glib::RefPtr<Gio::SimpleAction>::cast_dynamic(
@@ -869,9 +885,11 @@ void SPNamedView::updateGrids()
 
         saction->change_state(getShowGrids());
     }
-
-    for (auto grid : grids) {
-        grid->setVisible(getShowGrids());
+    if (_sync_grids) {
+        DocumentUndo::ScopedInsensitive ice(document);
+        for (auto grid : grids) {
+            grid->setVisible(getShowGrids());
+        }
     }
 }
 
@@ -984,10 +1002,14 @@ void SPNamedView::change_bool_setting(SPAttr key, bool value) {
 
 // show/hide guide lines without modifying view; used to quickly and temporarily hide them and restore them
 void SPNamedView::temporarily_show_guides(bool show) {
-    for (auto& child : children) {
-        if (auto guide = cast<SPGuide>(&child)) {
-            show ? guide->showSPGuide() : guide->hideSPGuide();
-        }
+    // hide grid and guides
+    for (auto guide : guides) {
+        show ? guide->showSPGuide() : guide->hideSPGuide();
+    }
+
+    // hide page margin and bleed lines
+    for (auto page : document->getPageManager().getPages()) {
+        page->set_guides_visible(show);
     }
 }
 

@@ -35,6 +35,7 @@
 #include "ui/knot/knot.h"
 #include "ui/modifiers.h"
 #include "ui/widget/canvas.h"
+#include "ui/widget/events/canvas-event.h"
 
 using Inkscape::Modifiers::Modifier;
 
@@ -147,7 +148,7 @@ void PagesTool::resizeKnotSet(Geom::Rect rect)
 void PagesTool::marginKnotSet(Geom::Rect margin_rect)
 {
     for (int i = 0; i < margin_knots.size(); i++) {
-        margin_knots[i]->moveto(middleOfSide(i, margin_rect));
+        margin_knots[i]->moveto(middleOfSide(i, margin_rect) * _desktop->doc2dt());
         margin_knots[i]->show();
     }
 }
@@ -240,7 +241,7 @@ bool PagesTool::marginKnotMoved(SPKnot *knot, Geom::Point *ppointer, guint state
     pm.enablePages();
 
     if (auto page = pm.getSelected()) {
-        Geom::Point point = *ppointer;
+        Geom::Point point = *ppointer * document->dt2doc();
 
         // Confine knot to edge
         auto confine = Modifiers::Modifier::get(Modifiers::Type::TRANS_CONFINE)->active(state);
@@ -251,12 +252,12 @@ bool PagesTool::marginKnotMoved(SPKnot *knot, Geom::Point *ppointer, guint state
         // Calculate what we're acting on, clamp it depending on the side.
         int side = INDEX_OF(margin_knots, knot);
         auto axis = (side & 1) ? Geom::X : Geom::Y;
-        auto delta = (point - page->getDesktopRect().corner(side))[axis];
+        auto delta = (point - page->getDocumentRect().corner(side))[axis];
         auto value = std::max(0.0, (side + 1) & 2 ? -delta : delta);
 
         // Set to page and back to to knot to inform confinement.
         page->setMarginSide(side, value, confine);
-        knot->setPosition(middleOfSide(side, page->getDesktopMargin()), state);
+        knot->setPosition(middleOfSide(side, page->getDocumentMargin()) * document->doc2dt(), state);
 
         Inkscape::DocumentUndo::maybeDone(document, "page-margin", ("Adjust page margin"), INKSCAPE_ICON("tool-pages"));
     } else {
@@ -270,8 +271,9 @@ void PagesTool::marginKnotFinished(SPKnot *knot, guint state)
     // Margins are updated in real time.
 }
 
-bool PagesTool::root_handler(GdkEvent *event)
+bool PagesTool::root_handler(CanvasEvent const &canvas_event)
 {
+    auto event = canvas_event.original();
     bool ret = false;
     auto &page_manager = _desktop->getDocument()->getPageManager();
 
@@ -360,8 +362,8 @@ bool PagesTool::root_handler(GdkEvent *event)
                     // Move the document's viewport first
                     auto page_items = page_manager.getOverlappingItems(_desktop, dragging_item);
                     auto rect = document->preferredBounds();
-                    auto affine = moveTo(point_dt, snap) * document->dt2doc();
-                    document->fitToRect(*rect * affine, false);
+                    auto affine = moveTo(point_dt, snap);
+                    document->fitToRect(*rect * affine * document->dt2doc(), false);
                     // Now move the page back to where we expect it.
                     if (dragging_item) {
                         dragging_item->movePage(affine, false);
@@ -428,11 +430,12 @@ bool PagesTool::root_handler(GdkEvent *event)
     }
 
 
-    return ret ? true : ToolBase::root_handler(event);
+    return ret || ToolBase::root_handler(canvas_event);
 }
 
-void PagesTool::menu_popup(GdkEvent *event, SPObject *obj)
+void PagesTool::menu_popup(CanvasEvent const &canvas_event, SPObject *obj)
 {
+    auto event = canvas_event.original();
     auto &page_manager = _desktop->getDocument()->getPageManager();
     SPPage *page = page_manager.getSelected();
     if (event->type != GDK_KEY_PRESS) {
@@ -441,7 +444,7 @@ void PagesTool::menu_popup(GdkEvent *event, SPObject *obj)
         page = pageUnder(drag_origin_dt);
     }
     if (page) {
-        ToolBase::menu_popup(event, page);
+        ToolBase::menu_popup(canvas_event, page);
     }
 }
 
@@ -648,7 +651,7 @@ void PagesTool::pageModified(SPObject *object, guint /*flags*/)
 {
     if (auto page = cast<SPPage>(object)) {
         resizeKnotSet(page->getDesktopRect());
-        marginKnotSet(page->getDesktopMargin());
+        marginKnotSet(page->getDocumentMargin());
     }
 }
 

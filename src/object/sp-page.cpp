@@ -146,33 +146,43 @@ Geom::Translate SPPage::getDesktopAffine() const
 }
 
 /**
- * Get desktop rect, minus the margin amounts.
+ * Get document rect, minus the margin amounts.
  */
-Geom::Rect SPPage::getDesktopMargin() const
+Geom::Rect SPPage::getDocumentMargin() const
 {
-    auto rect = getDesktopRect();
+    auto rect = getDocumentRect();
     rect.setTop(rect.top() + margin.top().computed);
     rect.setLeft(rect.left() + margin.left().computed);
     rect.setBottom(rect.bottom() - margin.bottom().computed);
     rect.setRight(rect.right() - margin.right().computed);
     if (rect.hasZeroArea())
-        return getDesktopRect(); // Cancel!
+        return getDocumentRect(); // Cancel!
     return rect;
 }
 
-/**
- * Get desktop rect, plus the bleed amounts.
- */
-Geom::Rect SPPage::getDesktopBleed() const
+Geom::Rect SPPage::getDesktopMargin() const
 {
-    auto rect = getDesktopRect();
+    return getDocumentMargin() * document->doc2dt();
+}
+
+/**
+ * Get document rect, plus the bleed amounts.
+ */
+Geom::Rect SPPage::getDocumentBleed() const
+{
+    auto rect = getDocumentRect();
     rect.setTop(rect.top() - bleed.top().computed);
     rect.setLeft(rect.left() - bleed.left().computed);
     rect.setBottom(rect.bottom() + bleed.bottom().computed);
     rect.setRight(rect.right() + bleed.right().computed);
     if (rect.hasZeroArea())
-        return getDesktopRect(); // Cancel!
+        return getDocumentRect(); // Cancel!
     return rect;
+}
+
+Geom::Rect SPPage::getDesktopBleed() const
+{
+    return getDocumentBleed() * document->doc2dt();
 }
 
 /**
@@ -203,6 +213,9 @@ void SPPage::setRect(Geom::Rect rect)
     this->y = rect.top();
     this->width = rect.width();
     this->height = rect.height();
+
+    // always clear size label, toolbar is responsible for putting it back if needed.
+    this->_size_label = "";
 
     // This is needed to update the xml
     this->updateRepr();
@@ -300,12 +313,18 @@ void SPPage::setMarginSide(int side, const std::string &value, bool confine)
 
 std::string SPPage::getMarginLabel() const
 {
-    return margin.toString(document->getDisplayUnit()->abbr, 2);
+    if (!margin || margin.isZero())
+        return "";
+    auto unit = document->getDisplayUnit()->abbr;
+    return margin.toString(unit, 2);
 }
 
 std::string SPPage::getBleedLabel() const
 {
-    return bleed.toString(document->getDisplayUnit()->abbr, 2);
+    if (!bleed || bleed.isZero())
+        return "";
+    auto unit = document->getDisplayUnit()->abbr;
+    return bleed.toString(unit, 2);
 }
 
 /**
@@ -316,20 +335,24 @@ std::string SPPage::getBleedLabel() const
  * shouldn't be.
  *
  * @param hidden - Return hidden items (default: true)
+ * @param in_bleed - Use the bleed box instead of the page box
+ * @param in_layers - Should layers be traversed to find items (default: true)
  */
-std::vector<SPItem *> SPPage::getExclusiveItems(bool hidden) const
+std::vector<SPItem *> SPPage::getExclusiveItems(bool hidden, bool in_bleed, bool in_layers) const
 {
-    return document->getItemsInBox(0, getDocumentRect(), hidden, true, true, false);
+    return document->getItemsInBox(0, in_bleed ? getDocumentBleed() : getDocumentRect(), hidden, true, true, false, in_layers);
 }
 
 /**
  * Like ExcludiveItems above but get all the items which are inside or overlapping.
  *
  * @param hidden - Return hidden items (default: true)
+ * @param in_bleed - Use the bleed box instead of the page box
+ * @param in_layers - Should layers be traversed to find items (default: true)
  */
-std::vector<SPItem *> SPPage::getOverlappingItems(bool hidden) const
+std::vector<SPItem *> SPPage::getOverlappingItems(bool hidden, bool in_bleed, bool in_layers) const
 {
-    return document->getItemsPartiallyInBox(0, getDocumentRect(), hidden, true, true, false);
+    return document->getItemsPartiallyInBox(0, in_bleed ? getDocumentBleed() : getDocumentRect(), hidden, true, true, false, in_layers);
 }
 
 /**
@@ -483,7 +506,7 @@ void SPPage::movePage(Geom::Affine translate, bool with_objects)
     if (translate.isTranslation()) {
         if (with_objects) {
             // Move each item that is overlapping this page too
-            moveItems(translate * document->dt2doc(), getOverlappingItems());
+            moveItems(translate, getOverlappingItems());
         }
         setDesktopRect(getDesktopRect() * translate);
     }
@@ -495,17 +518,19 @@ void SPPage::movePage(Geom::Affine translate, bool with_objects)
  * @param translate - The movement to be applied
  * @param objects - a vector of SPItems to move
  */
-void SPPage::moveItems(Geom::Affine translate, std::vector<SPItem *> const &objects)
+void SPPage::moveItems(Geom::Affine translate, std::vector<SPItem *> const &items)
 {
-    for (auto &item : objects) {
+    if (items.empty()) {
+        return;
+    }
+    Inkscape::ObjectSet set(items[0]->document);
+    for (auto &item : items) {
         if (item->isLocked()) {
             continue;
         }
-        if (auto parent_item = cast<SPItem>(item->parent)) {
-            auto move = item->i2dt_affine() * (translate * parent_item->i2doc_affine().inverse());
-            item->doWriteTransform(move, &move, false);
-        }
+        set.add(item);
     }
+    set.applyAffine(translate, true, false, true);
 }
 
 /**
@@ -539,7 +564,7 @@ void SPPage::update(SPCtx * /*ctx*/, unsigned int /*flags*/)
     auto lbl = label();
     char *alt = nullptr;
     if (document->getPageManager().showDefaultLabel()) {
-        alt = g_strdup_printf(_("%d"), getPagePosition());
+        alt = g_strdup_printf("%d", getPagePosition());
     }
     _canvas_item->update(getDesktopRect(), getDesktopMargin(), getDesktopBleed(), lbl ? lbl : alt);
     g_free(alt);
@@ -606,6 +631,10 @@ void SPPage::copyFrom(SPPage *page)
     if (auto bleed = page->getBleed()) {
         this->bleed.read(bleed.write());
     }
+}
+
+void SPPage::set_guides_visible(bool show) {
+    _canvas_item->set_guides_visible(show);
 }
 
 /*

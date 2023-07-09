@@ -58,6 +58,9 @@ bool is_widget_effectively_visible(Gtk::Widget const *widget);
 
 namespace Inkscape::UI {
 
+void set_icon_sizes(Gtk::Widget* parent, int pixel_size);
+void set_icon_sizes(GtkWidget* parent, int pixel_size);
+
 /// Utility function to ensure correct sizing after adding child widgets.
 void resize_widget_children(Gtk::Widget *widget);
 
@@ -104,6 +107,10 @@ Cairo::RefPtr<Cairo::LinearGradient> create_cubic_gradient(
     Geom::Point p1 = Geom::Point(1, 1),
     int steps = 8
 );
+
+void set_dark_tittlebar(Glib::RefPtr<Gdk::Window> win, bool is_dark);
+// convert Gdk::RGBA into 32-bit rrggbbaa color, optionally replacing alpha, if specified
+uint32_t conv_gdk_color_to_rgba(const Gdk::RGBA& color, double replace_alpha = -1);
 
 #endif
 

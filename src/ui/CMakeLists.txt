@@ -5,6 +5,7 @@ set(ui_SRC
 	contextmenu.cpp
 	cursor-utils.cpp
 	dialog-events.cpp
+	dialog-run.cpp
 	draw-anchor.cpp
 	drag-and-drop.cpp
 	icon-loader.cpp
@@ -67,6 +68,7 @@ set(ui_SRC
 	toolbar/star-toolbar.cpp
 	toolbar/text-toolbar.cpp
 	toolbar/toolbar.cpp
+	toolbar/toolbars.cpp
 	toolbar/tweak-toolbar.cpp
 	toolbar/zoom-toolbar.cpp
 
@@ -126,6 +128,8 @@ set(ui_SRC
 	dialog/fill-and-stroke.cpp
 	dialog/filter-effects-dialog.cpp
 	dialog/find.cpp
+	dialog/font-collections-manager.cpp
+	widget/font-collection-selector.cpp
 	dialog/font-substitution.cpp
 	dialog/global-palettes.cpp
 	dialog/glyphs.cpp
@@ -182,6 +186,7 @@ set(ui_SRC
 	widget/canvas/cairographics.cpp
 	widget/canvas/graphics.cpp
 	widget/canvas-grid.cpp
+	widget/canvas-notice.cpp
 	widget/color-entry.cpp
 	widget/color-icc-selector.cpp
 	widget/color-notebook.cpp
@@ -212,6 +217,7 @@ set(ui_SRC
 	widget/gradient-selector.cpp
 	widget/gradient-vector-selector.cpp
 	widget/gradient-with-stops.cpp
+	widget/image-properties.cpp
 	widget/imagetoggler.cpp
 	widget/ink-color-wheel.cpp
 	widget/ink-ruler.cpp
@@ -269,9 +275,9 @@ set(ui_SRC
 	cursor-utils.h
 	control-types.h
 	dialog-events.h
+	dialog-run.h
 	drag-and-drop.h
 	draw-anchor.h
-	event-debug.h
 	filtered-store.h
 	icon-names.h
 	icon-loader.h
@@ -319,6 +325,7 @@ set(ui_SRC
 	dialog/fill-and-stroke.h
 	dialog/filter-effects-dialog.h
 	dialog/find.h
+	dialog/font-collections-manager.h
 	dialog/font-substitution.h
 	dialog/global-palettes.h
 	dialog/glyphs.h
@@ -402,6 +409,7 @@ set(ui_SRC
 	toolbar/star-toolbar.h
 	toolbar/text-toolbar.h
 	toolbar/toolbar.h
+	toolbar/toolbars.h
 	toolbar/tweak-toolbar.h
 	toolbar/zoom-toolbar.h
 
@@ -455,6 +463,7 @@ set(ui_SRC
 	widget/canvas/glgraphics.h
 	widget/canvas/cairographics.h
 	widget/canvas-grid.h
+        widget/canvas-notice.h
 	widget/completion-popup.h
 	widget/color-entry.h
 	widget/color-icc-selector.h
@@ -471,11 +480,15 @@ set(ui_SRC
 	widget/dash-selector.h
 	widget/entity-entry.h
 	widget/entry.h
+	widget/events/canvas-event.h
+	widget/events/debug.h
+	widget/events/enums.h
 	widget/export-lists.h
 	widget/export-preview.h
 	widget/fill-style.h
 	widget/filter-effect-chooser.h
 	widget/font-button.h
+	widget/font-collection-selector.h
 	widget/font-selector.h
 	widget/font-selector-toolbar.h
 	widget/font-variants.h
@@ -486,6 +499,7 @@ set(ui_SRC
 	widget/gradient-selector.h
 	widget/gradient-vector-selector.h
 	widget/gradient-with-stops.h
+	widget/image-properties.h
 	widget/imagetoggler.h
 	widget/ink-color-wheel.h
 	widget/ink-ruler.h

@@ -32,7 +32,6 @@
 #include "selection.h"
 #include "style-enums.h"
 #include "color-rgba.h"
-#include "helper/auto-connection.h"
 
 using Inkscape::XML::Node;
 using namespace Inkscape::UI::Widget;
@@ -137,6 +136,8 @@ private:
 
     Gtk::Button *_addBarButton(char const* iconName, char const* tooltip, char const *action_name);
 
+    void _activateAction(const std::string& layerAction, const std::string& selectionAction);
+
     bool blendModePopup(GdkEventButton* event, Gtk::TreeModel::Row row);
     bool toggleVisible(unsigned int state, Gtk::TreeModel::Row row);
     bool toggleLocked(unsigned int state, Gtk::TreeModel::Row row);
@@ -178,6 +179,9 @@ private:
     PrefCheckButton& _setting_layers;
     PrefCheckButton& _setting_track;
     bool _drag_flip;
+
+    bool _selectionChanged();
+    auto_connection _idle_connection;
 };
 
 

@@ -42,6 +42,7 @@
 #include "inkscape.h"
 #include "xml/quote.h"
 #include "mod360.h"
+#include "path/path-boolop.h"
 
 #include "sp-title.h"
 #include "sp-desc.h"
@@ -514,42 +515,10 @@ void SPText::_buildLayoutInit()
 
         // To do: follow SPItem clip_ref/mask_ref code
         if (style->shape_inside.set ) {
-
             layout.wrap_mode = Inkscape::Text::Layout::WRAP_SHAPE_INSIDE;
-
-            // Find union of all exclusion shapes
-            Shape *exclusion_shape = nullptr;
-            if(style->shape_subtract.set) {
-                exclusion_shape = getExclusionShape();
+            for (auto const *wrap_shape : makeEffectiveShapes()) {
+                layout.appendWrapShape(wrap_shape);
             }
-
-            // Find inside shape curves
-            for (auto *href : style->shape_inside.hrefs) {
-                auto obj = href->getObject();
-                if (Shape *uncross = getInclusionShape(obj)) {
-                    // Subtrack padding shape
-                    auto padding = style->shape_padding.computed;
-                    if (std::fabs(padding) > 1e-12) {
-                        auto pad_shape = getInclusionShape(obj, true);
-                        Shape *copy = new Shape;
-                        copy->Booleen(uncross, pad_shape, padding > 0.0 ? bool_op_diff : bool_op_union);
-                        delete uncross;
-                        uncross = copy;
-                    }
-                    // Subtract exclusion shape
-                    if (exclusion_shape && exclusion_shape->hasEdges()) {
-                        Shape *copy = new Shape;
-                        copy->Booleen(uncross, const_cast<Shape*>(exclusion_shape), bool_op_diff);
-                        delete uncross;
-                        uncross = copy;
-                    }
-                    layout.appendWrapShape(uncross);
-                } else {
-                    std::cerr << "SPText::_buildLayoutInit(): Failed to get curve." << std::endl;
-                }
-            }
-            delete exclusion_shape;
-
         } else if (has_inline_size()) {
 
             layout.wrap_mode = Inkscape::Text::Layout::WRAP_INLINE_SIZE;
@@ -741,81 +710,135 @@ unsigned SPText::_buildLayoutInput(SPObject *object, Inkscape::Text::Layout::Opt
     return length;
 }
 
-Shape* SPText::getExclusionShape() const
+std::unique_ptr<Shape> SPText::getExclusionShape() const
 {
-    std::unique_ptr<Shape> result(new Shape()); // Union of all exclusion shapes
-    std::unique_ptr<Shape> shape_temp(new Shape());
+    auto result = std::make_unique<Shape>(); // Union of all exclusion shapes
 
     for (auto *href : style->shape_subtract.hrefs) {
         auto shape = href->getObject();
-
-        if ( shape ) {
-            // This code adapted from sp-flowregion.cpp: GetDest()
-            if (!shape->curve()) {
-                shape->set_shape();
-            }
-            SPCurve const *curve = shape->curve();
-
-            if ( curve ) {
-                Path *temp = new Path;
-                Path *margin = new Path;
-                temp->LoadPathVector( curve->get_pathvector(), shape->transform, true );
-
-                if( shape->style->shape_margin.set ) {
-                    temp->OutsideOutline ( margin, -shape->style->shape_margin.computed, join_round, butt_straight, 20.0 );
-                } else {
-                    margin->Copy( temp );
-                }
-
-                margin->Convert( 0.25 );  // Convert to polyline
-                Shape* sh = new Shape;
-                margin->Fill( sh, 0 );
-
-                Shape *uncross = new Shape;
-                uncross->ConvertToShape( sh );
-
-                if (result->hasEdges()) {
-                    shape_temp->Booleen(result.get(), uncross, bool_op_union);
-                    std::swap(result, shape_temp);
-                } else {
-                    result->Copy(uncross);
-                }
-            }
+        if (!shape) {
+            continue;
         }
+        if (!shape->curve()) {
+            shape->set_shape();
+        }
+        SPCurve const *curve = shape->curve();
+        if (!curve) {
+            continue;
+        }
+
+        auto temp = std::make_unique<Path>();
+        temp->LoadPathVector(curve->get_pathvector(), shape->transform, true);
+
+        auto margin = std::make_unique<Path>();
+        if (shape->style->shape_margin.set) {
+            temp->OutsideOutline(margin.get(), -shape->style->shape_margin.computed, join_round, butt_straight, 20.0);
+        } else {
+            margin = std::move(temp);
+        }
+
+        margin->Convert(0.25);  // Convert to polyline
+        auto livarot_shape = std::make_unique<Shape>();
+        margin->Fill(livarot_shape.get(), 0);
+
+        auto uncrossed = std::make_unique<Shape>();
+        uncrossed->ConvertToShape(livarot_shape.get());
+
+        if (result->hasEdges()) {
+            auto shape_temp = std::make_unique<Shape>();
+            shape_temp->Booleen(result.get(), uncrossed.get(), bool_op_union);
+            std::swap(result, shape_temp);
+        } else {
+            result->Copy(uncrossed.get());
+        }
+
     }
-    return result.release();
+    return result;
 }
 
-Shape* SPText::getInclusionShape(SPShape *shape, bool padding) const
+Shape* SPText::getInclusionShape(SPShape *shape) const
 {
-    if (!shape || (padding && !style->shape_padding.set))
+    if (!shape) {
         return nullptr;
-
+    }
     if (!shape->curve()) {
         shape->set_shape();
     }
     auto curve = shape->curve();
-    if (!curve)
+    if (!curve) {
         return nullptr;
-
-    Path *temp = new Path;
-    temp->LoadPathVector(curve->get_pathvector(), shape->transform, true);
-    if (padding) {
-        Path *padded = new Path;
-        temp->Outline(padded, style->shape_padding.computed, join_round, butt_straight, 20.0);
-        delete temp;
-        temp = padded;
     }
-    temp->ConvertWithBackData(1.0);  // Convert to polyline
-    Shape* sh = new Shape;
-    temp->Fill( sh, 0 );
-    Shape *uncross = new Shape;
-    uncross->ConvertToShape( sh );
 
-    delete temp;
-    delete sh;
-    return uncross;
+    bool padding = style->shape_padding.set;
+    double padding_amount = 0.0;
+    if (padding) {
+        padding_amount = std::abs(style->shape_padding.computed);
+        if (padding_amount < 1e-12) {
+            padding = false;
+        }
+    }
+
+    auto pathvector = curve->get_pathvector();
+    sp_flatten(pathvector, fill_nonZero);
+
+    auto temp_path = std::make_unique<Path>();
+    temp_path->LoadPathVector(pathvector, shape->transform, true);
+
+    auto const make_nice_shape = [](std::unique_ptr<Path> const &contour) -> Shape * {
+        auto temp = std::make_unique<Shape>();
+        contour->ConvertWithBackData(1.0);
+        contour->Fill(temp.get(), 0);
+        Shape *result = new Shape;
+        result->ConvertToShape(temp.get());
+        return result;
+    };
+
+    Shape *result = nullptr;
+    if (padding) {
+        auto outline = std::make_unique<Path>();
+        temp_path->Outline(outline.get(), style->shape_padding.computed, join_round, butt_straight, 20.0);
+
+        std::unique_ptr<Shape> inclusion_shape{make_nice_shape(temp_path)};
+        std::unique_ptr<Shape> thickened_border{make_nice_shape(outline)};
+
+        result = new Shape;
+        result->Booleen(inclusion_shape.get(), thickened_border.get(), bool_op_diff);
+    } else {
+        result = make_nice_shape(temp_path);
+    }
+
+    return result;
 }
+
+std::vector<Shape *> SPText::makeEffectiveShapes() const
+{
+    // Find union of all exclusion shapes
+    std::unique_ptr<Shape> exclusion_shape;
+    if (style->shape_subtract.set) {
+        exclusion_shape = getExclusionShape();
+    }
+    bool const has_exclusion = exclusion_shape && exclusion_shape->hasEdges();
+
+    std::vector<Shape *> result;
+    // Find inside shape curves
+    for (auto *href : style->shape_inside.hrefs) {
+        auto obj = href->getObject();
+        if (Shape *textarea_shape = getInclusionShape(obj)) {
+            if (has_exclusion) {
+                // Subtract exclusion shape
+                Shape *copy = new Shape;
+                copy->Booleen(textarea_shape, exclusion_shape.get(), bool_op_diff);
+                delete textarea_shape;
+                textarea_shape = copy;
+            }
+            result.push_back(textarea_shape);
+        } else {
+            std::cerr << __FUNCTION__ <<  ": Failed to get curve." << std::endl;
+        }
+    }
+    return result;
+}
+
 
 // SVG requires one to use the first x/y value found on a child element if x/y not given on text
 // element. TODO: Recurse.
@@ -1173,12 +1196,12 @@ Inkscape::XML::Node* SPText::get_first_rectangle()
     return nullptr;
 }
 
-void SPText::getLinked(std::vector<SPObject *> &objects) const
+void SPText::getLinked(std::vector<SPObject *> &objects, bool ignore_clones) const
 {
     for (auto item : get_all_shape_dependencies()) {
         objects.push_back(item);
     }
-    SPObject::getLinked(objects);
+    SPObject::getLinked(objects, ignore_clones);
 }
 
 /**

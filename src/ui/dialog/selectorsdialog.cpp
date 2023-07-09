@@ -28,6 +28,7 @@
 #include "selection.h"
 #include "style.h"
 
+#include "ui/dialog-run.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/widget/iconrenderer.h"
@@ -966,7 +967,7 @@ void SelectorsDialog::_addSelector()
 
     Gtk::Entry *textEditPtr = manage ( new Gtk::Entry() );
     textEditPtr->signal_activate().connect(
-        sigc::bind<Gtk::Dialog *>(sigc::mem_fun(*this, &SelectorsDialog::_closeDialog), textDialogPtr));
+        sigc::bind(sigc::mem_fun(*this, &SelectorsDialog::_closeDialog), textDialogPtr));
     textDialogPtr->get_content_area()->pack_start(*textEditPtr, Gtk::PACK_SHRINK);
 
     Gtk::Label *textLabelPtr = manage(new Gtk::Label(_("Invalid CSS selector.")));
@@ -1001,9 +1002,8 @@ void SelectorsDialog::_addSelector()
     Glib::ustring selectorValue;
     Glib::ustring originalValue;
     while (invalid) {
-        result = textDialogPtr->run();
+        result = dialog_run(*textDialogPtr);
         if (result != Gtk::RESPONSE_OK) { // Cancel, close dialog, etc.
-            textDialogPtr->hide();
             delete textDialogPtr;
             return;
         }

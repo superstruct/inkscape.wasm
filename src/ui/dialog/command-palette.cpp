@@ -351,7 +351,7 @@ bool CommandPalette::generate_action_operation(const ActionPtrName &action_ptr_n
             CPActionFullButton->hide();
         } else {
             CPActionFullButton->signal_clicked().connect(
-                sigc::bind<Glib::ustring>(sigc::mem_fun(*this, &CommandPalette::on_action_fullname_clicked),
+                sigc::bind(sigc::mem_fun(*this, &CommandPalette::on_action_fullname_clicked),
                                           action_ptr_name.second),
                 false);
         }
@@ -365,7 +365,7 @@ bool CommandPalette::generate_action_operation(const ActionPtrName &action_ptr_n
             Gdk::ModifierType mods;
             Gtk::AccelGroup::parse(accel, key, mods);
             Glib::ustring label = Gtk::AccelGroup::get_label(key, mods);
-            ss << label << ' ';
+            ss << label.raw() << ' ';
         }
         std::string accel_label = ss.str();
 
@@ -451,9 +451,13 @@ bool CommandPalette::on_key_press_cpfilter_search_mode(GdkEventKey *evt)
         }
         return true;
     } else if (key == GDK_KEY_Up) {
-        if (not _CPHistory->get_children().empty()) {
+        if (!_CPHistory->get_children().empty()) {
             set_mode(CPMode::HISTORY);
             return true;
+        }
+    } else if (key == GDK_KEY_Down) {
+        if (!_CPSuggestions->get_children().empty()) {
+             _CPSuggestions->unselect_all();
         }
     }
     return false;
@@ -606,7 +610,7 @@ bool CommandPalette::ask_action_parameter(const ActionPtrName &action_ptr_name)
         set_mode(CPMode::INPUT);
 
         _cpfilter_key_press_connection = _CPFilter->signal_key_press_event().connect(
-            sigc::bind<ActionPtrName>(sigc::mem_fun(*this, &CommandPalette::on_key_press_cpfilter_input_mode),
+            sigc::bind(sigc::mem_fun(*this, &CommandPalette::on_key_press_cpfilter_input_mode),
                                       action_ptr_name),
             false);
 

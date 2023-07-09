@@ -2,9 +2,13 @@
 ../share/ui/color-palette.glade
 ../share/ui/command-palette-operation.glade
 ../share/ui/completion-box.glade
+../share/ui/dialog-crash.glade
 ../share/ui/dialog-css.glade
 ../share/ui/dialog-document-resources.glade
+../share/ui/dialog-export-prefs.glade
 ../share/ui/dialog-export.glade
+../share/ui/dialog-filter-editor.glade
+../share/ui/dialog-font-collections.glade
 ../share/ui/dialog-livepatheffect-add.glade
 ../share/ui/dialog-livepatheffect-effect.glade
 ../share/ui/dialog-livepatheffect-item.glade
@@ -19,9 +23,11 @@
 ../share/ui/display-popup.glade
 ../share/ui/extension-pdfinput.glade
 ../share/ui/gradient-edit.glade
+../share/ui/image-properties.glade
 ../share/ui/inkscape-about.glade
 ../share/ui/inkscape-start.glade
 ../share/ui/marker-popup.glade
+../share/ui/object-attributes.glade
 ../share/ui/page-properties.glade
 ../share/ui/pattern-edit.glade
 ../share/ui/align-and-distribute.ui
@@ -32,4 +38,3 @@
 ../share/ui/toolbar-snap.ui
 ../share/ui/toolbar-tool-prefs.ui
 ../share/ui/toolbar-zoom.ui
-../share/ui/widget-new-from-template.ui

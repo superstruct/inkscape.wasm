@@ -25,18 +25,25 @@
 
 #include <vector>
 
-#include "actions/actions-tools.h"
 #include "document-properties.h"
+
+#include "page-manager.h"
+#include "rdf.h"
+#include "style.h"
+
+#include "actions/actions-tools.h"
+
+#include "color/cms-system.h"
+
 #include "include/gtkmm_version.h"
+
 #include "io/sys.h"
+
 #include "object/color-profile.h"
 #include "object/sp-root.h"
 #include "object/sp-grid.h"
 #include "object/sp-script.h"
-#include "page-manager.h"
-#include "rdf.h"
-#include "style.h"
-#include "svg/svg-color.h"
+
 #include "ui/dialog/filedialog.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
@@ -45,6 +52,8 @@
 #include "ui/widget/entity-entry.h"
 #include "ui/widget/notebook-page.h"
 #include "ui/widget/page-properties.h"
+
+#include "svg/svg-color.h"
 
 namespace Inkscape {
 namespace UI {
@@ -82,12 +91,10 @@ DocumentProperties::DocumentProperties()
     , _delete_guides_btn(_("Delete all guides"))
     //---------------------------------------------------------------
     , _grids_label_crea("", Gtk::ALIGN_START)
-    , _grids_button_new(C_("Grid", "_New"), _("Create new grid."))
     , _grids_button_remove(C_("Grid", "_Remove"), _("Remove selected grid."))
     , _grids_label_def("", Gtk::ALIGN_START)
     , _grids_vbox(Gtk::ORIENTATION_VERTICAL)
     , _grids_hbox_crea(Gtk::ORIENTATION_HORIZONTAL)
-    , _grids_space(Gtk::ORIENTATION_HORIZONTAL)
     // Attach nodeobservers to this document
     , _namedview_connection(this)
     , _root_connection(this)
@@ -102,6 +109,14 @@ DocumentProperties::DocumentProperties()
     _notebook.append_page(*_page_scripting, _("Scripting"));
     _notebook.append_page(*_page_metadata1, _("Metadata"));
     _notebook.append_page(*_page_metadata2, _("License"));
+    _notebook.signal_switch_page().connect([=](Gtk::Widget*, guint page){
+        // we cannot use widget argument, as this notification fires during destruction with all pages passed one by one
+        // page no 3 - cms
+        if (page == 3) {
+            // lazy-load color profiles; it can get prohibitively expensive when hundreds are installed
+            populate_available_profiles();
+        }
+    });
 
     _wr.setUpdating (true);
     build_page();
@@ -112,11 +127,9 @@ DocumentProperties::DocumentProperties()
     build_metadata();
     _wr.setUpdating (false);
 
-    _grids_button_new.signal_clicked().connect(sigc::mem_fun(*this, &DocumentProperties::onNewGrid));
-    _grids_button_remove.signal_clicked().connect(sigc::mem_fun(*this, &DocumentProperties::onRemoveGrid));
+    _grids_button_remove.signal_clicked().connect([=](){ onRemoveGrid(); });
 
     show_all_children();
-    _grids_button_remove.hide();
 }
 
 DocumentProperties::~DocumentProperties()
@@ -403,10 +416,10 @@ void DocumentProperties::build_page()
                 set_namedview_bool(_wr.desktop(), _("Toggle page shadow"), SPAttr::SHOWPAGESHADOW, checked);
                 break;
             case PageProperties::Check::AntiAlias:
-                set_namedview_bool(_wr.desktop(), _("Toggle anti-aliasing"), SPAttr::SHAPE_RENDERING, checked);
+                set_namedview_bool(_wr.desktop(), _("Toggle anti-aliasing"), SPAttr::INKSCAPE_ANTIALIAS_RENDERING, checked);
                 break;
             case PageProperties::Check::ClipToPage:
-                set_namedview_bool(_wr.desktop(), _("Toggle clipping to page mode"), SPAttr::INKSCAPE_CLIP_TO_PAGE_RENDERING, checked);
+                set_namedview_bool(_wr.desktop(), _("Toggle clip to page mode"), SPAttr::INKSCAPE_CLIP_TO_PAGE_RENDERING, checked);
                 break;
             case PageProperties::Check::PageLabelStyle:
                 set_namedview_bool(_wr.desktop(), _("Toggle page label style"), SPAttr::PAGELABELSTYLE, checked);
@@ -476,28 +489,32 @@ void DocumentProperties::build_guides()
 
 /// Populates the available color profiles combo box
 void DocumentProperties::populate_available_profiles(){
+    // scanning can be expensive; avoid if possible
+    if (!_AvailableProfilesListStore->children().empty()) return;
+
     _AvailableProfilesListStore->clear(); // Clear any existing items in the combo box
 
     // Iterate through the list of profiles and add the name to the combo box.
     bool home = true; // initial value doesn't matter, it's just to avoid a compiler warning
     bool first = true;
-    for (auto &profile: ColorProfile::getProfileFilesWithNames()) {
+    auto cms_system = Inkscape::CMSSystem::get();
+    for (auto &info: cms_system->get_system_profile_infos()) {
         Gtk::TreeModel::Row row;
 
         // add a separator between profiles from the user's home directory and system profiles
-        if (!first && profile.isInHome != home)
+        if (!first && info.in_home() != home)
         {
           row = *(_AvailableProfilesListStore->append());
           row[_AvailableProfilesListColumns.fileColumn] = "<separator>";
           row[_AvailableProfilesListColumns.nameColumn] = "<separator>";
           row[_AvailableProfilesListColumns.separatorColumn] = true;
         }
-        home = profile.isInHome;
+        home = info.in_home();
         first = false;
 
         row = *(_AvailableProfilesListStore->append());
-        row[_AvailableProfilesListColumns.fileColumn] = profile.filename;
-        row[_AvailableProfilesListColumns.nameColumn] = profile.name;
+        row[_AvailableProfilesListColumns.fileColumn] = info.get_path();
+        row[_AvailableProfilesListColumns.nameColumn] = info.get_name();
         row[_AvailableProfilesListColumns.separatorColumn] = false;
     }
 }
@@ -527,7 +544,6 @@ void DocumentProperties::linkSelectedProfile()
         Inkscape::XML::Node *cprofRepr = xml_doc->createElement("svg:color-profile");
         gchar* tmp = g_strdup(name.c_str());
         std::string nameStr = tmp ? tmp : "profile"; // TODO add some auto-numbering to avoid collisions
-        ColorProfile::sanitizeName(nameStr);
         cprofRepr->setAttribute("name", nameStr);
         cprofRepr->setAttribute("xlink:href", Glib::filename_to_uri(Glib::filename_from_utf8(file)));
         cprofRepr->setAttribute("id", file);
@@ -741,8 +757,6 @@ void DocumentProperties::build_cms()
     _AvailableProfilesList.set_row_separator_func(sigc::mem_fun(*this, &DocumentProperties::_AvailableProfilesList_separator));
     _AvailableProfilesList.signal_changed().connect( sigc::mem_fun(*this, &DocumentProperties::linkSelectedProfile) );
 
-    populate_available_profiles();
-
     //# Set up the Linked Profiles combo box
     _LinkedProfilesListStore = Gtk::ListStore::create(_LinkedProfilesListColumns);
     _LinkedProfilesList.set_model(_LinkedProfilesListStore);
@@ -853,9 +867,9 @@ void DocumentProperties::build_scripting()
     _embed_remove_btn.set_tooltip_text(_("Remove"));
     docprops_style_button(_embed_remove_btn, INKSCAPE_ICON("list-remove"));
 
-    _embed_button_box.set_layout (Gtk::BUTTONBOX_START);
     _embed_button_box.add(_embed_new_btn);
     _embed_button_box.add(_embed_remove_btn);
+    _embed_button_box.set_halign(Gtk::ALIGN_END);
 
     row = 0;
 
@@ -992,12 +1006,11 @@ void DocumentProperties::build_metadata()
     Gtk::Button *button_load = Gtk::manage (new Gtk::Button(_("Use _default"),true));
     button_load->set_tooltip_text(_("Use the previously saved default metadata here"));
 
-    auto box_buttons = Gtk::manage (new Gtk::ButtonBox);
+    auto box_buttons = Gtk::manage (new Gtk::Box);
 
-    box_buttons->set_layout(Gtk::BUTTONBOX_END);
     box_buttons->set_spacing(4);
-    box_buttons->pack_start(*button_save, true, true, 6);
-    box_buttons->pack_start(*button_load, true, true, 6);
+    box_buttons->pack_end(*button_save, true, true, 6);
+    box_buttons->pack_end(*button_load, true, true, 6);
     _page_metadata1->pack_end(*box_buttons, false, false, 0);
 
     button_save->signal_clicked().connect(sigc::mem_fun(*this, &DocumentProperties::save_default_metadata));
@@ -1300,248 +1313,41 @@ void DocumentProperties::populate_script_lists(){
 * Called for _updating_ the dialog. DO NOT call this a lot. It's expensive!
 * Will need to probably create a GridManager with signals to each Grid attribute
 */
-void DocumentProperties::update_gridspage()
+void DocumentProperties::rebuild_gridspage()
 {
-    SPNamedView *nv = getDesktop()->getNamedView();
-
-    int prev_page_count = _grids_notebook.get_n_pages();
-    int prev_page_pos = _grids_notebook.get_current_page();
-
-    //remove all tabs
     while (_grids_notebook.get_n_pages() != 0) {
         _grids_notebook.remove_page(-1); // this also deletes the page.
     }
-
-    //add tabs
-    for(auto grid : nv->grids) {
-        if (!grid->getRepr()->attribute("id")) continue; // update_gridspage is called again when "id" is added
-        Glib::ustring name(grid->getRepr()->attribute("id"));
-        const char *icon = grid->typeName();
-        _grids_notebook.append_page(*createNewGridWidget(grid), _createPageTabLabel(name, icon));
+    for (auto grid : getDesktop()->getNamedView()->grids) {
+        add_grid_widget(grid);
     }
+    _grids_button_remove.set_sensitive(_grids_notebook.get_n_pages() > 0);
+}
+
+void DocumentProperties::add_grid_widget(SPGrid *grid, bool select)
+{
+    auto widget = Gtk::manage(new Inkscape::UI::Widget::GridWidget(grid));
+    _grids_notebook.append_page(*widget, *widget->getTabWidget());
     _grids_notebook.show_all();
 
-    int cur_page_count = _grids_notebook.get_n_pages();
-    if (cur_page_count > 0) {
-        _grids_button_remove.set_sensitive(true);
-
-        // The following is not correct if grid added/removed via XML
-        if (cur_page_count == prev_page_count + 1) {
-            _grids_notebook.set_current_page(cur_page_count - 1);
-        } else if (cur_page_count == prev_page_count) {
-            _grids_notebook.set_current_page(prev_page_pos);
-        } else if (cur_page_count == prev_page_count - 1) {
-            _grids_notebook.set_current_page(prev_page_pos < 1 ? 0 : prev_page_pos - 1);
-        }
-    } else {
-        _grids_button_remove.set_sensitive(false);
+    _grids_button_remove.set_sensitive(true);
+    if (select) {
+        _grids_notebook.set_current_page(_grids_notebook.get_n_pages() - 1);
     }
 }
 
-void *DocumentProperties::notifyGridWidgetsDestroyed(void *data)
+void DocumentProperties::remove_grid_widget(XML::Node &node)
 {
-    if (auto prop = reinterpret_cast<DocumentProperties *>(data)) {
-        prop->_grid_rcb_enabled = nullptr;
-        prop->_grid_rcb_snap_visible_only = nullptr;
-        prop->_grid_rcb_visible = nullptr;
-        prop->_grid_rcb_dotted = nullptr;
-        prop->_grid_as_alignment = nullptr;
-    }
-    return nullptr;
-}
-
-Gtk::Widget *DocumentProperties::createNewGridWidget(SPGrid *grid)
-{
-    auto vbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
-    auto namelabel = Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_CENTER);
-
-    Inkscape::XML::Node *repr = grid->getRepr();
-    auto doc = getDocument();
-
-    namelabel->set_markup(Glib::ustring("<b>") + grid->displayName() + "</b>");
-    vbox->pack_start(*namelabel, false, false);
-
-    _grid_rcb_enabled = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
-            _("_Enabled"),
-            _("Makes the grid available for working with on the canvas."),
-            "enabled", _wr, false, repr, doc);
-    // grid_rcb_enabled serves as a canary that tells us that the widgets have been destroyed
-    _grid_rcb_enabled->add_destroy_notify_callback(this, notifyGridWidgetsDestroyed);
-
-    _grid_rcb_snap_visible_only = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
-            _("Snap to visible _grid lines only"),
-            _("When zoomed out, not all grid lines will be displayed. Only the visible ones will be snapped to"),
-            "snapvisiblegridlinesonly", _wr, false, repr, doc);
-
-    _grid_rcb_visible = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
-            _("_Visible"),
-            _("Determines whether the grid is displayed or not. Objects are still snapped to invisible grids."),
-            "visible", _wr, false, repr, doc);
-
-    _grid_as_alignment = Gtk::make_managed<Inkscape::UI::Widget::AlignmentSelector>();
-    _grid_as_alignment->on_alignmentClicked().connect([this, grid](int align) {
-                auto doc = getDocument();
-                Geom::Point dimensions = doc->getDimensions();
-                dimensions[Geom::X] *= align % 3 * 0.5;
-                dimensions[Geom::Y] *= align / 3 * 0.5;
-                dimensions *= doc->doc2dt();
-                grid->setOrigin(dimensions);
-    });
-
-    auto left = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
-    left->pack_start(*_grid_rcb_enabled, false, false);
-    left->pack_start(*_grid_rcb_visible, false, false);
-    left->pack_start(*_grid_rcb_snap_visible_only, false, false);
-
-    if (grid->getType() == GridType::RECTANGULAR) {
-        _grid_rcb_dotted = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
-                _("_Show dots instead of lines"), _("If set, displays dots at gridpoints instead of gridlines"),
-                "dotted", _wr, false, repr, doc );
-        left->pack_start(*_grid_rcb_dotted, false, false);
-    }
-
-    left->pack_start(*Gtk::make_managed<Gtk::Label>(_("Align to page:")), false, false);
-    left->pack_start(*_grid_as_alignment, false, false);
-
-    auto right = createRightGridColumn(grid);
-    right->set_hexpand(false);
-
-    auto inner = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
-    inner->pack_start(*left, true, true);
-    inner->pack_start(*right, false, false);
-    vbox->pack_start(*inner, false, false);
-    vbox->set_border_width(4);
-
-    std::list<Gtk::Widget*> slaves;
-    for (auto &item : left->get_children()) {
-        if (item != _grid_rcb_enabled) {
-            slaves.push_back(item);
+    // The SPObject is already gone, so we're working from the xml node directly.
+    for (auto &child : _grids_notebook.get_children()) {
+        if (auto widget = dynamic_cast<Inkscape::UI::Widget::GridWidget *>(child)) {
+            if (&node == widget->getGridRepr()) {
+                _grids_notebook.remove_page(*child);
+                break;
+            }
         }
     }
-    slaves.push_back(right);
-    _grid_rcb_enabled->setSlaveWidgets(slaves);
-
-    // set widget values
-    _wr.setUpdating (true);
-    _grid_rcb_enabled->setActive(grid->isEnabled());
-    _grid_rcb_visible->setActive(grid->isVisible());
-
-    if (_grid_rcb_dotted)
-        _grid_rcb_dotted->setActive(grid->isDotted());
-
-    _grid_rcb_snap_visible_only->setActive(grid->getSnapToVisibleOnly());
-    _grid_rcb_enabled->setActive(grid->snapper()->getEnabled());
-    _grid_rcb_snap_visible_only->setActive(grid->snapper()->getSnapVisibleOnly());
-    _wr.setUpdating (false);
-
-    return vbox;
-}
-
-// needs to switch based on grid type, need to find a better way
-Gtk::Widget *DocumentProperties::createRightGridColumn(SPGrid *grid)
-{
-    using namespace Inkscape::UI::Widget;
-    Inkscape::XML::Node *repr = grid->getRepr();
-    auto doc = getDocument();
-
-    auto rumg = Gtk::make_managed<RegisteredUnitMenu>(
-                    _("Grid _units:"), "units", _wr, repr, doc);
-    auto rsu_ox = Gtk::make_managed<RegisteredScalarUnit>(
-                    _("_Origin X:"), _("X coordinate of grid origin"), "originx",
-                    *rumg, _wr, repr, doc, RSU_x);
-    auto rsu_oy = Gtk::make_managed<RegisteredScalarUnit>(
-                _("O_rigin Y:"), _("Y coordinate of grid origin"), "originy",
-                *rumg, _wr, repr, doc, RSU_y);
-    auto rsu_sx = Gtk::make_managed<RegisteredScalarUnit>(
-                _("Spacing _X:"), _("Distance between vertical grid lines"), "spacingx",
-                *rumg, _wr, repr, doc, RSU_x);
-    auto rsu_sy = Gtk::make_managed<RegisteredScalarUnit>(
-                _("Spacing _Y:"), _("Base length of z-axis"), "spacingy",
-                *rumg, _wr, repr, doc, RSU_y);
-    auto rsu_ax = Gtk::make_managed<RegisteredScalar>(
-                _("Angle X:"), _("Angle of x-axis"), "gridanglex", _wr, repr, doc);
-    auto rsu_az = Gtk::make_managed<RegisteredScalar>(
-                _("Angle Z:"), _("Angle of z-axis"), "gridanglez", _wr, repr, doc);
-    auto rcp_gcol = Gtk::make_managed<RegisteredColorPicker>(
-                _("Minor grid line _color:"), _("Minor grid line color"), _("Color of the minor grid lines"),
-                "color", "opacity", _wr, repr, doc);
-    auto rcp_gmcol = Gtk::make_managed<RegisteredColorPicker>(
-                _("Ma_jor grid line color:"), _("Major grid line color"),
-                _("Color of the major (highlighted) grid lines"),
-                "empcolor", "empopacity", _wr, repr, doc);
-    auto rsi = Gtk::make_managed<RegisteredSuffixedInteger>(
-                _("_Major grid line every:"), "", _("lines"), "empspacing", _wr, repr, doc);
-
-    rumg->set_hexpand();
-    rsu_ox->set_hexpand();
-    rsu_oy->set_hexpand();
-    rsu_sx->set_hexpand();
-    rsu_sy->set_hexpand();
-    rsu_ax->set_hexpand();
-    rsu_az->set_hexpand();
-    rcp_gcol->set_hexpand();
-    rcp_gmcol->set_hexpand();
-    rsi->set_hexpand();
-
-    // set widget values
-    _wr.setUpdating (true);
-
-    rsu_ox->setDigits(5);
-    rsu_ox->setIncrements(0.1, 1.0);
-
-    rsu_oy->setDigits(5);
-    rsu_oy->setIncrements(0.1, 1.0);
-
-    rsu_sx->setDigits(5);
-    rsu_sx->setIncrements(0.1, 1.0);
-
-    rsu_sy->setDigits(5);
-    rsu_sy->setIncrements(0.1, 1.0);
-
-    rumg->setUnit(grid->getUnit()->abbr);
-
-    // SPGrid stores in px, for converting to user units
-    auto doc_scale = doc->getDocumentScale().vector();
-
-    using namespace Inkscape::Util;
-    rsu_ox->setValue( Quantity::convert(grid->getOrigin()[Geom::X], "px", grid->getUnit()) * doc_scale[Geom::X] );
-    rsu_oy->setValue( Quantity::convert(grid->getOrigin()[Geom::Y], "px", grid->getUnit()) * doc_scale[Geom::Y] );
-    rsu_sx->setValue( Quantity::convert(grid->getSpacing()[Geom::X], "px", grid->getUnit()) * doc_scale[Geom::X] );
-    rsu_sy->setValue( Quantity::convert(grid->getSpacing()[Geom::Y], "px", grid->getUnit()) * doc_scale[Geom::Y] );
-
-    rsu_ax->setValue(grid->getAngleX());
-    rsu_az->setValue(grid->getAngleZ());
-
-    rcp_gcol->setRgba32 (grid->getMinorColor());
-    rcp_gmcol->setRgba32 (grid->getMajorColor());
-    rsi->setValue (grid->getMajorLineInterval());
-
-    _wr.setUpdating (false);
-
-    rsu_ox->setProgrammatically = false;
-    rsu_oy->setProgrammatically = false;
-
-    auto column = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
-    column->pack_start(*rumg, true, false);
-    column->pack_start(*rsu_ox, true, false);
-    column->pack_start(*rsu_oy, true, false);
-
-    if (grid->getType() == GridType::RECTANGULAR) {
-        column->pack_start(*rsu_sx, true, false);
-    }
-
-    column->pack_start(*rsu_sy, true, false);
-
-    if (grid->getType() == GridType::AXONOMETRIC) {
-        column->pack_start(*rsu_ax, true, false);
-        column->pack_start(*rsu_az, true, false);
-    }
-
-    column->pack_start(*rcp_gcol, true, false);
-    column->pack_start(*rcp_gmcol, true, false);
-    column->pack_start(*rsi, true, false);
-
-    return column;
+    _grids_button_remove.set_sensitive(_grids_notebook.get_n_pages() > 0);
 }
 
 /**
@@ -1553,25 +1359,34 @@ void DocumentProperties::build_gridspage()
     /// Dissenting view: you want snapping without grid.
 
     _grids_label_crea.set_markup(_("<b>Creation</b>"));
+    _grids_label_crea.get_style_context()->add_class("heading");
     _grids_label_def.set_markup(_("<b>Defined grids</b>"));
-    _grids_hbox_crea.pack_start(_grids_combo_gridtype, true, true);
-    _grids_hbox_crea.pack_start(_grids_button_new, true, true);
-
-    _grids_combo_gridtype.append( N_("Rectangular Grid") );
-    _grids_combo_gridtype.append( N_("Axonometric Grid") );
-
-    _grids_combo_gridtype.set_active_text( N_("Rectangular Grid") );
-
-    _grids_space.set_size_request (SPACE_SIZE_X, SPACE_SIZE_Y);
+    _grids_label_def.get_style_context()->add_class("heading");
+    _grids_hbox_crea.set_spacing(5);
+    _grids_hbox_crea.pack_start(*Gtk::make_managed<Gtk::Label>("Add grid:"), false, true);
+    auto btn_size = Gtk::SizeGroup::create(Gtk::SizeGroupMode::SIZE_GROUP_HORIZONTAL);
+    for (auto [label, type, icon]: (std::tuple<const char*, GridType, const char*>[]) {
+        {C_("Grid", "Rectangular"), GridType::RECTANGULAR, "grid-rectangular"},
+        {C_("Grid", "Axonometric"), GridType::AXONOMETRIC, "grid-axonometric"},
+        {C_("Grid", "Modular"), GridType::MODULAR, "grid-modular"}
+    }) {
+        auto btn = Gtk::make_managed<Gtk::Button>(label, false);
+        btn->set_image_from_icon_name(icon, Gtk::ICON_SIZE_MENU);
+        btn->set_always_show_image();
+        btn_size->add_widget(*btn);
+        _grids_hbox_crea.pack_start(*btn, false, true);
+        GridType grid_type = type;
+        btn->signal_clicked().connect([=](){ onNewGrid(grid_type); });
+    }
 
     _grids_vbox.set_name("NotebookPage");
     _grids_vbox.set_border_width(4);
     _grids_vbox.set_spacing(4);
     _grids_vbox.pack_start(_grids_label_crea, false, false);
     _grids_vbox.pack_start(_grids_hbox_crea, false, false);
-    _grids_vbox.pack_start(_grids_space, false, false);
     _grids_vbox.pack_start(_grids_label_def, false, false);
     _grids_vbox.pack_start(_grids_notebook, false, false);
+    _grids_notebook.set_scrollable();
     _grids_vbox.pack_start(_grids_button_remove, false, false);
 }
 
@@ -1647,8 +1462,7 @@ void DocumentProperties::update_widgets()
     _page->set_color(PageProperties::Color::Border, page_manager.border_color);
     _page->set_check(PageProperties::Check::Shadow, page_manager.shadow_show);
     _page->set_check(PageProperties::Check::PageLabelStyle, page_manager.label_style != "default");
-
-    _page->set_check(PageProperties::Check::AntiAlias, root->style->shape_rendering.computed != SP_CSS_SHAPE_RENDERING_CRISPEDGES);
+    _page->set_check(PageProperties::Check::AntiAlias, nv->antialias_rendering);
     _page->set_check(PageProperties::Check::ClipToPage, nv->clip_to_page);
 
     //-----------------------------------------------------------guide page
@@ -1658,14 +1472,9 @@ void DocumentProperties::update_widgets()
     _rcp_gui.setRgba32 (nv->guidecolor);
     _rcp_hgui.setRgba32 (nv->guidehicolor);
 
-    //-----------------------------------------------------------grids page
-
-    update_gridspage();
-
     //------------------------------------------------Color Management page
 
     populate_linked_profiles_box();
-    populate_available_profiles();
 
     //-----------------------------------------------------------meta pages
     // update the RDF entities; note that this may modify document, maybe doc-undo should be called?
@@ -1679,22 +1488,6 @@ void DocumentProperties::update_widgets()
     _wr.setUpdating (false);
 }
 
-// TODO: copied from fill-and-stroke.cpp factor out into new ui/widget file?
-Gtk::Box&
-DocumentProperties::_createPageTabLabel(const Glib::ustring& label, const char *label_image)
-{
-    Gtk::Box *_tab_label_box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
-    _tab_label_box->set_spacing(4);
-
-    auto img = Gtk::manage(sp_get_icon_image(label_image, Gtk::ICON_SIZE_MENU));
-    _tab_label_box->pack_start(*img);
-
-    Gtk::Label *_tab_label = Gtk::manage(new Gtk::Label(label, true));
-    _tab_label_box->pack_start(*_tab_label);
-    _tab_label_box->show_all();
-
-    return *_tab_label_box;
-}
 
 //--------------------------------------------------------------------
 
@@ -1744,14 +1537,16 @@ void DocumentProperties::WatchConnection::disconnect() {
     }
 }
 
-void DocumentProperties::WatchConnection::notifyChildAdded(XML::Node&, XML::Node&, XML::Node*)
+void DocumentProperties::WatchConnection::notifyChildAdded(XML::Node&, XML::Node &child, XML::Node*)
 {
-    _dialog->update_gridspage();
+    if (auto grid = cast<SPGrid>(_dialog->getDocument()->getObjectByRepr(&child))) {
+        _dialog->add_grid_widget(grid, true);
+    }
 }
 
-void DocumentProperties::WatchConnection::notifyChildRemoved(XML::Node&, XML::Node&, XML::Node*)
+void DocumentProperties::WatchConnection::notifyChildRemoved(XML::Node&, XML::Node &child, XML::Node*)
 {
-    _dialog->update_gridspage();
+    _dialog->remove_grid_widget(child);
 }
 
 void DocumentProperties::WatchConnection::notifyAttributeChanged(XML::Node&, GQuark, Util::ptr_shared, Util::ptr_shared)
@@ -1772,6 +1567,7 @@ void DocumentProperties::documentReplaced()
         }
         populate_linked_profiles_box();
         update_widgets();
+        rebuild_gridspage();
     }
 }
 
@@ -1784,27 +1580,18 @@ void DocumentProperties::update()
 # BUTTON CLICK HANDLERS    (callbacks)
 ########################################################################*/
 
-void DocumentProperties::onNewGrid()
+void DocumentProperties::onNewGrid(GridType grid_type)
 {
-    if (auto desktop = getDesktop()) {
-        Inkscape::XML::Node *repr = desktop->getNamedView()->getRepr();
-        Glib::ustring typestring = _grids_combo_gridtype.get_active_text();
+    auto desktop = getDesktop();
+    auto document = getDocument();
+    if (!desktop || !document) return;
 
-        if (auto document = getDocument()) {
-            Inkscape::XML::Node *new_node = document->getReprDoc()->createElement("inkscape:grid");
+    auto repr = desktop->getNamedView()->getRepr();
+    SPGrid::create_new(document, repr, grid_type);
+    // flip global switch, so snapping to grid works
+    desktop->getNamedView()->newGridCreated();
 
-            if (!strcmp(typestring.c_str(), "Axonometric Grid"))
-                new_node->setAttribute("type", "axonomgrid");
-
-            repr->appendChild(new_node);
-            Inkscape::GC::release(new_node);
-
-            // toggle grid showing to ON:
-            // side effect: any pre-existing grids set to invisible will be set to visible
-            desktop->getNamedView()->setShowGrids(true);
-            DocumentUndo::done(document, _("Create new grid"), INKSCAPE_ICON("document-properties"));
-        }
-    }
+    DocumentUndo::done(document, _("Create new grid"), INKSCAPE_ICON("document-properties"));
 }
 
 
@@ -1814,18 +1601,11 @@ void DocumentProperties::onRemoveGrid()
     if (pagenum == -1) // no pages
       return;
 
-    SPNamedView *nv = getDesktop()->getNamedView();
-    SPGrid *found_grid = nullptr;
-    if( pagenum < (gint)nv->grids.size())
-        found_grid = nv->grids[pagenum];
-
-    if (auto document = getDocument()) {
-        if (found_grid) {
-            // delete the grid that corresponds with the selected tab
-            // when the grid is deleted from SVG, the SPNamedview handler automatically deletes the object, so found_grid becomes an invalid pointer!
-            found_grid->getRepr()->parent()->removeChild(found_grid->getRepr());
-            DocumentUndo::done(document, _("Remove grid"), INKSCAPE_ICON("document-properties"));
-        }
+    if (auto widget = dynamic_cast<Inkscape::UI::Widget::GridWidget *>(_grids_notebook.get_nth_page(pagenum))) {
+        widget->getGrid()->deleteObject();
+        DocumentUndo::done(getDocument(), _("Remove grid"), INKSCAPE_ICON("document-properties"));
+    } else {
+        g_warning("Can't find GridWidget for currently selected grid.");
     }
 }
 
@@ -1847,7 +1627,258 @@ void DocumentProperties::display_unit_change(const Inkscape::Util::Unit* doc_uni
     action->activate(doc_unit->abbr);
 }
 
-} // namespace Dialog
+}; // namespace Dialog
+
+namespace Widget {
+
+GridWidget::GridWidget(SPGrid *grid)
+    : Gtk::Box(Gtk::ORIENTATION_VERTICAL)
+    , grid(grid)
+    , repr(grid->getRepr())
+{
+    Inkscape::XML::Node *repr = grid->getRepr();
+    auto doc = grid->document;
+
+    // Tab label is constructed here and passed back to parent widget for display to
+    // reduce the number of watchers that have to keep tabs on the properties
+    _tab = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
+    _tab_img = Gtk::manage(new Gtk::Image());
+    _tab_lbl = Gtk::manage(new Gtk::Label("-", true));
+    _tab->set_spacing(4);
+    _tab->pack_start(*_tab_img);
+    _tab->pack_start(*_tab_lbl);
+    _tab->show_all();
+
+    _name_label = Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_CENTER);
+    _name_label->set_margin_bottom(4);
+    _name_label->get_style_context()->add_class("heading");
+    pack_start(*_name_label, false, false);
+
+    _wr.setUpdating(true);
+    _grid_rcb_enabled = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
+            _("_Enabled"),
+            _("Makes the grid available for working with on the canvas."),
+            "enabled", _wr, false, repr, doc);
+
+    _grid_rcb_snap_visible_only = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
+            _("Snap to visible _grid lines only"),
+            _("When zoomed out, not all grid lines will be displayed. Only the visible ones will be snapped to"),
+            "snapvisiblegridlinesonly", _wr, false, repr, doc);
+
+    _grid_rcb_visible = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
+            _("_Visible"),
+            _("Determines whether the grid is displayed or not. Objects are still snapped to invisible grids."),
+            "visible", _wr, false, repr, doc);
+
+    _grid_as_alignment = Gtk::make_managed<Inkscape::UI::Widget::AlignmentSelector>();
+    _grid_as_alignment->on_alignmentClicked().connect([this, grid](int align) {
+                Geom::Point dimensions = grid->document->getDimensions();
+                dimensions[Geom::X] *= align % 3 * 0.5;
+                dimensions[Geom::Y] *= align / 3 * 0.5;
+                dimensions *= grid->document->doc2dt();
+                grid->setOrigin(dimensions);
+    });
+
+    auto left = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
+    left->pack_start(*_grid_rcb_enabled, false, false);
+    left->pack_start(*_grid_rcb_visible, false, false);
+    left->pack_start(*_grid_rcb_snap_visible_only, false, false);
+    if (auto label = dynamic_cast<Gtk::Label*>(_grid_rcb_snap_visible_only->get_child())) {
+        label->set_line_wrap();
+    }
+
+    _grid_rcb_dotted = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
+            _("_Show dots instead of lines"), _("If set, displays dots at gridpoints instead of gridlines"),
+            "dotted", _wr, false, repr, doc );
+    left->pack_start(*_grid_rcb_dotted, false, false);
+
+    left->pack_start(*Gtk::make_managed<Gtk::Label>(_("Align to page:")), false, false);
+    left->pack_start(*_grid_as_alignment, false, false);
+
+    _rumg = Gtk::make_managed<RegisteredUnitMenu>(
+                _("Grid _units:"), "units", _wr, repr, doc);
+    _rsu_ox = Gtk::make_managed<RegisteredScalarUnit>(
+                _("_Origin X:"), _("X coordinate of grid origin"), "originx",
+                *_rumg, _wr, repr, doc, RSU_x);
+    _rsu_oy = Gtk::make_managed<RegisteredScalarUnit>(
+                _("O_rigin Y:"), _("Y coordinate of grid origin"), "originy",
+                *_rumg, _wr, repr, doc, RSU_y);
+    _rsu_sx = Gtk::make_managed<RegisteredScalarUnit>(
+                "-", _("Distance between horizontal grid lines"), "spacingx",
+                *_rumg, _wr, repr, doc, RSU_x);
+    _rsu_sy = Gtk::make_managed<RegisteredScalarUnit>(
+                "-", _("Distance between vertical grid lines"), "spacingy",
+                *_rumg, _wr, repr, doc, RSU_y);
+
+    _rsu_gx = Gtk::make_managed<RegisteredScalarUnit>(
+                _("Gap _X:"), _("Horizontal distance between blocks"), "gapx",
+                *_rumg, _wr, repr, doc, RSU_x);
+    _rsu_gy = Gtk::make_managed<RegisteredScalarUnit>(
+                _("Gap _Y:"), _("Vertical distance between blocks"), "gapy",
+                *_rumg, _wr, repr, doc, RSU_y);
+    _rsu_mx = Gtk::make_managed<RegisteredScalarUnit>(
+                _("_Margin X:"), _("Horizontal block margin"), "marginx",
+                *_rumg, _wr, repr, doc, RSU_x);
+    _rsu_my = Gtk::make_managed<RegisteredScalarUnit>(
+                _("M_argin Y:"), _("Vertical block margin"), "marginy",
+                *_rumg, _wr, repr, doc, RSU_y);
+
+    _rsu_ax = Gtk::make_managed<RegisteredScalar>(
+                _("Angle X:"), _("Angle of x-axis"), "gridanglex", _wr, repr, doc);
+    _rsu_az = Gtk::make_managed<RegisteredScalar>(
+                _("Angle Z:"), _("Angle of z-axis"), "gridanglez", _wr, repr, doc);
+    _rcp_gcol = Gtk::make_managed<RegisteredColorPicker>(
+                _("Minor grid line _color:"), _("Minor grid line color"), _("Color of the minor grid lines"),
+                "color", "opacity", _wr, repr, doc);
+    _rcp_gmcol = Gtk::make_managed<RegisteredColorPicker>(
+                _("Ma_jor grid line color:"), _("Major grid line color"),
+                _("Color of the major (highlighted) grid lines"),
+                "empcolor", "empopacity", _wr, repr, doc);
+    _rsi = Gtk::make_managed<RegisteredSuffixedInteger>(
+                _("_Major grid line every:"), "", _("lines"), "empspacing", _wr, repr, doc);
+
+    _rumg->set_hexpand();
+    _rsu_ax->set_hexpand();
+    _rsu_az->set_hexpand();
+    _rcp_gcol->set_hexpand();
+    _rcp_gmcol->set_hexpand();
+    _rsi->set_hexpand();
+    _rsi->setWidthChars(5);
+
+    _rsu_ox->setProgrammatically = false;
+    _rsu_oy->setProgrammatically = false;
+
+    auto column = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
+    column->pack_start(*_rumg, true, false);
+
+    for (auto rs : {_rsu_ox, _rsu_oy, _rsu_sx, _rsu_sy, _rsu_gx, _rsu_gy, _rsu_mx, _rsu_my}) {
+        rs->setDigits(5);
+        rs->setIncrements(0.1, 1.0);
+        rs->set_hexpand();
+        rs->setWidthChars(12);
+        column->pack_start(*rs, true, false);
+    }
+
+    column->pack_start(*_rsu_ax, true, false);
+    column->pack_start(*_rsu_az, true, false);
+    column->pack_start(*_rcp_gcol, true, false);
+    column->pack_start(*_rcp_gmcol, true, false);
+    column->pack_start(*_rsi, true, false);    
+
+    _modified_signal = grid->connectModified([this, grid](SPObject *obj, guint flags) {
+        update();
+    });
+    update();
+
+    column->set_hexpand(false);
+
+    auto inner = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
+    inner->pack_start(*left, true, true);
+    inner->pack_start(*column, false, false);
+    inner->show_all();
+    pack_start(*inner, false, false);
+    set_border_width(4);
+
+    std::list<Gtk::Widget*> slaves;
+    for (auto &item : left->get_children()) {
+        if (item != _grid_rcb_enabled) {
+            slaves.push_back(item);
+        }
+    }
+    slaves.push_back(column);
+    _grid_rcb_enabled->setSlaveWidgets(slaves);
+    _wr.setUpdating(false);
+}
+
+GridWidget::~GridWidget()
+{
+    _grid_rcb_enabled = nullptr;
+    _grid_rcb_snap_visible_only = nullptr;
+    _grid_rcb_visible = nullptr;
+    _grid_rcb_dotted = nullptr;
+    _grid_as_alignment = nullptr;
+}
+
+/**
+ * Keep the grid up to date with it's values.
+ */
+void GridWidget::update()
+{
+    _wr.setUpdating (true);
+    auto scale = grid->document->getDocumentScale();
+
+    const auto modular = grid->getType() == GridType::MODULAR;
+    const auto axonometric = grid->getType() == GridType::AXONOMETRIC;
+    const auto rectangular = grid->getType() == GridType::RECTANGULAR;
+
+    _rumg->setUnit(grid->getUnit()->abbr);
+
+    // Doc to px so unit is conserved in RegisteredScalerUnit
+    auto origin = grid->getOrigin() * scale;
+    _rsu_ox->setValueKeepUnit(origin[Geom::X], "px");
+    _rsu_oy->setValueKeepUnit(origin[Geom::Y], "px");
+
+    auto spacing = grid->getSpacing() * scale;
+    _rsu_sx->setValueKeepUnit(spacing[Geom::X], "px");
+    _rsu_sy->setValueKeepUnit(spacing[Geom::Y], "px");
+    const_cast<Gtk::Label*>(_rsu_sx->getLabel())->set_markup_with_mnemonic(modular ? _("Block _width:") : _("Spacing _X:"));
+    const_cast<Gtk::Label*>(_rsu_sy->getLabel())->set_markup_with_mnemonic(modular ? _("Block _height:") : _("Spacing _Y:"));
+
+    auto show = [](Gtk::Widget* w, bool do_show){
+        w->set_no_show_all(false);
+        if (do_show) { w->show_all(); } else { w->hide(); }
+        w->set_no_show_all();
+    };
+
+    show(_rsu_ax, axonometric);
+    show(_rsu_az, axonometric);
+    if (axonometric) {
+        _rsu_ax->setValue(grid->getAngleX());
+        _rsu_az->setValue(grid->getAngleZ());
+    }
+
+    show(_rsu_gx, modular);
+    show(_rsu_gy, modular);
+    show(_rsu_mx, modular);
+    show(_rsu_my, modular);
+    if (modular) {
+        auto gap = grid->get_gap() * scale;
+        auto margin = grid->get_margin() * scale;
+        _rsu_gx->setValueKeepUnit(gap.x(), "px");
+        _rsu_gy->setValueKeepUnit(gap.y(), "px");
+        _rsu_mx->setValueKeepUnit(margin.x(), "px");
+        _rsu_my->setValueKeepUnit(margin.y(), "px");
+    }
+
+    _rcp_gcol->setRgba32 (grid->getMinorColor());
+    _rcp_gmcol->setRgba32 (grid->getMajorColor());
+
+    show(_rsi, !modular);
+    _rsi->setValue(grid->getMajorLineInterval());
+
+    _grid_rcb_enabled->setActive(grid->isEnabled());
+    _grid_rcb_visible->setActive(grid->isVisible());
+
+    if (_grid_rcb_dotted)
+        _grid_rcb_dotted->setActive(grid->isDotted());
+
+    show(_grid_rcb_snap_visible_only, !modular);
+    _grid_rcb_snap_visible_only->setActive(grid->getSnapToVisibleOnly());
+    // which condition to use to call setActive?
+    // _grid_rcb_snap_visible_only->setActive(grid->snapper()->getSnapVisibleOnly());
+    _grid_rcb_enabled->setActive(grid->snapper()->getEnabled());
+
+    show(_grid_rcb_dotted, rectangular);
+    show(_rsu_sx, !axonometric);
+
+    _name_label->set_markup(Glib::ustring("<b>") + grid->displayName() + "</b>");
+    _tab_lbl->set_label(grid->getId() ? grid->getId() : "-");
+    _tab_img->set_from_icon_name(grid->typeName(), Gtk::ICON_SIZE_MENU);
+
+    _wr.setUpdating (false);
+}
+
+} // namespace Widget
 } // namespace UI
 } // namespace Inkscape
 

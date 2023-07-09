@@ -51,6 +51,7 @@
 #include "ui/tool/multi-path-manipulator.h"
 #include "ui/tool/path-manipulator.h"
 #include "ui/tools/node-tool.h"
+#include "ui/widget/events/canvas-event.h"
 
 using Inkscape::Modifiers::Modifier;
 
@@ -356,14 +357,15 @@ void gather_items(NodeTool *nt, SPItem *base, SPObject *obj, Inkscape::UI::Shape
         for (auto& c: obj->children) {
             gather_items(nt, base, &c, role, s);
         }
-    } else if (is<SPItem>(obj)) {
-        SPObject *object = obj;
-        auto item = cast<SPItem>(obj);
+    } else if (auto item = cast<SPItem>(obj)) {
         ShapeRecord r;
-        r.object = object;
-        // TODO add support for objectBoundingBox
-        r.edit_transform = base ? base->i2doc_affine() : Geom::identity();
+        r.object = obj;
         r.role = role;
+
+        // TODO add support for objectBoundingBox
+        if (role != SHAPE_ROLE_NORMAL && base) {
+            r.edit_transform = base->i2doc_affine();
+        }
 
         if (s.insert(r).second) {
             // this item was encountered the first time
@@ -423,7 +425,9 @@ void NodeTool::selection_changed(Inkscape::Selection *sel) {
     // _desktop->updateNow();
 }
 
-bool NodeTool::root_handler(GdkEvent* event) {
+bool NodeTool::root_handler(CanvasEvent const &canvas_event)
+{
+    auto event = canvas_event.original();
     /* things to handle here:
      * 1. selection of items
      * 2. passing events to manipulators
@@ -491,12 +495,7 @@ bool NodeTool::root_handler(GdkEvent* event) {
         // create pathflash outline
 
         if (prefs->getBool("/tools/nodes/pathflash_enabled")) {
-            // We want to reset flashed item to can highligh again previous one
-            if (!over_item && this->flashed_item) {
-                this->flashed_item = nullptr;
-                break;
-            }
-            if (!over_item || over_item == this->flashed_item) {
+            if (over_item == this->flashed_item) {
                 break;
             }
 
@@ -602,13 +601,16 @@ bool NodeTool::root_handler(GdkEvent* event) {
         break;
 
     case GDK_BUTTON_RELEASE:
-        if (rband->is_started() && rband->is_moved()) {
-            select_area(rband->getPath(), &event->button);
-        } else {
-            select_point(&event->button);
+        if (event->button.button == 1) {
+            if (rband->is_started() && rband->is_moved()) {
+                select_area(rband->getPath(), &event->button);
+            } else {
+                select_point(&event->button);
+            }
+            rband->stop();
+            return true;
         }
-        rband->stop();
-        return true;
+        break;
 
     case GDK_2BUTTON_PRESS:
         if ( event->button.button == 1 ) {
@@ -636,6 +638,7 @@ bool NodeTool::root_handler(GdkEvent* event) {
                     // which has again forced a restore of the _mmap variable of the MultiPathManipulator (this->_multipath)
                     // Now we can insert the new nodes as if nothing has happened!
                     this->_multipath->insertNode(_desktop->d2w(sp.getPoint()));
+                    return true;
                 }
             }
         }
@@ -646,23 +649,30 @@ bool NodeTool::root_handler(GdkEvent* event) {
     }
     // we really dont want to stop any node operation we want to success all even the time consume it
 
-    return ToolBase::root_handler(event);
+    return ToolBase::root_handler(canvas_event);
 }
 
-bool NodeTool::item_handler(SPItem *item, GdkEvent *event)
+bool NodeTool::item_handler(SPItem *item, CanvasEvent const &canvas_event)
 {
-    bool ret = ToolBase::item_handler(item, event);
+    auto event = canvas_event.original();
+    bool ret = ToolBase::item_handler(item, canvas_event);
 
     // Node shape editors are handled differently than shape tools
     if (!ret && event->type == GDK_BUTTON_PRESS && event->button.button == 1) {
         for (auto &se : _shape_editors) {
             // This allows users to select an arbitary position in a pattern to edit on canvas.
-            if (auto knotholder = se.second->knotholder; knotholder->getItem() == item) {
-                auto point = _desktop->w2d(Geom::Point(event->button.x, event->button.y));
-                ret = knotholder->set_item_clickpos(point * _desktop->dt2doc());
+            if (auto knotholder = se.second->knotholder) {
+                auto point = Geom::Point(event->button.x, event->button.y);
+
+                // This allows us to dive into groups and find what the real item is
+                if (_desktop->getItemAtPoint(point, true) != knotholder->getItem())
+                    continue;
+
+                ret = knotholder->set_item_clickpos(_desktop->w2d(point) * _desktop->dt2doc());
             }
         }
     }
+
     return ret;
 }
 

@@ -159,13 +159,13 @@ add_cli_test(export-type-dot-separated PARAMETERS --export-type=svg,png
 # --export-type=TYPE[,TYPE]*
 
 ##  test whether we can export all default types in principle (and in one command)
-add_cli_test(export-type PARAMETERS --export-type=svg,png,ps,eps,pdf,emf,wmf,xaml
+add_cli_test(export-type PARAMETERS --export-type=svg,png,ps,eps,pdf,emf,wmf
                          INPUT_FILENAME empty.svg OUTPUT_FILENAME empty
-                         EXPECTED_FILES empty.svg empty.png empty.ps empty.eps empty.pdf empty.emf empty.wmf empty.xaml)
+                         EXPECTED_FILES empty.svg empty.png empty.ps empty.eps empty.pdf empty.emf empty.wmf)
 ##  test whether this also works if the export types are not lowercase
-add_cli_test(export-type-caseinsensitive PARAMETERS --export-type=sVg,Png,PS,eps,Pdf,emf,wmf,xaml
+add_cli_test(export-type-caseinsensitive PARAMETERS --export-type=sVg,Png,PS,eps,Pdf,emf,wmf
                          INPUT_FILENAME empty.svg OUTPUT_FILENAME empty
-                         EXPECTED_FILES empty.svg empty.png empty.ps empty.eps empty.pdf empty.emf empty.wmf empty.xaml)
+                         EXPECTED_FILES empty.svg empty.png empty.ps empty.eps empty.pdf empty.emf empty.wmf)
 
 ## test whether we produce sane output for the default types
 add_cli_test(export-type_svg  PARAMETERS --export-type=svg INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.svg REFERENCE_FILENAME shapes.svg)
@@ -193,8 +193,8 @@ add_cli_test(export-area-page_wmf PARAMETERS --export-area-page --export-type=wm
 # TODO: PDF/PS/EPS always behave as if --export-id-only was given, see https://gitlab.com/inkscape/inkscape/-/issues/1173
 add_cli_test(export-area-page_export-id_png PARAMETERS --export-area-page --export-id=MyStar --export-id-only INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-page_export-id.png REFERENCE_FILENAME export-area-page_export-id.png)
 add_cli_test(export-area-page_export-id_svg PARAMETERS --export-area-page --export-id=MyStar --export-id-only INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-page_export-id.svg REFERENCE_FILENAME export-area-page_export-id.svg)
-add_cli_test(export-area-page_export-id_pdf PARAMETERS --export-area-page --export-id=MyStar                  INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-page_export-id.pdf REFERENCE_FILENAME export-area-page_export-id.pdf)
-add_cli_test(export-area-page_export-id_ps  PARAMETERS --export-area-page --export-id=MyStar                  INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-page_export-id.ps  REFERENCE_FILENAME export-area-page_export-id.ps)
+add_cli_test(export-area-page_export-id_pdf PARAMETERS --export-area-page --export-id=MyStar --export-id-only INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-page_export-id.pdf REFERENCE_FILENAME export-area-page_export-id.pdf)
+add_cli_test(export-area-page_export-id_ps  PARAMETERS --export-area-page --export-id=MyStar --export-id-only INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-page_export-id.ps  REFERENCE_FILENAME export-area-page_export-id.ps)
 # EPS: Currently not supported. Feature request: https://gitlab.com/inkscape/inkscape/-/issues/1074
 #add_cli_test(export-area-page_export-id_eps PARAMETERS --export-area-page --export-id=MyStar INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-page_export-id.eps REFERENCE_FILENAME export-area-page_export-id.eps)
 # EMF, WMF: Nont supported.
@@ -208,6 +208,12 @@ add_cli_test(export-area-drawing_eps PARAMETERS --export-area-drawing --export-t
 # EMF, WMF: Currently not supported. Feature request: https://gitlab.com/inkscape/inkscape/-/issues/1056
 # add_cli_test(export-area-drawing_emf PARAMETERS --export-area-drawing --export-type=emf INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-drawing.emf REFERENCE_FILENAME export-area-drawing_expected.emf)
 # add_cli_test(export-area-drawing_wmf PARAMETERS --export-area-drawing --export-type=wmf INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-drawing.wmf REFERENCE_FILENAME export-area-drawing_expected.wmf)
+
+# --export-area-drawing + --export-area-page should be overriden by --export-area-page
+add_cli_test(export-area-drawing-page_png PARAMETERS --export-area-drawing --export-area-page --export-type=png INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-drawing-page.png REFERENCE_FILENAME export-area-page_expected.png)
+add_cli_test(export-area-drawing-page_svg PARAMETERS --export-area-drawing --export-area-page --export-type=svg INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-drawing-page.svg REFERENCE_FILENAME export-area-page_expected.svg)
+add_cli_test(export-area-drawing-page_pdf PARAMETERS --export-area-drawing --export-area-page --export-type=pdf INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-drawing-page.pdf REFERENCE_FILENAME export-area-page_expected.pdf)
+add_cli_test(export-area-drawing-page_ps  PARAMETERS --export-area-drawing --export-area-page --export-type=ps  INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area-drawing-page.ps  REFERENCE_FILENAME export-area-page_expected.ps)
 
 # --export-area=x0:y0:x1:y1
 add_cli_test(export-area_png PARAMETERS --export-area=150:150:350:300 --export-type=png INPUT_FILENAME areas.svg OUTPUT_FILENAME export-area.png REFERENCE_FILENAME export-area_expected.png)
@@ -338,6 +344,11 @@ add_cli_test(export-id_svg PARAMETERS --export-id=red --export-type=svg INPUT_FI
 # add_cli_test(export-id_emf PARAMETERS --export-id=red --export-type=emf INPUT_FILENAME theta.svg OUTPUT_FILENAME export-id.emf REFERENCE_FILENAME export-id_expected.emf )
 # add_cli_test(export-id_wmf PARAMETERS --export-id=red --export-type=wmf INPUT_FILENAME theta.svg OUTPUT_FILENAME export-id.wmf REFERENCE_FILENAME export-id_expected.wmf )
 
+# --export-id with non-existing ID should skip and output no file
+add_cli_test(non-existing-export-id_png PARAMETERS --export-id=not-exist --export-type=png 
+             INPUT_FILENAME theta.svg OUTPUT_FILENAME export-id-not-exist.png 
+             TESTSCRIPT test_no_output_file.sh export-id-not-exist.png)
+
 ## --export-id + --export-area-page = --export-area-page
 ## --export-id + --export-area-drawing = --export-area-drawing
 ## --export-id + --export-area-snap → export-area-snap_export-id
@@ -433,6 +444,19 @@ add_cli_test(export-text-to-path_eps PARAMETERS --export-text-to-path --export-t
                                      INPUT_FILENAME text.svg OUTPUT_FILENAME export-text-to-path.eps
                                      TEST_SCRIPT match_regex_fail.sh "export-text-to-path.eps" "^%%BeginResource: font")
 
+# --export-text-to-path should convert texts in nested groups to paths
+add_cli_test(export-text-to-path-in-group_svg PARAMETERS --export-text-to-path --export-type=svg
+                                              INPUT_FILENAME text_in_group.svg OUTPUT_FILENAME export-text-to-path-in-group.svg
+                                              TEST_SCRIPT match_regex_fail.sh "export-text-to-path-in-group.svg" "<text")
+
+# --export-text-to-path should preserve shapes inside group https://gitlab.com/inkscape/inkscape/-/issues/2649
+add_cli_test(export-text-to-path-in-group-rect_svg PARAMETERS --export-text-to-path --export-type=svg
+                                                   INPUT_FILENAME shapes.svg OUTPUT_FILENAME export-text-to-path-in-group-rect.svg
+                                                   TEST_SCRIPT match_regex.sh "export-text-to-path-in-group-rect.svg" "<rect")
+add_cli_test(export-text-to-path-in-group-ellipse_svg PARAMETERS --export-text-to-path --export-type=svg
+                                                      INPUT_FILENAME shapes.svg OUTPUT_FILENAME export-text-to-path-in-group-ellipse.svg
+                                                      TEST_SCRIPT match_regex.sh "export-text-to-path-in-group-ellipse.svg" "<ellipse")
+
 # Regression test for https://gitlab.com/inkscape/inkscape/-/issues/1364
 add_cli_test(regression-1364         PARAMETERS --select=large,small --actions=path-intersection
                                      INPUT_FILENAME regression-1364.svg
@@ -495,6 +519,21 @@ add_cli_test(export-marker-on-clone PARAMETERS --export-type=pdf
                                     RASTER_DPI 100
                                     FUZZYREF_FILENAME export-marker-on-clone_expected.png
                                     FUZZ_PERCENTAGE 1)
+add_cli_test(export-text-paintorder PARAMETERS --export-type=pdf
+                                    INPUT_FILENAME  export-text-paintorder.svg
+                                    OUTPUT_FILENAME export-text-paintorder.pdf
+                                    RASTER_DPI 200
+                                    FUZZYREF_FILENAME export-text-paintorder_expected.png
+                                    FUZZ_PERCENTAGE 2)
+# This tests the paint order in the text-to-path conversion
+add_cli_test(convert-text-paintorder PARAMETERS --export-type=pdf --export-text-to-path
+                                     INPUT_FILENAME  export-text-paintorder.svg
+                                     OUTPUT_FILENAME export-text-paintorder.pdf
+                                     RASTER_DPI 200
+                                     FUZZYREF_FILENAME export-text-paintorder_expected.png
+                                     FUZZ_PERCENTAGE 2)
+
+
 
 # EMF, WMF: No support for exporting filters. Feature request: https://gitlab.com/inkscape/inbox/-/issues/2275
 # add_cli_test(export-with-filters_emf  PARAMETERS --export-type=emf INPUT_FILENAME offset.svg OUTPUT_FILENAME export-with-filters.emf REFERENCE_FILENAME export-with-filters_expected.emf)
@@ -615,6 +654,20 @@ add_cli_test(actions-action-list           PARAMETERS --actions=action-list PASS
 # actions-file=FILENAME
 
 # convert-dpi-method
+# NOTE: currently convert-dpi-method must be set before file-open, otherwise it will not take effect
+add_cli_test(action-convert-dpi-method-none
+             PARAMETERS --export-area-page --actions=convert-dpi-method:none$<SEMICOLON>file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/shapes_pre_0.92.svg$<SEMICOLON>export-filename:action-convert-dpi-method-none.png$<SEMICOLON>export-do
+             OUTPUT_FILENAME action-convert-dpi-method-none.png
+             REFERENCE_FILENAME shapes_expected.png)
+add_cli_test(action-convert-dpi-method-scale-viewbox
+             PARAMETERS --export-area-page --actions=convert-dpi-method:scale-viewbox$<SEMICOLON>file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/shapes_pre_0.92.svg$<SEMICOLON>export-filename:action-convert-dpi-method-scale-viewbox.png$<SEMICOLON>export-do
+             OUTPUT_FILENAME action-convert-dpi-method-scale-viewbox.png
+             REFERENCE_FILENAME shapes_pre_0.92_scaled_expected.png)
+add_cli_test(action-convert-dpi-method-scale-document
+             PARAMETERS --export-area-page --actions=convert-dpi-method:scale-document$<SEMICOLON>file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/shapes_pre_0.92.svg$<SEMICOLON>export-filename:action-convert-dpi-method-scale-document.png$<SEMICOLON>export-do
+             OUTPUT_FILENAME action-convert-dpi-method-scale-document.png
+             REFERENCE_FILENAME shapes_pre_0.92_scaled_expected.png)
+
 # debug-info
 add_cli_test(actions-debug-info            PARAMETERS --actions=debug-info PASS_FOR_OUTPUT "OS version:")
 
@@ -829,6 +882,27 @@ add_cli_test(action_test_multiline_anchoring
                         TEST_SCRIPT match_regex_fail.sh multiline-anchoring_out.svg "(x=\"[3-9][0-9]{2}\")|(x=\"[12][0-9]{3}\")|(y=\"[0-9]{2}\")|(y=\"1[0-9]{2}\")")
 
 
+# The export area type should be the last set value
+add_cli_test(actions-export-area-drawing-then-page
+             INPUT_FILENAME areas.svg
+             PARAMETERS --actions=export-area-drawing:true$<SEMICOLON>export-area-page:true
+             OUTPUT_FILENAME actions-export-area-drawing-then-page.png
+             REFERENCE_FILENAME export-area-page_expected.png)
+add_cli_test(actions-export-area-page-then-drawing
+             INPUT_FILENAME areas.svg
+             PARAMETERS --actions=export-area-page:true$<SEMICOLON>export-area-drawing:true
+             OUTPUT_FILENAME actions-export-area-page-then-drawing.png
+             REFERENCE_FILENAME export-area-drawing_expected.png)
+
+# Sequential export-id-only action should succeed
+# https://gitlab.com/inkscape/inkscape/-/issues/1957
+add_cli_test(actions-sequential-export-id-only_svg 
+             INPUT_FILENAME theta.svg
+             PARAMETERS --actions=export-id-only$<SEMICOLON>export-filename:actions-sequential-export-id-only.svg$<SEMICOLON>export-id:red$<SEMICOLON>export-do$<SEMICOLON>export-filename:actions-sequential-export-id-only.svg$<SEMICOLON>export-id:blue$<SEMICOLON>export-do
+             OUTPUT_FILENAME actions-sequential-export-id-only.svg
+             REFERENCE_FILENAME export-id_export-id-only_expected.svg)
+
+
 ###########################
 ### pdf input support   ###
 ###########################
@@ -849,6 +923,8 @@ add_pdfinput_test(font-style 1)
 add_pdfinput_test(gradients 1)
 add_pdfinput_test(latex 1)
 add_pdfinput_test(transparency-groups 1)
+add_pdfinput_test(rotated-gradients 1)
+add_pdfinput_test(labels-utf16 1)
 add_pdfinput_test(multi-page-sample all)
 
 ###########################

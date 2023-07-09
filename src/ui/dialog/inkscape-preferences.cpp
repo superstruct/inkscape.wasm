@@ -20,6 +20,7 @@
 #include <gtkmm/fontbutton.h>
 #include <gtkmm/fontchooserdialog.h>
 #include <gtkmm/widget.h>
+#include "ui/widget/preferences-widget.h"
 #ifdef HAVE_CONFIG_H
 # include "config.h"  // only include where actually required!
 #endif
@@ -46,7 +47,6 @@
 #include <gtkmm.h>
 
 #include "auto-save.h"
-#include "cms-system.h"
 #include "document.h"
 #include "enums.h"
 #include "inkscape-window.h"
@@ -58,6 +58,8 @@
 #include "selection-chemistry.h"
 #include "selection.h"
 #include "style.h"
+
+#include "color/cms-system.h"
 
 #include "display/control/canvas-item-grid.h"
 #include "display/nr-filter-gaussian.h"
@@ -71,6 +73,7 @@
 #include "svg/svg-color.h"
 
 #include "ui/desktop/menubar.h"
+#include "ui/dialog-run.h"
 #include "ui/interface.h"
 #include "ui/shortcuts.h"
 #include "ui/modifiers.h"
@@ -81,6 +84,7 @@
 #include "ui/builder-utils.h"
 
 #include "util/trim.h"
+#include "util/recently-used-fonts.h"
 
 #include "widgets/desktop-widget.h"
 #include "widgets/toolbox.h"
@@ -180,6 +184,32 @@ static int get_num_matches(Glib::ustring const &key, Gtk::Widget *widget)
         }
     }
     return matches;
+}
+
+// Shortcuts model =============
+
+class ModelColumns: public Gtk::TreeModel::ColumnRecord {
+public:
+    ModelColumns() {
+        add(name);
+        add(id);
+        add(shortcut);
+        add(description);
+        add(shortcutkey);
+        add(user_set);
+    }
+    ~ModelColumns() override = default;
+
+    Gtk::TreeModelColumn<Glib::ustring> name;
+    Gtk::TreeModelColumn<Glib::ustring> id;
+    Gtk::TreeModelColumn<Glib::ustring> shortcut;
+    Gtk::TreeModelColumn<Glib::ustring> description;
+    Gtk::TreeModelColumn<Gtk::AccelKey> shortcutkey;
+    Gtk::TreeModelColumn<unsigned int> user_set;
+};
+ModelColumns _kb_columns;
+static ModelColumns& onKBGetCols() {
+    return _kb_columns;
 }
 
 /**
@@ -731,6 +761,20 @@ void InkscapePreferences::AddGradientCheckbox(DialogPage &p, Glib::ustring const
     p.add_line( false, "", *cb, "", _("Whether selected objects display gradient editing controls"));
 }
 
+void InkscapePreferences::AddLayerChangeCheckbox(DialogPage &p, Glib::ustring const &prefs_path, bool def_value)
+{
+    PrefCheckButton* cb = Gtk::manage( new PrefCheckButton);
+    cb->init ( _("Change layer on selection"), prefs_path + "/changelayer", def_value);
+    p.add_line( false, "", *cb, "", _("Whether changing the selected objects changes the selected layer"));
+}
+
+void InkscapePreferences::AddPageChangeCheckbox(DialogPage &p, Glib::ustring const &prefs_path, bool def_value)
+{
+    PrefCheckButton* cb = Gtk::manage( new PrefCheckButton);
+    cb->init ( _("Change page on selection"), prefs_path + "/changepage", def_value);
+    p.add_line( false, "", *cb, "", _("Whether changing the selected objects changes the selected page"));
+}
+
 void InkscapePreferences::AddConvertGuidesCheckbox(DialogPage &p, Glib::ustring const &prefs_path, bool def_value) {
     PrefCheckButton* cb = Gtk::manage( new PrefCheckButton);
     cb->init ( _("Conversion to guides uses edges instead of bounding box"), prefs_path + "/convertguides", def_value);
@@ -910,6 +954,8 @@ void InkscapePreferences::initPageTools()
 
     AddSelcueCheckbox(_page_selector, "/tools/select", false);
     AddGradientCheckbox(_page_selector, "/tools/select", false);
+    AddLayerChangeCheckbox(_page_selector, "/tools/select", true);
+    AddPageChangeCheckbox(_page_selector, "/tools/select", true);
 
     _page_selector.add_group_header( _("When transforming, show"));
     _t_sel_trans_obj.init ( _("Objects"), "/tools/select/show", "content", true, nullptr);
@@ -932,6 +978,8 @@ void InkscapePreferences::initPageTools()
     //Node
     AddSelcueCheckbox(_page_node, "/tools/nodes", true);
     AddGradientCheckbox(_page_node, "/tools/nodes", true);
+    AddLayerChangeCheckbox(_page_node, "/tools/nodes", false);
+
     _page_node.add_group_header( _("Path outline"));
     _t_node_pathoutline_color.init(_("Path outline color"), "/tools/nodes/highlight_color", 0xff0000ff);
     _page_node.add_line( false, "", _t_node_pathoutline_color, "", _("Selects the color used for showing the path outline"), false);
@@ -1026,6 +1074,13 @@ void InkscapePreferences::initPageTools()
         cb = Gtk::manage(new PrefCheckButton);
         cb->init ( _("Use SVG2 auto-flowed text"),  "/tools/text/use_svg2", true);
         _page_text.add_line( false, "", *cb, "", _("Use SVG2 auto-flowed text instead of SVG1.2 auto-flowed text. (Recommended)"));
+
+        _recently_used_fonts_size.init("/tools/text/recently_used_fonts_size", 0, 100, 1, 10, 10, true, false);
+        _page_text.add_line( false, _("Fonts in 'Recently used' collection:"), _recently_used_fonts_size, "",
+                           _("Maximum number of fonts in the 'Recently used' font collection"), false);
+        _recently_used_fonts_size.changed_signal.connect([](double new_size) {
+            Inkscape::RecentlyUsedFonts* recently_used_fonts = Inkscape::RecentlyUsedFonts::get();
+            recently_used_fonts->change_max_list_size(new_size); });
     }
 
     //_page_text.add_group_header( _("Text units"));
@@ -1296,6 +1351,7 @@ void InkscapePreferences::toggleSymbolic()
         _symbolic_highlight_colors.set_sensitive(false);
     }
     INKSCAPE.themecontext->getChangeThemeSignal().emit();
+    INKSCAPE.themecontext->add_gtk_css(true);
 }
 
 bool InkscapePreferences::contrastChange(GdkEventButton *button_event)
@@ -1340,20 +1396,11 @@ void InkscapePreferences::themeChange(bool contrastslider)
         } else {
             _dark_theme.get_parent()->hide();
         }
-
         auto settings = Gtk::Settings::get_default();
         settings->property_gtk_theme_name() = current_theme;
         bool dark = INKSCAPE.themecontext->isCurrentThemeDark(dynamic_cast<Gtk::Container *>(window));
         bool toggled = prefs->getBool("/theme/darkTheme", false) != dark;
-        if (dark) {
-            prefs->setBool("/theme/darkTheme", true);
-            window->get_style_context()->add_class("dark");
-            window->get_style_context()->remove_class("bright");
-        } else {
-            prefs->setBool("/theme/darkTheme", false);
-            window->get_style_context()->add_class("bright");
-            window->get_style_context()->remove_class("dark");
-        }
+        prefs->setBool("/theme/darkTheme", dark);
         INKSCAPE.themecontext->getChangeThemeSignal().emit();
         INKSCAPE.themecontext->add_gtk_css(true, contrastslider);
         resetIconsColors(toggled);
@@ -1367,15 +1414,7 @@ void InkscapePreferences::preferDarkThemeChange()
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
         bool dark = INKSCAPE.themecontext->isCurrentThemeDark(dynamic_cast<Gtk::Container *>(window));
         bool toggled = prefs->getBool("/theme/darkTheme", false) != dark;
-        if (dark) {
-            prefs->setBool("/theme/darkTheme", true);
-            window->get_style_context()->add_class("dark");
-            window->get_style_context()->remove_class("bright");
-        } else {
-            prefs->setBool("/theme/darkTheme", false);
-            window->get_style_context()->add_class("bright");
-            window->get_style_context()->remove_class("dark");
-        }
+        prefs->setBool("/theme/darkTheme", dark);
         INKSCAPE.themecontext->getChangeThemeSignal().emit();
         INKSCAPE.themecontext->add_gtk_css(true);
         // we avoid switched base colors
@@ -1617,8 +1656,8 @@ void InkscapePreferences::initPageUI()
     _ui_realworldzoom.init( _("Show zoom percentage corrected by factor"), "/options/zoomcorrection/shown", true);
     _page_ui.add_line( false, "", _ui_realworldzoom, "", _("Zoom percentage can be either by the physical units or by pixels."));
 
-    _ui_pageorigin.init( _("Use selected page as position origin"), "/options/origincorrection/page", true);
-    _page_ui.add_line( false, "", _ui_pageorigin, "", _("Rulers and tools will use the page's position instead of the canvas position."));
+    _ui_pageorigin.init( _("Origin always on current page"), "/options/origincorrection/page", true);
+    _page_ui.add_line( false, "", _ui_pageorigin, "", _("Rulers and tools will display position information relative to the current page, instead of the position on the canvas (corresponding to the first page's position)."));
 
     _ui_yaxisdown.init( _("Origin at upper left with y-axis pointing down"), "/options/yaxisdown", true);
     _page_ui.add_line( false, "", _ui_yaxisdown, "",
@@ -1843,7 +1882,7 @@ void InkscapePreferences::initPageUI()
         _page_theme.add_line(true, "", _shift_icons, "",
                              _("This preference fixes icon positions in menus."), false, reset_icon());
 
-    _page_theme.add_group_header(_("XML dialog"));
+    _page_theme.add_group_header(_("XML Editor"));
 #if WITH_GSOURCEVIEW
     {
         auto manager = gtk_source_style_scheme_manager_get_default();
@@ -1863,7 +1902,7 @@ void InkscapePreferences::initPageUI()
             values.emplace_back(style);
         }
         syntax->init("/theme/syntax-color-theme", labels, values, "");
-        _page_theme.add_line(false, _("Color theme:"), *syntax, "", _("Syntax coloring for XML dialog"), false);
+        _page_theme.add_line(false, _("Color theme:"), *syntax, "", _("Syntax coloring for XML Editor"), false);
     }
 #endif
     {
@@ -1875,26 +1914,28 @@ void InkscapePreferences::initPageUI()
         auto theme = INKSCAPE.themecontext;
         font_box->set_text(theme->getMonospacedFont().to_string());
         font_button->signal_clicked().connect([=](){
-            Gtk::FontChooserDialog dlg;
+            auto dlg = std::make_unique<Gtk::FontChooserDialog>();
             // show fixed-size fonts only
-            dlg.set_filter_func([](const Glib::RefPtr<const Pango::FontFamily>& family, const Glib::RefPtr<const Pango::FontFace>& face) {
+            dlg->set_filter_func([](const Glib::RefPtr<const Pango::FontFamily>& family, const Glib::RefPtr<const Pango::FontFace>& face) {
                 return family && family->is_monospace();
             });
-            dlg.set_font_desc(theme->getMonospacedFont());
-            dlg.set_position(Gtk::WIN_POS_MOUSE);
-            dlg.set_modal();
-            if (dlg.run() == Gtk::RESPONSE_OK) {
-                auto desc = dlg.get_font_desc();
-                theme->saveMonospacedFont(desc);
-                theme->adjustGlobalFontScale(theme->getFontScale() / 100);
-                font_box->set_text(desc.to_string());
-            }
+            dlg->set_font_desc(theme->getMonospacedFont());
+            dlg->set_position(Gtk::WIN_POS_MOUSE);
+            dlg->signal_response().connect([=, d = dlg.get()] (int response) {
+                if (response == Gtk::RESPONSE_OK) {
+                    auto desc = d->get_font_desc();
+                    theme->saveMonospacedFont(desc);
+                    theme->adjustGlobalFontScale(theme->getFontScale() / 100);
+                    font_box->set_text(desc.to_string());
+                }
+            });
+            dialog_show_modal_and_selfdestruct(std::move(dlg), get_toplevel());
         });
         _page_theme.add_line(false, _("Monospaced font:"), *font_box, "", _("Select fixed-width font"), true, font_button);
 
         auto mono_font = Gtk::make_managed<UI::Widget::PrefCheckButton>();
         mono_font->init( _("Use monospaced font"), "/dialogs/xml/mono-font", false);
-        _page_theme.add_line(false, _("XML tree:"), *mono_font, "", _("Use fixed-width font in XML dialog"), false);
+        _page_theme.add_line(false, _("XML tree:"), *mono_font, "", _("Use fixed-width font in XML Editor"), false);
     }
 
     //=======================================================================================================
@@ -2106,20 +2147,18 @@ void InkscapePreferences::initPageUI()
     _page_grids.add_group_header( _("Default grid settings"));
 
     _page_grids.add_line( true, "", _grids_notebook, "", "", false);
-    _grids_notebook.append_page(_grids_xy,     N_("Rectangular Grid"));
-    _grids_notebook.append_page(_grids_axonom, N_("Axonometric Grid"));
+    _grids_notebook.set_halign(Gtk::ALIGN_START);
+    _grids_notebook.set_hexpand(false);
+    auto& grid_modular = *Gtk::make_managed<UI::Widget::DialogPage>();
+    _grids_notebook.append_page(_grids_xy,     _("Rectangular Grid"));
+    _grids_notebook.append_page(_grids_axonom, _("Axonometric Grid"));
+    _grids_notebook.append_page(grid_modular, _("Modular Grid"));
+    {
+    // Rectangular SPGrid properties
         _grids_xy_units.init("/options/grids/xy/units");
         _grids_xy.add_line( false, _("Grid units:"), _grids_xy_units, "", "", false);
-        _grids_xy_origin_x.init("/options/grids/xy/origin_x", -10000.0, 10000.0, 0.1, 1.0, 0.0, false, false);
-        _grids_xy_origin_y.init("/options/grids/xy/origin_y", -10000.0, 10000.0, 0.1, 1.0, 0.0, false, false);
-        _grids_xy_origin_x.set_digits(3);
-        _grids_xy_origin_y.set_digits(3);
         _grids_xy.add_line( false, _("Origin X:"), _grids_xy_origin_x, "", _("X coordinate of grid origin"), false);
         _grids_xy.add_line( false, _("Origin Y:"), _grids_xy_origin_y, "", _("Y coordinate of grid origin"), false);
-        _grids_xy_spacing_x.init("/options/grids/xy/spacing_x", -10000.0, 10000.0, 0.1, 1.0, 1.0, false, false);
-        _grids_xy_spacing_y.init("/options/grids/xy/spacing_y", -10000.0, 10000.0, 0.1, 1.0, 1.0, false, false);
-        _grids_xy_spacing_x.set_digits(3);
-        _grids_xy_spacing_y.set_digits(3);
         _grids_xy.add_line( false, _("Spacing X:"), _grids_xy_spacing_x, "", _("Distance between vertical grid lines"), false);
         _grids_xy.add_line( false, _("Spacing Y:"), _grids_xy_spacing_y, "", _("Distance between horizontal grid lines"), false);
 
@@ -2132,17 +2171,11 @@ void InkscapePreferences::initPageUI()
         _grids_xy_dotted.init( _("Show dots instead of lines"), "/options/grids/xy/dotted", false);
         _grids_xy.add_line( false, "", _grids_xy_dotted, "", _("If set, display dots at gridpoints instead of gridlines"), false);
 
-    // CanvasAxonomGrid properties:
+    // Axonometric SPGrid properties:
         _grids_axonom_units.init("/options/grids/axonom/units");
         _grids_axonom.add_line( false, _("Grid units:"), _grids_axonom_units, "", "", false);
-        _grids_axonom_origin_x.init("/options/grids/axonom/origin_x", -10000.0, 10000.0, 0.1, 1.0, 0.0, false, false);
-        _grids_axonom_origin_y.init("/options/grids/axonom/origin_y", -10000.0, 10000.0, 0.1, 1.0, 0.0, false, false);
-        _grids_axonom_origin_x.set_digits(3);
-        _grids_axonom_origin_y.set_digits(3);
         _grids_axonom.add_line( false, _("Origin X:"), _grids_axonom_origin_x, "", _("X coordinate of grid origin"), false);
         _grids_axonom.add_line( false, _("Origin Y:"), _grids_axonom_origin_y, "", _("Y coordinate of grid origin"), false);
-        _grids_axonom_spacing_y.init("/options/grids/axonom/spacing_y", -10000.0, 10000.0, 0.1, 1.0, 1.0, false, false);
-        _grids_axonom_spacing_y.set_digits(3);
         _grids_axonom.add_line( false, _("Spacing Y:"), _grids_axonom_spacing_y, "", _("Base length of z-axis"), false);
         _grids_axonom_angle_x.init("/options/grids/axonom/angle_x", -360.0, 360.0, 1.0, 10.0, 30.0, false, false);
         _grids_axonom_angle_z.init("/options/grids/axonom/angle_z", -360.0, 360.0, 1.0, 10.0, 30.0, false, false);
@@ -2154,6 +2187,56 @@ void InkscapePreferences::initPageUI()
         _grids_axonom.add_line( false, _("Major grid line color:"), _grids_axonom_empcolor, "", _("Color used for major (highlighted) grid lines"), false);
         _grids_axonom_empspacing.init("/options/grids/axonom/empspacing", 1.0, 1000.0, 1.0, 5.0, 5.0, true, false);
         _grids_axonom.add_line( false, _("Major grid line every:"), _grids_axonom_empspacing, "", "", false);
+    // Modular grid
+        auto units = Gtk::make_managed<UI::Widget::PrefUnit>();
+        units->init("/options/grids/modular/units");
+        auto origin_x = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto origin_y = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto block_width = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto block_height = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto gap_x = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto gap_y = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto margin_x = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto margin_y = Gtk::make_managed<UI::Widget::PrefSpinButton>();
+        auto color_major = Gtk::make_managed<UI::Widget::PrefColorPicker>();
+        auto color_minor = Gtk::make_managed<UI::Widget::PrefColorPicker>();
+        color_minor->init(_("Minor grid line color:"), "/options/grids/modular/color", GRID_DEFAULT_MAJOR_COLOR);
+        color_major->init(_("Major grid line color:"), "/options/grids/modular/empcolor", GRID_DEFAULT_BLOCK_COLOR);
+
+        grid_modular.add_line(false, _("Grid units:"), *units, "", "", false);
+        grid_modular.add_line(false, _("Origin X:"), *origin_x, "", _("X coordinate of grid origin"), false);
+        grid_modular.add_line(false, _("Origin Y:"), *origin_y, "", _("Y coordinate of grid origin"), false);
+        grid_modular.add_line( false, _("Block width:"), *block_width, "", _("Width of grid modules"), false);
+        grid_modular.add_line( false, _("Block height:"), *block_height, "", _("Height of grid modules"), false);
+        grid_modular.add_line(false, _("Gap X:"), *gap_x, "", _("Horizontal distance between blocks"), false);
+        grid_modular.add_line(false, _("Gap Y:"), *gap_y, "", _("Vertical distance between blocks"), false);
+        grid_modular.add_line(false, _("Margin X:"), *margin_x, "", _("Horizontal block margin"), false);
+        grid_modular.add_line(false, _("Margin Y:"), *margin_y, "", _("Vertical block margin"), false);
+        grid_modular.add_line( false, _("Minor grid line color:"), *color_minor, "", _("Color used for block margins"), false);
+        grid_modular.add_line( false, _("Major grid line color:"), *color_major, "", _("Color used for grid blocks"), false);
+
+        for (auto [spin, path] : (std::tuple<PrefSpinButton*, const char*>[]) {
+            {&_grids_xy_origin_x,  "/options/grids/xy/origin_x"},
+            {&_grids_xy_origin_y,  "/options/grids/xy/origin_y"},
+            {&_grids_xy_spacing_x, "/options/grids/xy/spacing_x"},
+            {&_grids_xy_spacing_y, "/options/grids/xy/spacing_y"},
+            {&_grids_axonom_origin_x,  "/options/grids/axonom/origin_x"},
+            {&_grids_axonom_origin_y,  "/options/grids/axonom/origin_y"},
+            {&_grids_axonom_spacing_y, "/options/grids/axonom/spacing_y"},
+            {origin_x,     "/options/grids/modular/origin_x"},
+            {origin_y,     "/options/grids/modular/origin_y"},
+            {block_width,  "/options/grids/modular/spacing_x"},
+            {block_height, "/options/grids/modular/spacing_y"},
+            {gap_x,        "/options/grids/modular/gapx"},
+            {gap_y,        "/options/grids/modular/gapy"},
+            {margin_x,     "/options/grids/modular/marginx"},
+            {margin_y,     "/options/grids/modular/marginy"},
+        }) {
+            spin->init(path, -10'000.0, 10'000.0, 0.1, 1.0, 0.0, false, false);
+            spin->set_digits(5);
+            spin->set_width_chars(12);
+        }
+    }
 
     this->AddPage(_page_grids, _("Grids"), iter_ui, PREFS_PAGE_UI_GRIDS);
 
@@ -2182,7 +2265,8 @@ static void profileComboChanged( Gtk::ComboBoxText* combo )
     } else {
         Glib::ustring active = combo->get_active_text();
 
-        Glib::ustring path = CMSSystem::getPathForProfile(active);
+        auto cms_system = Inkscape::CMSSystem::get();
+        Glib::ustring path = cms_system->get_path_for_profile(active);
         if ( !path.empty() ) {
             prefs->setString("/options/displayprofile/uri", path);
         }
@@ -2192,7 +2276,8 @@ static void profileComboChanged( Gtk::ComboBoxText* combo )
 static void proofComboChanged( Gtk::ComboBoxText* combo )
 {
     Glib::ustring active = combo->get_active_text();
-    Glib::ustring path = CMSSystem::getPathForProfile(active);
+    auto cms_system = Inkscape::CMSSystem::get();
+    Glib::ustring path = cms_system->get_path_for_profile(active);
 
     if ( !path.empty() ) {
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
@@ -2349,26 +2434,20 @@ void InkscapePreferences::initPageIO()
     _page_cms.add_group_header( _("Display adjustment"));
 
     Glib::ustring tmpStr;
-    for (auto &profile: ColorProfile::getBaseProfileDirs()) {
-        gchar* part = g_strdup_printf( "\n%s", profile.filename.c_str() );
-        tmpStr += part;
-        g_free(part);
+    for (auto& path : Inkscape::CMSSystem::get_directory_paths()) {
+        tmpStr += "\n";
+        tmpStr += path.first;
     }
 
     gchar* profileTip = g_strdup_printf(_("The ICC profile to use to calibrate display output.\nSearched directories:%s"), tmpStr.c_str());
-    _page_cms.add_line( true, _("Display profile:"), _cms_display_profile, "",
+    _page_cms.add_line( true, _("User monitor profile:"), _cms_display_profile, "",
                         profileTip, false);
     g_free(profileTip);
     profileTip = nullptr;
 
-    _cms_from_display.init( _("Retrieve profile from display"), "/options/displayprofile/from_display", false);
-    _page_cms.add_line( true, "", _cms_from_display, "",
-#ifdef GDK_WINDOWING_X11
-                        _("Retrieve profiles from those attached to displays via XICC"), false);
-#else
-                        _("Retrieve profiles from those attached to displays"), false);
-#endif // GDK_WINDOWING_X11
-
+    _cms_from_user.init( _("Use profile from user"), "/options/displayprofile/use_user_profile", false);
+    _page_cms.add_line( true, "", _cms_from_user, "",
+                        _("Use a user specified ICC profile for monitor color correction. Warning: System wide color correction should be disabled."), false);
 
     _cms_intent.init("/options/displayprofile/intent", intentLabels, intentValues, numIntents, 0);
     _page_cms.add_line( true, _("Display rendering intent:"), _cms_intent, "",
@@ -2403,23 +2482,16 @@ void InkscapePreferences::initPageIO()
     _page_cms.add_line( true, "", _cms_proof_blackpoint, "",
                         _("Enables black point compensation"), false);
 
-    _cms_proof_preserveblack.init( _("Preserve black"), "/options/softproof/preserveblack", false);
-
-#if !defined(cmsFLAGS_PRESERVEBLACK)
-    _cms_proof_preserveblack.set_sensitive( false );
-#endif // !defined(cmsFLAGS_PRESERVEBLACK)
-
-
     {
-        std::vector<Glib::ustring> names = ::Inkscape::CMSSystem::getDisplayNames();
+        auto cms_system = Inkscape::CMSSystem::get();
+        std::vector<Glib::ustring> names = cms_system->get_monitor_profile_names();
         Glib::ustring current = prefs->getString( "/options/displayprofile/uri" );
-
         gint index = 0;
         _cms_display_profile.append(_("<none>"));
         index++;
         for (auto & name : names) {
             _cms_display_profile.append( name );
-            Glib::ustring path = CMSSystem::getPathForProfile(name);
+            Glib::ustring path = cms_system->get_path_for_profile(name);
             if ( !path.empty() && path == current ) {
                 _cms_display_profile.set_active(index);
             }
@@ -2429,12 +2501,12 @@ void InkscapePreferences::initPageIO()
             _cms_display_profile.set_active(0);
         }
 
-        names = ::Inkscape::CMSSystem::getSoftproofNames();
+        names = cms_system->get_softproof_profile_names();
         current = prefs->getString("/options/softproof/uri");
         index = 0;
         for (auto & name : names) {
             _cms_proof_profile.append( name );
-            Glib::ustring path = CMSSystem::getPathForProfile(name);
+            Glib::ustring path = cms_system->get_path_for_profile(name);
             if ( !path.empty() && path == current ) {
                 _cms_proof_profile.set_active(index);
             }
@@ -2497,13 +2569,13 @@ void InkscapePreferences::initPageBehavior()
     _sel_layer_deselects.init ( _("Deselect upon layer change"), "/options/selection/layerdeselect", true);
 
     _sel_touch_topmost_only.init ( _("Select the topmost items only when in touch selection mode"), "/options/selection/touchsel_topmost_only", true);
-    _sel_zero_opacity.init(_("Select objects, strokes, and fills with zero opacity"), "/options/selection/zeroopacity", false);
+    _sel_zero_opacity.init(_("Select transparent objects, strokes, and fills"), "/options/selection/zeroopacity", false);
 
     _page_select.add_line( false, "", _sel_layer_deselects, "",
                            _("Uncheck this to be able to keep the current objects selected when the current layer changes"));
     _page_select.add_line(
         false, "", _sel_zero_opacity, "",
-        _("Uncheck to make objects, strokes, and fills with zero opacity unselectable unless in outline mode"));
+        _("Check to make objects, strokes, and fills which are completely transparent selectable even if not in outline mode"));
 
     _page_select.add_line( false, "", _sel_touch_topmost_only, "",
                            _("In touch selection mode, if multiple items overlap at a point, select only the topmost item"));
@@ -2696,9 +2768,9 @@ void InkscapePreferences::initPageBehavior()
     _clone_to_curves.init ( _("Path operations unlink clones"), "/options/pathoperationsunlink/value", true);
     _page_clones.add_line(true, "", _clone_to_curves, "",
                         _("The following path operations will unlink clones: Stroke to path, Object to path, Boolean operations, Combine, Break apart"));
-    _clone_ignore_to_curves.init ( _("Convert to paths just unlinks clones (keep LPE, and shapes)"), "/options/clonestocurvesjustunlink/value", true);
+    _clone_ignore_to_curves.init ( _("'Object to Path' only unlinks (keeps LPEs, shapes)"), "/options/clonestocurvesjustunlink/value", true);
     _page_clones.add_line(true, "", _clone_ignore_to_curves, "",
-                        _("The following path operations just unlink clones on convert to paths action (keep LPE, and shapes)"));
+                        _("'Object to path' only unlinks clones when they are converted to paths, but preserves any LPEs and shapes within the clones."));
     //TRANSLATORS: Heading for the Inkscape Preferences "Clones" Page
     this->AddPage(_page_clones, _("Clones"), iter_behavior, PREFS_PAGE_BEHAVIOR_CLONES);
 
@@ -2706,7 +2778,7 @@ void InkscapePreferences::initPageBehavior()
     _mask_mask_on_top.init ( _("When applying, use the topmost selected object as clippath/mask"), "/options/maskobject/topmost", true);
     _page_mask.add_line(false, "", _mask_mask_on_top, "",
                         _("Uncheck this to use the bottom selected object as the clipping path or mask"));
-    _mask_mask_on_ungroup.init ( _("When ungroup, clip/mask is preserved in children"), "/options/maskobject/maskonungroup", true);
+    _mask_mask_on_ungroup.init ( _("When ungrouping, clips/masks are preserved in children"), "/options/maskobject/maskonungroup", true);
     _page_mask.add_line(false, "", _mask_mask_on_ungroup, "",
                         _("Uncheck this to remove clip/mask on ungroup"));
     _mask_mask_remove.init ( _("Remove clippath/mask object after applying"), "/options/maskobject/remove", true);
@@ -2754,11 +2826,11 @@ void InkscapePreferences::initPageBehavior()
 
     _page_clipboard.add_group_header(_("Copying objects to the clipboard"));
     _page_clipboard.add_line(true, "", _clipboard_style_computed, "",
-                             _("Object style= attribute will be set to the computed style, "
+                             _("The object's 'style' attribute will be set to the computed style, "
                                "preserving the object's appearance as in previous Inkscape versions"));
     _page_clipboard.add_line(
         true, "", _clipboard_style_verbatim, "",
-        _("Object style= and class= values will be copied verbatim and may be removed by 'paste style'"));
+        _("The object's 'style' and 'class' values will be copied verbatim, and will replace those of the target object when using 'Paste style'"));
 
     this->AddPage(_page_clipboard, _("Clipboard"), iter_behavior, PREFS_PAGE_BEHAVIOR_CLIPBOARD);
 
@@ -2774,7 +2846,7 @@ void InkscapePreferences::initPageBehavior()
                             _("Show experimental effects")); // tooltip
     _lpe_show_gallery.init ( _("Show deprecated LPE gallery"), "/dialogs/livepatheffect/showgallery", false); // text label
     _page_lpe.add_line( true, "", _lpe_show_gallery, "",
-                            _("Show deprecated LPE gallery")); // tooltip
+                            _("Adds a button to the LPE dialog that opens the old-style LPE selection dialog")); // tooltip
     _page_lpe.add_group_header( _("Tiling"));
     _lpe_copy_mirroricons.init ( _("Add advanced tiling options"), "/live_effects/copy/mirroricons", true); // text label
     _page_lpe.add_line( true, "", _lpe_copy_mirroricons, "",
@@ -2797,8 +2869,8 @@ void InkscapePreferences::initPageRendering()
     _page_rendering.add_line( false, _("X-ray radius:"), _rendering_xray_radius, "", _("Radius of the circular area around the mouse cursor in X-ray mode"), false);
 
     // rendering outline overlay opacity
-    _rendering_outline_overlay_opacity.init("/options/rendering/outline-overlay-opacity", 1.0, 100.0, 1.0, 5.0, 50.0, true, false);
-    _page_rendering.add_line( false, _("Outline overlay opacity:"), _rendering_outline_overlay_opacity, _("%"), _("Opacity of the color in outline overlay view mode"), false);
+    _rendering_outline_overlay_opacity.init("/options/rendering/outline-overlay-opacity", 0.0, 100.0, 1.0, 5.0, 50.0, true, false);
+    _page_rendering.add_line( false, _("Outline overlay opacity:"), _rendering_outline_overlay_opacity, _("%"), _("Opacity of the overlay in outline overlay view mode"), false);
 
     // update strategy
     {
@@ -2809,8 +2881,8 @@ void InkscapePreferences::initPageRendering()
     }
 
     // opengl
-    _canvas_request_opengl.init("", "/options/rendering/request_opengl", false);
-    _page_rendering.add_line( false, _("Enable OpenGL:"), _canvas_request_opengl, "", _("Request that the canvas should be painted with OpenGL rather than Cairo. If OpenGL is unsupported, it will fall back to Cairo."), false);
+    _canvas_request_opengl.init(_("Enable OpenGL"), "/options/rendering/request_opengl", false);
+    _page_rendering.add_line(false, "", _canvas_request_opengl, "", _("Request that the canvas should be painted with OpenGL rather than Cairo. If OpenGL is unsupported, it will fall back to Cairo."), false);
 
     // blur quality
     _blur_quality_best.init ( _("Best quality (slowest)"), "/options/blurquality/value",
@@ -2924,7 +2996,7 @@ void InkscapePreferences::initPageRendering()
         constexpr int values[] = { 1, 2, 3, 4 };
         Glib::ustring const labels[] = { _("Auto"), _("Persistent"), _("Asynchronous"), _("Synchronous") };
         _canvas_pixelstreamer_method.init("/options/rendering/pixelstreamer_method", labels, values, 4, 1);
-        add_devmode_line(_("Pixel streaming method"), _canvas_pixelstreamer_method, "", _("Change the method used for streaming pixel data to the GPU. The default is Auto, which picks the best method available at runtime. As for the other options, higher up is better. Be warned! No attempt is made to stop you from selecting a method that isn't supported! (This is dev mode, afer all.) If you do so, it will be an instant crash."));
+        add_devmode_line(_("Pixel streaming method"), _canvas_pixelstreamer_method, "", _("Change the method used for streaming pixel data to the GPU. The default is Auto, which picks the best method available at runtime. As for the other options, higher up is better."));
     }
     _canvas_padding.init("/options/rendering/padding", 0.0, 1000.0, 1.0, 0.0, 350.0, true, false);
     add_devmode_line(_("Buffer padding"), _canvas_padding, C_("pixel abbreviation", "px"), _("Use buffers bigger than the window by this amount"));
@@ -3107,6 +3179,9 @@ void InkscapePreferences::initKeyboardShortcuts(Gtk::TreeModel::iterator iter_ui
     shortcut_scroller->set_vexpand();
     // -------- Search --------
     _kb_search.init("/options/kbshortcuts/value", true);
+    // clear filter initially to show all shortcuts;
+    // this entry will typically be stale and long forgotten and not what user is looking for
+    _kb_search.set_text({});
     _kb_page_shortcuts.add_line( false, _("Search:"), _kb_search, "", "", true);
     _kb_page_shortcuts.attach(*shortcut_scroller, 0, 3, 2, 1);
 
@@ -3159,29 +3234,26 @@ void InkscapePreferences::initKeyboardShortcuts(Gtk::TreeModel::iterator iter_ui
     row++;
 
     // ------ Reset/Import/Export -------
-    auto box_buttons = Gtk::manage(new Gtk::ButtonBox);
+    auto box_buttons = Gtk::manage(new Gtk::Box);
 
-    box_buttons->set_layout(Gtk::BUTTONBOX_END);
     box_buttons->set_spacing(4);
-
     box_buttons->set_hexpand();
     _page_keyshortcuts.attach(*box_buttons, 0, row, 3, 1);
 
     auto kb_reset = Gtk::manage(new Gtk::Button(_("Reset")));
     kb_reset->set_use_underline();
     kb_reset->set_tooltip_text(_("Remove all your customized keyboard shortcuts, and revert to the shortcuts in the shortcut file listed above"));
-    box_buttons->pack_start(*kb_reset, true, true, 6);
-    box_buttons->set_child_secondary(*kb_reset);
-
-    auto kb_import = Gtk::manage(new Gtk::Button(_("Import ...")));
-    kb_import->set_use_underline();
-    kb_import->set_tooltip_text(_("Import custom keyboard shortcuts from a file"));
-    box_buttons->pack_end(*kb_import, true, true, 6);
+    box_buttons->pack_start(*kb_reset, false, true, 6);
 
     auto kb_export = Gtk::manage(new Gtk::Button(_("Export ...")));
     kb_export->set_use_underline();
     kb_export->set_tooltip_text(_("Export custom keyboard shortcuts to a file"));
-    box_buttons->pack_end(*kb_export, true, true, 6);
+    box_buttons->pack_end(*kb_export, false, true, 6);
+
+    auto kb_import = Gtk::manage(new Gtk::Button(_("Import ...")));
+    kb_import->set_use_underline();
+    kb_import->set_tooltip_text(_("Import custom keyboard shortcuts from a file"));
+    box_buttons->pack_end(*kb_import, false, true, 6);
 
     kb_reset->signal_clicked().connect( sigc::mem_fun(*this, &InkscapePreferences::onKBReset) );
     kb_import->signal_clicked().connect( sigc::mem_fun(*this, &InkscapePreferences::onKBImport) );
@@ -3189,6 +3261,11 @@ void InkscapePreferences::initKeyboardShortcuts(Gtk::TreeModel::iterator iter_ui
     _kb_search.signal_key_release_event().connect( sigc::mem_fun(*this, &InkscapePreferences::onKBSearchKeyEvent) );
     _kb_filelist.signal_changed().connect( sigc::mem_fun(*this, &InkscapePreferences::onKBList) );
     _page_keyshortcuts.signal_realize().connect( sigc::mem_fun(*this, &InkscapePreferences::onKBRealize) );
+
+    _keyboard_sizegroup = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
+    _keyboard_sizegroup->add_widget(*kb_reset);
+    _keyboard_sizegroup->add_widget(*kb_export);
+    _keyboard_sizegroup->add_widget(*kb_import);
 
     this->AddPage(_page_keyshortcuts, _("Keyboard"), iter_ui, PREFS_PAGE_UI_KEYBOARD_SHORTCUTS);
 
@@ -3236,6 +3313,13 @@ void InkscapePreferences::onKBExport()
 bool InkscapePreferences::onKBSearchKeyEvent(GdkEventKey * /*event*/)
 {
     _kb_filter->refilter();
+    auto search = _kb_search.get_text();
+    if (search.length() > 2) {
+        _kb_tree.expand_all();
+    }
+    else {
+        _kb_tree.collapse_all();
+    }
     return FALSE;
 }
 
@@ -3290,7 +3374,7 @@ void InkscapePreferences::onKBTreeEdited (const Glib::ustring& path, guint accel
             dialog.set_title(_("Reassign shortcut?"));
             dialog.set_secondary_text(_("Are you sure you want to reassign this shortcut?"));
             dialog.set_transient_for(*dynamic_cast<Gtk::Window *>(get_toplevel()));
-            int response = dialog.run();
+            int response = Inkscape::UI::dialog_run(dialog);
             if (response != Gtk::RESPONSE_YES) {
                 return;
             }
@@ -3303,26 +3387,36 @@ void InkscapePreferences::onKBTreeEdited (const Glib::ustring& path, guint accel
     }
 }
 
-bool InkscapePreferences::onKBSearchFilter(const Gtk::TreeModel::const_iterator& iter)
-{
-    Glib::ustring search = _kb_search.get_text().lowercase();
-    if (search.empty()) {
-        return TRUE;
-    }
-
+static bool is_leaf_visible(const Gtk::TreeModel::const_iterator& iter, const Glib::ustring& search) {
     Glib::ustring name = (*iter)[_kb_columns.name];
     Glib::ustring desc = (*iter)[_kb_columns.description];
     Glib::ustring shortcut = (*iter)[_kb_columns.shortcut];
     Glib::ustring id = (*iter)[_kb_columns.id];
 
-    if (id.empty()) {
-        return TRUE;    // Keep all group nodes visible
+    if (name.lowercase().find(search) != name.npos
+        || shortcut.lowercase().find(search) != name.npos
+        || desc.lowercase().find(search) != name.npos
+        || id.lowercase().find(search) != name.npos) {
+        return true;
     }
 
-    return (name.lowercase().find(search) != name.npos
-            || shortcut.lowercase().find(search) != name.npos
-            || desc.lowercase().find(search) != name.npos
-            || id.lowercase().find(search) != name.npos);
+    for (auto& child : iter->children()) {
+        if (is_leaf_visible(child, search)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool InkscapePreferences::onKBSearchFilter(const Gtk::TreeModel::const_iterator& iter)
+{
+    Glib::ustring search = _kb_search.get_text().lowercase();
+    if (search.empty()) {
+        return true;
+    }
+
+    return is_leaf_visible(iter, search);
 }
 
 void InkscapePreferences::onKBRealize()
@@ -3331,12 +3425,6 @@ void InkscapePreferences::onKBRealize()
         _kb_shortcuts_loaded = true;
         onKBListKeyboardShortcuts();
     }
-}
-
-InkscapePreferences::ModelColumns &InkscapePreferences::onKBGetCols()
-{
-    static InkscapePreferences::ModelColumns cols;
-    return cols;
 }
 
 void InkscapePreferences::onKBShortcutRenderer(Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter) {
@@ -3614,8 +3702,8 @@ void InkscapePreferences::initPageSystem()
     auto box = new Gtk::Box();
     box->pack_start(_sys_shared_path);
     box->set_size_request(300, -1);
-    _page_system.add_line( false, _("Resources shared path:"), *box, "",
-                            _("Optional shared folder to load resources, you need to create inside any Inkscape resource folder you want to use (extensions,fonts,icons,keys,paint,palletes,symbols,templates,themes,ui"), false, reset_icon());
+    _page_system.add_line( false, _("Shared default resources folder:"), *box, "",
+                            _("A folder structured like a user's Inkscape preferences directory. This makes it possible to share a set of resources, such as extensions, fonts, icon sets, keyboard shortcuts, patterns/hatches, palettes, symbols, templates, themes and user interface definition files, between multiple users who have access to that folder (on the same computer or in the network). Requires a restart of Inkscape to work when changed."), false, reset_icon());
     _page_system.add_group_header( _("System info"));
 
     _sys_user_prefs.set_text(prefs->getPrefsFilename());

@@ -77,7 +77,6 @@ DialogBase::DialogBase(gchar const *prefs_path, Glib::ustring dialog_type)
 
     set_name(_dialog_type); // Essential for dialog functionality
     property_margin().set_value(1); // Essential for dialog UI
-    ensure_size();
 }
 
 DialogBase::~DialogBase() {
@@ -92,6 +91,7 @@ DialogBase::~DialogBase() {
 void DialogBase::ensure_size() {
     if (desktop) {
         resize_widget_children(desktop->getToplevel());
+        resize_widget_children(this);
     }
 }
 
@@ -103,6 +103,7 @@ void DialogBase::on_map() {
     // the time of dialog creation. Formerly used _app.get_active_view() did not at application start-up.
     setDesktop(Inkscape::Application::instance().active_desktop());
     parent_type::on_map();
+    ensure_size();
 }
 
 bool DialogBase::on_key_press_event(GdkEventKey* key_event) {
@@ -190,8 +191,17 @@ void DialogBase::setDesktop(SPDesktop *new_desktop)
 
         if (auto sel = desktop->getSelection()) {
             selection = sel;
-            _select_changed = selection->connectChanged(sigc::mem_fun(*this, &DialogBase::selectionChanged_impl));
-            _select_modified = selection->connectModified(sigc::mem_fun(*this, &DialogBase::selectionModified_impl));
+            _select_changed = selection->connectChanged([this](Inkscape::Selection *selection) {
+                _changed_while_hidden = !_showing;
+                if (_showing)
+                    selectionChanged(selection);
+            });
+            _select_modified = selection->connectModified([this](Inkscape::Selection *selection, guint flags) {
+                _modified_while_hidden = !_showing;
+                _modified_flags = flags;
+                if (_showing)
+                    selectionModified(selection, flags);
+            });
         }
 
         _doc_replaced = desktop->connectDocumentReplaced(sigc::hide<0>(sigc::mem_fun(*this, &DialogBase::setDocument)));
@@ -199,7 +209,7 @@ void DialogBase::setDesktop(SPDesktop *new_desktop)
         this->setDocument(desktop->getDocument());
 
         if (desktop->getSelection()) {
-            this->selectionChanged(selection);
+            selectionChanged(selection);
         }
         set_sensitive(true);
     }
@@ -243,32 +253,19 @@ void DialogBase::fix_inner_scroll(Gtk::Widget *scrollwindow)
 }
 
 /**
- * implementation method that call to main function only when tab is showing
- */
-void 
-DialogBase::selectionChanged_impl(Inkscape::Selection *selection) {
-    if (_showing) {
-        selectionChanged(selection);
-    }
-}
-
-/**
- * implementation method that call to main function only when tab is showing
- */
-void 
-DialogBase::selectionModified_impl(Inkscape::Selection *selection, guint flags) {
-    if (_showing) {
-        selectionModified(selection, flags);
-    }
-}
-
-/**
  * function called from notebook dialog that performs an update of the dialog and sets the dialog showing state true
  */
 void 
 DialogBase::setShowing(bool showing) {
     _showing = showing;
-    selectionChanged(getSelection());
+    if (showing && _changed_while_hidden) {
+        selectionChanged(getSelection());
+        _changed_while_hidden = false;
+    }
+    if (showing && _modified_while_hidden) {
+        selectionModified(getSelection(), _modified_flags);
+        _modified_while_hidden = false;
+    }
 }
 
 /**

@@ -27,6 +27,7 @@
 #include "ui/tool/event-utils.h"
 #include "ui/tool/transform-handle-set.h"
 #include "ui/widget/canvas.h" // autoscroll
+#include "ui/widget/events/canvas-event.h"
 
 namespace Inkscape {
 namespace UI {
@@ -51,13 +52,13 @@ Geom::Point ControlPoint::_drag_event_origin(Geom::infinity(), Geom::infinity())
 
 Geom::Point ControlPoint::_drag_origin(Geom::infinity(), Geom::infinity());
 
-Gdk::EventMask const ControlPoint::_grab_event_mask = (Gdk::BUTTON_PRESS_MASK   |
-                                                       Gdk::BUTTON_RELEASE_MASK |
-                                                       Gdk::POINTER_MOTION_MASK |
-                                                       Gdk::KEY_PRESS_MASK      |
-                                                       Gdk::KEY_RELEASE_MASK    |
-                                                       Gdk::SCROLL_MASK         |
-                                                       Gdk::SMOOTH_SCROLL_MASK  );
+/// Events which should be captured when a handle is being dragged.
+static constexpr auto grab_event_mask = EventType::BUTTON_PRESS   |
+                                        EventType::BUTTON_RELEASE |
+                                        EventType::MOTION         |
+                                        EventType::KEY_PRESS      |
+                                        EventType::KEY_RELEASE    |
+                                        EventType::SCROLL;
 
 bool ControlPoint::_drag_initiated = false;
 bool ControlPoint::_event_grab = false;
@@ -114,7 +115,6 @@ ControlPoint::~ControlPoint()
         _clearMouseover();
     }
 
-    //g_signal_handler_disconnect(G_OBJECT(_canvas_item_ctrl), _event_handler_connection);
     _event_handler_connection.disconnect();
     _canvas_item_ctrl->hide();
 }
@@ -122,10 +122,13 @@ ControlPoint::~ControlPoint()
 void ControlPoint::_commonInit()
 {
     _canvas_item_ctrl->set_position(_position);
-    _event_handler_connection =
-        _canvas_item_ctrl->connect_event(sigc::bind(sigc::ptr_fun(_event_handler), this));
-    // _event_handler_connection = g_signal_connect(G_OBJECT(_canvas_item_ctrl), "event",
-    //                                              G_CALLBACK(_event_handler), this);
+    _event_handler_connection = _canvas_item_ctrl->connect_event([this] (CanvasEvent const &event) {
+        // re-routes events into the virtual function   TODO: Refactor this nonsense.
+        if (!_desktop) {
+            return false;
+        }
+        return _eventHandler(_desktop->event_context, event);
+    });
 }
 
 void ControlPoint::setPosition(Geom::Point const &pos)
@@ -186,25 +189,12 @@ void ControlPoint::_setAnchor(SPAnchorType anchor)
 //     g_object_set(_canvas_item_ctrl, "anchor", anchor, nullptr);
 }
 
-// re-routes events into the virtual function   TODO: Refactor this nonsense.
-bool ControlPoint::_event_handler(GdkEvent *event, ControlPoint *point)
-{
-    if ((point == nullptr) || (point->_desktop == nullptr)) {
-        return false;
-    }
-    return point->_eventHandler(point->_desktop->event_context, event);
-}
-
 // main event callback, which emits all other callbacks.
-bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, GdkEvent *event)
+bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, CanvasEvent const &canvas_event)
 {
+    auto event = canvas_event.original();
     // NOTE the static variables below are shared for all points!
     // TODO handle clicks and drags from other buttons too
-
-    if (event == nullptr)
-    {
-        return false;
-    }
     
     if (event_context == nullptr)
     {
@@ -240,7 +230,7 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
             pointer_offset = _position - _desktop->w2d(_drag_event_origin);
             _drag_initiated = false;
             // route all events to this handler
-            _canvas_item_ctrl->grab(_grab_event_mask); // cursor is null
+            _canvas_item_ctrl->grab(grab_event_mask); // cursor is null
             _event_grab = true;
             _setState(STATE_CLICKED);
             return true;
@@ -280,7 +270,7 @@ bool ControlPoint::_eventHandler(Inkscape::UI::Tools::ToolBase *event_context, G
 
                 _desktop->getCanvas()->enable_autoscroll();
                 _desktop->set_coordinate_status(_position);
-                event_context->snap_delay_handler(nullptr, this, &event->motion,
+                event_context->snap_delay_handler(nullptr, this, static_cast<MotionEvent const &>(canvas_event),
                                                   Inkscape::UI::Tools::DelayedSnapEvent::CONTROL_POINT_HANDLER);
             }
             return true;
@@ -489,7 +479,7 @@ void ControlPoint::transferGrab(ControlPoint *prev_point, GdkEventMotion *event)
 
     grabbed(event);
     prev_point->_canvas_item_ctrl->ungrab();
-    _canvas_item_ctrl->grab(_grab_event_mask); // cursor is null
+    _canvas_item_ctrl->grab(grab_event_mask); // cursor is null
 
     _drag_initiated = true;
 

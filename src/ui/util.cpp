@@ -12,6 +12,7 @@
 
 #include "util.h"
 #include "inkscape.h"
+#include "ui/dialog-run.h"
 
 #include <cairomm/pattern.h>
 #include <cstdint>
@@ -21,9 +22,22 @@
 #include <gtkmm/enums.h>
 #include <stdexcept>
 #include <tuple>
+#if (defined (_WIN32) || defined (_WIN64))
+#include <gdk/gdkwin32.h>
+#include <dwmapi.h>
+/* For Windows 10 version 1809, 1903, 1909. */
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE_OLD
+#define DWMWA_USE_IMMERSIVE_DARK_MODE_OLD 19
+#endif
+/* For Windows 10 version 2004 and higher, and Windows 11. */
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+#endif
 
 // TODO due to internal breakage in glibmm headers, this must be last:
 #include <glibmm/i18n.h>
+#include "widgets/spw-utilities.h" // sp_traverse_widget_tree()
 
 /**
  * Recursively look through pre-constructed widget parents for a specific named widget.
@@ -83,12 +97,32 @@ bool is_widget_effectively_visible(Gtk::Widget const *widget) {
 
 namespace Inkscape::UI {
 
+/**
+ * Recursively set all the icon sizes inside this parent widget. Any GtkImage will be changed
+ * so only call this on widget stacks where all children have the same expected sizes.
+ *
+ * @param parent - The parent widget to traverse
+ * @param pixel_size - The new pixel size of the images it contains
+ */
+void set_icon_sizes(Gtk::Widget* parent, int pixel_size) {
+    sp_traverse_widget_tree(parent, [=](Gtk::Widget* widget) {
+        if (auto ico = dynamic_cast<Gtk::Image*>(widget)) {
+            ico->set_from_icon_name(ico->get_icon_name(), static_cast<Gtk::IconSize>(Gtk::ICON_SIZE_BUTTON));
+            ico->set_pixel_size(pixel_size);
+        }
+        return false;
+    });
+}
+void set_icon_sizes(GtkWidget* parent, int pixel_size) {
+    set_icon_sizes(Glib::wrap(parent), pixel_size);
+}
+
 void gui_warning(const std::string &msg, Gtk::Window *parent_window) {
     g_warning("%s", msg.c_str());
     if (INKSCAPE.active_desktop()) {
         Gtk::MessageDialog warning(_(msg.c_str()), false, Gtk::MESSAGE_WARNING, Gtk::BUTTONS_OK, true);
         warning.set_transient_for( parent_window ? *parent_window : *(INKSCAPE.active_desktop()->getToplevel()) );
-        warning.run();
+        dialog_run(warning);
     }
 }
 
@@ -221,6 +255,31 @@ Gdk::RGBA change_alpha(const Gdk::RGBA& color, double new_alpha) {
     return copy;
 }
 
+uint32_t conv_gdk_color_to_rgba(const Gdk::RGBA& color, double replace_alpha) {
+    auto alpha = replace_alpha >= 0 ? replace_alpha : color.get_alpha();
+    auto rgba =
+            uint32_t(0xff * color.get_red()) << 24 |
+            uint32_t(0xff * color.get_green()) << 16 |
+            uint32_t(0xff * color.get_blue()) << 8 |
+            uint32_t(0xff * alpha);
+    return rgba;
+}
+
+void set_dark_tittlebar(Glib::RefPtr<Gdk::Window> win, bool is_dark){
+#if (defined (_WIN32) || defined (_WIN64))
+    if (win->gobj()) {
+        BOOL w32_darkmode = is_dark;
+        HWND hwnd = (HWND)gdk_win32_window_get_handle((GdkWindow*)win->gobj());
+        if (DwmSetWindowAttribute) {
+            DWORD attr = DWMWA_USE_IMMERSIVE_DARK_MODE;
+            if (FAILED(DwmSetWindowAttribute(hwnd, attr, &w32_darkmode, sizeof(w32_darkmode)))) {
+                attr = DWMWA_USE_IMMERSIVE_DARK_MODE_OLD;
+                DwmSetWindowAttribute(hwnd, attr, &w32_darkmode, sizeof(w32_darkmode));
+            }
+        }
+    }
+#endif
+}
 /*
   Local Variables:
   mode:c++

@@ -21,6 +21,8 @@
 
 #include <glibmm/refptr.h>
 
+#include "helper/auto-connection.h"
+
 #include "ui/dialog/dialog-base.h"
 #include "ui/widget/frame.h"
 
@@ -28,11 +30,11 @@
 #include "ui/widget/font-variants.h"
 
 #include "util/action-accel.h"
+#include "util/font-collections.h"
 
 namespace Gtk {
 class Box;
 class Button;
-class ButtonBox;
 class Label;
 class Notebook;
 class TextBuffer;
@@ -77,6 +79,11 @@ protected:
     void onApply ();
 
     /**
+     * Function to list the font collections in the popover menu.
+     */
+    void display_font_collections();
+
+    /**
      * Called whenever something 'changes' on canvas.
      *
      * onReadSelection gets the currently selected item from the canvas and sets all the controls in this dialog to the correct state.
@@ -103,6 +110,12 @@ protected:
      */
     void onChange ();
     void onFontFeatures (Gtk::Widget * widgt, int pos);
+
+    // Callback to handle changes in the search entry.
+    void on_search_entry_changed();
+    void on_reset_button_pressed();
+    void change_font_count_label();
+    void on_fcm_button_clicked();
 
     /**
      * Callback invoked when the user modifies the font through the dialog or the tools control bar.
@@ -144,6 +157,18 @@ private:
      */
 
     // Tab 1: Font ---------------------- //
+    Gtk::Box *settings_and_filters_box;
+    Gtk::MenuButton *filter_menu_button;
+    Gtk::Button *reset_button;
+    Gtk::SearchEntry *search_entry;
+    Gtk::Label *font_count_label;
+    Gtk::Popover *filter_popover;
+    Gtk::Box *popover_box;
+    Gtk::Frame *frame;
+    Gtk::Label *frame_label;
+    Gtk::Button *collection_editor_button;
+    Gtk::ListBox *collections_list;
+
     Inkscape::UI::Widget::FontSelector font_selector;
     Inkscape::UI::Widget::FontVariations font_variations;
     Gtk::Label *preview_label;  // Share with variants tab?
@@ -166,6 +191,8 @@ private:
     sigc::connection selectModifiedConn;
     sigc::connection fontChangedConn;
     sigc::connection fontFeaturesChangedConn;
+    auto_connection fontCollectionsChangedSelection;
+    auto_connection fontCollectionsUpdate;
 
     // Other
     double selected_fontsize;

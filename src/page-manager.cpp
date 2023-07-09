@@ -9,6 +9,7 @@
 
 #include "page-manager.h"
 
+#include <glibmm/i18n.h>
 #include "attributes.h"
 #include "desktop.h"
 #include "display/control/canvas-page.h"
@@ -207,52 +208,6 @@ SPPage *PageManager::newDesktopPage(Geom::Rect rect, bool first_page)
 SPPage *PageManager::newDocumentPage(Geom::Rect rect, bool first_page)
 {
     return newPage(rect * _document->getDocumentScale().inverse(), first_page);
-}
-
-/**
- * Create a new page from another page. This can be in it's own document
- * or the same document (cloning) all items are also cloned.
- */
-SPPage *PageManager::newPage(SPPage *page)
-{
-    auto xml_root = _document->getReprDoc();
-    auto sp_root = _document->getRoot();
-
-    // Record the new location of the new page.
-    enablePages();
-    auto new_loc = nextPageLocation();
-    auto new_page = newDocumentPage(page->getDocumentRect(), false);
-
-    // Set the margin, bleed, etc
-    new_page->copyFrom(page);
-
-    Geom::Affine page_move = Geom::Translate((new_loc * _document->getDocumentScale()) - new_page->getDesktopRect().min());
-    Geom::Affine item_move = Geom::Translate(new_loc - new_page->getRect().min());
-
-    for (auto &item : page->getOverlappingItems()) {
-        auto new_repr = item->getRepr()->duplicate(xml_root);
-        if (auto new_item = cast<SPItem>(sp_root->appendChildRepr(new_repr))) {
-            Geom::Affine affine = Geom::Affine();
-
-            // a. Add the object's original transform back in.
-            affine *= item->transform;
-
-            // b. apply parent transform (for layers that have been ignored by getOverlappingItems)
-            if (auto parent = cast<SPItem>(item->parent)) {
-                affine *= parent->i2doc_affine();
-            }
-
-            // c. unit conversion, add in _document->getDocumentScale()
-            affine *= _document->getDocumentScale().inverse();
-
-            // d. apply item_move to offset it.
-            affine *= item_move;
-
-            new_item->doWriteTransform(affine, &affine, false);
-        }
-    }
-    new_page->movePage(page_move, false);
-    return new_page;
 }
 
 /**
@@ -560,13 +515,18 @@ void PageManager::centerToPage(SPDesktop *desktop, SPPage *page)
 
 void PageManager::resizePage(double width, double height)
 {
-    if (pages.empty() || _selected_page) {
+    resizePage(_selected_page, width, height);
+}
+
+void PageManager::resizePage(SPPage *page, double width, double height)
+{
+    if (pages.empty() || page) {
         // Resizing the Viewport, means the page gets updated automatically
-        if (pages.empty() || _selected_page->isViewportPage()) {
+        if (pages.empty() || (page && page->isViewportPage())) {
             auto rect = Geom::Rect(Geom::Point(0, 0), Geom::Point(width, height));
             _document->fitToRect(rect, false);
-        } else {
-            _selected_page->setSize(width, height);
+        } else if (page) {
+            page->setSize(width, height);
         }
     }
 }
@@ -633,13 +593,13 @@ void PageManager::fitToRect(Geom::OptRect rect, SPPage *page, bool add_margins)
 /**
  * Return a list of objects touching this page, or viewbox (of single page document)
  */
-std::vector<SPItem *> PageManager::getOverlappingItems(SPDesktop *desktop, SPPage *page)
+std::vector<SPItem *> PageManager::getOverlappingItems(SPDesktop *desktop, SPPage *page, bool hidden, bool in_bleed, bool in_layers)
 {
     if (page) {
-        return page->getOverlappingItems();
+        return page->getOverlappingItems(hidden, in_bleed, in_layers);
     }
     auto doc_rect = _document->preferredBounds();
-    return _document->getItemsPartiallyInBox(desktop->dkey, *doc_rect, true, true, true, false);
+    return _document->getItemsPartiallyInBox(desktop->dkey, *doc_rect, true, true, true, false, in_layers);
 }
 
 /**
@@ -715,7 +675,7 @@ std::string PageManager::getSizeLabel(SPPage *page)
         box = page->getDesktopRect();
         auto label = page->getSizeLabel();
         if (!label.empty())
-            return label;
+            return _(label.c_str());
     }
     return getSizeLabel(box.width(), box.height());
 }
@@ -731,7 +691,7 @@ std::string PageManager::getSizeLabel(double width, double height)
     using namespace Inkscape::Util;
 
     if (auto preset = Inkscape::Extension::Template::get_any_preset(width, height)) {
-        return preset->get_name();
+        return _(preset->get_name().c_str());
     }
 
     static auto px = Inkscape::Util::unit_table.getUnit("px");

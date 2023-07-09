@@ -28,18 +28,18 @@
 #include <2geom/rect.h>
 
 #include "attributes.h"
-#include "cms-system.h"
 #include "conn-avoid-ref.h"
 #include "desktop-events.h"
 #include "desktop-widget.h"
 #include "desktop.h"
 #include "document-undo.h"
-#include "ege-color-prof-tracker.h"
 #include "enums.h"
 #include "file.h"
 #include "inkscape-application.h"
 #include "inkscape-window.h"
 #include "inkscape-version.h"
+
+#include "color/cms-system.h"
 
 #include "display/control/canvas-item-drawing.h"
 #include "display/control/canvas-item-guideline.h"
@@ -53,18 +53,21 @@
 
 #include "ui/shortcuts.h"
 #include "ui/dialog/swatches.h"
+#include "ui/dialog-run.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/monitor.h"   // Monitor aspect ratio
 #include "ui/dialog/dialog-container.h"
 #include "ui/dialog/dialog-multipaned.h"
 #include "ui/dialog/dialog-window.h"
+#include "ui/toolbar/toolbars.h"
 #include "ui/tools/box3d-tool.h"
 #include "ui/tools/text-tool.h"
 #include "ui/util.h"
 #include "ui/widget/canvas.h"
 #include "ui/widget/canvas-grid.h"
 #include "ui/widget/combo-tool-item.h"
+#include "ui/widget/events/canvas-event.h"
 #include "ui/widget/ink-ruler.h"
 #include "ui/widget/layer-selector.h"
 #include "ui/widget/page-selector.h"
@@ -94,71 +97,6 @@ using Inkscape::Util::unit_table;
 
 //---------------------------------------------------------------------
 /* SPDesktopWidget */
-
-class CMSPrefWatcher {
-public:
-    CMSPrefWatcher() :
-        _dpw(*this),
-        _tracker(ege_color_prof_tracker_new(nullptr))
-    {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        g_signal_connect( G_OBJECT(_tracker), "modified", G_CALLBACK(hook), this );
-        prefs->addObserver(_dpw);
-    }
-    virtual ~CMSPrefWatcher() = default;
-
-    //virtual void notify(PrefValue &);
-    void add( SPDesktopWidget* dtw ) {
-        _widget_list.push_back(dtw);
-    }
-    void remove( SPDesktopWidget* dtw ) {
-        _widget_list.remove(dtw);
-    }
-
-private:
-    static void hook(EgeColorProfTracker *tracker, gint b, CMSPrefWatcher *watcher);
-
-    class DisplayProfileWatcher : public Inkscape::Preferences::Observer {
-    public:
-        DisplayProfileWatcher(CMSPrefWatcher &pw) : Observer("/options/displayprofile"), _pw(pw) {}
-        void notify(Inkscape::Preferences::Entry const &/*val*/) override {
-            Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-            _pw._setCmsSensitive(!prefs->getString("/options/displayprofile/uri").empty());
-        }
-    private:
-        CMSPrefWatcher &_pw;
-    };
-
-    DisplayProfileWatcher _dpw;
-
-    void _setCmsSensitive(bool value);
-
-    std::list<SPDesktopWidget*> _widget_list;
-    EgeColorProfTracker *_tracker;
-
-    friend class DisplayProfileWatcher;
-};
-
-void CMSPrefWatcher::hook(EgeColorProfTracker * /*tracker*/, gint monitor, CMSPrefWatcher * /*watcher*/)
-{
-    unsigned char* buf = nullptr;
-    guint len = 0;
-
-    ege_color_prof_tracker_get_profile_for( monitor, reinterpret_cast<gpointer*>(&buf), &len );
-    Glib::ustring id = Inkscape::CMSSystem::setDisplayPer( buf, len, monitor );
-}
-
-void CMSPrefWatcher::_setCmsSensitive(bool enabled)
-{
-    for ( auto dtw : _widget_list ) {
-        auto cms_adj = dtw->get_canvas_grid()->GetCmsAdjust();
-        if ( cms_adj->get_sensitive() != enabled ) {
-            dtw->cms_adjust_set_sensitive(enabled);
-        }
-    }
-}
-
-static CMSPrefWatcher* watcher = nullptr;
 
 SPDesktopWidget::SPDesktopWidget(InkscapeWindow* inkscape_window)
     : window (inkscape_window)
@@ -197,19 +135,22 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow* inkscape_window)
     dtw->_vbox->pack_end(*dtw->_top_toolbars, false, true);
 
     /* Toolboxes */
-    dtw->aux_toolbox = ToolboxFactory::createAuxToolbox();
-
     dtw->snap_toolbox = ToolboxFactory::createSnapToolbox();
 
     dtw->commands_toolbox = ToolboxFactory::createCommandsToolbox();
     auto cmd = Glib::wrap(dtw->commands_toolbox);
     dtw->_top_toolbars->attach(*cmd, 0, 0);
 
-    dtw->_top_toolbars->attach(*Glib::wrap(dtw->aux_toolbox), 0, 1);
+    dtw->tool_toolbars = Gtk::make_managed<Inkscape::UI::Toolbar::Toolbars>();
+    dtw->_top_toolbars->attach(*dtw->tool_toolbars, 0, 1);
 
     dtw->tool_toolbox = ToolboxFactory::createToolToolbox(inkscape_window);
-    ToolboxFactory::setOrientation( dtw->tool_toolbox, GTK_ORIENTATION_VERTICAL );
-    dtw->_tbbox->pack1(*Glib::wrap(dtw->tool_toolbox), false, true);
+    if (!dtw->tool_toolbox) {
+        std::cerr << "desktop-widget: failed to create Tool Toolbox!" << std::endl;
+    }
+
+    dtw->_tbbox->pack1(*dtw->tool_toolbox, false, true);
+    dtw->tool_toolbox->unreference(); // Had to reference so it wouldn't be deleted.
 
     _tb_snap_pos = prefs->createObserver("/toolbox/simplesnap", sigc::mem_fun(*this, &SPDesktopWidget::repack_snaptoolbar));
     repack_snaptoolbar();
@@ -266,18 +207,18 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow* inkscape_window)
         int min = ToolboxFactory::min_pixel_size;
         int max = ToolboxFactory::max_pixel_size;
         int s = prefs->getIntLimited(ToolboxFactory::tools_icon_size, min, min, max);
-        ToolboxFactory::set_icon_size(tool_toolbox, s);
+        Inkscape::UI::set_icon_sizes(tool_toolbox->gobj(), s);
     };
 
     // watch for changes
     _tb_icon_sizes1 = prefs->createObserver(ToolboxFactory::tools_icon_size,    [=]() { set_toolbar_prefs(); });
     _tb_icon_sizes2 = prefs->createObserver(ToolboxFactory::ctrlbars_icon_size, [=]() { apply_ctrlbar_settings(); });
-    _tb_visible_buttons = prefs->createObserver(ToolboxFactory::tools_visible_buttons, [=]() { set_visible_buttons(tool_toolbox); });
+    _tb_visible_buttons = prefs->createObserver(ToolboxFactory::tools_visible_buttons, [=]() { set_visible_buttons(tool_toolbox->gobj()); });
 
     // restore preferences
     set_toolbar_prefs();
     apply_ctrlbar_settings();
-    set_visible_buttons(tool_toolbox);
+    set_visible_buttons(tool_toolbox->gobj());
 
     /* Canvas Grid (canvas, rulers, scrollbars, etc.) */
     // desktop widgets owns it
@@ -285,7 +226,9 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow* inkscape_window)
 
     /* Canvas */
     dtw->_canvas = _canvas_grid->GetCanvas();
-    dtw->_canvas->set_cms_active(prefs->getBool("/options/displayprofile/enable"));
+
+    _ds_sticky_zoom = prefs->createObserver("/options/stickyzoom/value", [=]() { sticky_zoom_updated(); });
+    sticky_zoom_updated();
 
     /* Dialog Container */
     _container = Gtk::manage(new DialogContainer(inkscape_window));
@@ -444,16 +387,6 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow* inkscape_window)
         update_statusbar_visibility();
     });
 
-    // --------------- Color Management ---------------- //
-    dtw->_tracker = ege_color_prof_tracker_new(GTK_WIDGET(_layer_selector->gobj()));
-    bool fromDisplay = prefs->getBool( "/options/displayprofile/from_display");
-    if ( fromDisplay ) {
-        auto id = Inkscape::CMSSystem::getDisplayId(0);
-        dtw->_canvas->set_cms_key(id);
-        dtw->cms_adjust_set_sensitive(!id.empty());
-    }
-    g_signal_connect( G_OBJECT(dtw->_tracker), "changed", G_CALLBACK(SPDesktopWidget::color_profile_event), dtw );
-
     // ------------------ Finish Up -------------------- //
     dtw->_vbox->show_all();
     dtw->_canvas_grid->ShowCommandPalette(false);
@@ -466,9 +399,9 @@ void SPDesktopWidget::apply_ctrlbar_settings() {
     int min = ToolboxFactory::min_pixel_size;
     int max = ToolboxFactory::max_pixel_size;
     int size = prefs->getIntLimited(ToolboxFactory::ctrlbars_icon_size, min, min, max);
-    ToolboxFactory::set_icon_size(snap_toolbox, size);
-    ToolboxFactory::set_icon_size(commands_toolbox, size);
-    ToolboxFactory::set_icon_size(aux_toolbox, size);
+    Inkscape::UI::set_icon_sizes(snap_toolbox, size);
+    Inkscape::UI::set_icon_sizes(commands_toolbox, size);
+    Inkscape::UI::set_icon_sizes(tool_toolbars, size);
 }
 
 void SPDesktopWidget::update_statusbar_visibility() {
@@ -508,9 +441,6 @@ SPDesktopWidget::on_unrealize()
     }
 
     if (dtw->desktop) {
-        if ( watcher ) {
-            watcher->remove(dtw);
-        }
 
         for (auto &conn : dtw->_connections) {
             conn.disconnect();
@@ -625,38 +555,9 @@ DialogContainer *SPDesktopWidget::getDialogContainer()
     return _container;
 }
 
-/**
- * Resize handler, keeps the desktop centered.
- */
-void SPDesktopWidget::on_size_allocate(Gtk::Allocation &allocation)
+void SPDesktopWidget::showNotice(Glib::ustring const &msg, unsigned timeout)
 {
-    // This function is called a lot during mouse move events without
-    // resizing the widget. Desktop position/zoom must not be updated
-    // for these trivial invocations.
-    if (allocation == get_allocation()) {
-        parent_type::on_size_allocate(allocation);
-        return;
-    }
-
-    Geom::Rect const d_canvas = _canvas->get_area_world();
-
-    parent_type::on_size_allocate(allocation);
-
-    if (d_canvas.hasZeroArea()) {
-        return;
-    }
-
-    Geom::Point const midpoint_dt = desktop->w2d(d_canvas.midpoint());
-    double zoom = desktop->current_zoom();
-
-    if (_canvas_grid->GetStickyZoom()->get_active()) {
-        /* Calculate adjusted zoom */
-        double oldshortside = d_canvas.minExtent();
-        double newshortside = _canvas->get_area_world().minExtent();
-        zoom *= newshortside / oldshortside;
-    }
-
-    desktop->zoom_absolute(midpoint_dt, zoom, false);
+    _canvas_grid->showNotice(msg, timeout);
 }
 
 /**
@@ -676,31 +577,12 @@ void SPDesktopWidget::on_realize()
     dtw->desktop->set_display_area (d, 10);
 
     dtw->updateNamedview();
-    gchar *gtkThemeName;
-    gboolean gtkApplicationPreferDarkTheme;
-    GtkSettings *settings = gtk_settings_get_default();
     Gtk::Container *window = get_toplevel();
-    if (settings && window) {
-        g_object_get(settings, "gtk-theme-name", &gtkThemeName, nullptr);
-        g_object_get(settings, "gtk-application-prefer-dark-theme", &gtkApplicationPreferDarkTheme, nullptr);
+    if (window) {
         bool dark = INKSCAPE.themecontext->isCurrentThemeDark(dynamic_cast<Gtk::Container *>(window));
-        if (dark) {
-            prefs->setBool("/theme/darkTheme", true);
-            window->get_style_context()->add_class("dark");
-            window->get_style_context()->remove_class("bright");
-        } else {
-            prefs->setBool("/theme/darkTheme", false);
-            window->get_style_context()->add_class("bright");
-            window->get_style_context()->remove_class("dark");
-        }
-        if (prefs->getBool("/theme/symbolicIcons", false)) {
-            window->get_style_context()->add_class("symbolic");
-            window->get_style_context()->remove_class("regular");
-        } else {
-            window->get_style_context()->add_class("regular");
-            window->get_style_context()->remove_class("symbolic");
-        }
+        prefs->setBool("/theme/darkTheme", dark);
         INKSCAPE.themecontext->getChangeThemeSignal().emit();
+        INKSCAPE.themecontext->add_gtk_css(true);
     }
 }
 
@@ -719,66 +601,6 @@ void SPDesktopWidget::updateNamedview()
     updateTitle( desktop->doc()->getDocumentName() );
 }
 
-/**
- * Callback to handle desktop widget event.
- */
-gint
-SPDesktopWidget::event(GtkWidget *widget, GdkEvent *event, SPDesktopWidget *dtw)
-{
-    if (event->type == GDK_BUTTON_PRESS) {
-        // defocus any spinbuttons
-        dtw->_canvas->grab_focus();
-    }
-
-    if ((event->type == GDK_BUTTON_PRESS) && (event->button.button == 3)) {
-        if (event->button.state & GDK_SHIFT_MASK) {
-            dtw->desktop->getCanvasDrawing()->set_sticky(true);
-        } else {
-            dtw->desktop->getCanvasDrawing()->set_sticky(false);
-        }
-    }
-
-    {
-        // The key press/release events need to be passed to desktop handler explicitly,
-        // because otherwise the event contexts only receive key events when the mouse cursor
-        // is over the canvas. This redirection is only done for key events and only if there's no
-        // current item on the canvas, because item events and all mouse events are caught
-        // and passed on by the canvas acetate (I think). --bb
-
-        if ((event->type == GDK_KEY_PRESS || event->type == GDK_KEY_RELEASE)
-            && !dtw->_canvas->get_current_canvas_item()) {
-            return (gint)sp_desktop_root_handler (event, dtw->desktop);
-        }
-    }
-
-    return FALSE;
-}
-
-void
-SPDesktopWidget::color_profile_event(EgeColorProfTracker */*tracker*/, SPDesktopWidget *dtw)
-{
-    // Handle profile changes
-    GdkWindow *window = dtw->get_window()->gobj();
-
-    // Figure out the ID for the monitor
-    auto display = gdk_display_get_default();
-    auto monitor = gdk_display_get_monitor_at_window(display, window);
-
-    int n_monitors = gdk_display_get_n_monitors(display);
-
-    int monitorNum = -1;
-
-    // Now loop through the set of monitors and figure out whether this monitor matches
-    for (int i_monitor = 0; i_monitor < n_monitors; ++i_monitor) {
-        auto monitor_at_index = gdk_display_get_monitor(display, i_monitor);
-        if (monitor_at_index == monitor) monitorNum = i_monitor;
-    }
-
-    Glib::ustring id = Inkscape::CMSSystem::getDisplayId( monitorNum );
-    dtw->_canvas->set_cms_key(id);
-    dtw->cms_adjust_set_sensitive(!id.empty());
-}
-
 void
 SPDesktopWidget::update_guides_lock()
 {
@@ -790,30 +612,6 @@ SPDesktopWidget::update_guides_lock()
         nv->toggleLockGuides();
         setMessage(Inkscape::NORMAL_MESSAGE, down ? _("Locked all guides") : _("Unlocked all guides"));
     }
-}
-
-void
-SPDesktopWidget::cms_adjust_toggled()
-{
-    auto _cms_adjust = _canvas_grid->GetCmsAdjust();
-
-    bool down = _cms_adjust->get_active();
-    if ( down != _canvas->get_cms_active() ) {
-        _canvas->set_cms_active(down);
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setBool("/options/displayprofile/enable", down);
-        if (down) {
-            setMessage (Inkscape::NORMAL_MESSAGE, _("Color-managed display is <b>enabled</b> in this window"));
-        } else {
-            setMessage (Inkscape::NORMAL_MESSAGE, _("Color-managed display is <b>disabled</b> in this window"));
-        }
-    }
-}
-
-void
-SPDesktopWidget::cms_adjust_set_sensitive(bool enabled)
-{
-    _canvas_grid->GetCmsAdjust()->set_sensitive(enabled);
 }
 
 void
@@ -937,7 +735,7 @@ bool SPDesktopWidget::showInfoDialog( Glib::ustring const &message )
         dialog.property_destroy_with_parent() = true;
         dialog.set_name("InfoDialog");
         dialog.set_title(_("Note:")); // probably want to take this as a parameter.
-        dialog.run();
+        Inkscape::UI::dialog_run(dialog);
     }
     return result;
 }
@@ -945,11 +743,8 @@ bool SPDesktopWidget::showInfoDialog( Glib::ustring const &message )
 bool SPDesktopWidget::warnDialog (Glib::ustring const &text)
 {
     Gtk::MessageDialog dialog (*window, text, false, Gtk::MESSAGE_WARNING, Gtk::BUTTONS_OK_CANCEL);
-    gint response = dialog.run();
-    if (response == Gtk::RESPONSE_OK)
-        return true;
-    else
-        return false;
+    gint response = Inkscape::UI::dialog_run(dialog);
+    return response == Gtk::RESPONSE_OK;
 }
 
 void
@@ -1024,17 +819,15 @@ void SPDesktopWidget::layoutWidgets()
     }
 
     if (!prefs->getBool(pref_root + "toppanel/state", true)) {
-        gtk_widget_hide (dtw->aux_toolbox);
+        dtw->tool_toolbars->hide();
     } else {
-        // we cannot just show_all because that will show all tools' panels;
-        // this is a function from toolbox.cpp that shows only the current tool's panel
-        ToolboxFactory::showAuxToolbox(dtw->aux_toolbox);
+        dtw->tool_toolbars->show(); // Not show_all()!
     }
 
     if (!prefs->getBool(pref_root + "toolbox/state", true)) {
-        gtk_widget_hide (dtw->tool_toolbox);
+        dtw->tool_toolbox->hide();
     } else {
-        gtk_widget_show_all (dtw->tool_toolbox);
+        dtw->tool_toolbox->show_all();
     }
 
     if (!prefs->getBool(pref_root + "statusbar/state", true)) {
@@ -1062,7 +855,7 @@ void SPDesktopWidget::layoutWidgets()
     widescreen = prefs->getInt(pref_root + "task/taskset", widescreen ? 2 : 0) == 2; // legacy
     widescreen = prefs->getBool(pref_root + "interface_mode", widescreen);
 
-    auto commands_toolbox_cpp = dynamic_cast<Gtk::Bin *>(Glib::wrap(commands_toolbox));
+    auto commands_toolbox_cpp = dynamic_cast<Gtk::Box *>(Glib::wrap(commands_toolbox));
     if (commands_toolbox_cpp) {
 
         // Unlink command toolbar.
@@ -1088,14 +881,13 @@ void SPDesktopWidget::layoutWidgets()
         }
         commands_toolbox_cpp->unreference();
 
-        auto box = dynamic_cast<Gtk::Box *>(commands_toolbox_cpp->get_child());
-        if (box) {
-            box->set_orientation(orientation);
-            for (auto child : box->get_children()) {
-                if (auto toolbar = dynamic_cast<Gtk::Toolbar *>(child)) {
-                    gtk_orientable_set_orientation(GTK_ORIENTABLE(toolbar->gobj()), orientation_c);
-                    //toolbar->set_orientation(orientation); // Missing in C++ interface!
-                }
+        commands_toolbox_cpp->set_orientation(orientation);
+        for (auto child : commands_toolbox_cpp->get_children()) {
+            if (auto toolbar = dynamic_cast<Gtk::Toolbar *>(child)) {
+                gtk_orientable_set_orientation(GTK_ORIENTABLE(toolbar->gobj()), orientation_c);
+                //toolbar->set_orientation(orientation); // Missing in C++ interface!
+            } else {
+                std::cerr << "SPDesktopWidget::layoutWidgets(): Wrong widget type!" << std::endl;
             }
         }
     } else {
@@ -1115,7 +907,7 @@ SPDesktopWidget::get_toolbar_by_name(const Glib::ustring& name)
 {
     // The name is actually attached to the GtkGrid that contains
     // the toolbar, so we need to get the grid first
-    auto widget = sp_search_by_name_recursive(Glib::wrap(aux_toolbox), name);
+    auto widget = sp_search_by_name_recursive(tool_toolbars, name);
     auto grid = dynamic_cast<Gtk::Grid*>(widget);
 
     if (!grid) return nullptr;
@@ -1129,16 +921,9 @@ SPDesktopWidget::get_toolbar_by_name(const Glib::ustring& name)
 void
 SPDesktopWidget::setToolboxFocusTo (const gchar* label)
 {
-    // First try looking for a named widget
-    auto hb = sp_search_by_name_recursive(Glib::wrap(aux_toolbox), label);
-
-    // Fallback to looking for a named data member (deprecated)
-    if (!hb) {
-        hb = Glib::wrap(GTK_WIDGET(sp_search_by_data_recursive(aux_toolbox, (gpointer) label)));
-    }
-
-    if (hb)
-    {
+    // Look for a named widget
+    auto hb = sp_search_by_name_recursive(tool_toolbars, label);
+    if (hb) {
         hb->grab_focus();
     }
 }
@@ -1146,22 +931,16 @@ SPDesktopWidget::setToolboxFocusTo (const gchar* label)
 void
 SPDesktopWidget::setToolboxAdjustmentValue (gchar const *id, double value)
 {
-    // First try looking for a named widget
-    auto hb = sp_search_by_name_recursive(Glib::wrap(aux_toolbox), id);
-
-    // Fallback to looking for a named data member (deprecated)
-    if (!hb) {
-        hb = Glib::wrap(GTK_WIDGET(sp_search_by_data_recursive(aux_toolbox, (gpointer)id)));
-    }
-
+    // Look for a named widget
+    auto hb = sp_search_by_name_recursive(tool_toolbars, id);
     if (hb) {
         auto sb = dynamic_cast<Inkscape::UI::Widget::SpinButtonToolItem *>(hb);
         auto a = sb->get_adjustment();
 
         if(a) a->set_value(value);
+    } else {
+        g_warning ("Could not find GtkAdjustment for %s\n", id);
     }
-
-    else g_warning ("Could not find GtkAdjustment for %s\n", id);
 }
 
 
@@ -1169,7 +948,7 @@ bool
 SPDesktopWidget::isToolboxButtonActive (const gchar* id)
 {
     bool isActive = false;
-    auto thing = sp_search_by_name_recursive(Glib::wrap(aux_toolbox), id);
+    auto thing = sp_search_by_name_recursive(tool_toolbars, id);
 
     // The toolbutton could be a few different types so try casting to
     // each of them.
@@ -1227,7 +1006,8 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow *inkscape_window, SPDocument *do
     _page_selector = Gtk::manage(new Inkscape::UI::Widget::PageSelector(desktop));
     _statusbar->pack_end(*_page_selector, false, false);
 
-    ToolboxFactory::setToolboxDesktop(dtw->aux_toolbox, dtw->desktop);
+    // tool_toolbars is an empty Gtk::Box at this point, fill it.
+    dtw->tool_toolbars->create_toolbars(dtw->desktop);
 
     dtw->layoutWidgets();
 
@@ -1241,7 +1021,7 @@ void SPDesktopWidget::repack_snaptoolbar()
 {
     Inkscape::Preferences* prefs = Inkscape::Preferences::get();
     bool is_perm = prefs->getInt("/toolbox/simplesnap", 1) == 2;
-    auto& aux = *Glib::wrap(aux_toolbox);
+    auto& aux = *tool_toolbars;
     auto& snap = *Glib::wrap(snap_toolbox);
 
     // Only remove from the parent if the status has changed
@@ -1299,7 +1079,7 @@ void SPDesktopWidget::namedviewModified(SPObject *obj, guint flags)
         _canvas_grid->GetHRuler()->set_tooltip_text(gettext(nv->display_units->name_plural.c_str()));
         _canvas_grid->UpdateRulers();
 
-        /* This loops through all the grandchildren of aux toolbox,
+        /* This loops through all the grandchildren of tool toolbars,
          * and for each that it finds, it performs an sp_search_by_name_recursive(),
          * looking for widgets named "unit-tracker" (this is used by
          * all toolboxes to refer to the unit selector). The default document units
@@ -1307,33 +1087,31 @@ void SPDesktopWidget::namedviewModified(SPObject *obj, guint flags)
          *
          * This should solve: https://bugs.launchpad.net/inkscape/+bug/362995
          */
-        if (GTK_IS_CONTAINER(aux_toolbox)) {
-            std::vector<Gtk::Widget*> ch = Glib::wrap(GTK_CONTAINER(aux_toolbox))->get_children();
-            for (auto i:ch) {
-                if (auto container = dynamic_cast<Gtk::Container *>(i)) {
-                    std::vector<Gtk::Widget*> grch = container->get_children();
-                    for (auto j:grch) {
+        std::vector<Gtk::Widget*> ch = tool_toolbars->get_children();
+        for (auto i:ch) {
+            if (auto container = dynamic_cast<Gtk::Container *>(i)) {
+                std::vector<Gtk::Widget*> grch = container->get_children();
+                for (auto j:grch) {
 
-                        if (!GTK_IS_WIDGET(j->gobj())) // wasn't a widget
-                            continue;
+                    if (!GTK_IS_WIDGET(j->gobj())) // wasn't a widget
+                        continue;
 
-                        // Don't apply to text toolbar. We want to be able to
-                        // use different units for text. (Bug 1562217)
-                        const Glib::ustring name = j->get_name();
-                        if ( name == "TextToolbar" || name == "MeasureToolbar" || name == "CalligraphicToolbar" )
-                            continue;
+                    // Don't apply to text toolbar. We want to be able to
+                    // use different units for text. (Bug 1562217)
+                    const Glib::ustring name = j->get_name();
+                    if ( name == "TextToolbar" || name == "MeasureToolbar" || name == "CalligraphicToolbar" )
+                        continue;
 
-                        auto tracker = dynamic_cast<Inkscape::UI::Widget::ComboToolItem*>(sp_search_by_name_recursive(j, "unit-tracker"));
+                    auto tracker = dynamic_cast<Inkscape::UI::Widget::ComboToolItem*>(sp_search_by_name_recursive(j, "unit-tracker"));
 
-                        if (tracker) { // it's null when inkscape is first opened
-                            if (auto ptr = static_cast<UnitTracker*>(tracker->get_data(Glib::Quark("unit-tracker")))) {
-                                ptr->setActiveUnit(nv->display_units);
-                            }
+                    if (tracker) { // it's null when inkscape is first opened
+                        if (auto ptr = static_cast<UnitTracker*>(tracker->get_data(Glib::Quark("unit-tracker")))) {
+                            ptr->setActiveUnit(nv->display_units);
                         }
-                    } // grandchildren
-                } // if child is a container
-            } // children
-        } // if aux_toolbox is a container
+                    }
+                } // grandchildren
+            } // if child is a container
+        } // children
     }
 }
 
@@ -1498,6 +1276,12 @@ SPDesktopWidget::sticky_zoom_toggled()
     prefs->setBool("/options/stickyzoom/value", _canvas_grid->GetStickyZoom()->get_active());
 }
 
+void
+SPDesktopWidget::sticky_zoom_updated()
+{
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    _canvas_grid->GetStickyZoom()->set_active(prefs->getBool("/options/stickyzoom/value", false));
+}
 
 void
 SPDesktopWidget::update_zoom()
@@ -1621,23 +1405,6 @@ SPDesktopWidget::toggle_scrollbars()
     _canvas_grid->ToggleScrollbars();
 }
 
-bool
-SPDesktopWidget::get_color_prof_adj_enabled() const
-{
-    auto _cms_adjust = _canvas_grid->GetCmsAdjust();
-    return _cms_adjust->get_sensitive() && _cms_adjust->get_active();
-}
-
-void
-SPDesktopWidget::toggle_color_prof_adj()
-{
-    auto _cms_adjust = _canvas_grid->GetCmsAdjust();
-    if (_cms_adjust->get_sensitive()) {
-        bool active = _cms_adjust->get_active();
-        _cms_adjust->set_active(!active);
-    }
-}
-
 static void
 set_adjustment (Gtk::Adjustment *adj, double l, double u, double ps, double si, double pi)
 {
@@ -1727,7 +1494,11 @@ SPDesktopWidget::on_ruler_box_motion_notify_event(GdkEventMotion *event, Gtk::Wi
 {
     auto origin = horiz ? Inkscape::UI::Tools::DelayedSnapEvent::GUIDE_HRULER
                         : Inkscape::UI::Tools::DelayedSnapEvent::GUIDE_VRULER;
-    desktop->event_context->snap_delay_handler(widget->gobj(), this, event, origin);
+
+    // Synthesize the CanvasEvent to use as a delayed snap event.
+    auto event_copy = Inkscape::GdkEventUniqPtr(gdk_event_copy(reinterpret_cast<GdkEvent*>(event)));
+    auto canvas_event = Inkscape::MotionEvent(std::move(event_copy), event->state);
+    desktop->event_context->snap_delay_handler(widget->gobj(), this, canvas_event, origin);
 
     int wx, wy;
 
@@ -1788,9 +1559,6 @@ SPDesktopWidget::on_ruler_box_button_release_event(GdkEventButton *event, Gtk::W
 
     if (_ruler_clicked && event->button == 1) {
         desktop->event_context->discard_delayed_snap_event();
-
-        auto seat = gdk_device_get_seat(event->device);
-        gdk_seat_ungrab(seat);
 
         Geom::Point const event_w(_canvas->canvas_to_world(event_win));
         Geom::Point event_dt(desktop->w2d(event_w));
@@ -1909,18 +1677,6 @@ SPDesktopWidget::on_ruler_box_button_press_event(GdkEventButton *event, Gtk::Wid
 
         _active_guide = make_canvasitem<Inkscape::CanvasItemGuideLine>(desktop->getCanvasGuides(), Glib::ustring(), event_dt, _normal);
         _active_guide->set_stroke(desktop->namedview->guidehicolor);
-
-        // Ruler grabs all events until button release.
-        auto window = widget->get_window()->gobj();
-        auto seat = gdk_device_get_seat(event->device);
-        gdk_seat_grab(seat,
-                window,
-                GDK_SEAT_CAPABILITY_ALL_POINTING,
-                FALSE,
-                nullptr,
-                (GdkEvent*)event,
-                nullptr,
-                nullptr);
     }
 
     return false;

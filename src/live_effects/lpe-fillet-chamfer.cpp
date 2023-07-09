@@ -19,6 +19,7 @@
 #include "helper/geom-nodesatellite.h"
 #include "helper/geom.h"
 #include "object/sp-shape.h"
+#include "object/sp-rect.h"
 #include "ui/knot/knot-holder.h"
 #include "ui/tools/tool-base.h"
 
@@ -94,8 +95,25 @@ LPEFilletChamfer::LPEFilletChamfer(LivePathEffectObject *lpeobject)
 
 void LPEFilletChamfer::doOnApply(SPLPEItem const *lpeItem)
 {
+    if (_degenerate_hide) {
+        return;
+    }
     SPLPEItem *splpeitem = const_cast<SPLPEItem *>(lpeItem);
     auto shape = cast<SPShape>(splpeitem);
+    auto rect = cast<SPRect>(splpeitem);
+    SPDocument *document = getSPDoc();
+    Glib::ustring display_unit = document->getDisplayUnit()->abbr.c_str();
+    if (rect) {
+        double a = rect->getVisibleRx();
+        a = std::max(a, rect->getVisibleRy());
+        rect->setVisibleRx(0);
+        rect->setVisibleRy(0);
+        if (a) {
+            a *= rect->i2doc_affine().inverse().descrim();
+            a = Inkscape::Util::Quantity::convert(a, display_unit.c_str(), unit.get_abbreviation());
+            radius.param_set_value(a);
+        }
+    }
     if (shape) {
         Geom::PathVector const pathv = pathv_to_linear_and_cubic_beziers(shape->curve()->get_pathvector());
         NodeSatellites nodesatellites;
@@ -223,7 +241,7 @@ Gtk::Widget *LPEFilletChamfer::newWidget()
             if (widg) {
                 vbox->pack_start(*widg, true, true, 2);
                 if (tip) {
-                    widg->set_tooltip_text(*tip);
+                    widg->set_tooltip_markup(*tip);
                 } else {
                     widg->set_tooltip_text("");
                     widg->set_has_tooltip(false);
@@ -238,22 +256,22 @@ Gtk::Widget *LPEFilletChamfer::newWidget()
     Gtk::Box *fillet_container = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
     Gtk::Button *fillet =  Gtk::manage(new Gtk::Button(Glib::ustring(_("Fillet"))));
     fillet->signal_clicked().connect(
-        sigc::bind<NodeSatelliteType>(sigc::mem_fun(*this, &LPEFilletChamfer::updateNodeSatelliteType), FILLET));
+        sigc::bind(sigc::mem_fun(*this, &LPEFilletChamfer::updateNodeSatelliteType), FILLET));
 
     fillet_container->pack_start(*fillet, true, true, 2);
     Gtk::Button *inverse_fillet = Gtk::manage(new Gtk::Button(Glib::ustring(_("Inverse fillet"))));
-    inverse_fillet->signal_clicked().connect(sigc::bind<NodeSatelliteType>(
+    inverse_fillet->signal_clicked().connect(sigc::bind(
         sigc::mem_fun(*this, &LPEFilletChamfer::updateNodeSatelliteType), INVERSE_FILLET));
     fillet_container->pack_start(*inverse_fillet, true, true, 2);
 
     Gtk::Box *chamfer_container = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
     Gtk::Button *chamfer = Gtk::manage(new Gtk::Button(Glib::ustring(_("Chamfer"))));
     chamfer->signal_clicked().connect(
-        sigc::bind<NodeSatelliteType>(sigc::mem_fun(*this, &LPEFilletChamfer::updateNodeSatelliteType), CHAMFER));
+        sigc::bind(sigc::mem_fun(*this, &LPEFilletChamfer::updateNodeSatelliteType), CHAMFER));
 
     chamfer_container->pack_start(*chamfer, true, true, 2);
     Gtk::Button *inverse_chamfer = Gtk::manage(new Gtk::Button(Glib::ustring(_("Inverse chamfer"))));
-    inverse_chamfer->signal_clicked().connect(sigc::bind<NodeSatelliteType>(
+    inverse_chamfer->signal_clicked().connect(sigc::bind(
         sigc::mem_fun(*this, &LPEFilletChamfer::updateNodeSatelliteType), INVERSE_CHAMFER));
     chamfer_container->pack_start(*inverse_chamfer, true, true, 2);
 
@@ -328,6 +346,10 @@ void LPEFilletChamfer::setSelected(PathVectorNodeSatellites *_pathvector_nodesat
 
 void LPEFilletChamfer::doBeforeEffect(SPLPEItem const *lpeItem)
 {
+    if (_degenerate_hide) {
+        nodesatellites_param.setGlobalKnotHide(true);
+        return;
+    }
     if (!pathvector_before_effect.empty()) {
         //fillet chamfer specific calls
         nodesatellites_param.setUseDistance(use_knot_distance);
@@ -356,6 +378,11 @@ void LPEFilletChamfer::doBeforeEffect(SPLPEItem const *lpeItem)
             }
             Geom::Path pathresult(curve_it->initialPoint());
             while (curve_it != curve_endit) {
+                if (Geom::are_near((*curve_it).initialPoint(), (*curve_it).finalPoint())) {
+                    _degenerate_hide = true;
+                    g_warning("Knots hidden if consecutive nodes has the same position.");
+                    return;
+                }
                 if (pathresult.size()) {
                     pathresult.setFinal(curve_it->initialPoint());
                 }
@@ -405,11 +432,7 @@ void LPEFilletChamfer::doBeforeEffect(SPLPEItem const *lpeItem)
             }
         }
 
-        if (_degenerate_hide) {
-            nodesatellites_param.setGlobalKnotHide(true);
-        } else {
-            nodesatellites_param.setGlobalKnotHide(false);
-        }
+        nodesatellites_param.setGlobalKnotHide(false);
         for (size_t i = 0; i < nodesatellites.size(); ++i) {
             for (size_t j = 0; j < nodesatellites[i].size(); ++j) {
                 if (pathvres.size() <= i || j >= count_path_nodes(pathvres[i])) {
@@ -521,7 +544,7 @@ LPEFilletChamfer::doEffect_path(Geom::PathVector const &path_in)
                 next_index = 0;
             }
             //append last extreme of paths on open paths
-            if (curve == count_path_nodes(pathv[path]) - 1 && !pathv[path].closed()) { // the path is open and we are at
+            if (curve == count_path_nodes(pathv[path]) - count_path_degenerations(pathv[path]) - 1 && !pathv[path].closed()) { // the path is open and we are at
                                                                                        // end of path
                 if (time0 != 1) { // Previous nodesatellite not at 100% amount
                     Geom::Curve *last_curve = curve_it1->portion(time0, 1);
@@ -533,11 +556,7 @@ LPEFilletChamfer::doEffect_path(Geom::PathVector const &path_in)
             }
             Geom::Curve const &curve_it2 = pathv[path][next_index];
             NodeSatellite nodesatellite = nodesatellites[path][next_index];
-            if (Geom::are_near((*curve_it1).initialPoint(), (*curve_it1).finalPoint())) {
-                _degenerate_hide = true;
-                g_warning("Knots hidden if consecutive nodes has the same position.");
-                return path_in;
-            }
+            
             if (!curve) { //curve == 0
                 if (!path_it.closed()) {
                     time0 = 0;

@@ -16,6 +16,7 @@ if(WIN32)
     ${MINGW_BIN}/libaspell-[0-9]*.dll
     ${MINGW_BIN}/libatk-1.0-[0-9]*.dll
     ${MINGW_BIN}/libatkmm-1.6-[0-9]*.dll
+    ${MINGW_BIN}/libboost_filesystem-mt.dll
     ${MINGW_BIN}/libbrotlicommon.dll
     ${MINGW_BIN}/libbrotlidec.dll
     ${MINGW_BIN}/libbz2-[0-9]*.dll
@@ -331,7 +332,7 @@ if(WIN32)
   # Python packages installed via pacman
   set(packages
       "python-lxml" "python-numpy" "python-pillow" "python-six" "python-cairo" "python-cssselect"
-      "python-gobject" "python-coverage" "python-pyserial" "python-packaging" "scour")
+      "python-gobject" "python-coverage" "python-pyserial" "python-packaging" "python-zstandard" "scour")
   foreach(package ${packages})
     list_files_pacman(${package} paths)
     install_list(FILES ${paths}
@@ -350,7 +351,7 @@ if(WIN32)
     list_files_pacman(${package} paths)
     install_list(FILES ${paths}
       ROOT ${MINGW_PATH}
-      COMPONENT extension-manager
+      COMPONENT extension_manager
       INCLUDE ${site_packages} # only include content from "site-packages" (we might consider to install everything)
       EXCLUDE ".pyc$"
     )

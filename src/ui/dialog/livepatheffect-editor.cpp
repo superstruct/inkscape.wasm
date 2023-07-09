@@ -10,11 +10,13 @@
  */
 
 #include "livepatheffect-editor.h"
+#include "live_effects/effect-enum.h"
 #include "livepatheffect-add.h"
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject-reference.h"
 #include "live_effects/lpeobject.h"
 
+#include "object/sp-lpe-item.h"
 #include "svg/svg.h"
 #include "ui/icon-names.h"
 #include "ui/icon-loader.h"
@@ -35,6 +37,58 @@
 
 namespace Inkscape {
 namespace UI {
+
+
+bool sp_can_apply_lpeffect(SPLPEItem* item, LivePathEffect::EffectType etype) {
+    if (!item) return false;
+
+    auto shape = cast<SPShape>(item);
+    auto path = cast<SPPath>(item);
+    auto group = cast<SPGroup>(item);
+    Glib::ustring item_type;
+    if (group) {
+        item_type = "group";
+    } else if (path) {
+        item_type = "path";
+    } else if (shape) {
+        item_type = "shape";
+    }
+    bool has_clip = item->getClipObject() != nullptr;
+    bool has_mask = item->getMaskObject() != nullptr;
+    bool applicable = true;
+    if (!has_clip && etype == LivePathEffect::POWERCLIP) {
+        applicable = false;
+    }
+    if (!has_mask && etype == LivePathEffect::POWERMASK) {
+        applicable = false;
+    }
+    if (item_type == "group" && !Inkscape::LivePathEffect::LPETypeConverter.get_on_group(etype)) {
+        applicable = false;
+    } else if (item_type == "shape" && !Inkscape::LivePathEffect::LPETypeConverter.get_on_shape(etype)) {
+        applicable = false;
+    } else if (item_type == "path" && !Inkscape::LivePathEffect::LPETypeConverter.get_on_path(etype)) {
+        applicable = false;
+    }
+    return applicable;
+}
+
+void sp_apply_lpeffect(SPDesktop* desktop, SPLPEItem* item, LivePathEffect::EffectType etype) {
+    if (!sp_can_apply_lpeffect(item, etype)) return;
+
+    Glib::ustring key = Inkscape::LivePathEffect::LPETypeConverter.get_key(etype);
+    LivePathEffect::Effect::createAndApply(key.c_str(), item->document, item);
+    item->getCurrentLPE()->refresh_widgets = true;
+    DocumentUndo::done(item->document, _("Create and apply path effect"), INKSCAPE_ICON("dialog-path-effects"));
+
+    if (desktop) {
+        // this is rotten - UI LPE knots refresh
+        // force selection change
+        desktop->getSelection()->clear();
+        desktop->getSelection()->add(item);
+        Inkscape::UI::Tools::sp_update_helperpath(desktop);
+    }
+}
+
 namespace Dialog {
 
 /*####################
@@ -124,8 +178,9 @@ LivePathEffectEditor::LivePathEffectEditor()
     Gtk::EventBox &LPEGallery = get_widget<Gtk::EventBox>(_builder, "LPEGallery");
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     Glib::RefPtr<Gtk::EntryCompletion> LPECompletionList = Glib::RefPtr<Gtk::EntryCompletion>::cast_dynamic(_builder->get_object("LPECompletionList"));
-    
+
     if(prefs->getBool("/dialogs/livepatheffect/showgallery", false)) {
+        // SHOW DEPRECATED LPE GALLERY
         LPEGallery.signal_button_release_event().connect(sigc::mem_fun(*this, &LivePathEffectEditor::openGallery));
         LPEGallery.show();
     }
@@ -144,11 +199,7 @@ LivePathEffectEditor::LivePathEffectEditor()
 
 LivePathEffectEditor::~LivePathEffectEditor()
 {
-    if (resize_connection) {
-        resize_connection->disconnect();
-        delete resize_connection;
-        resize_connection = nullptr;
-    }
+    sp_clear_custom_tooltip();
 }
 
 bool separator_func(const Glib::RefPtr<Gtk::TreeModel>& model,
@@ -179,16 +230,17 @@ LivePathEffectEditor::is_appliable(LivePathEffect::EffectType etype, Glib::ustri
     return appliable;
 }
 
-void align(Gtk::Widget* top) {
+void align(Gtk::Widget* top, gint spinbutton_width_chars) {
     auto box = dynamic_cast<Gtk::Box*>(top);
     if (!box) return;
+    box->set_spacing(2);
 
     // traverse container, locate n-th child in each row
     auto for_child_n = [=](int child_index, const std::function<void (Gtk::Widget*)>& action) {
         for (auto child : box->get_children()) {
             auto container = dynamic_cast<Gtk::Box*>(child);
             if (!container) continue;
-
+            container->set_spacing(2);
             const auto& children = container->get_children();
             if (children.size() > child_index) {
                 action(children[child_index]);
@@ -219,8 +271,8 @@ void align(Gtk::Widget* top) {
     int button_width = 0;
     for_child_n(1, [&](Gtk::Widget* child) {
         if (auto spin = dynamic_cast<Gtk::SpinButton*>(child)) {
-            // arbitrarily selected spinbutton size
-            spin->set_width_chars(7);
+            // selected spinbutton size by each LPE default 7
+            spin->set_width_chars(spinbutton_width_chars);
             int dummy = 0;
             spin->get_preferred_width(dummy, button_width);
         } 
@@ -237,11 +289,12 @@ void align(Gtk::Widget* top) {
 void
 LivePathEffectEditor::clearMenu()
 {
+    sp_clear_custom_tooltip();
     _reload_menu = true;
 }
 
-bool 
-LivePathEffectEditor::toggleVisible(GdkEventButton * evt, Inkscape::LivePathEffect::Effect *lpe , Gtk::EventBox *visbutton) {
+void
+LivePathEffectEditor::toggleVisible(Inkscape::LivePathEffect::Effect *lpe , Gtk::EventBox *visbutton) {
     auto *visimage = dynamic_cast<Gtk::Image *>(dynamic_cast<Gtk::Button *>(visbutton->get_children()[0])->get_image());
     bool hide = false;
     if (!g_strcmp0(lpe->getRepr()->attribute("is_visible"),"true")) {
@@ -254,17 +307,19 @@ LivePathEffectEditor::toggleVisible(GdkEventButton * evt, Inkscape::LivePathEffe
     }
     lpe->doOnVisibilityToggled(current_lpeitem);
     DocumentUndo::done(getDocument(), hide ? _("Deactivate path effect") :  _("Activate path effect"), INKSCAPE_ICON("dialog-path-effects"));
-    return false;
 }
 
-static std::map<Inkscape::LivePathEffect::LPECategory, Glib::ustring> g_category_names = {
-    { Inkscape::LivePathEffect::LPECategory::Favorites,     _("Favorites")    },
-    { Inkscape::LivePathEffect::LPECategory::EditTools,     _("Edit/Tools")   },
-    { Inkscape::LivePathEffect::LPECategory::Distort,       _("Distort")      },
-    { Inkscape::LivePathEffect::LPECategory::Generate,      _("Generate")     },
-    { Inkscape::LivePathEffect::LPECategory::Convert,       _("Convert")      },
-    { Inkscape::LivePathEffect::LPECategory::Experimental,  _("Experimental") },
-};
+const Glib::ustring& get_category_name(Inkscape::LivePathEffect::LPECategory category) {
+    static const std::map<Inkscape::LivePathEffect::LPECategory, Glib::ustring> category_names = {
+        { Inkscape::LivePathEffect::LPECategory::Favorites,     _("Favorites")    },
+        { Inkscape::LivePathEffect::LPECategory::EditTools,     _("Edit/Tools")   },
+        { Inkscape::LivePathEffect::LPECategory::Distort,       _("Distort")      },
+        { Inkscape::LivePathEffect::LPECategory::Generate,      _("Generate")     },
+        { Inkscape::LivePathEffect::LPECategory::Convert,       _("Convert")      },
+        { Inkscape::LivePathEffect::LPECategory::Experimental,  _("Experimental") },
+    };
+    return category_names.at(category);
+}
 
 struct LPEMetadata {
     Inkscape::LivePathEffect::LPECategory category;
@@ -290,7 +345,7 @@ void LivePathEffectEditor::add_lpes(Inkscape::UI::Widget::CompletionPopup& popup
     for (auto&& lpe : g_lpes) {
         lpes.push_back({
             lpe.first,
-            _(converter.get_label(lpe.first).c_str()),
+            g_dpgettext2(0, "path effect", converter.get_label(lpe.first).c_str()),
             lpe.second.category,
             lpe.second.icon_name,
             lpe.second.tooltip,
@@ -322,7 +377,7 @@ void LivePathEffectEditor::add_lpes(Inkscape::UI::Widget::CompletionPopup& popup
             return sp_query_custom_tooltip(x, y, kbd, tooltipw, id, lpe.tooltip, lpe.icon_name);
         });
         if (builder.new_section()) {
-            builder.set_section(g_category_names[lpe.category]);
+            builder.set_section(get_category_name(lpe.category));
         }
     
         // build completion list
@@ -431,9 +486,6 @@ void
 LivePathEffectEditor::map_handler()
 {
     ensure_size();
-    if (!resize_connection) {
-        resize_connection = new sigc::connection(get_parent()->signal_size_allocate().connect(sigc::mem_fun(*this, &LivePathEffectEditor::resize_handler)));
-    }
 }
 
 void
@@ -444,7 +496,7 @@ LivePathEffectEditor::selection_info()
     _LPESelectionInfo.hide();
     if (selection && (selected = selection->singleItem()) ) {
         if (is<SPText>(selected) || is<SPFlowtext>(selected)) {
-            _LPESelectionInfo.set_text(_("Texts does not support live path effects"));
+            _LPESelectionInfo.set_text(_("Text objects do not support Live Path Effects"));
             _LPESelectionInfo.show();
             Glib::ustring labeltext = _("Convert text to paths");
             Gtk::Button *selectbutton = Gtk::manage(new Gtk::Button());
@@ -506,10 +558,7 @@ LivePathEffectEditor::selection_info()
                 }
                 if (lpe) {
                     const Glib::ustring label = _(converter.get_label(lpe->effectType()).c_str());
-                    Glib::ustring labeltext = _("Select ");
-                    labeltext += root.first;
-                    labeltext += _(" with ");
-                    labeltext += label;
+                    Glib::ustring labeltext = Glib::ustring::compose(_("Select %1 with %2 LPE"), root.first, label);
                     auto lpeitem = cast<SPLPEItem>(selected->document->getObjectById(root.first));
                     if (lpeitem && lpeitem->getLPEIndex(lpe) != Glib::ustring::npos) {
                         newrootsatellites.emplace_back(root.first, root.second);
@@ -615,7 +664,7 @@ LivePathEffectEditor::showParams(std::pair<Gtk::Expander *, std::shared_ptr<Inks
             }
             expanderdata.first->add(*effectwidget);
             expanderdata.first->show_all_children();
-            align(effectwidget);
+            align(effectwidget, lpe->spinbutton_width_chars);
             // fixme: add resizing of dialog
             lpe->refresh_widgets = false;
             ensure_size();
@@ -735,6 +784,7 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
             Gtk::Box *LPEEffect;
             Gtk::Box *LPEExpanderBox;
             Gtk::Box *LPEActionButtons;
+            Gtk::EventBox *LPEOpenExpander;
             Gtk::Expander *LPEExpander;
             Gtk::Image *LPEIconImage;
             Gtk::EventBox *LPEErase;
@@ -757,6 +807,7 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
             builder->get_widget("LPEExpanderBox", LPEExpanderBox);
             builder->get_widget("LPEEffect", LPEEffect);
             builder->get_widget("LPEExpander", LPEExpander);
+            builder->get_widget("LPEOpenExpander", LPEOpenExpander);
             builder->get_widget("LPEErase", LPEErase);
             builder->get_widget("LPEDrag", LPEDrag);
             builder->get_widget("LPEActionButtons", LPEActionButtons);
@@ -766,7 +817,7 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
             LPEMoveUp->show();
             LPEMoveDown->show();
             LPEDrag->get_children()[0]->show();
-            LPEDrag->set_tooltip_text(_("Reorder this Live Path Effect"));
+            LPEDrag->set_tooltip_text(_("Drag to change position in path effects stack"));
             if (current) {
                 LPEExpanderCurrent = LPEExpander;
             }
@@ -820,17 +871,17 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
                             current_lpeitem->setCurrentPathEffect(lperef);
                             current_lpeitem->duplicateCurrentPathEffect();
                             effect_list_reload(current_lpeitem);
-                            DocumentUndo::done(getDocument(), _("Duplicated current path effect"), INKSCAPE_ICON("dialog-path-effects"));
+                            DocumentUndo::done(getDocument(), _("Duplicate path effect"), INKSCAPE_ICON("dialog-path-effects"));
                         } else if (pos == 1) {
                             current_lpeitem->setCurrentPathEffect(lperef);
                             current_lpeitem->upCurrentPathEffect();
                             effect_list_reload(current_lpeitem);
-                            DocumentUndo::done(getDocument(), _("Up current path effect"), INKSCAPE_ICON("dialog-path-effects"));
+                            DocumentUndo::done(getDocument(), _("Move path effect up"), INKSCAPE_ICON("dialog-path-effects"));
                         } else if (pos == 2) {
                             current_lpeitem->setCurrentPathEffect(lperef);
                             current_lpeitem->downCurrentPathEffect();
                             effect_list_reload(current_lpeitem);
-                            DocumentUndo::done(getDocument(), _("Down current path effect"), INKSCAPE_ICON("dialog-path-effects"));
+                            DocumentUndo::done(getDocument(), _("Move path effect down"), INKSCAPE_ICON("dialog-path-effects"));
                         } else if (pos == 3) {
                             lpeFlatten(lperef);
                         } else if (pos == 4) {
@@ -939,11 +990,15 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
             }
             // other
             LPEEffect->set_name("LPEEffectItem");
-            LPENameLabel->set_label((*it)->lpeobject->get_lpe()->getName().c_str());
+            LPENameLabel->set_label(g_dpgettext2(nullptr, "path effect", (*it)->lpeobject->get_lpe()->getName().c_str()));
             LPEExpander->property_expanded().signal_changed().connect(sigc::bind(sigc::mem_fun(*this, &LivePathEffectEditor::expanded_notify),LPEExpander)); 
-            LPEHide->signal_button_release_event().connect(sigc::bind<Inkscape::LivePathEffect::Effect *, Gtk::EventBox *>(sigc::mem_fun(*this, &LivePathEffectEditor::toggleVisible), lpe, LPEHide));
+            LPEOpenExpander->signal_button_press_event().connect([=](GdkEventButton* const evt){
+               LPEExpander->set_expanded(!LPEExpander->property_expanded());
+               return false;
+            }, false);
+            dynamic_cast<Gtk::Button *>(LPEHide->get_children()[0])->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &LivePathEffectEditor::toggleVisible), lpe, LPEHide));
             LPEDrag->signal_button_press_event().connect([=](GdkEventButton* const evt){dndx = evt->x; dndy = evt->y; return false; }, false);
-            LPEErase->signal_button_release_event().connect([=](GdkEventButton* const evt){ removeEffect(LPEExpander); return false; }, false);
+            dynamic_cast<Gtk::Button *>(LPEErase->get_children()[0])->signal_clicked().connect([=](){ removeEffect(LPEExpander);});
             if (total > 1) {
                 LPEDrag->signal_enter_notify_event().connect([=](GdkEventCrossing*){
                     auto window = get_window();
@@ -1043,11 +1098,11 @@ LivePathEffectEditor::lpeFlatten(std::shared_ptr<Inkscape::LivePathEffect::LPEOb
     if (selection && selection->isEmpty() ) {
         selection->add(current_lpeitem);
     }
-    DocumentUndo::done(getDocument(), _("Flatten some live path effects"), INKSCAPE_ICON("dialog-path-effects"));
+    DocumentUndo::done(getDocument(), _("Flatten path effect(s)"), INKSCAPE_ICON("dialog-path-effects"));
     return false;
 }
 
-bool 
+void
 LivePathEffectEditor::removeEffect(Gtk::Expander * expander) {
     bool reload = current_lperef.first != expander;
     auto current_lperef_tmp = current_lperef;
@@ -1061,8 +1116,7 @@ LivePathEffectEditor::removeEffect(Gtk::Expander * expander) {
         current_lpeitem->setCurrentPathEffect(current_lperef_tmp.second);
     }
     effect_list_reload(current_lpeitem);
-    DocumentUndo::done(getDocument(), _("Removed live path effect"), INKSCAPE_ICON("dialog-path-effects"));
-    return false;
+    DocumentUndo::done(getDocument(), _("Remove path effect"), INKSCAPE_ICON("dialog-path-effects"));
 }
 
 bool 
@@ -1080,42 +1134,8 @@ LivePathEffectEditor::toggleFavInLpe(GdkEventButton * evt, Glib::ustring name, G
 }
 
 
-void
-LivePathEffectEditor::resize_handler(Gtk::Allocation &allocation)
-{
-    if (_prev_width != allocation.get_width()) {
-        _prev_width = allocation.get_width();
-        resize_dialog();
-    }
-}
 
-void
-LivePathEffectEditor::resize_dialog()
-{
-    resize_labels();
-    // this cause a problem resicing dialog
-    // if we surf more hidden widget problems maybe we can move
-    // to expander open.
-    // THe issue fire if not commented is:
-    // https://gitlab.com/inkscape/inkscape/-/merge_requests/4677#note_1130046236
-    //ensure_size();
-}
 
-void
-LivePathEffectEditor::resize_labels()
-{
-    if (_prev_width > 60) {
-        for (auto &w : _LPEExpanders){
-            auto *box = dynamic_cast<Gtk::Box *>(w.first->get_children()[0]);
-            if (!box || box->get_name() != "LPEExpanderBox") {
-                box = dynamic_cast<Gtk::Box *>(w.first->get_children()[1]);
-            }
-            if (box) {
-                box->set_size_request(_prev_width - 60,-1); // remove magic number
-            }
-        }
-    }
-}
 
 /*
  * Clears the effectlist

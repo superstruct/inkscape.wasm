@@ -139,7 +139,7 @@
         </child>
         <child>
           <object class="GtkCheckButton" id="setting-track">
-            <property name="label" translatable="yes">Expand to selection</property>
+            <property name="label" translatable="yes">Expand to display selection</property>
             <property name="visible">True</property>
             <property name="can-focus">True</property>
             <property name="receives-default">False</property>
@@ -191,7 +191,6 @@
         <property name="visible">True</property>
         <property name="can-focus">True</property>
         <property name="receives-default">True</property>
-        <property name="action-name">app.selection-stack-up</property>
         <property name="image">image-up</property>
         <property name="relief">none</property>
       </object>
@@ -206,7 +205,6 @@
         <property name="visible">True</property>
         <property name="can-focus">True</property>
         <property name="receives-default">True</property>
-        <property name="action-name">app.selection-stack-down</property>
         <property name="image">image-down</property>
         <property name="relief">none</property>
       </object>
@@ -221,7 +219,6 @@
         <property name="visible">True</property>
         <property name="can-focus">True</property>
         <property name="receives-default">True</property>
-        <property name="action-name">app.delete-selection</property>
         <property name="image">image-remove</property>
         <property name="relief">none</property>
       </object>
@@ -251,7 +248,7 @@
         <property name="can-focus">True</property>
         <property name="focus-on-click">False</property>
         <property name="receives-default">True</property>
-        <property name="tooltip-text" translatable="yes">Objects and layers settings</property>
+        <property name="tooltip-text" translatable="yes">Layers and Objects dialog settings</property>
         <property name="relief">none</property>
         <property name="popover">settings-menu</property>
         <child>

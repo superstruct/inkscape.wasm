@@ -73,20 +73,6 @@ EffectType Parameter::effectType() const
     return INVALID_LPE;
 };
 
-void
-sp_add_class(SPObject *item, Glib::ustring classglib) {
-    gchar const *classlpe = item->getAttribute("class");
-    if (classlpe) {
-        classglib = classlpe;
-        if (classglib.find("UnoptimicedTransforms") == Glib::ustring::npos) {
-            classglib += " UnoptimicedTransforms";
-            item->setAttribute("class",classglib.c_str());
-        }
-    } else {
-        item->setAttribute("class","UnoptimicedTransforms");
-    }
-}
-
 /*
  * sometimes for example on ungrouping or loading documents we need to relay in stored value instead the volatile
  * version in the parameter
@@ -104,9 +90,6 @@ void Parameter::param_higlight(bool highlight)
     SPDesktop *desktop = SP_ACTIVE_DESKTOP;
     if (desktop) {
         std::vector<SPLPEItem *> lpeitems = param_effect->getCurrrentLPEItems();
-        if (lpeitems.size()) {
-            sp_add_class(lpeitems[0], "UnoptimicedTransforms");
-        }
         if (!highlight && ownerlocator) {
             desktop->remove_temporary_canvasitem(ownerlocator);
             ownerlocator = nullptr;
@@ -188,7 +171,6 @@ void Parameter::update_satellites()
                         }
                         // we always start hiding helper path
                         for (auto iter : satellites) {
-                            sp_add_class(iter, "UnoptimicedTransforms");
                             // if selection is current ref we highlight original sp_lpe_item to
                             // give visual feedback to the user to know what's the LPE item that generated the selection
                             if (iter && selection->includes(iter, true) && param_effect->getLPEObj()->getId() && lpeitems[0]->getId()) {
@@ -237,6 +219,8 @@ ScalarParam::ScalarParam(const Glib::ustring &label, const Glib::ustring &tip, c
     , inc_page(1)
     , add_slider(false)
     , _set_undo(true)
+    , _no_leading_zeros(false)
+    , _width_chars(-1)
 {
 }
 
@@ -330,6 +314,14 @@ void ScalarParam::param_make_integer(bool yes)
     inc_page = 10;
 }
 
+void ScalarParam::param_set_no_leading_zeros() {
+    _no_leading_zeros = true;
+}
+
+void ScalarParam::param_set_width_chars(gint width_chars) {
+    _width_chars = width_chars;
+}
+
 void ScalarParam::param_set_undo(bool set_undo) { _set_undo = set_undo; }
 
 Gtk::Widget *ScalarParam::param_newWidget()
@@ -337,12 +329,17 @@ Gtk::Widget *ScalarParam::param_newWidget()
     if (widget_is_visible) {
         Inkscape::UI::Widget::RegisteredScalar *rsu = Gtk::manage(new Inkscape::UI::Widget::RegisteredScalar(
             param_label, param_tooltip, param_key, *param_wr, param_effect->getRepr(), param_effect->getSPDoc()));
-
         rsu->setValue(value);
         rsu->setDigits(digits);
         rsu->setIncrements(inc_step, inc_page);
         rsu->setRange(min, max);
         rsu->setProgrammatically = false;
+        if (_no_leading_zeros) {
+            rsu->setNoLeadingZeros();
+        }
+        if (_width_chars > 0) {
+            rsu->setWidthChars(_width_chars);
+        }
         if (add_slider) {
             rsu->addSlider();
         }

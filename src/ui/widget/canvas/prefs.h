@@ -17,14 +17,14 @@ public:
 
     // Main preferences
     Pref<int>    xray_radius              = { "/options/rendering/xray-radius", 100, 1, 1500 };
-    Pref<int>    outline_overlay_opacity  = { "/options/rendering/outline-overlay-opacity", 50, 1, 100 };
+    Pref<int>    outline_overlay_opacity  = { "/options/rendering/outline-overlay-opacity", 50, 0, 100 };
     Pref<int>    update_strategy          = { "/options/rendering/update_strategy", 3, 1, 3 };
     Pref<bool>   request_opengl           = { "/options/rendering/request_opengl" };
     Pref<int>    grabsize                 = { "/options/grabsize/value", 3, 1, 15 };
     Pref<int>    numthreads               = { "/options/threading/numthreads", 0, 1, 256 };
 
     // Colour management
-    Pref<bool>   from_display             = { "/options/displayprofile/from_display" };
+    Pref<bool>   use_user_profile         = { "/options/displayprofile/use_user_profile" };
     Pref<void>   displayprofile           = { "/options/displayprofile" };
     Pref<void>   softproof                = { "/options/softproof" };
 

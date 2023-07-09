@@ -52,6 +52,7 @@ public:
     SVGBool lockguides;
     SVGBool grids_visible;
     SVGBool clip_to_page; // if true, clip rendered content to pages' boundaries
+    SVGBool antialias_rendering = true;
     guint32 desk_color;
     SVGBool desk_checkerboard;
 
@@ -111,6 +112,7 @@ public:
     bool getShowGuides();
 
     void updateViewPort();
+    void newGridCreated();
 
     // page background, border, desk colors
     void change_color(unsigned int rgba, SPAttr color_key, SPAttr opacity_key = SPAttr::INVALID);
@@ -134,6 +136,7 @@ private:
     friend class SPDocument;
 
     Inkscape::CanvasPage *_viewport = nullptr;
+    bool _sync_grids = true;
 
 protected:
     void build(SPDocument *document, Inkscape::XML::Node *repr) override;
@@ -156,6 +159,7 @@ void sp_namedview_zoom_and_view_from_document(SPDesktop *desktop);
 void sp_namedview_document_from_window(SPDesktop *desktop);
 void sp_namedview_update_layers_from_document (SPDesktop *desktop);
 
+const Inkscape::Util::Unit* sp_parse_document_units(const char* unit);
 
 
 #endif /* !INKSCAPE_SP_NAMEDVIEW_H */

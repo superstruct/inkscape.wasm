@@ -456,30 +456,21 @@ void SPItem::release()
     // ensureUpToDate() for triggered routing may reference
     // the deleted clip_ref.
     delete avoidRef;
+    avoidRef = nullptr;
 
     // we do NOT disconnect from the changed signal of those before deletion.
     // The destructor will call *_ref_changed with NULL as the new value,
     // which will cause the hide() function to be called.
     delete clip_ref;
+    clip_ref = nullptr;
     delete mask_ref;
+    mask_ref = nullptr;
 
+    // the first thing SPObject::release() does is destroy the fill/stroke/filter references.
+    // as above, this calls *_ref_changed() which performs the hide().
+    // it is important this happens before the views are cleared.
     SPObject::release();
 
-    auto fill_ps = style->getFillPaintServer();
-    auto stroke_ps = style->getStrokePaintServer();
-    auto filter = style->getFilter();
-    for (auto &v : views) {
-        if (fill_ps) {
-            fill_ps->hide(v.drawingitem->key() + ITEM_KEY_FILL);
-        }
-        if (stroke_ps) {
-            stroke_ps->hide(v.drawingitem->key() + ITEM_KEY_STROKE);
-        }
-        if (filter) {
-            filter->hide(v.drawingitem.get());
-        }
-        v.drawingitem.reset();
-    }
     views.clear();
 }
 
@@ -747,7 +738,7 @@ void SPItem::update(SPCtx *ctx, unsigned flags)
         if (flags & SP_OBJECT_STYLE_MODIFIED_FLAG) {
             for (auto &v : views) {
                 v.drawingitem->setOpacity(SP_SCALE24_TO_FLOAT(style->opacity.value));
-                v.drawingitem->setAntialiasing(style->shape_rendering.computed == SP_CSS_SHAPE_RENDERING_CRISPEDGES ? 0 : 2);
+                v.drawingitem->setAntialiasing(style->shape_rendering.computed == SP_CSS_SHAPE_RENDERING_CRISPEDGES ? Inkscape::Antialiasing::None : Inkscape::Antialiasing::Good);
                 v.drawingitem->setIsolation(style->isolation.value);
                 v.drawingitem->setBlendMode(style->mix_blend_mode.value);
                 v.drawingitem->setVisible(!isHidden());
@@ -1531,30 +1522,6 @@ bool SPItem::collidesWith(SPItem const &other) const
     return other_shape ? collidesWith(*other_shape) : false;
 }
 
-Geom::PathVector SPItem::combined_pathvector(int depth) const
-{
-    if (is<SPGroup>(this)) {
-        if (depth == 0) return {};
-        Geom::PathVector result;
-        for (auto const &c : children) {
-            if (auto item = cast<SPItem>(&c)) {
-                auto pathv = item->combined_pathvector(depth - 1);
-                result.insert(result.end(), pathv.begin(), pathv.end());
-            }
-        }
-        return result;
-    }
-
-    if (auto shape = cast<SPShape>(this)) {
-        return shape->curve()->get_pathvector();
-    }
-    if (auto text = cast<SPText>(this)) {
-        return text->getNormalizedBpath().get_pathvector();
-    }
-
-    return {};
-}
-
 // CPPIFY:: make pure virtual?
 // Not all SPItems must necessarily have a set transform method!
 Geom::Affine SPItem::set_transform(Geom::Affine const &transform) {
@@ -1562,15 +1529,29 @@ Geom::Affine SPItem::set_transform(Geom::Affine const &transform) {
     return transform;
 }
 
-bool SPItem::unoptimized() {
-    
-    if (auto classes = getAttribute("class")) {
-        auto classdata = Glib::ustring(classes);
-        size_t pos = classdata.find("UnoptimicedTransforms");
-        if (pos != Glib::ustring::npos) {
+/**
+ * Return true if the item is referenced by an LPE.
+ */
+static bool is_satellite_item(SPItem const &item)
+{
+    for (SPObject const *ref : item.hrefList) {
+        if (is<LivePathEffectObject>(ref)) {
             return true;
         }
     }
+    return false;
+}
+
+bool SPItem::unoptimized() {
+    if (auto path_effect = getAttribute("inkscape:path-effect")) {
+        assert(path_effect[0]);
+        return true;
+    }
+
+    if (is_satellite_item(*this)) {
+        return true;
+    }
+
     return false;
 }
 
@@ -1713,23 +1694,21 @@ void SPItem::set_item_transform(Geom::Affine const &transform_matrix)
 //	this->convert_to_guides();
 //}
 
+Geom::Affine i2anc_affine(SPObject const *object, SPObject const *ancestor)
+{
+    Geom::Affine ret;
 
-Geom::Affine i2anc_affine(SPObject const *object, SPObject const *const ancestor) {
-    Geom::Affine ret(Geom::identity());
-    g_return_val_if_fail(object != nullptr, ret);
-
-    /* stop at first non-renderable ancestor */
-    while ( object != ancestor && cast<SPItem>(object) ) {
-        SPRoot const *root = cast<SPRoot>(object);
-        if (root) {
+    // Stop at first non-renderable ancestor.
+    while (object != ancestor && is<SPItem>(object)) {
+        if (auto root = cast<SPRoot>(object)) {
             ret *= root->c2p;
         } else {
-            SPItem const *item = cast<SPItem>(object);
-            g_assert(item != nullptr);
+            auto item = cast_unsafe<SPItem>(object);
             ret *= item->transform;
         }
         object = object->parent;
     }
+
     return ret;
 }
 
@@ -1751,9 +1730,7 @@ Geom::Affine SPItem::i2doc_affine() const
 
 Geom::Affine SPItem::i2dt_affine() const
 {
-    Geom::Affine ret(i2doc_affine());
-    ret *= document->doc2dt();
-    return ret;
+    return i2doc_affine() * document->doc2dt();
 }
 
 // TODO should be named "set_i2dt_affine"

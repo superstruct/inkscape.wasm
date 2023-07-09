@@ -8,6 +8,8 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include <glibmm/i18n.h>
+
 #include "actions/actions-tools.h" // set_active_tool()
 #include "ui/tools/booleans-tool.h"
 #include "ui/tools/booleans-builder.h"
@@ -22,6 +24,7 @@
 #include "selection.h"
 #include "ui/icon-names.h"
 #include "ui/modifiers.h"
+#include "ui/widget/events/canvas-event.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::Modifiers::Modifier;
@@ -33,6 +36,7 @@ namespace Tools {
 InteractiveBooleansTool::InteractiveBooleansTool(SPDesktop *desktop)
     : ToolBase(desktop, "/tools/booleans", "select.svg")
 {
+    to_commit = false;
     change_mode(true);
     update_status();
     if (auto selection = desktop->getSelection()) {
@@ -64,9 +68,24 @@ void InteractiveBooleansTool::change_mode(bool setup)
 void InteractiveBooleansTool::switching_away(const std::string &new_tool)
 {
     if (!new_tool.empty() && boolean_builder && new_tool == "/tools/select" || new_tool == "/tool/nodes") {
-        _desktop->getSelection()->setList(boolean_builder->shape_commit());
-        DocumentUndo::done(_desktop->doc(), "Built Shapes", INKSCAPE_ICON("draw-booleans"));
+        // Only forcefully commit if we have the user's explicit instruction to do so.
+        if (boolean_builder->has_changes() || to_commit) {
+            _desktop->getSelection()->setList(boolean_builder->shape_commit(true));
+            DocumentUndo::done(_desktop->doc(), "Built Shapes", INKSCAPE_ICON("draw-booleans"));
+        }
     }
+}
+
+bool InteractiveBooleansTool::is_ready() const {
+    if (!boolean_builder || !boolean_builder->has_items()) {
+        if (_desktop->getSelection()->isEmpty()) {
+            _desktop->showNotice(_("You must select some objects to use the Shape Builder tool."), 5000);
+        } else {
+            _desktop->showNotice(_("The Shape Builder requires regular shapes to be selected."), 5000);
+        }
+        return false;
+    }
+    return true;
 }
 
 void InteractiveBooleansTool::set(const Inkscape::Preferences::Entry& val)
@@ -80,6 +99,7 @@ void InteractiveBooleansTool::set(const Inkscape::Preferences::Entry& val)
 
 void InteractiveBooleansTool::shape_commit()
 {
+    to_commit = true;
     // disconnect so we don't get canceled by accident.
     _sel_modified.disconnect();
     _sel_changed.disconnect();
@@ -92,8 +112,12 @@ void InteractiveBooleansTool::shape_cancel()
     set_active_tool(_desktop, "Select");
 }
 
-bool InteractiveBooleansTool::root_handler(GdkEvent* event)
+bool InteractiveBooleansTool::root_handler(CanvasEvent const &canvas_event)
 {
+    auto event = canvas_event.original();
+    if (!boolean_builder)
+        return false;
+
     bool ret = false;
     bool add = should_add(event->button.state);
     switch (event->type) {
@@ -117,7 +141,7 @@ bool InteractiveBooleansTool::root_handler(GdkEvent* event)
         set_cursor(add ? "cursor-union.svg" : "cursor-delete.svg");
         update_status();
     }
-    return ret || ToolBase::root_handler(event);
+    return ret || ToolBase::root_handler(canvas_event);
 }
 
 /**

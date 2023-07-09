@@ -78,6 +78,7 @@ set(TEST_SOURCES
     path-boolop-test
     path-reverse-lpe-test
     rebase-hrefs-test
+    stream-test
     style-elem-test
     style-internal-test
     style-test
@@ -88,6 +89,7 @@ set(TEST_SOURCES
     svg-stringstream-test
     sp-gradient-test
     svg-path-geom-test
+    visual-bounds-test
     object-test
     sp-glyph-kerning-test
     cairo-utils-test

@@ -37,6 +37,8 @@
 #include "sp-font.h"
 #include "sp-paint-server.h"
 #include "sp-root.h"
+#include "sp-use.h"
+#include "sp-use-reference.h"
 #include "sp-style-elem.h"
 #include "sp-script.h"
 #include "streq.h"
@@ -307,9 +309,14 @@ void SPObject::_updateTotalHRefCount(int increment) {
     }
 }
 
-void SPObject::getLinked(std::vector<SPObject *> &objects) const
+void SPObject::getLinked(std::vector<SPObject *> &objects, bool ignore_clones) const
 {
     for (auto linked : hrefList) {
+        if (auto link = cast<SPUse>(linked)) {
+            if (ignore_clones && link->ref && link->ref->getObject() == this) {
+                continue;
+            }
+        }
         objects.push_back(linked);
     }
 }
@@ -551,7 +558,7 @@ void SPObject::cropToObjects(std::vector<SPObject *> except_objects)
 
     // Make sure we have all related objects so we don't delete
     // things which will later cause a crash.
-    getLinkedObjects(except_objects);
+    getLinkedObjects(except_objects, true);
 
     // Collect a list of objects we expect to delete.
     getObjectsExcept(toDelete, except_objects);
@@ -584,12 +591,12 @@ void SPObject::getObjectsExcept(std::vector<SPObject *> &objects, const std::vec
     }
 }
 
-void SPObject::getLinkedObjects(std::vector<SPObject *> &objects) const
+void SPObject::getLinkedObjects(std::vector<SPObject *> &objects, bool ignore_clones) const
 {
-    getLinked(objects);
+    getLinked(objects, ignore_clones);
     for (auto &child : children) {
         if (is<SPItem>(&child)) {
-            child.getLinkedObjects(objects);
+            child.getLinkedObjects(objects, ignore_clones);
         }
     }
 }
@@ -711,6 +718,13 @@ void SPObject::child_added(Inkscape::XML::Node *child, Inkscape::XML::Node *ref)
 void SPObject::release() {
     SPObject* object = this;
     debug("id=%p, typename=%s", object, g_type_name_from_instance((GTypeInstance*)object));
+
+    style->filter.clear();
+    style->fill.value.href.reset();
+    style->stroke.value.href.reset();
+    style->shape_inside.clear();
+    style->shape_subtract.clear();
+
     auto tmp = children | boost::adaptors::transformed([](SPObject& obj){return &obj;});
     std::vector<SPObject *> toRelease(tmp.begin(), tmp.end());
 
@@ -1192,10 +1206,14 @@ Inkscape::XML::Node* SPObject::write(Inkscape::XML::Document *doc, Inkscape::XML
             bool any_written = false;
             auto properties = style->properties();
             for (auto * prop : properties) {
-                if(prop->shall_write(SP_STYLE_FLAG_IFSET | SP_STYLE_FLAG_IFSRC, SPStyleSrc::ATTRIBUTE)) {
+                if (prop->shall_write(SP_STYLE_FLAG_IFSET | SP_STYLE_FLAG_IFSRC, SPStyleSrc::ATTRIBUTE)) {
                     // WARNING: We don't know for sure if the css names are the same as the attribute names
-                    repr->setAttributeOrRemoveIfEmpty(prop->name(), prop->get_value());
-                    any_written = true;
+                    auto val = repr->attribute(prop->name().c_str());
+                    auto new_val = prop->get_value();
+                    if (new_val.empty() && !val || new_val != val) {
+                        repr->setAttributeOrRemoveIfEmpty(prop->name(), new_val);
+                        any_written = true;
+                    }
                 }
             }
             if(any_written) {

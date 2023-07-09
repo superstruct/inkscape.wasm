@@ -101,19 +101,23 @@ SingleExport::SingleExport(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Buil
 
     builder->get_widget("si_hide_all", si_hide_all);
     builder->get_widget("si_show_preview", si_show_preview);
-    builder->get_widget("si_default_opts", si_default_opts);
     builder->get_widget_derived("si_preview", preview);
     builder->get_widget("si_preview_box", preview_box);
 
     builder->get_widget_derived("si_extention", si_extension_cb);
+    Gtk::Box *pref_button_box = nullptr;
+    builder->get_widget("si_prefs", pref_button_box);
+    pref_button_box->add(*si_extension_cb->getPrefButton());
+
     builder->get_widget("si_filename", si_filename_entry);
     builder->get_widget("si_export", si_export);
 
     builder->get_widget("si_progress", _prog);
+    builder->get_widget("si_cancel", cancel_button);
+    builder->get_widget("si_inprogress", progress_box);
 
     Gtk::Button* button = nullptr;
     builder->get_widget("si_backgnd", button); 
-    assert(button);
     _bgnd_color_picker = std::make_unique<Inkscape::UI::Widget::ColorPicker>(
         _("Background color"), _("Color used to fill background"), 0xffffff00, true, button);
 
@@ -184,12 +188,9 @@ void SingleExport::setup()
 
     // set them before connecting to signals
     setDefaultSelectionMode();
-
-    // Refresh values to sync them with defaults.
-    refreshArea();
-    refreshPage();
     setPagesMode(false);
-    loadExportHints();
+    setExporting(false);
+
     // Refresh the filename when the user selects a different page
     _pages_list_changed = pages_list->signal_selected_children_changed().connect([=]() {
         loadExportHints();
@@ -205,6 +206,7 @@ void SingleExport::setup()
     exportConn = si_export->signal_clicked().connect(sigc::mem_fun(*this, &SingleExport::onExport));
     filenameConn = si_filename_entry->signal_changed().connect(sigc::mem_fun(*this, &SingleExport::onFilenameModified));
     browseConn = si_filename_entry->signal_icon_release().connect(sigc::mem_fun(*this, &SingleExport::onBrowse));
+    cancelConn = cancel_button->signal_clicked().connect(sigc::mem_fun(*this, &SingleExport::onCancel));
     si_filename_entry->signal_activate().connect(sigc::mem_fun(*this, &SingleExport::onExport));
     si_show_preview->signal_toggled().connect(sigc::mem_fun(*this, &SingleExport::refreshPreview));
     si_hide_all->signal_toggled().connect(sigc::mem_fun(*this, &SingleExport::refreshPreview));
@@ -214,7 +216,6 @@ void SingleExport::setup()
         }
         refreshPreview();
     });
-    si_default_opts->set_active(prefs->getBool("/dialogs/export/defaultopts", true));
 }
 
 // Setup units combobox
@@ -379,7 +380,7 @@ void SingleExport::onPagesChanged()
     auto &pm = _document->getPageManager();
     if (pm.getPageCount() > 1) {
         for (auto page : pm.getPages()) {
-            auto item = Gtk::manage(new BatchItem(page));
+            auto item = Gtk::manage(new BatchItem(page, _preview_drawing));
             pages_list->insert(*item, -1);
         }
     }
@@ -393,7 +394,6 @@ void SingleExport::onPagesChanged()
 void SingleExport::onPagesModified(SPPage *page)
 {
     refreshArea();
-    refreshPreview();
 }
 
 void SingleExport::onPagesSelected(SPPage *page) {
@@ -590,6 +590,12 @@ void SingleExport::onExtensionChanged()
     }
 }
 
+void SingleExport::onCancel()
+{
+    interrupted = true;
+    setExporting(false);
+}
+
 void SingleExport::onExport()
 {
     interrupted = false;
@@ -598,13 +604,13 @@ void SingleExport::onExport()
 
     auto &page_manager = _document->getPageManager();
     auto selection = _desktop->getSelection();
-    si_export->set_sensitive(false);
     bool exportSuccessful = false;
     auto omod = si_extension_cb->getExtension();
     if (!omod) {
-        si_export->set_sensitive(true);
         return;
     }
+
+    setExporting(true, _("Exporting"));
 
     bool selected_only = si_hide_all->get_active();
     Unit const *unit = units->getUnit();
@@ -616,13 +622,6 @@ void SingleExport::onExport()
     float y1 = unit->convert(spin_buttons[SPIN_Y1]->get_value(), "px");
     auto area = Geom::Rect(Geom::Point(x0, y0), Geom::Point(x1, y1));
 
-    bool default_opts = si_default_opts->get_active();
-    prefs->setBool("/dialogs/export/defaultopts", default_opts);
-    if (!default_opts && !omod->prefs()) {
-        si_export->set_sensitive(true);
-        return; // cancel button
-    }
-
     if (omod->is_raster()) {
         area *= _desktop->dt2doc();
         unsigned long int width = int(spin_buttons[SPIN_BMWIDTH]->get_value() + 0.5);
@@ -630,18 +629,13 @@ void SingleExport::onExport()
 
         float dpi = spin_buttons[SPIN_DPI]->get_value();
 
-        /* TRANSLATORS: %1 will be the filename, %2 the width, and %3 the height of the image */
-        prog_dlg = create_progress_dialog(Glib::ustring::compose(_("Exporting %1 (%2 x %3)"), filename, width, height));
-        prog_dlg->set_export_panel(this);
         setExporting(true, Glib::ustring::compose(_("Exporting %1 (%2 x %3)"), filename, width, height));
-        prog_dlg->set_current(0);
-        prog_dlg->set_total(0);
 
         std::vector<SPItem *> selected(selection->items().begin(), selection->items().end());
 
         exportSuccessful = Export::exportRaster(
             area, width, height, dpi, _bgnd_color_picker->get_current_color(),
-            filename, false, onProgressCallback, prog_dlg,
+            filename, false, onProgressCallback, this,
             omod, selected_only ? &selected : nullptr);
 
     } else {
@@ -668,12 +662,16 @@ void SingleExport::onExport()
             exportSuccessful = Export::exportVector(omod, copy_doc.get(), filename, false, items, page);
         }
     }
-    if (prog_dlg) {
-        delete prog_dlg;
-        prog_dlg = nullptr;
-    }
     // Save the export hints back to the svg document
     if (exportSuccessful) {
+
+        std::string path = Export::absolutizePath(_document, Glib::filename_from_utf8(filename));
+        auto recentmanager = Gtk::RecentManager::get_default();
+        if (recentmanager && Glib::path_is_absolute(path)) {
+            Glib::ustring uri = Glib::filename_to_uri(path);
+            recentmanager->add_item(uri);
+        }
+
         SPObject *target;
         switch (current_key) {
             case SELECTION_CUSTOM:
@@ -719,14 +717,23 @@ void SingleExport::onBrowse(Gtk::EntryIconPosition pos, const GdkEventButton *ev
         *window, filename, Inkscape::UI::Dialog::EXPORT_TYPES, _("Select a filename for exporting"), "", "",
         Inkscape::Extension::FILE_SAVE_METHOD_EXPORT);
 
+    // Tell the browse dialog what extension to start with
+    if (auto omod = si_extension_cb->getExtension()) {
+        dialog->setExtension(omod);
+    }
+
     if (dialog->show()) {
         filename = dialog->getFilename();
-        if (auto ext = si_extension_cb->getExtension()) {
-            si_extension_cb->removeExtension(filename);
-            ext->add_extension(filename);
+        // Once complete, we use the extension selected to save the file
+        if (auto ext = dialog->getExtension()) {
+            si_extension_cb->set_active_id(ext->get_id());
+        } else {
+            si_extension_cb->setExtensionFromFilename(filename);
         }
+
         si_filename_entry->set_text(filename);
         si_filename_entry->set_position(filename.length());
+
         // deleting dialog before exporting is important
         delete dialog;
         onExport();
@@ -930,87 +937,32 @@ void SingleExport::setDefaultSelectionMode()
 void SingleExport::setExporting(bool exporting, Glib::ustring const &text)
 {
     if (exporting) {
+        set_sensitive(false);
+        set_opacity(0.2);
+        progress_box->show();
         _prog->set_text(text);
         _prog->set_fraction(0.0);
-        _prog->set_sensitive(true);
-        si_export->set_sensitive(false);
     } else {
+        set_sensitive(true);
+        set_opacity(1.0);
+        progress_box->hide();
         _prog->set_text("");
         _prog->set_fraction(0.0);
-        _prog->set_sensitive(false);
-        si_export->set_sensitive(true);
     }
-}
-
-ExportProgressDialog *SingleExport::create_progress_dialog(Glib::ustring progress_text)
-{
-    // dont forget to delete it later
-    auto dlg = new ExportProgressDialog(_("Export in progress"), true);
-    dlg->set_transient_for(*(INKSCAPE.active_desktop()->getToplevel()));
-
-    Gtk::ProgressBar *prg = Gtk::manage(new Gtk::ProgressBar());
-    prg->set_text(progress_text);
-    dlg->set_progress(prg);
-    auto CA = dlg->get_content_area();
-    CA->pack_start(*prg, FALSE, FALSE, 4);
-
-    Gtk::Button *btn = dlg->add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
-
-    btn->signal_clicked().connect(sigc::mem_fun(*this, &SingleExport::onProgressCancel));
-    dlg->signal_delete_event().connect(sigc::mem_fun(*this, &SingleExport::onProgressDelete));
-
-    dlg->show_all();
-    return dlg;
-}
-
-/// Called when dialog is deleted
-bool SingleExport::onProgressDelete(GdkEventAny * /*event*/)
-{
-    interrupted = true;
-    prog_dlg->set_stopped();
-    return TRUE;
-}
-/// Called when progress is cancelled
-void SingleExport::onProgressCancel()
-{
-    interrupted = true;
-    prog_dlg->set_stopped();
+    auto main_context = Glib::MainContext::get_default();
+    main_context->iteration(false);
 }
 
 // Called for every progress iteration
-unsigned int SingleExport::onProgressCallback(float value, void *dlg)
+unsigned int SingleExport::onProgressCallback(float value, void *data)
 {
-    auto dlg2 = reinterpret_cast<ExportProgressDialog *>(dlg);
-
-    auto self = dynamic_cast<SingleExport *>(dlg2->get_export_panel());
-
-    if (!self || self->interrupted)
-        return FALSE;
-
-    auto current = dlg2->get_current();
-    auto total = dlg2->get_total();
-    if (total > 0) {
-        double completed = current;
-        completed /= static_cast<double>(total);
-
-        value = completed + (value / static_cast<double>(total));
+    if (auto si = static_cast<SingleExport *>(data)) {
+        si->_prog->set_fraction(value);
+        auto main_context = Glib::MainContext::get_default();
+        main_context->iteration(false);
+        return !si->interrupted;
     }
-
-    auto prg = dlg2->get_progress();
-    prg->set_fraction(value);
-
-    if (self) {
-        self->_prog->set_fraction(value);
-    }
-
-    int evtcount = 0;
-    while ((evtcount < 16) && gdk_events_pending()) {
-        Gtk::Main::iteration(false);
-        evtcount += 1;
-    }
-
-    Gtk::Main::iteration(false);
-    return TRUE;
+    return false;
 }
 
 void SingleExport::refreshPreview()
@@ -1026,14 +978,13 @@ void SingleExport::refreshPreview()
         selected =
             std::vector<SPItem *>(_desktop->getSelection()->items().begin(), _desktop->getSelection()->items().end());
     }
+    _preview_drawing->set_shown_items(std::move(selected));
 
     bool show = si_show_preview->get_active();
     if (!show || current_key == SELECTION_PAGE) {
         bool have_pages = false;
         for (auto child : pages_list->get_children()) {
             if (auto bi = dynamic_cast<BatchItem *>(child)) {
-                std::vector<SPItem *> page_selected = selected; // copy
-                bi->refreshHide(std::move(page_selected));
                 bi->refresh(!show, _bgnd_color_picker->get_current_color());
                 have_pages = true;
             }
@@ -1050,9 +1001,8 @@ void SingleExport::refreshPreview()
     float x1 = unit->convert(spin_buttons[SPIN_X1]->get_value(), "px");
     float y0 = unit->convert(spin_buttons[SPIN_Y0]->get_value(), "px");
     float y1 = unit->convert(spin_buttons[SPIN_Y1]->get_value(), "px");
-    preview->setDbox(x0, x1, y0, y1);
+    preview->setBox(Geom::Rect(x0, y0, x1, y1) * _document->dt2doc());
     preview->setBackgroundColor(_bgnd_color_picker->get_current_color());
-    preview->refreshHide(std::move(selected));
     preview->queueRefresh();
 }
 
@@ -1069,8 +1019,6 @@ void SingleExport::setDocument(SPDocument *document)
     if (_document == document || !_desktop)
         return;
 
-    preview->setDocument(document);
-
     _document = document;
     _page_changed_connection.disconnect();
     _page_selected_connection.disconnect();
@@ -1081,10 +1029,15 @@ void SingleExport::setDocument(SPDocument *document)
         _page_changed_connection = pm.connectPagesChanged(sigc::mem_fun(*this, &SingleExport::onPagesChanged));
         auto bg_color = get_export_bg_color(document->getNamedView(), 0xffffff00);
         _bgnd_color_picker->setRgba32(bg_color);
+        _preview_drawing = std::make_shared<PreviewDrawing>(document);
+        preview->setDrawing(_preview_drawing);
 
+        // Refresh values to sync them with defaults.
         onPagesChanged();
         refreshArea();
+        loadExportHints();
     } else {
+        _preview_drawing.reset();
         clearPagePreviews();
     }
 }

@@ -80,12 +80,12 @@ struct SvgGlyph {
     bool is_space;
 
     bool style_changed;        // Set to true if style has to be reset
-    SPCSSAttr *style;          // The text style as a CSS structure
+    GfxState *state;           // A promise of the future text style
     double text_size;          // Text size
-    int render_mode;           // Text render mode
-    const char *font_specification;   // Pointer to current font specification
 
-    unsigned int cairo_index; // The index into the selected cairo font
+    const char *font_specification;        // Pointer to current font specification
+    SPCSSAttr *css_font;                   // The font style as a css style
+    unsigned int cairo_index;              // The index into the selected cairo font
     std::shared_ptr<CairoFont> cairo_font; // A pointer to the selected cairo font
 };
 
@@ -130,6 +130,7 @@ public:
                             GfxImageColorMap *color_map, bool interpolate,
                             Stream *mask_str, int mask_width, int mask_height,
                             GfxImageColorMap *mask_color_map, bool mask_interpolate);
+    void applyOptionalMask(Inkscape::XML::Node *mask, Inkscape::XML::Node *target);
 
     // Groups, Transparency group and soft mask handling
     void startGroup(GfxState *state, double *bbox, GfxColorSpace *blending_color_space, bool isolated, bool knockout,
@@ -155,16 +156,16 @@ public:
     void saveState(GfxState *state);
     void restoreState(GfxState *state);
     void updateStyle(GfxState *state);
-    void updateFont(GfxState *state, std::shared_ptr<CairoFont> cairo_font);
+    void updateFont(GfxState *state, std::shared_ptr<CairoFont> cairo_font, bool flip);
     void updateTextPosition(double tx, double ty);
     void updateTextShift(GfxState *state, double shift);
-    void updateTextMatrix(GfxState *state);
+    void updateTextMatrix(GfxState *state, bool flip);
 
     // Clipping
-    void setClip(GfxState *state, GfxClipType clip);
+    void setClip(GfxState *state, GfxClipType clip, bool is_bbox = false);
 
     // Layers i.e Optional Groups
-    void addOptionalGroup(const char *oc, const char *label, bool visible = true);
+    void addOptionalGroup(const std::string &oc, const std::string &label, bool visible = true);
     void beginMarkedContent(const char *name = nullptr, const char *group = nullptr);
     void endMarkedContent();
 
@@ -194,10 +195,13 @@ private:
     SPCSSAttr *_setStyle(GfxState *state, bool fill, bool stroke, bool even_odd=false);
     void _setStrokeStyle(SPCSSAttr *css, GfxState *state);
     void _setFillStyle(SPCSSAttr *css, GfxState *state, bool even_odd);
+    void _setTextStyle(Inkscape::XML::Node *node, GfxState *state, SPCSSAttr *font_style, Geom::Affine text_affine);
     void _setBlendMode(Inkscape::XML::Node *node, GfxState *state);
     void _setTransform(Inkscape::XML::Node *node, GfxState *state, Geom::Affine extra = Geom::identity());
     // Write buffered text into doc
     void _flushText(GfxState *state);
+    std::string _aria_label;
+    bool _aria_space = false;
 
     // Handling of node stack
     Inkscape::XML::Node *_pushGroup();
@@ -207,6 +211,7 @@ private:
     Inkscape::XML::Node *_popContainer();
     std::vector<Inkscape::XML::Node *> _node_stack;
     std::vector<GfxState *> _mask_groups;
+    int _clip_groups = 0;
 
     Inkscape::XML::Node *_getClip(const Geom::Affine &node_tr);
     Inkscape::XML::Node *_addToContainer(const char *name);
@@ -217,12 +222,17 @@ private:
     void _setClipPath(Inkscape::XML::Node *node);
     void _addToContainer(Inkscape::XML::Node *node, bool release = true);
 
+    Inkscape::XML::Node *_getGradientNode(Inkscape::XML::Node *node, bool is_fill);
+    static bool _attrEqual(Inkscape::XML::Node *a, Inkscape::XML::Node *b, char const *attr);
+
     // Colors
     std::string convertGfxColor(const GfxColor *color, GfxColorSpace *space);
     std::string _getColorProfile(cmsHPROFILE hp);
 
     // The calculated font style, if not set, the text must be rendered with cairo instead.
-    SPCSSAttr *_font_style = nullptr;
+    FontStrategies _font_strategies;
+    double _css_font_size = 1.0;
+    SPCSSAttr *_css_font;
     const char *_font_specification;
     double _text_size;
     Geom::Affine _text_matrix;
@@ -234,6 +244,7 @@ private:
 
     bool _in_text_object;   // Whether we are inside a text object
     bool _invalidated_style;
+    bool _invalidated_strategy = false;
     bool _for_softmask = false;
 
     bool _is_top_level;  // Whether this SvgBuilder is the top-level one
@@ -255,13 +266,13 @@ private:
     Geom::Affine _page_affine = Geom::identity();
 
     std::map<std::string, std::pair<std::string, bool>> _ocgs;
-    FontStrategies _font_strategies;
-    double _css_font_size = 1.0;
 
     std::string _icc_profile;
     std::map<cmsHPROFILE, std::string> _icc_profiles;
 
     ClipHistoryEntry *_clip_history; // clip path stack
+    Inkscape::XML::Node *_clip_text = nullptr;
+    Inkscape::XML::Node *_clip_text_group = nullptr;
 };
 
 

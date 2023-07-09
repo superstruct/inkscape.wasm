@@ -267,7 +267,7 @@ PdfParser::PdfParser(std::shared_ptr<PDFDoc> pdf_doc, Inkscape::Extension::Inter
     : _pdf_doc(pdf_doc)
     , xref(pdf_doc->getXRef())
     , builder(builderA)
-    , subPage(gFalse)
+    , subPage(false)
     , printCommands(false)
     , res(new GfxResources(xref, page->getResourceDict(), nullptr))
     , // start the resource stack
@@ -312,25 +312,17 @@ PdfParser::PdfParser(std::shared_ptr<PDFDoc> pdf_doc, Inkscape::Extension::Inter
     formDepth = 0;
 
     pushOperator("startPage");
-
-    // poppler/CairoOutputDev.cc claims the FT Library needs to be kept around
-    // for a while. It's unclear if this is sure for our case.
-    static FT_Library ft_lib;
-    static std::once_flag ft_lib_once_flag;
-    std::call_once(ft_lib_once_flag, FT_Init_FreeType, &ft_lib);
-
-    _font_engine = std::make_shared<CairoFontEngine>(ft_lib);
 }
 
 PdfParser::PdfParser(XRef *xrefA, Inkscape::Extension::Internal::SvgBuilder *builderA, Dict *resDict,
                      _POPPLER_CONST PDFRectangle *box)
     : xref(xrefA)
     , builder(builderA)
-    , subPage(gTrue)
+    , subPage(true)
     , printCommands(false)
     , res(new GfxResources(xref, resDict, nullptr))
     , // start the resource stack
-    state(new GfxState(72, 72, box, 0, gFalse))
+    state(new GfxState(72, 72, box, 0, false))
     , fontChanged(gFalse)
     , clip(clipNone)
     , ignoreUndef(0)
@@ -945,34 +937,30 @@ void PdfParser::opSetRenderingIntent(Object /*args*/[], int /*numArgs*/)
  */
 GfxColorSpace *PdfParser::lookupColorSpaceCopy(Object &arg)
 {
-  assert(!arg.isNull());
+    assert(!arg.isNull());
+    GfxColorSpace *colorSpace = nullptr;
 
-  char const *name = arg.isName() ? arg.getName() : nullptr;
-  GfxColorSpace *colorSpace = nullptr;
+    if (char const *name = arg.isName() ? arg.getName() : nullptr) {
+        auto cache_name = std::to_string(formDepth) + "-" + std::string(name);
+        if (colorSpace = colorSpacesCache[cache_name].get()) {
+            return colorSpace->copy();
+        }
 
-  if (name && (colorSpace = colorSpacesCache[name].get())) {
-    return colorSpace->copy();
-  }
+        Object obj = res->lookupColorSpace(name);
+        if (obj.isNull()) {
+            colorSpace = GfxColorSpace::parse(res, &arg, nullptr, state);
+        } else {
+            colorSpace = GfxColorSpace::parse(res, &obj, nullptr, state);
+        }
 
-  Object *argPtr = &arg;
-  Object obj;
-
-  if (name) {
-    _POPPLER_CALL_ARGS(obj, res->lookupColorSpace, name);
-    if (!obj.isNull()) {
-      argPtr = &obj;
+        if (colorSpace && colorSpace->getMode() != csPattern) {
+            colorSpacesCache[cache_name].reset(colorSpace->copy());
+        }
+    } else {
+        // We were passed in an object directly.
+        colorSpace = GfxColorSpace::parse(res, &arg, nullptr, state);
     }
-  }
-
-  colorSpace = GfxColorSpace::parse(res, argPtr, nullptr, state);
-
-  if (name && colorSpace) {
-      if (colorSpace->getMode() != csPattern) {
-          colorSpacesCache[name].reset(colorSpace->copy());
-      }
-  }
-  _POPPLER_FREE(obj);
-  return colorSpace;
+    return colorSpace;
 }
 
 /**
@@ -1610,19 +1598,19 @@ void PdfParser::opShFill(Object args[], int /*numArgs*/)
 
   // do shading type-specific operations
   switch (shading->getType()) {
-  case 1:
+  case 1: // Function-based shading
     doFunctionShFill(static_cast<GfxFunctionShading *>(shading));
     break;
-  case 2:
-  case 3:
+  case 2: // Axial shading
+  case 3: // Radial shading
       builder->addClippedFill(shading, stateToAffine(state));
       break;
-  case 4:
-  case 5:
+  case 4: // Free-form Gouraud-shaded triangle mesh
+  case 5: // Lattice-form Gouraud-shaded triangle mesh
     doGouraudTriangleShFill(static_cast<GfxGouraudTriangleShading *>(shading));
     break;
-  case 6:
-  case 7:
+  case 6: // Coons patch mesh
+  case 7: // Tensor-product patch mesh
     doPatchMeshShFill(static_cast<GfxPatchMeshShading *>(shading));
     break;
   }
@@ -2083,7 +2071,7 @@ void PdfParser::opSetWordSpacing(Object args[], int /*numArgs*/)
 void PdfParser::opSetHorizScaling(Object args[], int /*numArgs*/)
 {
   state->setHorizScaling(args[0].getNum());
-  builder->updateTextMatrix(state);
+  builder->updateTextMatrix(state, !subPage);
   fontChanged = gTrue;
 }
 
@@ -2122,7 +2110,7 @@ void PdfParser::opSetTextMatrix(Object args[], int /*numArgs*/)
 		    args[2].getNum(), args[3].getNum(),
 		    args[4].getNum(), args[5].getNum());
   state->textMoveTo(0, 0);
-  builder->updateTextMatrix(state);
+  builder->updateTextMatrix(state, !subPage);
   builder->updateTextPosition(0.0, 0.0);
   fontChanged = gTrue;
 }
@@ -2144,10 +2132,25 @@ void PdfParser::opTextNextLine(Object /*args*/[], int /*numArgs*/)
 void PdfParser::doUpdateFont()
 {
     if (fontChanged) {
-        auto font = _font_engine->getFont(state->getFont(), _pdf_doc.get(), true, xref);
-        builder->updateFont(state, font);
+        auto font = getFontEngine()->getFont(state->getFont(), _pdf_doc.get(), true, xref);
+        builder->updateFont(state, font, !subPage);
         fontChanged = false;
     }
+}
+
+std::shared_ptr<CairoFontEngine> PdfParser::getFontEngine()
+{
+    // poppler/CairoOutputDev.cc claims the FT Library needs to be kept around
+    // for a while. It's unclear if this is sure for our case.
+    static FT_Library ft_lib;
+    static std::once_flag ft_lib_once_flag;
+    std::call_once(ft_lib_once_flag, FT_Init_FreeType, &ft_lib);
+    if (!_font_engine) {
+        // This will make a new font engine per form1, in the future we could
+        // share this between PdfParser instances for the same PDF file.
+        _font_engine = std::make_shared<CairoFontEngine>(ft_lib);
+    }
+    return _font_engine;
 }
 
 // TODO not good that numArgs is ignored but args[] is used:
@@ -2804,14 +2807,14 @@ void PdfParser::doForm1(Object *str, Dict *resDict, double *matrix, double *bbox
     state->concatCTM(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]);
 
     // set form bounding box
-    /*state->moveTo(bbox[0], bbox[1]);
+    state->moveTo(bbox[0], bbox[1]);
     state->lineTo(bbox[2], bbox[1]);
     state->lineTo(bbox[2], bbox[3]);
     state->lineTo(bbox[0], bbox[3]);
     state->closePath();
     state->clip();
-    builder->setClip(state, clipNormal);
-    state->clearPath();*/
+    builder->setClip(state, clipNormal, true);
+    state->clearPath();
 
     if (softMask || transpGroup) {
         if (state->getBlendMode() != gfxBlendNormal) {
@@ -2847,7 +2850,6 @@ void PdfParser::doForm1(Object *str, Dict *resDict, double *matrix, double *bbox
 
     // complete any masking
     builder->finishGroup(state, softMask);
-
 }
 
 //------------------------------------------------------------------------
@@ -2965,6 +2967,8 @@ void PdfParser::opEndIgnoreUndef(Object /*args*/[], int /*numArgs*/)
 //------------------------------------------------------------------------
 
 void PdfParser::opBeginMarkedContent(Object args[], int numArgs) {
+    if (formDepth != 0)
+        return;
     if (printCommands) {
         printf("  marked content: %s ", args[0].getName());
         if (numArgs == 2)
@@ -2982,7 +2986,8 @@ void PdfParser::opBeginMarkedContent(Object args[], int numArgs) {
 
 void PdfParser::opEndMarkedContent(Object /*args*/[], int /*numArgs*/)
 {
-    builder->endMarkedContent();
+    if (formDepth == 0)
+        builder->endMarkedContent();
 }
 
 void PdfParser::opMarkPoint(Object args[], int numArgs) {
@@ -3076,9 +3081,8 @@ void PdfParser::loadOptionalContentLayers(Dict *resources)
         if (!val.isDict())
             continue;
         auto dict2 = val.getDict();
-        if (dict2->lookup("Type").isName("OCG")) {
-            auto label = dict2->lookup("Name").getString()->getCString();
-
+        if (dict2->lookup("Type").isName("OCG") && ocgs) {
+            std::string label = getDictString(dict2, "Name");
             auto visible = true;
             // Normally we'd use poppler optContentIsVisible, but these dict
             // objects don't retain their references so can't be used directly.

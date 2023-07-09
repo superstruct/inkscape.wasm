@@ -106,6 +106,32 @@ void Scalar::setDigits(unsigned digits)
     static_cast<SpinButton*>(_widget)->set_digits(digits);
 }
 
+void Scalar::setNoLeadingZeros()
+{
+    g_assert(_widget != nullptr);
+    if (getDigits()) {
+        static_cast<SpinButton*>(_widget)->set_numeric(false);
+        static_cast<SpinButton*>(_widget)->set_update_policy(Gtk::UPDATE_ALWAYS);
+        static_cast<SpinButton*>(_widget)->signal_output().connect(sigc::mem_fun(*this, &Scalar::setNoLeadingZerosOutput));
+    }
+}
+
+bool
+Scalar::setNoLeadingZerosOutput()
+{
+    g_assert(_widget != nullptr);
+    double digits = (double)pow(10.0,static_cast<SpinButton*>(_widget)->get_digits());
+    double val = std::round(static_cast<SpinButton*>(_widget)->get_value() * digits) / digits;
+    static_cast<SpinButton*>(_widget)->set_text(Glib::ustring::format(val).c_str());
+    return true;
+}
+
+void 
+Scalar::setWidthChars(gint width_chars) {
+    g_assert(_widget != nullptr);
+    static_cast<SpinButton*>(_widget)->property_width_chars() = width_chars;
+}
+
 void Scalar::setIncrements(double step, double /*page*/)
 {
     g_assert(_widget != nullptr);
@@ -125,6 +151,7 @@ void Scalar::setValue(double value, bool setProg)
         setProgrammatically = true; // callback is supposed to reset back, if it cares
     }
     static_cast<SpinButton*>(_widget)->set_value(value);
+    setProgrammatically = false;
 }
 
 void Scalar::setWidthChars(unsigned chars)
@@ -146,12 +173,12 @@ void Scalar::addSlider()
     pack_start(*manage (scale));
 }
 
-Glib::SignalProxy0<void> Scalar::signal_value_changed()
+Glib::SignalProxy<void> Scalar::signal_value_changed()
 {
     return static_cast<SpinButton*>(_widget)->signal_value_changed();
 }
 
-Glib::SignalProxy1<bool, GdkEventButton*> Scalar::signal_button_release_event()
+Glib::SignalProxy<bool, GdkEventButton*> Scalar::signal_button_release_event()
 {
     return static_cast<SpinButton*>(_widget)->signal_button_release_event();
 }

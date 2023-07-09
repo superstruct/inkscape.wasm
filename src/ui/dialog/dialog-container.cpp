@@ -35,6 +35,7 @@
 #include "ui/dialog/fill-and-stroke.h"
 #include "ui/dialog/filter-effects-dialog.h"
 #include "ui/dialog/find.h"
+#include "ui/dialog/font-collections-manager.h"
 #include "ui/dialog/glyphs.h"
 #include "ui/dialog/icon-preview.h"
 #include "ui/dialog/inkscape-preferences.h"
@@ -60,6 +61,7 @@
 #include "ui/dialog/undo-history.h"
 #include "ui/dialog/xml-tree.h"
 #include "ui/icon-names.h"
+#include "ui/themes.h"
 #include "ui/widget/canvas-grid.h"
 
 namespace Inkscape {
@@ -83,10 +85,10 @@ DialogContainer::DialogContainer(InkscapeWindow* inkscape_window)
     columns = Gtk::manage(new DialogMultipaned(Gtk::ORIENTATION_HORIZONTAL));
 
     connections.emplace_back(columns->signal_prepend_drag_data().connect(
-        sigc::bind<DialogMultipaned *>(sigc::mem_fun(*this, &DialogContainer::prepend_drop), columns)));
+        sigc::bind(sigc::mem_fun(*this, &DialogContainer::prepend_drop), columns)));
 
     connections.emplace_back(columns->signal_append_drag_data().connect(
-        sigc::bind<DialogMultipaned *>(sigc::mem_fun(*this, &DialogContainer::append_drop), columns)));
+        sigc::bind(sigc::mem_fun(*this, &DialogContainer::append_drop), columns)));
 
     // Setup drop targets.
     target_entries.emplace_back(Gtk::TargetEntry("GTK_NOTEBOOK_TAB"));
@@ -105,13 +107,13 @@ DialogMultipaned *DialogContainer::create_column()
     DialogMultipaned *column = Gtk::manage(new DialogMultipaned(Gtk::ORIENTATION_VERTICAL));
 
     connections.emplace_back(column->signal_prepend_drag_data().connect(
-        sigc::bind<DialogMultipaned *>(sigc::mem_fun(*this, &DialogContainer::prepend_drop), column)));
+        sigc::bind(sigc::mem_fun(*this, &DialogContainer::prepend_drop), column)));
 
     connections.emplace_back(column->signal_append_drag_data().connect(
-        sigc::bind<DialogMultipaned *>(sigc::mem_fun(*this, &DialogContainer::append_drop), column)));
+        sigc::bind(sigc::mem_fun(*this, &DialogContainer::append_drop), column)));
 
     connections.emplace_back(column->signal_now_empty().connect(
-        sigc::bind<DialogMultipaned *>(sigc::mem_fun(*this, &DialogContainer::column_empty), column)));
+        sigc::bind(sigc::mem_fun(*this, &DialogContainer::column_empty), column)));
 
     column->set_target_entries(target_entries);
 
@@ -132,6 +134,7 @@ std::unique_ptr<DialogBase> DialogContainer::dialog_factory(Glib::ustring const 
     else if (dialog_type == "FillStroke")         return std::make_unique<FillAndStroke>();
     else if (dialog_type == "FilterEffects")      return std::make_unique<FilterEffectsDialog>();
     else if (dialog_type == "Find")               return std::make_unique<Find>();
+    else if (dialog_type == "FontCollections")    return std::make_unique<FontCollectionsManager>();
     else if (dialog_type == "Glyphs")             return std::make_unique<GlyphsPanel>();
     else if (dialog_type == "IconPreview")        return std::make_unique<IconPreviewPanel>();
     else if (dialog_type == "Input")              return InputDialog::create();
@@ -460,6 +463,9 @@ bool DialogContainer::recreate_dialogs_from_state(InkscapeWindow* inkscape_windo
             dialog_window->update_window_size_to_fit_children();
         }
         dialog_window->show_all();
+        // Set the style and icon theme of the new menu based on the desktop
+        INKSCAPE.themecontext->getChangeThemeSignal().emit();
+        INKSCAPE.themecontext->add_gtk_css(true);
         restored = true;
     }
 
@@ -800,8 +806,11 @@ void DialogContainer::load_container_state(Glib::KeyFile *keyfile, bool include_
                 dialog_window->update_window_size_to_fit_children();
             }
             dialog_window->show_all();
+            // Set the style and icon theme of the new menu based on the desktop
         }
     }
+    INKSCAPE.themecontext->getChangeThemeSignal().emit();
+    INKSCAPE.themecontext->add_gtk_css(true);
 }
 
 void save_wnd_position(Glib::KeyFile *keyfile, const Glib::ustring &group_name, const window_position_t *position)
@@ -1057,6 +1066,8 @@ DialogNotebook *DialogContainer::prepare_drop(const Glib::RefPtr<Gdk::DragContex
     new_notebook->move_page(*page);
 
     // move_page() takes care of updating dialog lists.
+    INKSCAPE.themecontext->getChangeThemeSignal().emit();
+    INKSCAPE.themecontext->add_gtk_css(true);
     return new_notebook;
 }
 

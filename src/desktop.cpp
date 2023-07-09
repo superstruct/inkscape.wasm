@@ -41,6 +41,7 @@
 #include "message-stack.h"
 
 #include "actions/actions-view-mode.h" // To update View menu
+#include "actions/actions-tools.h" // To change tools
 
 #include "display/drawing.h"
 #include "display/control/canvas-temporary-item-list.h"
@@ -64,6 +65,7 @@
 #include "ui/tools/box3d-tool.h"
 #include "ui/tools/select-tool.h"
 #include "ui/widget/canvas.h"
+#include "ui/widget/events/canvas-event.h"
 
 #include "widgets/desktop-widget.h"
 
@@ -74,7 +76,7 @@
 namespace Inkscape { namespace XML { class Node; }}
 
 // Callback declarations
-static bool _drawing_handler (GdkEvent *event, Inkscape::DrawingItem *item, SPDesktop *desktop);
+static bool _drawing_handler(Inkscape::CanvasEvent const &event, Inkscape::DrawingItem *item, SPDesktop *desktop);
 static void _reconstruction_start(SPDesktop * desktop);
 static void _reconstruction_finish(SPDesktop * desktop);
 
@@ -210,7 +212,8 @@ SPDesktop::init (SPNamedView *nv, Inkscape::UI::Widget::Canvas *acanvas, SPDeskt
     canvas_group_sketch->set_pickable(false);  // Temporary items are not pickable!
     canvas_group_temp->set_pickable(false);    // Temporary items are not pickable!
 
-    // The root should never emit events. The "catchall" should get it! (CHECK)
+    // The root should never emit events. The "catchall" should get it!
+    // But somehow there are still exceptions, e.g. Ctrl+scroll to zoom.
     canvas_item_root->connect_event(sigc::bind(sigc::ptr_fun(sp_desktop_root_handler), this));
     canvas_catchall->connect_event(sigc::bind(sigc::ptr_fun(sp_desktop_root_handler), this));
 
@@ -283,6 +286,7 @@ void SPDesktop::destroy()
 
     _reconstruction_start_connection.disconnect();
     _reconstruction_finish_connection.disconnect();
+    _schedule_zoom_from_document_connection.disconnect();
 
     if (zoomgesture) {
         g_signal_handlers_disconnect_by_data(zoomgesture, this);
@@ -413,6 +417,11 @@ void SPDesktop::setEventContext(const std::string& toolName)
 
     if (!toolName.empty()) {
         event_context = ToolFactory::createObject(this, toolName);
+        // Switch back, though we don't know what the tool was
+        if (!event_context->is_ready()) {
+            set_active_tool(this, "Select");
+            return;
+        }
     }
 
     _event_context_changed_signal.emit(this, event_context);
@@ -732,6 +741,26 @@ SPDesktop::zoom_selection()
     }
 
     set_display_area(*d, 10);
+}
+
+/**
+ * Schedule the zoom/view settings from the document to be applied to the desktop
+ * at the latest possible moment before the the canvas is next drawn.
+ *
+ * By doing things this way, we ensure that all necessary size updates have been
+ * applied to the canvas, and our calculated zoom/view settings will be correct.
+ */
+void SPDesktop::schedule_zoom_from_document()
+{
+    if (_schedule_zoom_from_document_connection) {
+        return;
+    }
+
+    _schedule_zoom_from_document_connection = canvas->signal_draw().connect([this] (Cairo::RefPtr<Cairo::Context> const &) {
+        sp_namedview_zoom_and_view_from_document(this);
+        _schedule_zoom_from_document_connection.disconnect(); // one-shot
+        return false; // don't block draw
+    }, false); // run before draw
 }
 
 Geom::Point SPDesktop::current_center() const {
@@ -1153,7 +1182,6 @@ void SPDesktop::setTempHideOverlays(bool hide)
         }
         if (canvas && !canvas->has_focus()) {
             canvas->grab_focus(); // Ensure we receive the key up event
-            canvas->redraw_all();
         }
         _overlays_visible = false;
     } else {
@@ -1319,29 +1347,13 @@ void SPDesktop::clearWaitingCursor() {
   }
 }
 
-void SPDesktop::toggleColorProfAdjust()
-{
-    _widget->toggle_color_prof_adj();
-}
-
 void SPDesktop::toggleLockGuides()
 {
     namedview->toggleLockGuides();
 }
 
-bool SPDesktop::colorProfAdjustEnabled()
-{
-    return _widget->get_color_prof_adj_enabled();
-}
-
 //----------------------------------------------------------------------
 // Callback implementations. The virtual ones are connected by the view.
-
-void
-SPDesktop::onResized (double /*x*/, double /*y*/)
-{
-   // Nothing called here
-}
 
 /**
  * Associate document with desktop.
@@ -1392,6 +1404,12 @@ SPDesktop::setDocument (SPDocument *doc)
 }
 
 void
+SPDesktop::showNotice(Glib::ustring const &msg, unsigned timeout)
+{
+    _widget->showNotice(msg, timeout);
+}
+
+void
 SPDesktop::onStatusMessage
 (Inkscape::MessageType type, gchar const *message)
 {
@@ -1409,10 +1427,10 @@ SPDesktop::onDocumentFilenameSet (gchar const* filename)
 /**
  * Calls event handler of current event context.
  */
-static bool
-_drawing_handler (GdkEvent *event, Inkscape::DrawingItem *drawing_item, SPDesktop *desktop)
+static bool _drawing_handler(Inkscape::CanvasEvent const &event, Inkscape::DrawingItem *drawing_item, SPDesktop *desktop)
 {
-    if (event->type == GDK_KEY_PRESS && Inkscape::UI::Tools::get_latin_keyval(&event->key) == GDK_KEY_space &&
+    if (event.type() == Inkscape::EventType::KEY_PRESS &&
+        Inkscape::UI::Tools::get_latin_keyval(static_cast<Inkscape::KeyPressEvent const &>(event).original()) == GDK_KEY_space &&
         desktop->event_context->is_space_panning())
     {
         return true;
@@ -1425,6 +1443,7 @@ _drawing_handler (GdkEvent *event, Inkscape::DrawingItem *drawing_item, SPDeskto
             return ec->start_root_handler(event);
         }
     }
+
     return false;
 }
 

@@ -13,6 +13,7 @@
 #include <glibmm/i18n.h>
 #include <streambuf>
 #include <string>
+#include <limits>
 
 #include "color-rgba.h"
 #include "file.h"
@@ -216,10 +217,10 @@ StartScreen::StartScreen()
     keys->signal_changed().connect(sigc::mem_fun(*this, &StartScreen::keyboard_changed));
     themes->signal_changed().connect(sigc::mem_fun(*this, &StartScreen::theme_changed));
     dark_toggle->property_active().signal_changed().connect(sigc::mem_fun(*this, &StartScreen::theme_changed));
-    save->signal_clicked().connect(sigc::bind<Gtk::Button *>(sigc::mem_fun(*this, &StartScreen::notebook_next), save));
+    save->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &StartScreen::notebook_next), save));
 
     // "Supported by You" tab
-    thanks->signal_clicked().connect(sigc::bind<Gtk::Button *>(sigc::mem_fun(*this, &StartScreen::notebook_next), thanks));
+    thanks->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &StartScreen::notebook_next), thanks));
 
     // "Time to Draw" tab
     recent_treeview->signal_row_activated().connect(sigc::hide(sigc::hide((sigc::mem_fun(*this, &StartScreen::load_document)))));
@@ -241,8 +242,7 @@ StartScreen::StartScreen()
     // Show the first tab ONLY on the first run for this version
     std::string opt_shown = "/options/boot/shown/ver";
     opt_shown += Inkscape::version_string_without_revision;
-    _first_open = prefs->getBool(opt_shown, false);
-    if(!_first_open) {
+    if (!prefs->getBool(opt_shown, false)) {
         theme_changed();
         tabs->set_current_page(0);
         prefs->setBool(opt_shown, true);
@@ -335,6 +335,7 @@ StartScreen::enlist_recent_files()
     Gtk::TreeModel::Row first_row = *(store->append());
     first_row[cols.col_name] = _("Browse for other files...");
     first_row[cols.col_id] = "";
+    first_row[cols.col_dt] = std::numeric_limits<gint64>::max();
     recent_treeview->get_selection()->select(store->get_path(first_row));
 
     Glib::RefPtr<Gtk::RecentManager> manager = Gtk::RecentManager::get_default();
@@ -500,11 +501,6 @@ StartScreen::on_response(int response_id)
     }
     if (response_id == GTK_RESPONSE_CANCEL) {
         templates->reset_selection();
-        if (_first_open) {
-            // Disable the screen if the user cancels on their first run.
-            auto prefs = Inkscape::Preferences::get();
-            prefs->setBool("/options/boot/enabled", false);
-        }
     }
     if (response_id != GTK_RESPONSE_OK && !_document) {
         // Last ditch attempt to generate a new document while exiting.

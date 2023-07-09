@@ -231,7 +231,7 @@ Shortcuts::read(Glib::RefPtr<Gio::File> file, bool user_set)
         return false;
     }
 
-    XML::Document *document = sp_repr_read_file(file->get_path().c_str(), nullptr);
+    XML::Document *document = sp_repr_read_file(file->get_path().c_str(), nullptr, true);
     if (!document) {
         std::cerr << "Shortcut::read: could not parse file: " << file->get_path() << std::endl;
         return false;
@@ -509,8 +509,14 @@ Shortcuts::add_shortcut(Glib::ustring name, const Gtk::AccelKey& shortcut, bool 
         Gio::SimpleAction::parse_detailed_name_variant(action, action_name_old, value_old);
 
         if (action_name_new == action_name_old) {
-            // Action exists, add shortcut to list of shortcuts.
-            std::vector<Glib::ustring> accels = app->get_accels_for_action(name);
+            std::vector<Glib::ustring> accels;
+            // Action exists, add shortcut to list of shortcuts, if it's not a user shortcut.
+            // If it is a user-defined shortcut, then it replaces any defaults that might have been present.
+            // That's what we show in the UI when we define shortcuts (only new one) and that's also
+            // the only way to let user "overwrite" default shortcut, as there's no removal possible.
+            if (!user) {
+                accels = app->get_accels_for_action(name);
+            }
             accels.push_back(shortcut.get_abbrev());
             app->set_accels_for_action(name, accels);
             action_user_set[name] = user;
@@ -728,7 +734,7 @@ Shortcuts::get_file_names()
         std::string label = Glib::path_get_basename(filename);
         Glib::ustring filename_relative = sp_relative_path_from_path(filename, std::string(get_path(SYSTEM, KEYS)));
 
-        XML::Document *document = sp_repr_read_file(filename.c_str(), nullptr);
+        XML::Document *document = sp_repr_read_file(filename.c_str(), nullptr, true);
         if (!document) {
             std::cerr << "Shortcut::get_file_names: could not parse file: " << filename.raw() << std::endl;
             continue;

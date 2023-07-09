@@ -29,9 +29,6 @@
 #include "ui/view/view-widget.h"
 #include "display/control/canvas-item-ptr.h"
 
-// forward declaration
-typedef struct _EgeColorProfTracker EgeColorProfTracker;
-
 class InkscapeWindow;
 struct SPCanvasItem;
 class SPDocument;
@@ -42,11 +39,16 @@ class SPObject;
 namespace Inkscape {
   class CanvasItemGuideLine;
 namespace UI {
+
 namespace Dialog {
 class DialogContainer;
 class DialogMultipaned;
 class SwatchesPanel;
 } // namespace Dialog
+
+namespace Toolbar {
+  class  Toolbars;
+} // namespace Toolbars
 
 namespace Widget {
   class Button;
@@ -58,6 +60,7 @@ namespace Widget {
   class SpinButton;
   class Ruler;
 } // namespace Widget
+
 } // namespace UI
 } // namespace Inkscape
 
@@ -86,7 +89,6 @@ public:
 
     Gio::ActionMap* get_action_map();
 
-    void on_size_allocate(Gtk::Allocation &) override;
     void on_realize() override;
     void on_unrealize() override;
 
@@ -163,8 +165,6 @@ private:
     Inkscape::UI::Widget::PageSelector* _page_selector;
 
 public:
-    EgeColorProfTracker* _tracker;
-
     void setMessage(Inkscape::MessageType type, gchar const *message);
     void viewSetPosition (Geom::Point p);
     void letZoomGrabFocus();
@@ -185,6 +185,7 @@ public:
     void updateTitle(gchar const *uri);
     bool onFocusInEvent(GdkEventFocus *);
     Inkscape::UI::Dialog::DialogContainer *getDialogContainer();
+    void showNotice(Glib::ustring const &msg, unsigned timeout = 0);
 
     Gtk::MenuBar *menubar() { return _menubar; }
 
@@ -192,9 +193,6 @@ public:
     void update_guides_lock();
 
     // Canvas Grid Widget
-    void cms_adjust_set_sensitive(bool enabled);
-    bool get_color_prof_adj_enabled() const;
-    void toggle_color_prof_adj();
     void update_zoom();
     void update_rotation();
     void update_rulers();
@@ -211,17 +209,19 @@ public:
     void toggle_command_palette();
     void toggle_rulers();
     void sticky_zoom_toggled();
+    void sticky_zoom_updated();
 
-    Gtk::Widget *get_tool_toolbox() const { return Glib::wrap(tool_toolbox); }
+    Gtk::Widget *get_tool_toolbox() const { return tool_toolbox; }
 private:
-    GtkWidget *tool_toolbox;
-    GtkWidget *aux_toolbox;
-    GtkWidget *commands_toolbox;
-    GtkWidget *snap_toolbox;
+    Gtk::Widget *tool_toolbox;
+    Inkscape::UI::Toolbar::Toolbars *tool_toolbars;
+    GtkWidget   *commands_toolbox;
+    GtkWidget   *snap_toolbox;
     Inkscape::PrefObserver _tb_snap_pos;
     Inkscape::PrefObserver _tb_icon_sizes1;
     Inkscape::PrefObserver _tb_icon_sizes2;
     Inkscape::PrefObserver _tb_visible_buttons;
+    Inkscape::PrefObserver _ds_sticky_zoom;
 
     void namedviewModified(SPObject *obj, guint flags);
     int zoom_input(double *new_val);
@@ -236,12 +236,7 @@ private:
     void update_statusbar_visibility();
     void apply_ctrlbar_settings();
 
-public:
-    void cms_adjust_toggled();
-private:
-    static void color_profile_event(EgeColorProfTracker *tracker, SPDesktopWidget *dtw);
     static void ruler_snap_new_guide(SPDesktop *desktop, Geom::Point &event_dt, Geom::Point &normal);
-    static gint event(GtkWidget *widget, GdkEvent *event, SPDesktopWidget *dtw);
 
 public: // Move to CanvasGrid
     bool on_ruler_box_button_press_event(GdkEventButton *event, Gtk::Widget *widget, bool horiz);

@@ -40,6 +40,7 @@
 #include "prefdialog/prefdialog.h"
 #include "prefdialog/widget.h"
 #include "timer.h"
+#include "ui/dialog-run.h"
 #include "xml/repr.h"
 
 namespace Inkscape {
@@ -505,6 +506,15 @@ void Extension::lookup_translation_catalog() {
             break;
         }
     }
+
+#ifdef _WIN32
+    // obtain short path, bindtextdomain doesn't understand UTF-8
+    if (!_gettext_catalog_dir.empty()) {
+        auto shortpath = g_win32_locale_filename_from_utf8(_gettext_catalog_dir.c_str());
+        _gettext_catalog_dir = shortpath;
+        g_free(shortpath);
+    }
+#endif
 
     // register catalog with gettext if found, disable translation for this extension otherwise
     if (!_gettext_catalog_dir.empty()) {
@@ -1092,7 +1102,7 @@ Extension::get_params_widget()
     return retval;
 }
 
-unsigned int Extension::widget_visible_count ( )
+unsigned int Extension::widget_visible_count() const
 {
     unsigned int _visible_count = 0;
     for (auto widget : _widgets) {
@@ -1104,25 +1114,26 @@ unsigned int Extension::widget_visible_count ( )
 }
 
 /**
- * Create a dialog for preference for this extension
+ * Create a dialog for preference for this extension.
+ * Will skip if not using GUI.
  *
- * @param keep - Should the dialog be kept around for multiple uses?
- *
- * @return True if preferences have been shown, False is canceled or kept.
+ * @return True if preferences have been shown or not using GUI, False is canceled.
  */
 bool Extension::prefs()
 {
+    if (!INKSCAPE.use_gui()) {
+        return true;
+    }
+
     if (!loaded())
         set_state(Extension::STATE_LOADED);
     if (!loaded())
         return false;
 
     if (auto controls = autogui(nullptr, nullptr)) {
-        auto dialog = new PrefDialog(get_name(), controls);
-        int response = dialog->run();
-        dialog->hide();
-        delete dialog;
-        return (response == Gtk::RESPONSE_OK);
+        auto dialog = PrefDialog(get_name(), controls);
+        int response = Inkscape::UI::dialog_run(dialog);
+        return response == Gtk::RESPONSE_OK;
     }
 
     // No controls, no prefs

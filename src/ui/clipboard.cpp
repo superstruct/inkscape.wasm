@@ -67,6 +67,7 @@
 #include "object/sp-rect.h"
 #include "object/sp-root.h"
 #include "object/sp-shape.h"
+#include "object/sp-symbol.h"
 #include "object/sp-textpath.h"
 #include "object/sp-use.h"
 #include "page-manager.h"
@@ -148,7 +149,7 @@ private:
     void _discardInternalClipboard();
     Inkscape::XML::Node *_createClipNode();
     Geom::Scale _getScale(SPDesktop *desktop, Geom::Point const &min, Geom::Point const &max, Geom::Rect const &obj_rect, bool apply_x, bool apply_y);
-    Glib::ustring _getBestTarget();
+    Glib::ustring _getBestTarget(SPDesktop *desktop = nullptr);
     void _setClipboardTargets();
     void _setClipboardColor(guint32);
     void _userWarn(SPDesktop *, char const *);
@@ -345,57 +346,62 @@ void ClipboardManagerImpl::copySymbol(Inkscape::XML::Node* symbol, gchar const* 
     // We add "_duplicate" to have a well defined symbol name that
     // bypasses the "prevent_id_classes" routine. We'll get rid of it
     // when we paste.
+    auto original = cast<SPItem>(source->getObjectByRepr(symbol));
+    _copyUsedDefs(original);
     Inkscape::XML::Node *repr = symbol->duplicate(_doc);
     Glib::ustring symbol_name = repr->attribute("id");
 
     symbol_name += "_inkscape_duplicate";
     repr->setAttribute("id", symbol_name);
     _defs->appendChild(repr);
-
-    auto scale = _clipboardSPDoc->getDocumentScale();
-    if (auto group = cast<SPGroup>(_clipboardSPDoc->getObjectByRepr(repr))) {
+    auto nsymbol = cast<SPSymbol>(_clipboardSPDoc->getObjectById(symbol_name));
+    if (nsymbol) {
+        _copyCompleteStyle(original, repr, true);
+        auto scale = _clipboardSPDoc->getDocumentScale();
         // Convert scale from source to clipboard user units
-        group->scaleChildItemsRec(scale, Geom::Point(0, 0), false);
-    }
-
-    auto href = Glib::ustring("#") + symbol->attribute("id");
-    Inkscape::XML::Node *use_repr = _doc->createElement("svg:use");
-    use_repr->setAttribute("xlink:href", href);
-
-    /**
-     * If the symbol has a viewBox but no width or height, then take width and
-     * height from the viewBox and set them on the use element. Otherwise, the
-     * use element will have 100% document width and height!
-     */
-    {
-        auto widthAttr = symbol->attribute("width");
-        auto heightAttr = symbol->attribute("height");
-        auto viewBoxAttr = symbol->attribute("viewBox");
-
-        if (viewBoxAttr && !(heightAttr || widthAttr)) {
-            SPViewBox vb;
-            vb.set_viewBox(viewBoxAttr);
-            if (vb.viewBox_set) {
-                use_repr->setAttributeSvgDouble("width", vb.viewBox.width());
-                use_repr->setAttributeSvgDouble("height", vb.viewBox.height());
+        nsymbol->scaleChildItemsRec(scale, Geom::Point(0, 0), false);
+        if (!nsymbol->title()) {
+            nsymbol->setTitle(nsymbol->label() ? nsymbol->label() : nsymbol->getId());
+        }
+        auto href = Glib::ustring("#") + symbol_name;
+        size_t pos = href.find( "_inkscape_duplicate" );
+        // while ffix rename id we do this hack
+        href.erase( pos );
+        Inkscape::XML::Node *use_repr = _doc->createElement("svg:use");
+        use_repr->setAttribute("xlink:href", href);
+   
+        /**
+        * If the symbol has a viewBox but no width or height, then take width and
+        * height from the viewBox and set them on the use element. Otherwise, the
+        * use element will have 100% document width and height!
+        */
+        {
+            auto widthAttr = symbol->attribute("width");
+            auto heightAttr = symbol->attribute("height");
+            auto viewBoxAttr = symbol->attribute("viewBox");
+            if (viewBoxAttr && !(heightAttr || widthAttr)) {
+                SPViewBox vb;
+                vb.set_viewBox(viewBoxAttr);
+                if (vb.viewBox_set) {
+                    use_repr->setAttributeSvgDouble("width", vb.viewBox.width());
+                    use_repr->setAttributeSvgDouble("height", vb.viewBox.height());
+                }
             }
         }
+        // Set a default style in <use> rather than <symbol> so it can be changed.
+        use_repr->setAttribute("style", style);
+        _root->appendChild(use_repr);
+        // because a extrange reason on append use getObjectsByElement("symbol") return 2 elements, 
+        // it not give errrost by the moment;
+        if (auto use = cast<SPUse>(_clipboardSPDoc->getObjectByRepr(use_repr))) {
+            Geom::Affine affine = source->getDocumentScale();
+            use->doWriteTransform(affine, &affine, false);
+        }
+        // Set min and max offsets based on the bounding rectangle.
+        _clipnode->setAttributePoint("min", bbox.min());
+        _clipnode->setAttributePoint("max", bbox.max());
+        fit_canvas_to_drawing(_clipboardSPDoc.get());
     }
-
-    // Set a default style in <use> rather than <symbol> so it can be changed.
-    use_repr->setAttribute("style", style);
-    _root->appendChild(use_repr);
-
-    if (auto use = cast<SPUse>(_clipboardSPDoc->getObjectByRepr(use_repr))) {
-        Geom::Affine affine = source->getDocumentScale();
-        use->doWriteTransform(affine, &affine, false);
-    }
-
-    // Set min and max offsets based on the bounding rectangle.
-    _clipnode->setAttributePoint("min", bbox.min());
-    _clipnode->setAttributePoint("max", bbox.max());
-
-    fit_canvas_to_drawing(_clipboardSPDoc.get());
     _setClipboardTargets();
 }
 
@@ -441,7 +447,7 @@ bool ClipboardManagerImpl::paste(SPDesktop *desktop, bool in_place, bool on_page
         return false;
     }
 
-    Glib::ustring target = _getBestTarget();
+    Glib::ustring target = _getBestTarget(desktop);
 
     // Special cases of clipboard content handling go here
     // Note that target priority is determined in _getBestTarget.
@@ -616,7 +622,7 @@ bool ClipboardManagerImpl::_pasteNodes(SPDesktop *desktop, SPDocument *clipdoc, 
             if (!in_place) {
                 // Move the source curve to the mouse pointer, units are px so do before target_trans
                 auto bbox = *(source_path->geometricBounds()) * group_affine;
-                auto to_mouse = Geom::Translate(desktop->point() - bbox.midpoint());
+                auto to_mouse = Geom::Translate((desktop->point() - bbox.midpoint()).round());
                 source_curve.transform(to_mouse);
             } else if (auto clipnode = sp_repr_lookup_name(clipdoc->getReprRoot(), "inkscape:clipboard", 1)) {
                 // Force translation so a foreign path will end up in the right place.
@@ -1785,7 +1791,7 @@ Geom::Scale ClipboardManagerImpl::_getScale(SPDesktop *desktop, Geom::Point cons
 /**
  * Find the most suitable clipboard target.
  */
-Glib::ustring ClipboardManagerImpl::_getBestTarget()
+Glib::ustring ClipboardManagerImpl::_getBestTarget(SPDesktop *desktop)
 {
     auto targets = _clipboard->wait_for_targets();
 
@@ -1796,6 +1802,13 @@ Glib::ustring ClipboardManagerImpl::_getBestTarget()
         g_message("Clipboard target: %s", (*x).data());
     g_message("End clipboard targets\n");
     //*/
+
+    // Prioritise text when the text tool is active
+    if (desktop && dynamic_cast<Inkscape::UI::Tools::TextTool *>(desktop->event_context)) {
+        if (_clipboard->wait_is_text_available()) {
+            return CLIPBOARD_TEXT_TARGET;
+        }
+    }
 
     for (auto & _preferred_target : _preferred_targets)
     {

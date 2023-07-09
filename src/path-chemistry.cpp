@@ -37,7 +37,6 @@
 #include "object/sp-text.h"
 #include "style.h"
 
-#include "ui/widget/canvas.h"  // Disable drawing during ops
 #include "ui/icon-names.h"
 
 #include "svg/svg.h"
@@ -216,8 +215,6 @@ ObjectSet::breakApart(bool skip_undo, bool overlapping, bool silent)
         }
         // set "busy" cursor
         desktop()->setWaitingCursor();
-        // disable redrawing during the break-apart operation for remarkable speedup for large paths
-        desktop()->getCanvas()->set_drawing_disabled(true);
     }
 
     bool did = false;
@@ -288,7 +285,6 @@ ObjectSet::breakApart(bool skip_undo, bool overlapping, bool silent)
     }
 
     if (desktop()) {
-        desktop()->getCanvas()->set_drawing_disabled(false);
         desktop()->clearWaitingCursor();
     }
 
@@ -323,12 +319,12 @@ void ObjectSet::toCurves(bool skip_undo, bool clonesjustunlink)
     std::vector<SPItem*> items(selected);
 
     did = sp_item_list_to_curves(items, selected, to_select);
-    if (clonesjustunlink) {
-        unlinkRecursive(true, false, true);
-    }
     if (did) {
         setReprList(to_select);
         addList(selected);
+    }
+    if (clonesjustunlink) {
+        unlinkRecursive(true, false, true);
     }
 
     if (desktop()) {
@@ -474,6 +470,19 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
     return did;
 }
 
+void list_text_items_recursive(SPItem *root, std::vector<SPItem *> &items)
+{
+    for (auto &child : root->children) {
+        auto item = cast<SPItem>(&child);
+        if (is<SPText>(item) || is<SPFlowtext>(item)) {
+            items.push_back(item);
+        }
+        if (is<SPGroup>(item)) {
+            list_text_items_recursive(item, items);
+        }
+    }
+}
+
 /**
  * Convert all text in the document to path, in-place.
  */
@@ -482,16 +491,9 @@ void Inkscape::convert_text_to_curves(SPDocument *doc)
     std::vector<SPItem *> items;
     doc->ensureUpToDate();
 
-    for (auto &child : doc->getRoot()->children) {
-        auto item = cast<SPItem>(&child);
-        if (!(is<SPText>(item) ||     //
-              is<SPFlowtext>(item) || //
-              is<SPGroup>(item))) {
-            continue;
-        }
-
+    list_text_items_recursive(doc->getRoot(), items);
+    for (auto item : items) {
         te_update_layout_now_recursive(item);
-        items.push_back(item);
     }
 
     std::vector<SPItem *> selected;               // Not used
@@ -509,27 +511,17 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
     Inkscape::XML::Document *xml_doc = item->getRepr()->document();
 
     if (is<SPText>(item) || is<SPFlowtext>(item)) {
+
         // Special treatment for text: convert each glyph to separate path, then group the paths
-        Inkscape::XML::Node *g_repr = xml_doc->createElement("svg:g");
+        auto layout = te_get_layout(item);
 
         // Save original text for accessibility.
-        Glib::ustring original_text = sp_te_get_string_multiline( item,
-                                                                  te_get_layout(item)->begin(),
-                                                                  te_get_layout(item)->end() );
-        if( original_text.size() > 0 ) {
-            g_repr->setAttributeOrRemoveIfEmpty("aria-label", original_text );
-        }
+        Glib::ustring original_text = sp_te_get_string_multiline(item, layout->begin(), layout->end());
 
-        g_repr->setAttribute("transform", item->getRepr()->attribute("transform"));
+        SPObject *prev_parent = nullptr;
+        std::vector<std::pair<Geom::PathVector, SPStyle *>> curves;
 
-        Inkscape::copy_object_properties(g_repr, item->getRepr());
-
-        /* Whole text's style */
-        Glib::ustring style_str =
-            item->style->writeIfDiff(item->parent ? item->parent->style : nullptr); // TODO investigate possibility
-        g_repr->setAttributeOrRemoveIfEmpty("style", style_str);
-
-        Inkscape::Text::Layout::iterator iter = te_get_layout(item)->begin();
+        Inkscape::Text::Layout::iterator iter = layout->begin();
         do {
             Inkscape::Text::Layout::iterator iter_next = iter;
             iter_next.nextGlyph(); // iter_next is one glyph ahead from iter
@@ -538,37 +530,68 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
 
             /* This glyph's style */
             SPObject *pos_obj = nullptr;
-            te_get_layout(item)->getSourceOfCharacter(iter, &pos_obj);
+            layout->getSourceOfCharacter(iter, &pos_obj);
             if (!pos_obj) // no source for glyph, abort
                 break;
             while (is<SPString>(pos_obj) && pos_obj->parent) {
                pos_obj = pos_obj->parent;   // SPStrings don't have style
             }
-            Glib::ustring style_str = pos_obj->style->writeIfDiff(item->style);
 
             // get path from iter to iter_next:
-            auto curve = te_get_layout(item)->convertToCurves(iter, iter_next);
+            auto curve = layout->convertToCurves(iter, iter_next);
             iter = iter_next; // shift to next glyph
             if (curve.is_empty()) { // whitespace glyph?
                 continue;
             }
 
-            Inkscape::XML::Node *p_repr = xml_doc->createElement("svg:path");
+            // Create a new path for each span to group glyphs into
+            // which preserves styles such as paint-order
+            if (!prev_parent || prev_parent != pos_obj) {
+                curves.emplace_back(curve.get_pathvector(), pos_obj->style);
+            } else {
+                for (auto &path : curve.get_pathvector()) {
+                    curves.back().first.push_back(path);
+                }
+            }
 
-            p_repr->setAttribute("d", sp_svg_write_path(curve.get_pathvector()));
-
-            p_repr->setAttributeOrRemoveIfEmpty("style", style_str);
-
-            g_repr->appendChild(p_repr);
-
-            Inkscape::GC::release(p_repr);
-
-            if (iter == te_get_layout(item)->end())
+            prev_parent = pos_obj;
+            if (iter == layout->end())
                 break;
 
         } while (true);
 
-        return g_repr;
+        if (curves.empty())
+            return nullptr;
+
+        Inkscape::XML::Node *result = curves.size() > 1 ? xml_doc->createElement("svg:g") : nullptr;
+        SPStyle *result_style = new SPStyle();
+
+        for (auto &[pathv, style] : curves) {
+            Glib::ustring glyph_style = style->writeIfDiff(item->style);
+            auto new_path = xml_doc->createElement("svg:path");
+            new_path->setAttributeOrRemoveIfEmpty("style", glyph_style);
+            new_path->setAttribute("d", sp_svg_write_path(pathv));
+            if (curves.size() == 1) {
+                result = new_path;
+                result_style->merge(style);
+            } else {
+                result->appendChild(new_path);
+                Inkscape::GC::release(new_path);
+            }
+        }
+
+        result_style->merge(item->style);
+        Glib::ustring css = result_style->writeIfDiff(item->parent ? item->parent->style : nullptr);
+        delete result_style;
+
+        Inkscape::copy_object_properties(result, item->getRepr());
+        result->setAttributeOrRemoveIfEmpty("style", css);
+        result->setAttributeOrRemoveIfEmpty("transform", item->getRepr()->attribute("transform"));
+
+        if (!original_text.empty()) {
+            result->setAttribute("aria-label", original_text);
+        }
+        return result;
     }
 
     SPCurve curve;

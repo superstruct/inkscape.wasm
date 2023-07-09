@@ -373,13 +373,9 @@ bool SPLPEItem::optimizeTransforms()
             }
         }
     }
-    // LPEs with satellites (and his satellites) has this class auto
-    if (auto classes = getAttribute("class")) {
-        auto classdata = Glib::ustring(classes);
-        size_t pos = classdata.find("UnoptimicedTransforms");
-        if (pos != Glib::ustring::npos) {
-            return false;
-        }
+
+    if (unoptimized()) {
+        return false;
     }
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
@@ -475,6 +471,7 @@ sp_lpe_item_create_original_path_recursive(SPLPEItem *lpeitem)
         for (auto iter : clip_path_list) {
             auto clip_data = cast<SPLPEItem>(iter);
             sp_lpe_item_create_original_path_recursive(clip_data);
+            sp_object_unref(iter);
         }
     }
 
@@ -484,6 +481,7 @@ sp_lpe_item_create_original_path_recursive(SPLPEItem *lpeitem)
         for (auto iter : mask_path_list) {
             auto mask_data = cast<SPLPEItem>(iter);
             sp_lpe_item_create_original_path_recursive(mask_data);
+            sp_object_unref(iter);
         }
     }
     if (is<SPGroup>(lpeitem)) {
@@ -523,6 +521,7 @@ sp_lpe_item_cleanup_original_path_recursive(SPLPEItem *lpeitem, bool keep_paths,
             if (clip_data) {
                 sp_lpe_item_cleanup_original_path_recursive(clip_data, keep_paths, lpeitem && !lpeitem->hasPathEffectRecursive(), true);
             }
+            sp_object_unref(iter);
         }
     }
 
@@ -534,6 +533,7 @@ sp_lpe_item_cleanup_original_path_recursive(SPLPEItem *lpeitem, bool keep_paths,
             if (mask_data) {
                 sp_lpe_item_cleanup_original_path_recursive(mask_data, keep_paths, lpeitem && !lpeitem->hasPathEffectRecursive(), true);
             }
+            sp_object_unref(iter);
         }
     }
 
@@ -876,6 +876,26 @@ SPLPEItem *SPLPEItem::flattenCurrentPathEffect()
     return lpeitem;
 }
 
+void SPLPEItem::removePathEffect(Inkscape::LivePathEffect::Effect *lpe, bool keep_paths)
+{
+    PathEffectList path_effect_list(*this->path_effect_list);
+    bool exist = false;
+    if (!lpe)
+        return;
+    for (auto &lperef : path_effect_list) {
+        if (lperef->lpeobject == lpe->getLPEObj()) {
+            setCurrentPathEffect(lperef);
+            exist = true;
+            break;
+        }
+    }
+    if (exist) {
+        removeCurrentPathEffect(keep_paths);
+    } else {
+        g_warning("LPE dont exist to remove");
+    }
+}
+
 void SPLPEItem::movePathEffect(gint origin, gint dest, bool select_moved)
 {
     PathEffectList new_list = *this->path_effect_list;
@@ -1162,6 +1182,7 @@ SPLPEItem::resetClipPathAndMaskLPE(bool fromrecurse)
                     sp_lpe_item_create_original_path_recursive(shape);
                 }
             }
+            sp_object_unref(iter);
         }
     }
     SPMask *mask = this->getMaskObject();
@@ -1188,6 +1209,7 @@ SPLPEItem::resetClipPathAndMaskLPE(bool fromrecurse)
                     sp_lpe_item_create_original_path_recursive(shape);
                 }
             }
+            sp_object_unref(iter);
         }
     }
 }
@@ -1203,6 +1225,7 @@ SPLPEItem::applyToClipPath(SPItem* to, Inkscape::LivePathEffect::Effect *lpe)
         std::vector<SPObject*> clip_path_list = clip_path->childList(true);
         for (auto clip_data : clip_path_list) {
             applyToClipPathOrMask(cast<SPItem>(clip_data), to, lpe);
+            sp_object_unref(clip_data);
         }
     }
 }
@@ -1218,6 +1241,7 @@ SPLPEItem::applyToMask(SPItem* to, Inkscape::LivePathEffect::Effect *lpe)
         std::vector<SPObject*> mask_list = mask->childList(true);
         for (auto mask_data : mask_list) {
             applyToClipPathOrMask(cast<SPItem>(mask_data), to, lpe);
+            sp_object_unref(mask_data);
         }
     }
 }
