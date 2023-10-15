@@ -12,13 +12,13 @@
 
 #include <giomm.h> // Not <gtkmm.h>! To eventually allow a headless version!
 #include <glibmm/i18n.h>
-#include <iostream>
 
 #include "actions-helper.h"
 #include "document-undo.h"
 #include "inkscape-application.h"
-#include "inkscape.h"  // Inkscape::Application
+#include "preferences.h"
 #include "selection.h" // Selection
+#include "page-manager.h"
 #include "ui/icon-names.h"
 
 void
@@ -115,6 +115,14 @@ void transform_reapply(InkscapeApplication *app)
                                       INKSCAPE_ICON("tool-pointer"));
 }
 
+void page_rotate(const Glib::VariantBase& value, InkscapeApplication *app)
+{
+    auto document = app->get_active_document();
+    Glib::Variant<int> i = Glib::VariantBase::cast_dynamic<Glib::Variant<int> >(value);
+    document->getPageManager().rotatePage(i.get());
+    Inkscape::DocumentUndo::done(document, "Rotate Page", INKSCAPE_ICON("tool-pages"));
+}
+
 // SHOULD REALLY BE DOC LEVEL ACTIONS
 std::vector<std::vector<Glib::ustring>> raw_data_transform = {
     // clang-format off
@@ -126,6 +134,7 @@ std::vector<std::vector<Glib::ustring>> raw_data_transform = {
     {"app.transform-grow-screen", N_("Grow/Shrink Screen"), "Transform",  N_("Grow/shrink selected objects relative to zoom level")},
     {"app.transform-remove",      N_("Remove Transforms"),  "Transform",  N_("Remove any transforms from selected objects")},
     {"app.transform-reapply",     N_("Reapply Transforms"), "Transform",  N_("Reapply the last transformation to the selection")},
+    {"app.page-rotate",           N_("Rotate Page 90°"),    "Transform",  N_("Rotate page by 90-degree rotation steps")},
     // clang-format on
 };
 
@@ -138,6 +147,7 @@ std::vector<std::vector<Glib::ustring>> hint_data_transform =
     {"app.transform-grow",          N_("Enter positive or negative number to grow/shrink selection")},
     {"app.transform-grow-step",     N_("Enter positive or negative number to grow or shrink selection relative to preference step value")},
     {"app.transform-grow-screen",   N_("Enter positive or negative number to grow or shrink selection relative to zoom level")},
+    {"app.page-rotate",             N_("Enter number of 90-degree rotation steps")},
     // clang-format on
 };
 
@@ -160,6 +170,7 @@ add_actions_transform(InkscapeApplication* app)
     gapp->add_action_with_parameter( "transform-grow-screen",    Double, sigc::bind(sigc::ptr_fun(&transform_grow_screen),     app));
     gapp->add_action(                "transform-remove",                 sigc::bind(sigc::ptr_fun(&transform_remove),          app));
     gapp->add_action(                "transform-reapply",                sigc::bind(sigc::ptr_fun(&transform_reapply),         app));
+    gapp->add_action_with_parameter( "page-rotate",              Int,    sigc::bind(sigc::ptr_fun(&page_rotate),               app));
     // clang-format on
 
     app->get_action_extra_data().add_data(raw_data_transform);

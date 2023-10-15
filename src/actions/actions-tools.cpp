@@ -19,7 +19,6 @@
 
 #include "inkscape-application.h"
 #include "inkscape-window.h"
-#include "inkscape.h"
 #include "message-context.h"
 
 #include "object/box3d.h"
@@ -198,7 +197,7 @@ set_active_tool(InkscapeWindow *win, SPItem *item, Geom::Point const p)
             show_output("set_active_tool: no desktop!");
             return;
         }
-        sp_text_context_place_cursor_at (SP_TEXT_CONTEXT(dt->event_context), item, p);
+        SP_TEXT_CONTEXT(dt->getTool())->placeCursorAt(item, p);
     } else if (is<SPOffset>(item))  {
         tool_switch("Node", win);
     }
@@ -253,7 +252,7 @@ tool_switch(Glib::ustring const &tool, InkscapeWindow *win)
     // Switch to new tool. TODO: Clean this up. This should be one window function.
     // Setting tool via preference path is a bit strange.
     dt->tipsMessageContext()->set(Inkscape::NORMAL_MESSAGE, get_tool_msg().at(tool).c_str());
-    dt->setEventContext(tool_data.at(tool).pref_path);
+    dt->setTool(tool_data.at(tool).pref_path);
 }
 
 /**

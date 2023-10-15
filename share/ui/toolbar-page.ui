@@ -1,7 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Generated with glade 3.38.2 -->
+<!-- Generated with glade 3.40.0 -->
 <interface>
   <requires lib="gtk+" version="3.22"/>
+  <object class="GtkListStore" id="_sizes_list">
+    <columns>
+      <!-- column-name name -->
+      <column type="gchararray"/>
+      <!-- column-name label -->
+      <column type="gchararray"/>
+      <!-- column-name preset_key -->
+      <column type="gchararray"/>
+    </columns>
+  </object>
+  <object class="GtkListStore" id="_sizes_search">
+    <columns>
+      <!-- column-name name -->
+      <column type="gchararray"/>
+      <!-- column-name label -->
+      <column type="gchararray"/>
+      <!-- column-name preset_key -->
+      <column type="gchararray"/>
+    </columns>
+  </object>
+  <object class="GtkEntryCompletion" id="_sizes_searcher">
+    <property name="model">_sizes_search</property>
+    <property name="text-column">0</property>
+    <child>
+      <object class="GtkCellRendererText"/>
+      <attributes>
+        <attribute name="text">0</attribute>
+      </attributes>
+    </child>
+    <child>
+      <object class="GtkCellRendererText">
+        <property name="xalign">1</property>
+        <property name="alignment">right</property>
+        <property name="scale">0.90</property>
+      </object>
+      <attributes>
+        <attribute name="text">1</attribute>
+      </attributes>
+    </child>
+  </object>
   <object class="GtkAdjustment" id="adjust_margin_bottom">
     <property name="upper">1000</property>
     <property name="step-increment">1</property>
@@ -22,241 +62,228 @@
     <property name="step-increment">1</property>
     <property name="page-increment">10</property>
   </object>
-  <object class="GtkListStore" id="page_sizes_list">
-    <columns>
-      <!-- column-name name -->
-      <column type="gchararray"/>
-      <!-- column-name label -->
-      <column type="gchararray"/>
-      <!-- column-name preset_key -->
-      <column type="gchararray"/>
-    </columns>
-  </object>
-  <object class="GtkListStore" id="page_sizes_search">
-    <columns>
-      <!-- column-name name -->
-      <column type="gchararray"/>
-      <!-- column-name label -->
-      <column type="gchararray"/>
-      <!-- column-name preset_key -->
-      <column type="gchararray"/>
-    </columns>
-  </object>
-  <object class="GtkEntryCompletion" id="sizes_searcher">
-    <property name="model">page_sizes_search</property>
-    <property name="text-column">0</property>
-    <child>
-      <object class="GtkCellRendererText"/>
-      <attributes>
-        <attribute name="text">0</attribute>
-      </attributes>
-    </child>
-    <child>
-      <object class="GtkCellRendererText">
-        <property name="xalign">1</property>
-        <property name="alignment">right</property>
-        <property name="scale">0.90</property>
-      </object>
-      <attributes>
-        <attribute name="text">1</attribute>
-      </attributes>
-    </child>
-  </object>
-  <object class="GtkToolbar" id="page-toolbar">
+  <object class="GtkImage" id="image5">
     <property name="visible">True</property>
-    <property name="can-focus">False</property>
+    <property name="icon-name">pages-move-toggle</property>
+  </object>
+  <object class="GtkPopover" id="popover1">
+    <property name="modal">True</property>
     <child>
-      <object class="GtkToolButton" id="page_new">
+      <object class="GtkBox" id="popover_box1">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="valign">center</property>
+        <property name="spacing">3</property>
+      </object>
+    </child>
+  </object>
+  <object class="GtkBox" id="page-toolbar">
+    <property name="visible">True</property>
+    <property name="halign">start</property>
+    <property name="valign">center</property>
+    <property name="spacing">3</property>
+    <child>
+      <object class="GtkButton" id="page_new">
+        <property name="visible">True</property>
+        <property name="can-focus">True</property>
+        <property name="receives-default">True</property>
+        <property name="tooltip-text" translatable="yes">Make corners sharp</property>
         <property name="action-name">win.page-new</property>
-        <property name="label" translatable="yes">New Page</property>
-        <property name="icon-name">pages-add</property>
+        <property name="relief">none</property>
+        <child>
+          <object class="GtkImage" id="image1">
+            <property name="visible">True</property>
+            <property name="icon-name">pages-add</property>
+          </object>
+        </child>
       </object>
-      <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
-      </packing>
     </child>
     <child>
-      <object class="GtkToolItem" id="page_sizes_container">
+      <object class="GtkComboBoxText" id="_combo_page_sizes">
+        <property name="model">_sizes_list</property>
+        <property name="width-request">250</property>
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="active">0</property>
+        <property name="has-entry">True</property>
+        <property name="active-id">-1</property>
+        <items>
+          <item id="" translatable="yes">Custom</item>
+        </items>
         <child>
-          <object class="GtkComboBoxText" id="page_sizes">
-            <property name="model">page_sizes_list</property>
-            <property name="width-request">250</property>
-            <property name="visible">True</property>
+          <object class="GtkCellRendererText">
+            <property name="xalign">1</property>
+            <property name="alignment">right</property>
+          </object>
+          <attributes>
+            <attribute name="markup">1</attribute>
+          </attributes>
+        </child>
+        <child internal-child="entry">
+          <object class="GtkEntry">
             <property name="can-focus">True</property>
-            <property name="active">0</property>
-            <property name="has-entry">True</property>
-            <property name="active-id">-1</property>
-            <items>
-              <item id="" translatable="yes">Custom</item>
-            </items>
-            <child>
-              <object class="GtkCellRendererText">
-                <property name="xalign">1</property>
-                <property name="alignment">right</property>
-              </object>
-              <attributes>
-                <attribute name="markup">1</attribute>
-              </attributes>
-            </child>
-            <child internal-child="entry">
-              <object class="GtkEntry">
-                <property name="can-focus">True</property>
-                <property name="completion">sizes_searcher</property>
-              </object>
-            </child>
+            <property name="completion">_sizes_searcher</property>
           </object>
         </child>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
+        <property name="position">1</property>
       </packing>
     </child>
     <child>
-      <object class="GtkToolItem" id="page_margin_container">
+      <object class="GtkEntry" id="_text_page_margins">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="can-focus">True</property>
+        <property name="tooltip-text" translatable="yes">Page Margins</property>
+        <property name="primary-icon-name">view-restore</property>
+        <property name="placeholder-text" translatable="yes">Margins</property>
+      </object>
+      <packing>
+        <property name="position">2</property>
+      </packing>
+    </child>
+    <child>
+      <object class="GtkSeparator">
+        <property name="visible">True</property>
+      </object>
+      <packing>
+        <property name="position">3</property>
+      </packing>
+    </child>
+    <child>
+      <object class="GtkMenuButton" id="menu_btn1">
+        <property name="visible">True</property>
+        <property name="can-focus">True</property>
+        <property name="focus-on-click">False</property>
+        <property name="receives-default">True</property>
+        <property name="relief">none</property>
+        <property name="popover">popover1</property>
         <child>
-          <object class="GtkEntry" id="page_margins">
+          <object class="GtkImage" id="image18">
             <property name="visible">True</property>
-            <property name="can-focus">True</property>
-            <property name="tooltip-text" translatable="yes">Page Margins</property>
-            <property name="primary-icon-name">view-restore</property>
-            <property name="placeholder-text" translatable="yes">Margins</property>
+            <property name="icon-name">go-down</property>
           </object>
         </child>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
+        <property name="position">4</property>
       </packing>
     </child>
     <child>
-      <object class="GtkSeparatorToolItem">
+      <object class="GtkButton" id="_btn_page_backward">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
-      </object>
-      <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">False</property>
-      </packing>
-    </child>
-    <child>
-      <object class="GtkToolButton" id="page_backward">
-        <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="can-focus">True</property>
+        <property name="receives-default">True</property>
+        <property name="tooltip-text" translatable="yes">Make corners sharp</property>
         <property name="action-name">doc.page-move-backward</property>
-        <property name="label" translatable="yes">Move Before Previous</property>
-        <property name="icon-name">pages-order-backwards</property>
-      </object>
-      <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
-      </packing>
-    </child>
-    <child>
-      <object class="GtkToolItem" id="page_pos_container">
-        <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="relief">none</property>
+        <style>
+          <class name="tag1"/>
+        </style>
         <child>
-          <object class="GtkLabel" id="page_pos">
+          <object class="GtkImage" id="image2">
             <property name="visible">True</property>
-            <property name="can_focus">False</property>
-            <!--TRANSLATORS: This is a fixed value meaning a single page document-->
-            <property name="can-focus">False</property>
-            <property name="label" translatable="yes">1/-</property>
+            <property name="icon-name">pages-order-backwards</property>
           </object>
         </child>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
+        <property name="position">5</property>
       </packing>
     </child>
     <child>
-      <object class="GtkToolButton" id="page_foreward">
+      <object class="GtkLabel" id="_label_page_pos">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="label" translatable="yes">1/-</property>
+        <style>
+          <class name="tag1"/>
+        </style>
+      </object>
+      <packing>
+        <property name="position">6</property>
+      </packing>
+    </child>
+    <child>
+      <object class="GtkButton" id="_btn_page_foreward">
+        <property name="visible">True</property>
+        <property name="can-focus">True</property>
+        <property name="receives-default">True</property>
+        <property name="tooltip-text" translatable="yes">Make corners sharp</property>
         <property name="action-name">doc.page-move-forward</property>
-        <property name="label" translatable="yes">Move After Next</property>
-        <property name="icon-name">pages-order-forwards</property>
-      </object>
-      <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
-      </packing>
-    </child>
-    <child>
-      <object class="GtkToolItem" id="page_label_container">
-        <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="relief">none</property>
+        <style>
+          <class name="tag1"/>
+        </style>
         <child>
-          <object class="GtkEntry" id="page_label">
+          <object class="GtkImage" id="image3">
             <property name="visible">True</property>
-            <property name="can-focus">True</property>
-            <property name="placeholder-text" translatable="yes">Page Label</property>
+            <property name="icon-name">pages-order-forwards</property>
           </object>
         </child>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
+        <property name="position">7</property>
       </packing>
     </child>
     <child>
-      <object class="GtkToolButton" id="page_delete">
+      <object class="GtkEntry" id="_text_page_label">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="can-focus">True</property>
+        <property name="placeholder-text" translatable="yes">Page Label</property>
+      </object>
+      <packing>
+        <property name="position">8</property>
+      </packing>
+    </child>
+    <child>
+      <object class="GtkButton" id="_btn_page_delete">
+        <property name="visible">True</property>
+        <property name="can-focus">True</property>
+        <property name="receives-default">True</property>
+        <property name="tooltip-text" translatable="yes">Make corners sharp</property>
         <property name="action-name">win.page-delete</property>
-        <property name="label" translatable="yes">New Page</property>
-        <property name="icon-name">pages-remove</property>
+        <property name="relief">none</property>
+        <child>
+          <object class="GtkImage" id="image4">
+            <property name="visible">True</property>
+            <property name="icon-name">pages-remove</property>
+          </object>
+        </child>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
+        <property name="position">9</property>
       </packing>
     </child>
     <child>
-      <object class="GtkSeparatorToolItem" id="sep1">
+      <object class="GtkSeparator" id="_sep1">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">False</property>
+        <property name="position">10</property>
       </packing>
     </child>
     <child>
-      <object class="GtkToggleToolButton" id="page_move_objects">
+      <object class="GtkToggleButton" id="_btn_move_toggle">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="can-focus">True</property>
+        <property name="receives-default">True</property>
         <property name="action-name">doc.page-move-objects</property>
-        <property name="label" translatable="yes">Move Objects</property>
-        <property name="use-underline">True</property>
-        <property name="icon-name">pages-move-toggle</property>
+        <property name="image">image5</property>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="homogeneous">True</property>
+        <property name="position">11</property>
       </packing>
     </child>
+    <style>
+      <class name="toolbar"/>
+    </style>
   </object>
   <object class="GtkPopover" id="margin_popover">
-    <property name="can-focus">False</property>
-    <property name="relative-to">page_margins</property>
+    <property name="relative-to">_text_page_margins</property>
     <property name="position">bottom</property>
+    <!-- n-columns=3 n-rows=4 -->
     <child>
-      <!-- n-columns=3 n-rows=4 -->
       <object class="GtkGrid">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <property name="margin-start">5</property>
-        <property name="margin-end">5</property>
         <property name="margin-top">5</property>
         <property name="margin-bottom">5</property>
         <property name="row-spacing">3</property>
@@ -264,9 +291,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="margin-start">10</property>
-            <property name="margin-end">10</property>
             <property name="margin-top">10</property>
             <property name="margin-bottom">10</property>
             <property name="label" translatable="yes">Margins</property>
@@ -277,18 +302,17 @@
           </packing>
         </child>
         <child>
-          <object class="GtkSpinButton" id="margin_right">
+          <object class="GtkSpinButton" id="_margin_right">
             <property name="visible">True</property>
             <property name="can-focus">True</property>
             <property name="valign">center</property>
             <property name="margin-start">5</property>
-            <property name="margin-end">5</property>
             <property name="margin-top">5</property>
             <property name="margin-bottom">5</property>
-            <property name="overwrite-mode">True</property>
-            <property name="placeholder-text" translatable="no">0px</property>
+            <property name="overwrite-mode">1</property>
+            <property name="placeholder-text">0px</property>
             <property name="adjustment">adjust_margin_right</property>
-            <property name="numeric">True</property>
+            <property name="digits">2</property>
           </object>
           <packing>
             <property name="left-attach">2</property>
@@ -297,13 +321,13 @@
           </packing>
         </child>
         <child>
-          <object class="GtkSpinButton" id="margin_top">
+          <object class="GtkSpinButton" id="_margin_top">
             <property name="visible">True</property>
             <property name="can-focus">True</property>
             <property name="valign">center</property>
-            <property name="placeholder-text" translatable="no">0px</property>
+            <property name="placeholder-text">0px</property>
             <property name="adjustment">adjust_margin_top</property>
-            <property name="numeric">True</property>
+            <property name="digits">2</property>
           </object>
           <packing>
             <property name="left-attach">1</property>
@@ -311,16 +335,16 @@
           </packing>
         </child>
         <child>
-          <object class="GtkSpinButton" id="margin_left">
+          <object class="GtkSpinButton" id="_margin_left">
             <property name="visible">True</property>
             <property name="can-focus">True</property>
             <property name="valign">center</property>
             <property name="margin-start">5</property>
-            <property name="margin-end">5</property>
             <property name="margin-top">5</property>
             <property name="margin-bottom">5</property>
+            <property name="placeholder-text">0px</property>
             <property name="adjustment">adjust_margin_left</property>
-            <property name="numeric">True</property>
+            <property name="digits">2</property>
           </object>
           <packing>
             <property name="left-attach">0</property>
@@ -329,17 +353,16 @@
           </packing>
         </child>
         <child>
-          <object class="GtkSpinButton" id="margin_bottom">
+          <object class="GtkSpinButton" id="_margin_bottom">
             <property name="visible">True</property>
             <property name="can-focus">True</property>
             <property name="valign">center</property>
             <property name="margin-start">5</property>
-            <property name="margin-end">5</property>
             <property name="margin-top">5</property>
             <property name="margin-bottom">5</property>
-            <property name="placeholder-text" translatable="no">0px</property>
+            <property name="placeholder-text">0px</property>
             <property name="adjustment">adjust_margin_bottom</property>
-            <property name="numeric">True</property>
+            <property name="digits">2</property>
           </object>
           <packing>
             <property name="left-attach">1</property>
@@ -351,15 +374,13 @@
             <property name="visible">True</property>
             <property name="can-focus">True</property>
             <property name="margin-start">5</property>
-            <property name="margin-end">5</property>
             <property name="margin-top">5</property>
             <property name="margin-bottom">5</property>
             <child>
-              <object class="GtkEntry" id="page_bleeds">
+              <object class="GtkEntry" id="_text_page_bleeds">
                 <property name="visible">True</property>
                 <property name="can-focus">True</property>
                 <property name="margin-start">5</property>
-                <property name="margin-end">5</property>
                 <property name="margin-top">5</property>
                 <property name="margin-bottom">5</property>
                 <property name="placeholder-text" translatable="yes">e.g. 1.2mm 2mm</property>
@@ -368,7 +389,6 @@
             <child type="label">
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="label" translatable="yes">Page Bleed</property>
               </object>
             </child>

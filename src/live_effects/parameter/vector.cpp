@@ -10,16 +10,16 @@
 #include <glibmm/i18n.h>
 
 #include "live_effects/effect.h"
+#include "object/sp-lpe-item.h"
 #include "svg/svg.h"
 #include "svg/stringstream.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/knot/knot-holder.h"
 #include "ui/knot/knot-holder-entity.h"
 #include "ui/widget/registered-widget.h"
 
-
 namespace Inkscape {
-
 namespace LivePathEffect {
 
 VectorParam::VectorParam( const Glib::ustring& label, const Glib::ustring& tip,
@@ -104,23 +104,22 @@ VectorParam::param_getDefaultSVGValue() const
 Gtk::Widget *
 VectorParam::param_newWidget()
 {
-    Inkscape::UI::Widget::RegisteredVector * pointwdg = Gtk::manage(
-        new Inkscape::UI::Widget::RegisteredVector( param_label,
-                                                    param_tooltip,
-                                                    param_key,
-                                                    *param_wr,
-                                                    param_effect->getRepr(),
-                                                    param_effect->getSPDoc() ) );
+    auto const pointwdg = Gtk::make_managed<UI::Widget::RegisteredVector>( param_label,
+                                                                           param_tooltip,
+                                                                           param_key,
+                                                                          *param_wr,
+                                                                           param_effect->getRepr(),
+                                                                           param_effect->getSPDoc() );
     pointwdg->setPolarCoords();
     pointwdg->setValue( vector, origin );
     pointwdg->clearProgrammatically();
     pointwdg->set_undo_parameters(_("Change vector parameter"), INKSCAPE_ICON("dialog-path-effects"));
 
-    Gtk::Box * hbox = Gtk::manage( new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL) );
-    hbox->pack_start(*pointwdg, true, true);
+    auto const hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
+    UI::pack_start(*hbox, *pointwdg, true, true);
     hbox->show_all_children();
 
-    return dynamic_cast<Gtk::Widget *> (hbox);
+    return hbox;
 }
 
 void
@@ -180,7 +179,6 @@ public:
     };
     void knot_ungrabbed(Geom::Point const &p, Geom::Point const &origin, guint state) override
     {
-        param->param_effect->refresh_widgets = true;
         param->param_effect->makeUndoDone(_("Move handle"));
     };
     void knot_click(guint /*state*/) override{
@@ -208,7 +206,6 @@ public:
     };
     void knot_ungrabbed(Geom::Point const &p, Geom::Point const &origin, guint state) override
     {
-        param->param_effect->refresh_widgets = true;
         param->param_effect->makeUndoDone(_("Move handle"));
     }
     void knot_click(guint /*state*/) override{
@@ -234,7 +231,6 @@ VectorParam::addKnotHolderEntities(KnotHolder *knotholder, SPItem *item)
 }
 
 } /* namespace LivePathEffect */
-
 } /* namespace Inkscape */
 
 /*

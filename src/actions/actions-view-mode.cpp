@@ -18,6 +18,7 @@
 #include "actions-view-mode.h"
 #include "actions-helper.h"
 
+#include "desktop.h"
 #include "inkscape-application.h"
 #include "inkscape-window.h"
 
@@ -26,7 +27,7 @@
 #include "ui/monitor.h"   // Monitor aspect ratio
 #include "ui/widget/canvas.h"
 
-#include "widgets/desktop-widget.h"
+#include "ui/widget/desktop-widget.h"
 
 // Helper function to set state.
 void
@@ -305,7 +306,6 @@ add_actions_view_mode(InkscapeWindow* win)
     double const width  = monitor_geometry.get_width();
     double const height = monitor_geometry.get_height();
     bool widescreen = (height > 0 && width/height > 1.65);
-    widescreen = prefs->getInt(pref_root + "task/taskset", widescreen ? 2 : 0) == 2; // legacy
 
     // clang-format off
     bool commands_toggle    = prefs->getBool(pref_root + "commands/state", true);

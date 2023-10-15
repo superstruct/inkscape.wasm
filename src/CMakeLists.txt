@@ -22,7 +22,6 @@ set(inkscape_SRC
   desktop-events.cpp
   desktop-style.cpp
   desktop.cpp
-  device-manager.cpp
   distribution-snapper.cpp
   document-subset.cpp
   document-undo.cpp
@@ -107,7 +106,6 @@ set(inkscape_SRC
   desktop-events.h
   desktop-style.h
   desktop.h
-  device-manager.h
   distribution-snapper.h
   document-subset.h
   document-undo.h
@@ -268,6 +266,8 @@ set(inkscape_SRC
   actions/actions-window.cpp
   actions/actions-pages.h
   actions/actions-pages.cpp
+  actions/actions-svg-processing.h
+  actions/actions-svg-processing.cpp
 
   inkview-application.h
   inkview-application.cpp
@@ -376,14 +376,14 @@ if(WIN32)
   set_target_properties(inkscape_com
                         PROPERTIES
                           LINK_FLAGS "-mconsole"
-                          OUTPUT_NAME "inkscapecom"
-                          SUFFIX ".com")
+                          OUTPUT_NAME "inkscape.com"
+                          SUFFIX "")
   add_executable(inkview_com ${view_SRC})
   set_target_properties(inkview_com
                         PROPERTIES
                           LINK_FLAGS "-mconsole"
-                          OUTPUT_NAME "inkviewcom"
-                          SUFFIX ".com")
+                          OUTPUT_NAME "inkview.com"
+                          SUFFIX "")
 endif()
 
 
@@ -444,8 +444,8 @@ endif()
 #Define the installation
 install(TARGETS inkscape inkview RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(WIN32)
-    install(TARGETS inkscape_com RENAME "inkscape.com")
-    install(TARGETS inkview_com RENAME "inkview.com")
+    install(TARGETS inkscape_com)
+    install(TARGETS inkview_com)
 endif()
 if(BUILD_SHARED_LIBS)
     install(TARGETS inkscape_base LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/inkscape")

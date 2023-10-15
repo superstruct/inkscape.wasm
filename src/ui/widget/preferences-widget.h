@@ -16,20 +16,18 @@
 #ifndef INKSCAPE_UI_WIDGET_INKSCAPE_PREFERENCES_H
 #define INKSCAPE_UI_WIDGET_INKSCAPE_PREFERENCES_H
 
-#include <iostream>
+#include <cstdint>
+#include <span>
 #include <vector>
-
-#include <gtkmm/filechooserbutton.h>
-#include "ui/widget/spinbutton.h"
-#include <cstddef>
-#include <sigc++/sigc++.h>
+#include <sigc++/signal.h>
+#include <glibmm/refptr.h>
 #include <gtkmm/checkbutton.h>
-#include <gtkmm/radiobutton.h>
-#include <gtkmm/scrolledwindow.h>
-#include <gtkmm/textview.h>
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/drawingarea.h>
 #include <gtkmm/grid.h>
+#include <gtkmm/radiobutton.h>
+#include <gtkmm/scrolledwindow.h>
+#include <gtkmm/textview.h>
 
 #include "ui/widget/color-picker.h"
 #include "ui/widget/unit-menu.h"
@@ -38,11 +36,9 @@
 
 namespace Gtk {
 class Scale;
-}
+} // namespace Gtk
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 class PrefCheckButton : public Gtk::CheckButton
 {
@@ -57,7 +53,8 @@ public:
     }
     PrefCheckButton() : Gtk::CheckButton() {};
     sigc::signal<void (bool)> changed_signal;
-protected:
+
+private:
     Glib::ustring _prefs_path;
     void on_toggled() override;
 };
@@ -70,7 +67,8 @@ public:
     void init(Glib::ustring const &label, Glib::ustring const &prefs_path,
               Glib::ustring const &string_value, bool default_value, PrefRadioButton* group_member);
     sigc::signal<void (bool)> changed_signal;
-protected:
+
+private:
     Glib::ustring _prefs_path;
     Glib::ustring _string_value;
     int _value_type;
@@ -88,8 +86,6 @@ struct PrefItem { Glib::ustring label; int int_value; Glib::ustring tooltip; boo
 class PrefRadioButtons : public Gtk::Box {
 public:
     PrefRadioButtons(const std::vector<PrefItem>& buttons, const Glib::ustring& prefs_path);
-
-private:
 };
 
 class PrefSpinButton : public SpinButton
@@ -99,7 +95,8 @@ public:
               double lower, double upper, double step_increment, double page_increment,
               double default_value, bool is_int, bool is_percent);
     sigc::signal<void (double)> changed_signal;
-protected:
+
+private:
     Glib::ustring _prefs_path;
     bool _is_int;
     bool _is_percent;
@@ -115,7 +112,8 @@ public:
               double lower, double upper, double step_increment,
               double default_value,
               UnitType unit_type, Glib::ustring const &default_unit);
-protected:
+
+private:
     Glib::ustring _prefs_path;
     bool _is_percent;
     void on_my_value_changed();
@@ -175,6 +173,7 @@ public:
 
     Gtk::Scale*  getSlider() {return _slider;};
     Inkscape::UI::Widget::SpinButton * getSpinButton() {return _sb;};
+
 private:
     void on_slider_value_changed();
     void on_spinbutton_value_changed();
@@ -188,37 +187,20 @@ private:
     bool freeze; // used to block recursive updates of slider and spinbutton
 };
 
-
 class PrefCombo : public Gtk::ComboBoxText
 {
 public:
     void init(Glib::ustring const &prefs_path,
-              Glib::ustring const labels[], int const values[], int num_items, int default_value);
-
-    /**
-     * Initialize a combo box.
-     * second form uses strings as key values.
-     */
-    void init(Glib::ustring const &prefs_path,
-              Glib::ustring labels[], Glib::ustring values[], int num_items, Glib::ustring default_value);
-    /**
-     * Initialize a combo box.
-     * with vectors.
-     */
-    void init(Glib::ustring const &prefs_path, std::vector<Glib::ustring> labels, std::vector<int> values,
+              std::span<Glib::ustring const> labels,
+              std::span<int const> values,
               int default_value);
 
-    void init(Glib::ustring const &prefs_path, std::vector<Glib::ustring> labels, std::vector<Glib::ustring> values,
-              Glib::ustring default_value);
-
-    /**
-     * Initialize a combo box with a vector of Glib::ustring pairs.
-     */
     void init(Glib::ustring const &prefs_path,
-              std::vector<std::pair<Glib::ustring, Glib::ustring>> labels_and_values,
-              Glib::ustring default_value);
+              std::span<Glib::ustring const> labels,
+              std::span<Glib::ustring const> values,
+              Glib::ustring const &default_value);
 
-  protected:
+private:
     Glib::ustring _prefs_path;
     std::vector<int> _values;
     std::vector<Glib::ustring> _ustr_values;    ///< string key values used optionally instead of numeric _values
@@ -229,8 +211,11 @@ class PrefEntry : public Gtk::Entry
 {
 public:
     void init(Glib::ustring const &prefs_path, bool mask);
+
 protected:
     Glib::ustring _prefs_path;
+
+private:
     void on_changed() override;
 };
 
@@ -243,7 +228,8 @@ class PrefMultiEntry : public Gtk::ScrolledWindow
 {
 public:
     void init(Glib::ustring const &prefs_path, int height);
-protected:
+
+private:
     Glib::ustring       _prefs_path;
     Gtk::TextView       _text;
     void on_changed();
@@ -257,7 +243,7 @@ public:
     void init(Glib::ustring const &prefs_path,
             bool mask, Glib::ustring const &default_string);
 
-protected:
+private:
     Glib::ustring _prefs_path;
     Glib::ustring _default_string;
     Gtk::Button *relatedButton;
@@ -273,8 +259,9 @@ public:
     PrefEntryFileButtonHBox() : Gtk::Box(Gtk::ORIENTATION_HORIZONTAL) {}
 
     void init(Glib::ustring const &prefs_path,
-            bool mask);
-protected:
+              bool mask);
+
+private:
     Glib::ustring _prefs_path;
     Gtk::Button *relatedButton;
     Gtk::Entry *relatedEntry;
@@ -289,20 +276,10 @@ class PrefOpenFolder : public Gtk::Box {
 
     void init(Glib::ustring const &entry_string, Glib::ustring const &tooltip);
 
-  protected:
+private:
     Gtk::Button *relatedButton;
     Gtk::Entry *relatedEntry;
     void onRelatedButtonClickedCallback();
-};
-
-class PrefFileButton : public Gtk::FileChooserButton
-{
-public:
-    void init(Glib::ustring const &prefs_path);
-
-protected:
-    Glib::ustring _prefs_path;
-    void onFileChanged();
 };
 
 class PrefColorPicker : public ColorPicker
@@ -312,18 +289,19 @@ public:
     ~PrefColorPicker() override = default;;
 
     void init(Glib::ustring const &abel, Glib::ustring const &prefs_path,
-              guint32 default_rgba);
+              std::uint32_t default_rgba);
 
-protected:
+private:
     Glib::ustring _prefs_path;
-    void on_changed (guint32 rgba) override;
+    void on_changed(std::uint32_t rgba) override;
 };
 
 class PrefUnit : public UnitMenu
 {
 public:
     void init(Glib::ustring const &prefs_path);
-protected:
+
+private:
     Glib::ustring _prefs_path;
     void on_changed() override;
 };
@@ -338,10 +316,7 @@ public:
     void set_tip(Gtk::Widget &widget, Glib::ustring const &tip);
 };
 
-
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
 
 #endif //INKSCAPE_UI_WIDGET_INKSCAPE_PREFERENCES_H
 

@@ -1,26 +1,55 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+/** @file
+ * @brief Color item used in palettes and swatches UI.
+ */
+/* Authors: PBS <pbs3141@gmail.com>
+ * Copyright (C) 2022 PBS
+ * Released under GNU GPL v2+, read the file 'COPYING' for more information.
+ */
+
 #include "color-item.h"
 
+#include <algorithm>
+#include <cassert>
 #include <cstdint>
-#include <cairomm/cairomm.h>
+#include <utility>
+#include <vector>
+#include <cairomm/context.h>
+#include <cairomm/pattern.h>
+#include <cairomm/surface.h>
 #include <glibmm/convert.h>
 #include <glibmm/i18n.h>
+#include <giomm/menu.h>
+#include <giomm/menuitem.h>
+#include <giomm/simpleaction.h>
+#include <giomm/simpleactiongroup.h>
 #include <gdkmm/general.h>
+#include <gtkmm/gesturemultipress.h>
+#include <gtkmm/popover.h>
+#include <sigc++/functors/mem_fun.h>
 
-#include "helper/sigc-track-obj.h"
+#include "desktop-style.h"
+#include "document.h"
+#include "document-undo.h"
+#include "hsluv.h"
 #include "inkscape-preferences.h"
+#include "message-context.h"
+#include "preferences.h"
+#include "selection.h"
+#include "actions/actions-tools.h"
+#include "display/cairo-utils.h"
+#include "helper/sigc-track-obj.h"
 #include "io/resource.h"
 #include "io/sys.h"
 #include "object/sp-gradient.h"
+#include "object/tags.h"
 #include "svg/svg-color.h"
-#include "hsluv.h"
-#include "display/cairo-utils.h"
-#include "desktop-style.h"
-#include "actions/actions-tools.h"
-#include "message-context.h"
+#include "ui/controller.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/dialog/dialog-container.h"
 #include "ui/icon-names.h"
+#include "ui/menuize.h"
+#include "ui/util.h"
 
 namespace {
 
@@ -69,9 +98,7 @@ public:
 
 } // namespace
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 ColorItem::ColorItem(PaintDef const &paintdef, DialogBase *dialog)
     : dialog(dialog)
@@ -81,10 +108,13 @@ ColorItem::ColorItem(PaintDef const &paintdef, DialogBase *dialog)
         data = RGBData{paintdef.get_rgb()};
     } else {
         pinned_default = true;
-        data = NoneData{};
+        data = PaintNone{};
+        auto ctx = get_style_context();
+        ctx->add_class("paint-none");
     }
     description = paintdef.get_description();
     color_id = paintdef.get_color_id();
+    tooltip = paintdef.get_tooltip();
 
     common_setup();
 }
@@ -97,7 +127,7 @@ ColorItem::ColorItem(SPGradient *gradient, DialogBase *dialog)
     color_id = gradient->getId();
 
     gradient->connectRelease(SIGC_TRACKING_ADAPTOR([this] (SPObject*) {
-        boost::get<GradientData>(data).gradient = nullptr;
+        std::get<GradientData>(data).gradient = nullptr;
     }, *this));
 
     gradient->connectModified(SIGC_TRACKING_ADAPTOR([this] (SPObject *obj, unsigned flags) {
@@ -117,14 +147,39 @@ ColorItem::ColorItem(SPGradient *gradient, DialogBase *dialog)
     common_setup();
 }
 
+ColorItem::ColorItem(Glib::ustring name) : description(std::move(name)) {
+    bool group = !description.empty();
+    set_name("ColorItem");
+    set_tooltip_text(description);
+    color_id = "-";
+    auto ctx = get_style_context();
+    ctx->add_class(group ? "group" : "filler");
+}
+
+ColorItem::~ColorItem() = default;
+
+bool ColorItem::is_group() const {
+    return !dialog && color_id == "-" && !description.empty();
+}
+
+bool ColorItem::is_filler() const {
+    return !dialog && color_id == "-" && description.empty();
+}
+
 void ColorItem::common_setup()
 {
     set_name("ColorItem");
-    set_tooltip_text(description);
-    add_events(Gdk::ENTER_NOTIFY_MASK |
-               Gdk::LEAVE_NOTIFY_MASK |
-               Gdk::BUTTON_PRESS_MASK |
-               Gdk::BUTTON_RELEASE_MASK);
+    set_tooltip_text(description + (tooltip.empty() ? tooltip : "\n" + tooltip));
+
+    Controller::add_motion<&ColorItem::on_motion_enter,
+                           nullptr,
+                           &ColorItem::on_motion_leave>
+                          (*this, *this, Gtk::PHASE_TARGET);
+
+    Controller::add_click(*this,
+                          sigc::mem_fun(*this, &ColorItem::on_click_pressed),
+                          sigc::mem_fun(*this, &ColorItem::on_click_released));
+
     drag_source_set(Globals::get().mimetargets, Gdk::BUTTON1_MASK, Gdk::ACTION_MOVE | Gdk::ACTION_COPY);
 }
 
@@ -135,7 +190,19 @@ void ColorItem::set_pinned_pref(const std::string &path)
 
 void ColorItem::draw_color(Cairo::RefPtr<Cairo::Context> const &cr, int w, int h) const
 {
-    if (boost::get<NoneData>(&data)) {
+    if (std::holds_alternative<Undefined>(data)) {
+        // there's no color to paint; indicate clearly that there is nothing to select:
+        auto y = h / 2 + 0.5;
+        auto width = w / 4;
+        auto x = (w - width) / 2 - 0.5;
+        cr->move_to(x, y);
+        cr->line_to(x + width, y);
+        auto fg = get_foreground_color(get_style_context());
+        cr->set_source_rgba(fg.get_red(), fg.get_green(), fg.get_blue(), 0.5);
+        cr->set_line_width(1);
+        cr->stroke();
+    }
+    else if (is_paint_none()) {
         if (auto surface = Globals::get().removecolor) {
             const auto device_scale = get_scale_factor();
             cr->save();
@@ -144,11 +211,18 @@ void ColorItem::draw_color(Cairo::RefPtr<Cairo::Context> const &cr, int w, int h
             cr->paint();
             cr->restore();
         }
-    } else if (auto rgbdata = boost::get<RGBData>(&data)) {
+    } else if (auto const rgbdata = std::get_if<RGBData>(&data)) {
         auto [r, g, b] = rgbdata->rgb;
         cr->set_source_rgb(r / 255.0, g / 255.0, b / 255.0);
         cr->paint();
-    } else if (auto graddata = boost::get<GradientData>(&data)) {
+        // there's no way to query background color to check if color item stands out,
+        // so we apply faint outline to let users make out color shapes blending with background
+        auto fg = get_foreground_color(get_style_context());
+        cr->rectangle(0.5, 0.5, w - 1, h - 1);
+        cr->set_source_rgba(fg.get_red(), fg.get_green(), fg.get_blue(), 0.07);
+        cr->set_line_width(1);
+        cr->stroke();
+    } else if (auto const graddata = std::get_if<GradientData>(&data)) {
         // Gradient pointer may be null if the gradient was destroyed.
         auto grad = graddata->gradient;
         if (!grad) return;
@@ -169,7 +243,7 @@ bool ColorItem::on_draw(Cairo::RefPtr<Cairo::Context> const &cr)
     auto h = get_height();
 
     // Only using caching for none and gradients. None is included because the image is huge.
-    bool use_cache = boost::get<NoneData>(&data) || boost::get<GradientData>(&data);
+    bool const use_cache = std::holds_alternative<PaintNone>(data) || std::holds_alternative<GradientData>(data);
 
     if (use_cache) {
         auto scale = get_scale_factor();
@@ -226,47 +300,60 @@ void ColorItem::on_size_allocate(Gtk::Allocation &allocation)
     cache_dirty = true;
 }
 
-bool ColorItem::on_enter_notify_event(GdkEventCrossing*)
+void ColorItem::on_motion_enter(GtkEventControllerMotion const * /*motion*/,
+                                double /*x*/, double /*y*/)
 {
+    assert(dialog);
+
     mouse_inside = true;
     if (auto desktop = dialog->getDesktop()) {
         auto msg = Glib::ustring::compose(_("Color: <b>%1</b>; <b>Click</b> to set fill, <b>Shift+click</b> to set stroke"), description);
         desktop->tipsMessageContext()->set(Inkscape::INFORMATION_MESSAGE, msg.c_str());
     }
-    return false;
 }
 
-bool ColorItem::on_leave_notify_event(GdkEventCrossing*)
+void ColorItem::on_motion_leave(GtkEventControllerMotion const * /*motion*/)
 {
+    assert(dialog);
+
     mouse_inside = false;
     if (auto desktop = dialog->getDesktop()) {
         desktop->tipsMessageContext()->clear();
     }
-    return false;
 }
 
-bool ColorItem::on_button_press_event(GdkEventButton *event)
+Gtk::EventSequenceState ColorItem::on_click_pressed(Gtk::GestureMultiPress const &click,
+                                                    int /*n_press*/, double /*x*/, double /*y*/)
 {
-    if (event->button == 3) {
-        on_rightclick(event);
-        return true;
+    assert(dialog);
+
+    if (click.get_current_button() == 3) {
+        on_rightclick();
+        return Gtk::EVENT_SEQUENCE_CLAIMED;
     }
     // Return true necessary to avoid stealing the canvas focus.
-    return true;
+    return Gtk::EVENT_SEQUENCE_CLAIMED;
 }
 
-bool ColorItem::on_button_release_event(GdkEventButton* event)
+Gtk::EventSequenceState ColorItem::on_click_released(Gtk::GestureMultiPress const &click,
+                                                     int /*n_press*/, double /*x*/, double /*y*/)
 {
-    if (mouse_inside && (event->button == 1 || event->button == 2)) {
-        bool stroke = event->button == 2 || (event->state & GDK_SHIFT_MASK);
+    assert(dialog);
+
+    auto const button = click.get_current_button();
+    if (mouse_inside && (button == 1 || button == 2)) {
+        auto const state = Controller::get_current_event_state(click);
+        auto const stroke = button == 2 || (state & Gdk::SHIFT_MASK) != 0;
         on_click(stroke);
-        return true;
+        return Gtk::EVENT_SEQUENCE_CLAIMED;
     }
-    return false;
+    return Gtk::EVENT_SEQUENCE_NONE;
 }
 
 void ColorItem::on_click(bool stroke)
 {
+    assert(dialog);
+
     auto desktop = dialog->getDesktop();
     if (!desktop) return;
 
@@ -274,17 +361,17 @@ void ColorItem::on_click(bool stroke)
     auto css = std::unique_ptr<SPCSSAttr, void(*)(SPCSSAttr*)>(sp_repr_css_attr_new(), [] (auto p) {sp_repr_css_attr_unref(p);});
 
     Glib::ustring descr;
-    if (boost::get<NoneData>(&data)) {
+    if (is_paint_none()) {
         sp_repr_css_set_property(css.get(), attr_name, "none");
         descr = stroke ? _("Set stroke color to none") : _("Set fill color to none");
-    } else if (auto rgbdata = boost::get<RGBData>(&data)) {
+    } else if (auto const rgbdata = std::get_if<RGBData>(&data)) {
         auto [r, g, b] = rgbdata->rgb;
-        uint32_t rgba = (r << 24) | (g << 16) | (b << 8) | 0xff;
+        std::uint32_t rgba = (r << 24) | (g << 16) | (b << 8) | 0xff;
         char buf[64];
         sp_svg_write_color(buf, sizeof(buf), rgba);
         sp_repr_css_set_property(css.get(), attr_name, buf);
         descr = stroke ? _("Set stroke color from swatch") : _("Set fill color from swatch");
-    } else if (auto graddata = boost::get<GradientData>(&data)) {
+    } else if (auto const graddata = std::get_if<GradientData>(&data)) {
         auto grad = graddata->gradient;
         if (!grad) return;
         auto colorspec = "url(#" + Glib::ustring(grad->getId()) + ")";
@@ -297,143 +384,169 @@ void ColorItem::on_click(bool stroke)
     DocumentUndo::done(desktop->getDocument(), descr.c_str(), INKSCAPE_ICON("swatches"));
 }
 
-void ColorItem::on_rightclick(GdkEventButton *event)
+void ColorItem::on_rightclick()
 {
-    auto menu_gobj = gtk_menu_new(); /* C */
-    auto menu = Glib::wrap(GTK_MENU(menu_gobj)); /* C */
+    // Only re/insert actions on click, not in ctor, to avoid performance hit on rebuilding palette
+    auto const main_actions = Gio::SimpleActionGroup::create();
+    main_actions->add_action("set-fill"  , sigc::mem_fun(*this, &ColorItem::action_set_fill  ));
+    main_actions->add_action("set-stroke", sigc::mem_fun(*this, &ColorItem::action_set_stroke));
+    main_actions->add_action("delete"    , sigc::mem_fun(*this, &ColorItem::action_delete    ));
+    main_actions->add_action("edit"      , sigc::mem_fun(*this, &ColorItem::action_edit      ));
+    main_actions->add_action("toggle-pin", sigc::mem_fun(*this, &ColorItem::action_toggle_pin));
+    insert_action_group("color-item", main_actions);
 
-    auto additem = [&, this] (Glib::ustring const &name, sigc::slot<void()> slot) {
-        auto item = Gtk::make_managed<Gtk::MenuItem>(name);
-        menu->append(*item);
-        item->signal_activate().connect(SIGC_TRACKING_ADAPTOR(slot, *this));
-    };
+    auto const menu = Gio::Menu::create();
 
     // TRANSLATORS: An item in context menu on a colour in the swatches
-    additem(_("Set fill"), [this] { on_click(false); });
-    additem(_("Set stroke"), [this] { on_click(true); });
+    menu->append(_("Set Fill"  ), "color-item.set-fill"  );
+    menu->append(_("Set Stroke"), "color-item.set-stroke");
 
-    if (boost::get<GradientData>(&data)) {
-        menu->append(*Gtk::make_managed<Gtk::SeparatorMenuItem>());
+    auto section = menu;
 
-        additem(_("Delete"), [this] {
-            auto grad = boost::get<GradientData>(data).gradient;
-            if (!grad) return;
+    if (auto const graddata = std::get_if<GradientData>(&data)) {
+        section = Gio::Menu::create();
+        menu->append_section(section);
+        section->append(_("Delete" ), "color-item.delete");
+        section->append(_("Edit..."), "color-item.edit"  );
+        section = Gio::Menu::create();
+        menu->append_section(section);
+    }
 
-            grad->setSwatch(false);
-            DocumentUndo::done(grad->document, _("Delete swatch"), INKSCAPE_ICON("color-gradient"));
-        });
+    section->append(is_pinned() ? _("Unpin Color") : _("Pin Color"), "color-item.toggle-pin");
 
-        additem(_("Edit..."), [this] {
-            auto grad = boost::get<GradientData>(data).gradient;
-            if (!grad) return;
+    // If document has gradients, add Convert section w/ actions to convert them to swatches.
+    auto grad_names = std::vector<Glib::ustring>{};
+    for (auto const obj : dialog->getDesktop()->getDocument()->getResourceList("gradient")) {
+        auto const grad = static_cast<SPGradient *>(obj);
+        if (grad->hasStops() && !grad->isSwatch()) {
+            grad_names.emplace_back(grad->getId());
+        }
+    }
+    if (!grad_names.empty()) {
+        auto const convert_actions = Gio::SimpleActionGroup::create();
+        auto const convert_submenu = Gio::Menu::create();
 
-            auto desktop = dialog->getDesktop();
-            auto selection = desktop->getSelection();
-            auto items = std::vector<SPItem*>(selection->items().begin(), selection->items().end());
+        std::sort(grad_names.begin(), grad_names.end());
+        for (auto const &name: grad_names) {
+            convert_actions->add_action(name, sigc::bind(sigc::mem_fun(*this, &ColorItem::action_convert), name));
+            convert_submenu->append(name, "color-item-convert." + name);
+        }
 
-            if (!items.empty()) {
-                auto query = SPStyle(desktop->doc());
-                int result = objects_query_fillstroke(items, &query, true);
-                if (result == QUERY_STYLE_MULTIPLE_SAME || result == QUERY_STYLE_SINGLE) {
-                    if (query.fill.isPaintserver()) {
-                        if (cast<SPGradient>(query.getFillPaintServer()) == grad) {
-                            desktop->getContainer()->new_dialog("FillStroke");
-                            return;
-                        }
-                    }
+        insert_action_group("color-item-convert", convert_actions);
+
+        section = Gio::Menu::create();
+        section->append_submenu(_("Convert"), convert_submenu);
+        menu->append_section(section);
+    }
+
+    // static to only create/show 1 menu over all items & avoid lifetime hassles
+    static std::unique_ptr<Gtk::Popover> popover;
+    popover = UI::make_menuized_popover(std::move(menu), *this);
+    popover->popup();
+}
+
+void ColorItem::action_set_fill()
+{
+    on_click(false);
+}
+
+void ColorItem::action_set_stroke()
+{
+    on_click(true);
+}
+
+void ColorItem::action_delete()
+{
+    auto const grad = std::get<GradientData>(data).gradient;
+    if (!grad) return;
+
+    grad->setSwatch(false);
+    DocumentUndo::done(grad->document, _("Delete swatch"), INKSCAPE_ICON("color-gradient"));
+}
+
+void ColorItem::action_edit()
+{
+    auto const grad = std::get<GradientData>(data).gradient;
+    if (!grad) return;
+
+    auto desktop = dialog->getDesktop();
+    auto selection = desktop->getSelection();
+    auto items = std::vector<SPItem*>(selection->items().begin(), selection->items().end());
+
+    if (!items.empty()) {
+        auto query = SPStyle(desktop->doc());
+        int result = objects_query_fillstroke(items, &query, true);
+        if (result == QUERY_STYLE_MULTIPLE_SAME || result == QUERY_STYLE_SINGLE) {
+            if (query.fill.isPaintserver()) {
+                if (cast<SPGradient>(query.getFillPaintServer()) == grad) {
+                    desktop->getContainer()->new_dialog("FillStroke");
+                    return;
                 }
             }
-
-            // Otherwise, invoke the gradient tool.
-            set_active_tool(desktop, "Gradient");
-        });
-    }
-
-    additem(is_pinned() ? _("Unpin Color") : _("Pin Color"), [this] {
-        if (boost::get<GradientData>(&data)) {
-            auto grad = boost::get<GradientData>(data).gradient;
-            if (!grad) return;
-
-            grad->setPinned(!is_pinned());
-            DocumentUndo::done(grad->document, is_pinned() ? _("Pin swatch") : _("Unpin swatch"), INKSCAPE_ICON("color-gradient"));
-        } else {
-            Inkscape::Preferences::get()->setBool(pinned_pref, !is_pinned());
-        }
-    });
-
-    Gtk::Menu *convert_submenu = nullptr;
-
-    auto create_convert_submenu = [&] {
-        menu->append(*Gtk::make_managed<Gtk::SeparatorMenuItem>());
-
-        auto convert_item = Gtk::make_managed<Gtk::MenuItem>(_("Convert"));
-        menu->append(*convert_item);
-
-        convert_submenu = Gtk::make_managed<Gtk::Menu>();
-        convert_item->set_submenu(*convert_submenu);
-    };
-
-    auto add_convert_subitem = [&, this] (Glib::ustring const &name, sigc::slot<void()> slot) {
-        if (!convert_submenu) {
-            create_convert_submenu();
-        }
-
-        auto item = Gtk::make_managed<Gtk::MenuItem>(name);
-        convert_submenu->append(*item);
-        item->signal_activate().connect(slot);
-    };
-
-    auto grads = dialog->getDesktop()->getDocument()->getResourceList("gradient");
-    for (auto obj : grads) {
-        auto grad = static_cast<SPGradient*>(obj);
-        if (grad->hasStops() && !grad->isSwatch()) {
-            add_convert_subitem(grad->getId(), [name = grad->getId(), this] {
-                auto doc = dialog->getDesktop()->getDocument();
-                auto grads = doc->getResourceList("gradient");
-                for (auto obj : grads) {
-                    auto grad = static_cast<SPGradient*>(obj);
-                    if (grad->getId() == name) {
-                        grad->setSwatch();
-                        DocumentUndo::done(doc, _("Add gradient stop"), INKSCAPE_ICON("color-gradient"));
-                    }
-                }
-            });
         }
     }
 
-    menu->show_all();
-    menu->popup_at_pointer(reinterpret_cast<GdkEvent*>(event));
+    // Otherwise, invoke the gradient tool.
+    set_active_tool(desktop, "Gradient");
+}
 
-    // Todo: All lines marked /* C */ in this function are required in order for the menu to
-    // self-destruct after it has finished. Please replace upon discovery of a better method.
-    g_object_ref_sink(menu_gobj); /* C */
-    g_object_unref(menu_gobj); /* C */
+void ColorItem::action_toggle_pin()
+{
+    if (auto const graddata = std::get_if<GradientData>(&data)) {
+        auto const grad = graddata->gradient;
+        if (!grad) return;
+
+        grad->setPinned(!is_pinned());
+        DocumentUndo::done(grad->document, is_pinned() ? _("Pin swatch") : _("Unpin swatch"), INKSCAPE_ICON("color-gradient"));
+    } else {
+        Inkscape::Preferences::get()->setBool(pinned_pref, !is_pinned());
+    }
+}
+
+void ColorItem::action_convert(Glib::ustring const &name)
+{
+    // This will not be needed until next menu
+    remove_action_group("color-item-convert");
+
+    auto const doc = dialog->getDesktop()->getDocument();
+    auto const resources = doc->getResourceList("gradient");
+    auto const it = std::find_if(resources.cbegin(), resources.cend(),
+                                 [&](auto &_){ return _->getId() == name; });
+    if (it == resources.cend()) return;
+
+    auto const grad = static_cast<SPGradient *>(*it);
+    grad->setSwatch();
+    DocumentUndo::done(doc, _("Add gradient stop"), INKSCAPE_ICON("color-gradient"));
 }
 
 PaintDef ColorItem::to_paintdef() const
 {
-    if (boost::get<NoneData>(&data)) {
+    if (is_paint_none()) {
         return PaintDef();
-    } else if (auto rgbdata = boost::get<RGBData>(&data)) {
-        return PaintDef(rgbdata->rgb, description);
-    } else if (boost::get<GradientData>(&data)) {
-        auto grad = boost::get<GradientData>(data).gradient;
-        return PaintDef({0, 0, 0}, grad->getId());
+    } else if (auto const rgbdata = std::get_if<RGBData>(&data)) {
+        return PaintDef(rgbdata->rgb, description, "");
+    } else if (auto const graddata = std::get_if<GradientData>(&data)) {
+        auto const grad = graddata->gradient;
+        assert(grad != nullptr);
+        return PaintDef({0, 0, 0}, grad->getId(), "");
     }
 
     // unreachable
+    assert(false);
     return {};
 }
 
 void ColorItem::on_drag_data_get(Glib::RefPtr<Gdk::DragContext> const &context, Gtk::SelectionData &selection_data, guint info, guint time)
 {
+    if (!dialog) return;
+
     auto &mimetypes = PaintDef::getMIMETypes();
     if (info < 0 || info >= mimetypes.size()) {
         g_warning("ERROR: unknown value (%d)", info);
         return;
     }
-    auto &key = mimetypes[info];
 
+    auto &key = mimetypes[info];
     auto def = to_paintdef();
     auto [vec, format] = def.getMIMEData(key);
     if (vec.empty()) return;
@@ -448,7 +561,6 @@ void ColorItem::on_drag_begin(Glib::RefPtr<Gdk::DragContext> const &context)
 
     auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, w, h);
     draw_color(Cairo::Context::create(surface), w, h);
-
     context->set_icon(Gdk::Pixbuf::create(surface, 0, 0, w, h), 0, 0);
 }
 
@@ -466,12 +578,9 @@ void ColorItem::set_stroke(bool b)
 
 bool ColorItem::is_pinned() const
 {
-    if (boost::get<GradientData>(&data)) {
-        auto grad = boost::get<GradientData>(data).gradient;
-        if (!grad) {
-            return false;
-        }
-        return grad->isPinned();
+    if (auto const graddata = std::get_if<GradientData>(&data)) {
+        auto const grad = graddata->gradient;
+        return grad && grad->isPinned();
     } else {
         return Inkscape::Preferences::get()->getBool(pinned_pref, pinned_default);
     }
@@ -479,12 +588,12 @@ bool ColorItem::is_pinned() const
 
 std::array<double, 3> ColorItem::average_color() const
 {
-    if (boost::get<NoneData>(&data)) {
+    if (is_paint_none()) {
         return {1.0, 1.0, 1.0};
-    } else if (auto rgbdata = boost::get<RGBData>(&data)) {
+    } else if (auto const rgbdata = std::get_if<RGBData>(&data)) {
         auto [r, g, b] = rgbdata->rgb;
         return {r / 255.0, g / 255.0, b / 255.0};
-    } else if (auto graddata = boost::get<GradientData>(&data)) {
+    } else if (auto const graddata = std::get_if<GradientData>(&data)) {
         auto grad = graddata->gradient;
         auto pat = Cairo::RefPtr<Cairo::Pattern>(new Cairo::Pattern(grad->create_preview_pattern(1), true));
         auto img = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, 1, 1);
@@ -499,9 +608,24 @@ std::array<double, 3> ColorItem::average_color() const
     }
 
     // unreachable
+    assert(false);
     return {1.0, 1.0, 1.0};
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+bool ColorItem::is_paint_none() const {
+    return std::holds_alternative<PaintNone>(data);
+}
+
+
+} // namespace Inkscape::UI::Dialog
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim: filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99 :

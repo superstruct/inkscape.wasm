@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
- * @brief Filter Effects dialog
+ * Filter Effects dialog.
  */
 /* Authors:
- *   Nicholas Bishop <nicholasbishop@gmail.com>
+ *   Nicholas Bishop <nicholasbishop@gmail.org>
  *   Rodrigo Kumpera <kumpera@gmail.com>
+ *   Felipe C. da S. Sanches <juca@members.fsf.org>
+ *   Jon A. Cruz <jon@joncruz.org>
+ *   Abhishek Sharma
  *   insaner
  *
  * Copyright (C) 2007 Authors
@@ -15,19 +18,22 @@
 #ifndef INKSCAPE_UI_DIALOG_FILTER_EFFECTS_H
 #define INKSCAPE_UI_DIALOG_FILTER_EFFECTS_H
 
+#include <memory>
+#include <sigc++/connection.h>
+#include <sigc++/signal.h>
 #include <glibmm/property.h>
 #include <glibmm/propertyproxy.h>
 #include <glibmm/refptr.h>
 #include <glibmm/ustring.h>
+#include <gtk/gtk.h> // GtkEventControllerMotion
 #include <gtkmm/box.h>
 #include <gtkmm/builder.h>
-#include <gtkmm/checkbutton.h>
-#include <gtkmm/notebook.h>
-#include <gtkmm/paned.h>
-#include <gtkmm/scrolledwindow.h>
-#include <gtkmm/treeiter.h>
-#include <memory>
-#include <sigc++/connection.h>
+#include <gtkmm/cellrenderertoggle.h>
+#include <gtkmm/gesture.h> // Gtk::EventSequenceState
+#include <gtkmm/liststore.h>
+#include <gtkmm/treemodel.h>
+#include <gtkmm/treemodelcolumn.h>
+#include <gtkmm/treeview.h>
 
 #include "attributes.h"
 #include "display/nr-filter-types.h"
@@ -35,14 +41,29 @@
 #include "ui/dialog/dialog-base.h"
 #include "ui/widget/combo-enums.h"
 #include "ui/widget/completion-popup.h"
-#include "ui/widget/spin-scale.h"
 #include "xml/helper-observer.h"
+
+namespace Gtk {
+class Button;
+class CheckButton;
+class GestureMultiPress;
+class Grid;
+class Label;
+class ListStore;
+class Paned;
+class ScrolledWindow;
+class Widget;
+} // namespace Gtk
 
 class SPFilter;
 class SPFilterPrimitive;
 
-namespace Inkscape {
-namespace UI {
+namespace Inkscape::UI {
+
+namespace Widget {
+class PopoverMenu;
+} // namespace Widget
+
 namespace Dialog {
 
 class EntryAttr;
@@ -57,10 +78,9 @@ public:
     ~FilterEffectsDialog() override;
 
     void set_attrs_locked(const bool);
-protected:
-    void show_all_vfunc() override;
-private:
 
+private:
+    void show_all_vfunc() override;
     void documentReplaced() override;
     void selectionChanged(Inkscape::Selection *selection) override;
     void selectionModified(Inkscape::Selection *selection, guint flags) override;
@@ -110,14 +130,15 @@ private:
             Gtk::TreeModelColumn<int> count;
         };
 
+        std::unique_ptr<UI::Widget::PopoverMenu> create_menu();
         void on_filter_selection_changed();
         void on_name_edited(const Glib::ustring&, const Glib::ustring&);
-        bool on_filter_move(const Glib::RefPtr<Gdk::DragContext>& /*context*/, int x, int y, guint /*time*/);
         void on_selection_toggled(const Glib::ustring&);
-        void selection_toggled(Gtk::TreeIter iter, bool toggle);
+        void selection_toggled(Gtk::TreeModel::iterator iter, bool toggle);
 
         void update_counts();
-        void filter_list_button_release(GdkEventButton*);
+        Gtk::EventSequenceState filter_list_click_released(Gtk::GestureMultiPress const &click,
+                                                           int n_press, double x, double y);
         void remove_filter();
         void duplicate_filter();
         void rename_filter();
@@ -133,7 +154,7 @@ private:
         Gtk::Button& _dup;
         Gtk::Button& _del;
         Gtk::Button& _select;
-        Gtk::Menu& _menu;
+        std::unique_ptr<UI::Widget::PopoverMenu> _menu;
         sigc::signal<void ()> _signal_filter_changed;
         std::unique_ptr<Inkscape::XML::SignalObserver> _observer;
         sigc::signal<void ()> _signal_filters_updated;
@@ -162,28 +183,28 @@ private:
         CellRendererConnection();
         Glib::PropertyProxy<void*> property_primitive();
 
-        static const int size_w = 16;
-        static const int size_h = 21;
+        static constexpr int size_w = 16;
+        static constexpr int size_h = 21;
 
-    protected:
+    private:
         void get_preferred_width_vfunc(Gtk::Widget& widget,
-                                               int& minimum_width,
-                                               int& natural_width) const override;
+                                       int& minimum_width,
+                                       int& natural_width) const override;
 
         void get_preferred_width_for_height_vfunc(Gtk::Widget& widget,
-                                                          int height,
-                                                          int& minimum_width,
-                                                          int& natural_width) const override;
+                                                  int height,
+                                                  int& minimum_width,
+                                                  int& natural_width) const override;
 
         void get_preferred_height_vfunc(Gtk::Widget& widget,
-                                                int& minimum_height,
-                                                int& natural_height) const override;
+                                        int& minimum_height,
+                                        int& natural_height) const override;
 
         void get_preferred_height_for_width_vfunc(Gtk::Widget& widget,
-                                                          int width,
-                                                          int& minimum_height,
-                                                          int& natural_height) const override;
-    private:
+                                                  int width,
+                                                  int& minimum_height,
+                                                  int& natural_height) const override;
+
         // void* should be SPFilterPrimitive*, some weirdness with properties prevents this
         Glib::Property<void*> _primitive;
     };
@@ -196,7 +217,7 @@ private:
         sigc::signal<void ()>& signal_primitive_changed();
 
         void update();
-        void set_menu(Gtk::Widget      &parent,
+        void set_menu(Gtk::Widget &parent,
                       sigc::slot<void ()>  dup,
                       sigc::slot<void ()>  rem);
 
@@ -208,27 +229,29 @@ private:
         void set_inputs_count(int count);
         int get_inputs_count() const;
 
-    protected:
-        bool on_draw_signal(const Cairo::RefPtr<Cairo::Context> &cr);
-
-
-        bool on_button_press_event(GdkEventButton*) override;
-        bool on_motion_notify_event(GdkEventMotion*) override;
-        bool on_button_release_event(GdkEventButton*) override;
-        void on_drag_end(const Glib::RefPtr<Gdk::DragContext>&) override;
     private:
+        bool on_draw_signal(const Cairo::RefPtr<Cairo::Context> &cr);
+        void on_drag_end(const Glib::RefPtr<Gdk::DragContext>&) override;
+
+        Gtk::EventSequenceState on_click_pressed (Gtk::GestureMultiPress const &click,
+                                                  int n_press, double x, double y);
+        Gtk::EventSequenceState on_click_released(Gtk::GestureMultiPress const &click,
+                                                  int n_press, double x, double y);
+        void on_motion_motion(GtkEventControllerMotion const *motion,
+                              double x, double y);
+
         void init_text();
 
-        bool do_connection_node(const Gtk::TreeIter& row, const int input, std::vector<Gdk::Point>& points,
+        bool do_connection_node(const Gtk::TreeModel::iterator& row, const int input, std::vector<Gdk::Point>& points,
                                 const int ix, const int iy);
 
-        const Gtk::TreeIter find_result(const Gtk::TreeIter& start, const SPAttr attr, int& src_id, const int pos);
-        int find_index(const Gtk::TreeIter& target);
+        const Gtk::TreeModel::iterator find_result(const Gtk::TreeModel::iterator& start, const SPAttr attr, int& src_id, const int pos);
+        int find_index(const Gtk::TreeModel::iterator& target);
         void draw_connection(const Cairo::RefPtr<Cairo::Context>& cr,
-                             const Gtk::TreeIter&, const SPAttr attr, const int text_start_x,
+                             const Gtk::TreeModel::iterator&, const SPAttr attr, const int text_start_x,
                              const int x1, const int y1, const int row_count, const int pos,
                              const Gdk::RGBA fg_color, const Gdk::RGBA mid_color);
-        void sanitize_connections(const Gtk::TreeIter& prim_iter);
+        void sanitize_connections(const Gtk::TreeModel::iterator& prim_iter);
         void on_primitive_selection_changed();
         bool on_scroll_timeout();
 
@@ -236,18 +259,18 @@ private:
         Glib::RefPtr<Gtk::ListStore> _model;
         PrimitiveColumns _columns;
         CellRendererConnection _connection_cell;
-        Gtk::Menu *_primitive_menu;
+        std::unique_ptr<UI::Widget::PopoverMenu> _primitive_menu;
         Glib::RefPtr<Pango::Layout> _vertical_layout;
-        int _in_drag;
-        SPFilterPrimitive* _drag_prim;
+        int _in_drag = 0;
+        SPFilterPrimitive *_drag_prim = nullptr;
         sigc::signal<void ()> _signal_primitive_changed;
         sigc::connection _scroll_connection;
-        int _autoscroll_y;
-        int _autoscroll_x;
+        int _autoscroll_y{};
+        int _autoscroll_x{};
         std::unique_ptr<Inkscape::XML::SignalObserver> _observer;
-        int _input_type_width;
-        int _input_type_height;
-        int _inputs_count;
+        int _input_type_width {};
+        int _input_type_height{};
+        int _inputs_count     {};
     };
 
     void init_settings_widgets();
@@ -302,8 +325,9 @@ private:
     class ColorMatrixValues;
     class ComponentTransferValues;
     class LightSourceControl;
-    Settings* _settings;
-    Settings* _filter_general_settings;
+
+    std::unique_ptr<Settings> _settings;
+    std::unique_ptr<Settings> _filter_general_settings;
 
     // General settings
     MultiSpinButton *_region_pos, *_region_size;
@@ -338,8 +362,8 @@ private:
 };
 
 } // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+
+} // namespace Inkscape::UI
 
 #endif // INKSCAPE_UI_DIALOG_FILTER_EFFECTS_H
 

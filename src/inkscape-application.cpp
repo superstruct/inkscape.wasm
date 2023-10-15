@@ -35,6 +35,12 @@
  *       InkscapeApplication::destroy_window
  */
 
+#include "inkscape-application.h"
+
+#ifdef HAVE_CONFIG_H
+# include "config.h"      // Defines ENABLE_NLS
+#endif
+
 #include <iostream>
 #include <fstream>
 #include <iomanip>
@@ -45,79 +51,61 @@
 #include <chrono>
 #include <thread>
 
-// checking if dithering is supported
-#ifdef  WITH_PATCHED_CAIRO
-#include "3rdparty/cairo/src/cairo.h"
-#else
-#include <cairo.h>
-#endif
-
+#include <giomm/file.h>
 #include <glibmm/i18n.h>  // Internationalization
+#include <gtkmm/application.h>
+#include <gtkmm/recentmanager.h>
 
-#ifdef HAVE_CONFIG_H
-# include "config.h"      // Defines ENABLE_NLS
-#endif
-
-#include "inkscape-application.h"
 #include "inkscape-version-info.h"
 #include "inkscape-window.h"
-
 #include "auto-save.h"              // Auto-save
 #include "desktop.h"                // Access to window
+#include "document.h"
 #include "file.h"                   // sp_file_convert_dpi
 #include "inkscape.h"               // Inkscape::Application
+#include "selection.h"
 #include "path-prefix.h"            // Data directory
 
-#include "include/glibmm_version.h"
-
-#include "inkgc/gc-core.h"          // Garbage Collecting init
+#include "actions/actions-base.h"
+#include "actions/actions-dialogs.h"
+#include "actions/actions-edit.h"
+#include "actions/actions-effect.h"
+#include "actions/actions-element-a.h"
+#include "actions/actions-element-image.h"
+#include "actions/actions-file.h"
+#include "actions/actions-hide-lock.h"
+#include "actions/actions-object-align.h"
+#include "actions/actions-object.h"
+#include "actions/actions-output.h"
+#include "actions/actions-paths.h"
+#include "actions/actions-selection-object.h"
+#include "actions/actions-selection.h"
+#include "actions/actions-text.h"
+#include "actions/actions-transform.h"
+#include "actions/actions-tutorial.h"
+#include "actions/actions-window.h"
 #include "debug/logger.h"           // INKSCAPE_DEBUG_LOG support
-
-#include "extension/init.h"
 #include "extension/db.h"
 #include "extension/effect.h"
-
+#include "extension/init.h"
+#include "include/glibmm_version.h"
+#include "inkgc/gc-core.h"          // Garbage Collecting init
 #include "io/file.h"                // File open (command line).
-#include "io/resource.h"            // TEMPLATE
 #include "io/fix-broken-links.h"    // Fix up references.
-
+#include "io/resource.h"            // TEMPLATE
 #include "object/sp-root.h"         // Inkscape version.
-
-#include "ui/interface.h"                 // sp_ui_error_dialog
 #include "ui/desktop/document-check.h"    // Check for data loss on closing document window.
 #include "ui/desktop/menubar.h"
+#include "ui/dialog-run.h"
 #include "ui/dialog/dialog-manager.h"     // Save state
 #include "ui/dialog/font-substitution.h"  // Warn user about font substitution.
 #include "ui/dialog/startup.h"
+#include "ui/interface.h"                 // sp_ui_error_dialog
 #include "ui/shortcuts.h"           // Shortcuts... init
-#include "ui/dialog-run.h"
-
-#include "util/units.h"           // Redimension window
-#include "util/statics.h"
+#include "ui/widget/desktop-widget.h"
 #include "util/scope_exit.h"
-
-#include "actions/actions-base.h"                   // Actions
-#include "actions/actions-dialogs.h"                // Actions
-#include "actions/actions-edit.h"                   // Actions
-#include "actions/actions-effect.h"                 // Actions
-#include "actions/actions-element-a.h"              // Actions
-#include "actions/actions-element-image.h"          // Actions
-#include "actions/actions-file.h"                   // Actions
-#include "actions/actions-hide-lock.h"              // Actions
-#include "actions/actions-object.h"                 // Actions
-#include "actions/actions-object-align.h"           // Actions
-#include "actions/actions-output.h"                 // Actions
-#include "actions/actions-paths.h"                  // Actions
-#include "actions/actions-selection-object.h"       // Actions
-#include "actions/actions-selection.h"              // Actions
-#include "actions/actions-transform.h"              // Actions
-#include "actions/actions-text.h"                   // Actions
-#include "actions/actions-window.h"                 // Actions
-
-// With GUI
-#include "actions/actions-tutorial.h"               // Actions
-
-#include "widgets/desktop-widget.h" // Access dialog container.
+#include "util/statics.h"
+#include "util/units.h"           // Redimension window
 
 #ifdef ENABLE_NLS
 // Native Language Support - shouldn't this always be used?
@@ -128,7 +116,6 @@
 #include <readline/readline.h>
 #include <readline/history.h>
 #endif
-
 
 using Inkscape::IO::Resource::UIS;
 
@@ -293,7 +280,7 @@ InkscapeApplication::document_swap(InkscapeWindow* window, SPDocument* document)
 
     _active_document  = document;
     _active_selection = desktop->getSelection();
-    _active_view      = desktop;
+    _active_desktop   = desktop;
     _active_window    = window;
     return true;
 }
@@ -464,7 +451,7 @@ InkscapeApplication::window_open(SPDocument* document)
     INKSCAPE.add_document(document);
 
     _active_window    = window;
-    _active_view      = window->get_desktop();
+    _active_desktop   = window->get_desktop();
     _active_selection = window->get_desktop()->getSelection();
     _active_document  = document;
 
@@ -498,7 +485,7 @@ InkscapeApplication::window_close(InkscapeWindow* window)
 
             // Leave active document alone (maybe should find new active window and reset variables).
             _active_selection = nullptr;
-            _active_view      = nullptr;
+            _active_desktop   = nullptr;
             _active_window    = nullptr;
 
             // Remove window from document map.
@@ -776,6 +763,10 @@ InkscapeApplication::InkscapeApplication()
     gapp->add_main_option_entry(T::OPTION_TYPE_STRING,   "export-background-opacity", 'y', N_("Background opacity for exported bitmaps (0.0 to 1.0, or 1 to 255)"), N_("VALUE")); // Bxx
     gapp->add_main_option_entry(T::OPTION_TYPE_STRING,   "export-png-color-mode", '\0', N_("Color mode (bit depth and color type) for exported bitmaps (Gray_1/Gray_2/Gray_4/Gray_8/Gray_16/RGB_8/RGB_16/GrayAlpha_8/GrayAlpha_16/RGBA_8/RGBA_16)"), N_("COLOR-MODE")); // Bxx
     gapp->add_main_option_entry(T::OPTION_TYPE_STRING,      "export-png-use-dithering", '\0', N_("Force dithering or disables it"), "false|true"); // Bxx
+    // FIXME: Compression should really be an INT, but an upstream bug means 0 is detected as NULL
+    gapp->add_main_option_entry(T::OPTION_TYPE_STRING,   "export-png-compression", '\0', N_("Compression level for PNG export (0 to 9); default is 6"), N_("LEVEL"));
+    // FIXME: Antialias should really be an INT, but an upstream bug means 0 is detected as NULL
+    gapp->add_main_option_entry(T::OPTION_TYPE_STRING,   "export-png-antialias",   '\0', N_("Antialias level for PNG export (0 to 3); default is 2"),   N_("LEVEL"));
 
     // Query - Geometry
     _start_main_option_section(_("Query object/document geometry"));
@@ -848,7 +839,7 @@ InkscapeApplication::create_window(SPDocument *document, bool replace)
     } else {
         window = window_open (document);
     }
-    window->show();
+    window->set_visible(true);
 
     return window;
 }
@@ -927,7 +918,6 @@ InkscapeApplication::destroy_window(InkscapeWindow* window, bool keep_alive)
     // Remove document if no window with document is left.
     auto it = _documents.find(document);
     if (it != _documents.end()) {
-
         // If only one window for document:
         if (it->second.size() == 1) {
             // Check if document needs saving.
@@ -1002,10 +992,10 @@ InkscapeApplication::process_document(SPDocument* document, std::string output_p
     _active_document  = document;
     if (_with_gui) {
         _active_window = create_window(document, replace);
-        _active_view = _active_window->get_desktop();
+        _active_desktop = _active_window->get_desktop();
     } else {
         _active_window = nullptr;
-        _active_view = nullptr;
+        _active_desktop = nullptr;
         _active_selection = document->getSelection();
     }
 
@@ -1183,8 +1173,8 @@ InkscapeApplication::parse_actions(const Glib::ustring& input, action_vector_t& 
     for (auto token : tokens) {
         // Note: split into 2 tokens max ("param:value"); allows value to contain colon (e.g. abs. paths on Windows)
         std::vector<Glib::ustring> tokens2 = re_colon->split(token, 0,  static_cast<Glib::RegexMatchFlags>(0), 2);
-        std::string action;
-        std::string value;
+        Glib::ustring action;
+        Glib::ustring value;
         if (tokens2.size() > 0) {
             action = tokens2[0];
         }
@@ -1559,6 +1549,10 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
         options->contains("export-background")     ||
         options->contains("export-background-opacity") ||
         options->contains("export-text-to_path")   ||
+        options->contains("export-png-color-mode") ||
+        options->contains("export-png-use-dithering") ||
+        options->contains("export-png-compression") ||
+        options->contains("export-png-antialias") ||
 
         options->contains("query-id")              ||
         options->contains("query-x")               ||
@@ -1598,13 +1592,14 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
         _auto_export = true;
     }
 
-    // If we are running in command-line mode (without gui) and we haven't explicitly changed the app_id,
+    // 1. If we are running in command-line mode (without gui) and we haven't explicitly changed the app_id,
     // change it here so that this instance of Inkscape is not merged with an existing instance (otherwise
     // unwanted windows will pop up and the command-line arguments will be ignored).
+    // 2. Set a new app id if we are calling a new inkscape instance (with a gui) through an extension
+    // when the extension author hasn't already done so
     bool use_active_window = options->contains("active-window");
-    if (_with_gui == false &&
-        use_active_window == false &&
-        !options->contains("app-id-tag")) {
+    if (!options->contains("app-id-tag") && ((_with_gui == false && use_active_window == false) ||
+                                             (Glib::getenv("SELF_CALL") != "" && _with_gui == true))) {
         Glib::ustring app_id = "org.inkscape.Inkscape.p" + std::to_string(getpid());
         _gio_application->set_id(app_id);
     }
@@ -1800,13 +1795,53 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
         options->lookup_value("export-png-use-dithering", val);
         if (val == "true") {
             _file_export.export_png_use_dithering = true;
-#ifndef CAIRO_HAS_DITHER
+#if CAIRO_VERSION < CAIRO_VERSION_ENCODE(1, 18, 0)
             std::cerr << "Your cairo version does not support dithering! Option will be ignored." << std::endl;
 #endif
         }
         else if (val == "false") _file_export.export_png_use_dithering = false;
         else std::cerr << "invalid value for export-png-use-dithering. Ignoring." << std::endl;
     } else _file_export.export_png_use_dithering = prefs->getBool("/options/dithering/value", true);
+
+    // FIXME: Upstream bug means INT is ignored if set to 0 so doesn't exist in options
+    if (options->contains("export-png-compression")) {
+        Glib::ustring compression;
+        options->lookup_value("export-png-compression", compression);
+        const char *begin = compression.raw().c_str();
+        char *end;
+        long ival = strtol(begin, &end, 10);
+        if (end == begin || *end != '\0' || errno == ERANGE) {
+            std::cerr << "Cannot parse integer value "
+                      << compression
+                      << " for --export-png-compression; the default value "
+                      <<  _file_export.export_png_compression
+                      << " will be used"
+                      << std::endl;
+        }
+        else {
+            _file_export.export_png_compression = (int) ival;
+        }
+    }
+
+    // FIXME: Upstream bug means INT is ignored if set to 0 so doesn't exist in options
+    if (options->contains("export-png-antialias")) {
+        Glib::ustring antialias;
+        options->lookup_value("export-png-antialias", antialias);
+        const char *begin = antialias.raw().c_str();
+        char *end;
+        long ival = strtol(begin, &end, 10);
+        if (end == begin || *end != '\0' || errno == ERANGE) {
+            std::cerr << "Cannot parse integer value "
+                      << antialias
+                      << " for --export-png-antialias; the default value "
+                      <<  _file_export.export_png_antialias
+                      << " will be used"
+                      << std::endl;
+        }
+        else {
+            _file_export.export_png_antialias = (int) ival;
+        }
+    }
     
     if (use_active_window) {
         _gio_application->register_application();
@@ -1905,11 +1940,11 @@ int InkscapeApplication::get_number_of_windows() const {
  *  \c show_prefs is used to show preferences dialog
 */
 void action_effect(Inkscape::Extension::Effect* effect, bool show_prefs) {
-    auto doc = InkscapeApplication::instance()->get_active_view();
+    auto desktop = InkscapeApplication::instance()->get_active_desktop();
     if (effect->_workingDialog && show_prefs) {
-        effect->prefs(doc);
+        effect->prefs(desktop);
     } else {
-        effect->effect(doc);
+        effect->effect(desktop);
     }
 }
 
@@ -1942,7 +1977,6 @@ void InkscapeApplication::init_extension_action_data() {
 
         // Submenu retrieval as a list of strings (to handle nested menus).
         auto sub_menu_list = effect->get_menu_list();
-        // get_menu(local_effects_menu, sub_menu_list);
 
         // Setting initial value of description to name of action in case there is no description
         auto description = effect->get_menu_tip();

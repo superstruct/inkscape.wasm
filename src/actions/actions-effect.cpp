@@ -11,13 +11,14 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "actions-effect.h"
+
 #include <giomm.h>
 #include <glibmm/i18n.h>
 
-#include "actions-effect.h"
 #include "actions-helper.h"
 #include "inkscape-application.h"
-
+#include "selection.h"
 #include "extension/effect.h"
 
 void
@@ -39,7 +40,7 @@ last_effect(InkscapeApplication *app)
     }
 
     // Last Effect
-    effect->effect(InkscapeApplication::instance()->get_active_view());
+    effect->effect(InkscapeApplication::instance()->get_active_desktop());
 }
 
 void
@@ -52,7 +53,7 @@ last_effect_pref(InkscapeApplication *app)
     }
 
     // Last Effect Pref
-    effect->prefs(InkscapeApplication::instance()->get_active_view());
+    effect->prefs(InkscapeApplication::instance()->get_active_desktop());
 }
 
 void

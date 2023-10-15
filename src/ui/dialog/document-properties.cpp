@@ -19,67 +19,155 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#ifdef HAVE_CONFIG_H
-#include "config.h" // only include where actually required!
-#endif
-
-#include <vector>
-
 #include "document-properties.h"
 
-#include "page-manager.h"
-#include "rdf.h"
-#include "style.h"
+#include <algorithm>
+#include <iterator>
+#include <optional>
+#include <set>
+#include <string>
+#include <tuple>
 
-#include "actions/actions-tools.h"
+#include <glibmm/convert.h>
+#include <gtkmm/image.h>
+#include <gtkmm/liststore.h>
+#include <gtkmm/sizegroup.h>
+#include <sigc++/adaptors/bind.h>
+#include <sigc++/functors/mem_fun.h>
+
+#include "rdf.h"
+#include "page-manager.h"
+#include "selection.h"
 
 #include "color/cms-system.h"
-
-#include "include/gtkmm_version.h"
-
+#include "helper/auto-connection.h"
 #include "io/sys.h"
-
 #include "object/color-profile.h"
-#include "object/sp-root.h"
 #include "object/sp-grid.h"
+#include "object/sp-root.h"
 #include "object/sp-script.h"
-
 #include "ui/dialog/filedialog.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
-#include "ui/shape-editor.h"
+#include "ui/pack.h"
+#include "ui/popup-menu.h"
+#include "ui/util.h"
 #include "ui/widget/alignment-selector.h"
 #include "ui/widget/entity-entry.h"
 #include "ui/widget/notebook-page.h"
 #include "ui/widget/page-properties.h"
+#include "ui/widget/popover-menu.h"
+#include "ui/widget/popover-menu-item.h"
 
-#include "svg/svg-color.h"
+namespace Inkscape::UI {
 
-namespace Inkscape {
-namespace UI {
+namespace Widget {
+
+class GridWidget final : public Gtk::Box
+{
+public:
+    GridWidget(SPGrid *obj);
+
+    void update();
+    SPGrid *getGrid() { return grid; }
+    XML::Node *getGridRepr() { return repr; }
+    Gtk::Box *getTabWidget() { return _tab; }
+
+private:
+    SPGrid *grid = nullptr;
+    XML::Node *repr = nullptr;
+
+    Gtk::Box *_tab = nullptr;
+    Gtk::Image *_tab_img = nullptr;
+    Gtk::Label *_tab_lbl = nullptr;
+
+    Gtk::Label *_name_label = nullptr;
+
+    UI::Widget::Registry _wr;
+    RegisteredCheckButton *_grid_rcb_enabled = nullptr;
+    RegisteredCheckButton *_grid_rcb_snap_visible_only = nullptr;
+    RegisteredCheckButton *_grid_rcb_visible = nullptr;
+    RegisteredCheckButton *_grid_rcb_dotted = nullptr;
+    AlignmentSelector     *_grid_as_alignment = nullptr;
+
+    RegisteredUnitMenu *_rumg = nullptr;
+    RegisteredScalarUnit *_rsu_ox = nullptr;
+    RegisteredScalarUnit *_rsu_oy = nullptr;
+    RegisteredScalarUnit *_rsu_sx = nullptr;
+    RegisteredScalarUnit *_rsu_sy = nullptr;
+    RegisteredScalar *_rsu_ax = nullptr;
+    RegisteredScalar *_rsu_az = nullptr;
+    RegisteredColorPicker *_rcp_gcol = nullptr;
+    RegisteredColorPicker *_rcp_gmcol = nullptr;
+    RegisteredInteger *_rsi = nullptr;
+    RegisteredScalarUnit* _rsu_gx = nullptr;
+    RegisteredScalarUnit* _rsu_gy = nullptr;
+    RegisteredScalarUnit* _rsu_mx = nullptr;
+    RegisteredScalarUnit* _rsu_my = nullptr;
+
+    Inkscape::auto_connection _modified_signal;
+};
+
+} // namespace Widget
+
 namespace Dialog {
 
-#define SPACE_SIZE_X 15
-#define SPACE_SIZE_Y 10
+static constexpr int SPACE_SIZE_X = 15;
+static constexpr int SPACE_SIZE_Y = 10;
 
 static void docprops_style_button(Gtk::Button& btn, char const* iconName)
 {
     GtkWidget *child = sp_get_icon_image(iconName, GTK_ICON_SIZE_SMALL_TOOLBAR);
-    gtk_widget_show( child );
+    gtk_widget_set_visible(child, true);
     btn.add(*Gtk::manage(Glib::wrap(child)));
     btn.set_relief(Gtk::RELIEF_NONE);
 }
 
+static bool do_remove_popup_menu(PopupMenuOptionalClick const click,
+                                 Gtk::TreeView &tree_view, sigc::slot<void ()> const &slot)
+{
+    auto const selection = tree_view.get_selection();
+    if (!selection) return false;
+
+    auto const it = selection->get_selected();
+    if (!it) return false;
+
+    auto const mi = Gtk::make_managed<UI::Widget::PopoverMenuItem>(_("_Remove"), true);
+    mi->signal_activate().connect(slot);
+    auto const menu = std::make_shared<UI::Widget::PopoverMenu>(tree_view, Gtk::POS_BOTTOM);
+    menu->append(*mi);
+    UI::on_hide_reset(menu);
+
+    if (click) {
+        menu->popup_at(tree_view, click->x, click->y);
+        return true;
+    }
+
+    auto const column = tree_view.get_column(0);
+    g_return_val_if_fail(column, false);
+    auto rect = Gdk::Rectangle{};
+    tree_view.get_cell_area(Gtk::TreePath{it}, *column, rect);
+    menu->popup_at(tree_view, rect.get_x() + rect.get_width () / 2.0,
+                              rect.get_y() + rect.get_height());
+    return true;
+}
+
+static void connect_remove_popup_menu(Gtk::TreeView &tree_view, sigc::slot<void ()> slot)
+{
+    UI::on_popup_menu(tree_view, sigc::bind(&do_remove_popup_menu,
+                                            std::ref(tree_view), std::move(slot)));
+}
+
 DocumentProperties::DocumentProperties()
     : DialogBase("/dialogs/documentoptions", "DocumentProperties")
-    , _page_page(Gtk::manage(new UI::Widget::NotebookPage(1, 1, false, true)))
-    , _page_guides(Gtk::manage(new UI::Widget::NotebookPage(1, 1)))
-    , _page_cms(Gtk::manage(new UI::Widget::NotebookPage(1, 1)))
-    , _page_scripting(Gtk::manage(new UI::Widget::NotebookPage(1, 1)))
-    , _page_external_scripts(Gtk::manage(new UI::Widget::NotebookPage(1, 1)))
-    , _page_embedded_scripts(Gtk::manage(new UI::Widget::NotebookPage(1, 1)))
-    , _page_metadata1(Gtk::manage(new UI::Widget::NotebookPage(1, 1)))
-    , _page_metadata2(Gtk::manage(new UI::Widget::NotebookPage(1, 1)))
+    , _page_page(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1, false, true))
+    , _page_guides(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
+    , _page_cms(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
+    , _page_scripting(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
+    , _page_external_scripts(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
+    , _page_embedded_scripts(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
+    , _page_metadata1(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
+    , _page_metadata2(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     //---------------------------------------------------------------
     // General guide options
     , _rcb_sgui(_("Show _guides"), _("Show or hide guides"), "showguides", _wr)
@@ -99,8 +187,7 @@ DocumentProperties::DocumentProperties()
     , _namedview_connection(this)
     , _root_connection(this)
 {
-    set_spacing (0);
-    pack_start(_notebook, true, true);
+    UI::pack_start(*this, _notebook, true, true);
 
     _notebook.append_page(*_page_page,      _("Display"));
     _notebook.append_page(*_page_guides,    _("Guides"));
@@ -109,7 +196,7 @@ DocumentProperties::DocumentProperties()
     _notebook.append_page(*_page_scripting, _("Scripting"));
     _notebook.append_page(*_page_metadata1, _("Metadata"));
     _notebook.append_page(*_page_metadata2, _("License"));
-    _notebook.signal_switch_page().connect([=](Gtk::Widget*, guint page){
+    _notebook.signal_switch_page().connect([this](Gtk::Widget const *, unsigned const page){
         // we cannot use widget argument, as this notification fires during destruction with all pages passed one by one
         // page no 3 - cms
         if (page == 3) {
@@ -127,15 +214,9 @@ DocumentProperties::DocumentProperties()
     build_metadata();
     _wr.setUpdating (false);
 
-    _grids_button_remove.signal_clicked().connect([=](){ onRemoveGrid(); });
+    _grids_button_remove.signal_clicked().connect([this]{ onRemoveGrid(); });
 
     show_all_children();
-}
-
-DocumentProperties::~DocumentProperties()
-{
-    for (auto &it : _rdflist)
-        delete it;
 }
 
 //========================================================================
@@ -171,16 +252,14 @@ void attach_all(Gtk::Grid &table, Gtk::Widget *const arr[], unsigned const n)
 
                 table.attach(*arr[i+1], 0, r, 2, 1);
             } else if (arr[i]) {
-                Gtk::Label& label = reinterpret_cast<Gtk::Label&>(*arr[i]);
-
+                auto &label = dynamic_cast<Gtk::Label &>(*arr[i]);
                 label.set_hexpand();
                 label.set_halign(Gtk::ALIGN_START);
                 label.set_valign(Gtk::ALIGN_CENTER);
                 table.attach(label, 0, r, 2, 1);
             } else {
-                auto space = Gtk::manage (new Gtk::Box);
+                auto const space = Gtk::make_managed<Gtk::Box>();
                 space->set_size_request (SPACE_SIZE_X, SPACE_SIZE_Y);
-
                 space->set_halign(Gtk::ALIGN_CENTER);
                 space->set_valign(Gtk::ALIGN_CENTER);
                 table.attach(*space, 0, r, 1, 1);
@@ -353,9 +432,9 @@ void DocumentProperties::build_page()
     using UI::Widget::PageProperties;
     _page = Gtk::manage(PageProperties::create());
     _page_page->table().attach(*_page, 0, 0);
-    _page_page->show();
+    _page_page->set_visible(true);
 
-    _page->signal_color_changed().connect([=](unsigned int color, PageProperties::Color element){
+    _page->signal_color_changed().connect([this](unsigned const color, PageProperties::Color const element){
         if (_wr.isUpdating() || !_wr.desktop()) return;
 
         _wr.setUpdating(true);
@@ -373,7 +452,10 @@ void DocumentProperties::build_page()
         _wr.setUpdating(false);
     });
 
-    _page->signal_dimmension_changed().connect([=](double x, double y, const Inkscape::Util::Unit* unit, PageProperties::Dimension element){
+    _page->signal_dimension_changed().connect([this](double const x, double const y,
+                                                     auto const unit,
+                                                     PageProperties::Dimension const element)
+    {
         if (_wr.isUpdating() || !_wr.desktop()) return;
 
         _wr.setUpdating(true);
@@ -398,7 +480,7 @@ void DocumentProperties::build_page()
         _wr.setUpdating(false);
     });
 
-    _page->signal_check_toggled().connect([=](bool checked, PageProperties::Check element){
+    _page->signal_check_toggled().connect([this](bool const checked, PageProperties::Check const element){
         if (_wr.isUpdating() || !_wr.desktop()) return;
 
         _wr.setUpdating(true);
@@ -427,7 +509,7 @@ void DocumentProperties::build_page()
         _wr.setUpdating(false);
     });
 
-    _page->signal_unit_changed().connect([=](const Inkscape::Util::Unit* unit, PageProperties::Units element){
+    _page->signal_unit_changed().connect([this](Inkscape::Util::Unit const * const unit, PageProperties::Units const element){
         if (_wr.isUpdating() || !_wr.desktop()) return;
 
         if (element == PageProperties::Units::Display) {
@@ -439,7 +521,7 @@ void DocumentProperties::build_page()
         }
     });
 
-    _page->signal_resize_to_fit().connect([=](){
+    _page->signal_resize_to_fit().connect([this]{
         if (_wr.isUpdating() || !_wr.desktop()) return;
 
         if (auto document = getDocument()) {
@@ -455,9 +537,9 @@ void DocumentProperties::build_page()
 
 void DocumentProperties::build_guides()
 {
-    _page_guides->show();
+    _page_guides->set_visible(true);
 
-    Gtk::Label *label_gui = Gtk::manage (new Gtk::Label);
+    auto const label_gui = Gtk::make_managed<Gtk::Label>();
     label_gui->set_markup (_("<b>Guides</b>"));
 
     _rcp_gui.set_margin_start(0);
@@ -465,12 +547,12 @@ void DocumentProperties::build_guides()
     _rcp_gui.set_hexpand();
     _rcp_hgui.set_hexpand();
     _rcb_sgui.set_hexpand();
-    auto inner = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4));
+    auto const inner = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
     inner->add(_rcb_sgui);
     inner->add(_rcb_lgui);
     inner->add(_rcp_gui);
     inner->add(_rcp_hgui);
-    auto spacer = Gtk::manage(new Gtk::Label());
+    auto const spacer = Gtk::make_managed<Gtk::Label>();
     Gtk::Widget *const widget_array[] =
     {
         label_gui, nullptr,
@@ -498,7 +580,7 @@ void DocumentProperties::populate_available_profiles(){
     bool home = true; // initial value doesn't matter, it's just to avoid a compiler warning
     bool first = true;
     auto cms_system = Inkscape::CMSSystem::get();
-    for (auto &info: cms_system->get_system_profile_infos()) {
+    for (auto const &info: cms_system->get_system_profile_infos()) {
         Gtk::TreeModel::Row row;
 
         // add a separator between profiles from the user's home directory and system profiles
@@ -519,6 +601,42 @@ void DocumentProperties::populate_available_profiles(){
     }
 }
 
+/**
+ * Cleans up name to remove disallowed characters.
+ * Some discussion at http://markmail.org/message/bhfvdfptt25kgtmj
+ * Allowed ASCII first characters:  ':', 'A'-'Z', '_', 'a'-'z'
+ * Allowed ASCII remaining chars add: '-', '.', '0'-'9',
+ *
+ * @param str the string to clean up.
+ *
+ * Note: for use with ICC profiles only.
+ * This function has been restored to make ICC profiles work, as their names need to be sanitized.
+ * BUT, it is not clear to me whether we really need to strip all non-ASCII characters.
+ * We do it currently, because sp_svg_read_icc_color cannot parse Unicode.
+ */
+void sanitizeName(std::string& str) {
+    if (str.empty()) return;
+
+    auto val = str.at(0);
+    if ((val < 'A' || val > 'Z') && (val < 'a' || val > 'z') && val != '_' && val != ':') {
+        str.insert(0, "_");
+    }
+    for (std::size_t i = 1; i < str.size(); i++) {
+        auto val = str.at(i);
+        if ((val < 'A' || val > 'Z') && (val < 'a' || val > 'z') && (val < '0' || val > '9') &&
+            val != '_' && val != ':' && val != '-' && val != '.') {
+            if (str.at(i - 1) == '-') {
+                str.erase(i, 1);
+                i--;
+            } else {
+                str.replace(i, 1, "-");
+            }
+        }
+    }
+    if (str.at(str.size() - 1) == '-') {
+        str.pop_back();
+    }
+}
 
 /// Links the selected color profile in the combo box to the document
 void DocumentProperties::linkSelectedProfile()
@@ -542,12 +660,11 @@ void DocumentProperties::linkSelectedProfile()
         }
         Inkscape::XML::Document *xml_doc = document->getReprDoc();
         Inkscape::XML::Node *cprofRepr = xml_doc->createElement("svg:color-profile");
-        gchar* tmp = g_strdup(name.c_str());
-        std::string nameStr = tmp ? tmp : "profile"; // TODO add some auto-numbering to avoid collisions
+        std::string nameStr = name.empty() ? "profile" : name; // TODO add some auto-numbering to avoid collisions
+        sanitizeName(nameStr);
         cprofRepr->setAttribute("name", nameStr);
         cprofRepr->setAttribute("xlink:href", Glib::filename_to_uri(Glib::filename_from_utf8(file)));
         cprofRepr->setAttribute("id", file);
-
 
         // Checks whether there is a defs element. Creates it when needed
         Inkscape::XML::Node *defsRepr = sp_repr_lookup_name(xml_doc, "svg:defs");
@@ -574,8 +691,8 @@ struct _cmp {
   {
     const Inkscape::ColorProfile &a_prof = reinterpret_cast<const Inkscape::ColorProfile &>(*a);
     const Inkscape::ColorProfile &b_prof = reinterpret_cast<const Inkscape::ColorProfile &>(*b);
-    gchar *a_name_casefold = g_utf8_casefold(a_prof.name, -1 );
-    gchar *b_name_casefold = g_utf8_casefold(b_prof.name, -1 );
+    auto const a_name_casefold = g_utf8_casefold(a_prof.name, -1);
+    auto const b_name_casefold = g_utf8_casefold(b_prof.name, -1);
     int result = g_strcmp0(a_name_casefold, b_name_casefold);
     g_free(a_name_casefold);
     g_free(b_name_casefold);
@@ -601,61 +718,11 @@ void DocumentProperties::populate_linked_profiles_box()
                        std::inserter(_current, _current.begin()),
                        static_caster<SPObject, Inkscape::ColorProfile>());
 
-        for (auto &profile: _current) {
+        for (auto const &profile: _current) {
             Gtk::TreeModel::Row row = *(_LinkedProfilesListStore->append());
             row[_LinkedProfilesListColumns.nameColumn] = profile->name;
-    //        row[_LinkedProfilesListColumns.previewColumn] = "Color Preview";
         }
     }
-}
-
-void DocumentProperties::external_scripts_list_button_release(GdkEventButton* event)
-{
-    if((event->type == GDK_BUTTON_RELEASE) && (event->button == 3)) {
-        _ExternalScriptsContextMenu.popup_at_pointer(reinterpret_cast<GdkEvent *>(event));
-    }
-}
-
-void DocumentProperties::embedded_scripts_list_button_release(GdkEventButton* event)
-{
-    if((event->type == GDK_BUTTON_RELEASE) && (event->button == 3)) {
-        _EmbeddedScriptsContextMenu.popup_at_pointer(reinterpret_cast<GdkEvent *>(event));
-    }
-}
-
-void DocumentProperties::linked_profiles_list_button_release(GdkEventButton* event)
-{
-    if((event->type == GDK_BUTTON_RELEASE) && (event->button == 3)) {
-        _EmbProfContextMenu.popup_at_pointer(reinterpret_cast<GdkEvent *>(event));
-    }
-}
-
-void DocumentProperties::cms_create_popup_menu(Gtk::Widget& parent, sigc::slot<void ()> rem)
-{
-    Gtk::MenuItem* mi = Gtk::manage(new Gtk::MenuItem(_("_Remove"), true));
-    _EmbProfContextMenu.append(*mi);
-    mi->signal_activate().connect(rem);
-    mi->show();
-    _EmbProfContextMenu.accelerate(parent);
-}
-
-
-void DocumentProperties::external_create_popup_menu(Gtk::Widget& parent, sigc::slot<void ()> rem)
-{
-    Gtk::MenuItem* mi = Gtk::manage(new Gtk::MenuItem(_("_Remove"), true));
-    _ExternalScriptsContextMenu.append(*mi);
-    mi->signal_activate().connect(rem);
-    mi->show();
-    _ExternalScriptsContextMenu.accelerate(parent);
-}
-
-void DocumentProperties::embedded_create_popup_menu(Gtk::Widget& parent, sigc::slot<void ()> rem)
-{
-    Gtk::MenuItem* mi = Gtk::manage(new Gtk::MenuItem(_("_Remove"), true));
-    _EmbeddedScriptsContextMenu.append(*mi);
-    mi->signal_activate().connect(rem);
-    mi->show();
-    _EmbeddedScriptsContextMenu.accelerate(parent);
 }
 
 void DocumentProperties::onColorProfileSelectRow()
@@ -665,7 +732,6 @@ void DocumentProperties::onColorProfileSelectRow()
         _unlink_btn.set_sensitive(sel->count_selected_rows () > 0);
     }
 }
-
 
 void DocumentProperties::removeSelectedProfile(){
     Glib::ustring name;
@@ -694,7 +760,8 @@ void DocumentProperties::removeSelectedProfile(){
     onColorProfileSelectRow();
 }
 
-bool DocumentProperties::_AvailableProfilesList_separator(const Glib::RefPtr<Gtk::TreeModel>& model, const Gtk::TreeModel::iterator& iter)
+bool DocumentProperties::_AvailableProfilesList_separator(Glib::RefPtr<Gtk::TreeModel> const &model,
+                                                          Gtk::TreeModel::const_iterator const &iter)
 {
     bool separator = (*iter)[_AvailableProfilesListColumns.separatorColumn];
     return separator;
@@ -702,16 +769,16 @@ bool DocumentProperties::_AvailableProfilesList_separator(const Glib::RefPtr<Gtk
 
 void DocumentProperties::build_cms()
 {
-    _page_cms->show();
-    Gtk::Label *label_link= Gtk::manage (new Gtk::Label("", Gtk::ALIGN_START));
+    _page_cms->set_visible(true);
+    Gtk::Label *label_link= Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_START);
     label_link->set_markup (_("<b>Linked Color Profiles:</b>"));
-    Gtk::Label *label_avail = Gtk::manage (new Gtk::Label("", Gtk::ALIGN_START));
+    auto const label_avail = Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_START);
     label_avail->set_markup (_("<b>Available Color Profiles:</b>"));
 
     _unlink_btn.set_tooltip_text(_("Unlink Profile"));
     docprops_style_button(_unlink_btn, INKSCAPE_ICON("list-remove"));
 
-    gint row = 0;
+    int row = 0;
 
     label_link->set_hexpand();
     label_link->set_halign(Gtk::ALIGN_START);
@@ -726,7 +793,7 @@ void DocumentProperties::build_cms()
 
     row++;
 
-    Gtk::Box* spacer = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
+    auto const spacer = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
     spacer->set_size_request(SPACE_SIZE_X, SPACE_SIZE_Y);
 
     spacer->set_hexpand();
@@ -776,8 +843,7 @@ void DocumentProperties::build_cms()
 
     _LinkedProfilesList.get_selection()->signal_changed().connect( sigc::mem_fun(*this, &DocumentProperties::onColorProfileSelectRow) );
 
-    _LinkedProfilesList.signal_button_release_event().connect_notify(sigc::mem_fun(*this, &DocumentProperties::linked_profiles_list_button_release));
-    cms_create_popup_menu(_LinkedProfilesList, sigc::mem_fun(*this, &DocumentProperties::removeSelectedProfile));
+    connect_remove_popup_menu(_LinkedProfilesList, sigc::mem_fun(*this, &DocumentProperties::removeSelectedProfile));
 
     if (auto document = getDocument()) {
         std::vector<SPObject *> current = document->getResourceList( "defs" );
@@ -791,7 +857,7 @@ void DocumentProperties::build_cms()
 
 void DocumentProperties::build_scripting()
 {
-    _page_scripting->show();
+    _page_scripting->set_visible(true);
 
     _page_scripting->table().attach(_scripting_notebook, 0, 0, 1, 1);
 
@@ -799,8 +865,8 @@ void DocumentProperties::build_scripting()
     _scripting_notebook.append_page(*_page_embedded_scripts, _("Embedded scripts"));
 
     //# External scripts tab
-    _page_external_scripts->show();
-    Gtk::Label *label_external= Gtk::manage (new Gtk::Label("", Gtk::ALIGN_START));
+    _page_external_scripts->set_visible(true);
+    Gtk::Label *label_external= Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_START);
     label_external->set_markup (_("<b>External script files:</b>"));
 
     _external_add_btn.set_tooltip_text(_("Add the current file name or browse for a file"));
@@ -809,7 +875,7 @@ void DocumentProperties::build_scripting()
     _external_remove_btn.set_tooltip_text(_("Remove"));
     docprops_style_button(_external_remove_btn, INKSCAPE_ICON("list-remove"));
 
-    gint row = 0;
+    int row = 0;
 
     label_external->set_hexpand();
     label_external->set_halign(Gtk::ALIGN_START);
@@ -824,7 +890,7 @@ void DocumentProperties::build_scripting()
 
     row++;
 
-    Gtk::Box* spacer_external = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
+    auto const spacer_external = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
     spacer_external->set_size_request(SPACE_SIZE_X, SPACE_SIZE_Y);
 
     spacer_external->set_hexpand();
@@ -855,10 +921,9 @@ void DocumentProperties::build_scripting()
     _ExternalScriptsList.set_headers_visible(true);
 // TODO restore?    _ExternalScriptsList.set_fixed_height_mode(true);
 
-
     //# Embedded scripts tab
-    _page_embedded_scripts->show();
-    Gtk::Label *label_embedded= Gtk::manage (new Gtk::Label("", Gtk::ALIGN_START));
+    _page_embedded_scripts->set_visible(true);
+    Gtk::Label *label_embedded= Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_START);
     label_embedded->set_markup (_("<b>Embedded script files:</b>"));
 
     _embed_new_btn.set_tooltip_text(_("New"));
@@ -892,7 +957,7 @@ void DocumentProperties::build_scripting()
 
     row++;
 
-    Gtk::Box* spacer_embedded = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
+    auto const spacer_embedded = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
     spacer_embedded->set_size_request(SPACE_SIZE_X, SPACE_SIZE_Y);
     spacer_embedded->set_hexpand();
     spacer_embedded->set_valign(Gtk::ALIGN_CENTER);
@@ -908,7 +973,7 @@ void DocumentProperties::build_scripting()
 // TODO restore?    _EmbeddedScriptsList.set_fixed_height_mode(true);
 
     //# Set up the Embedded Scripts content box
-    Gtk::Label *label_embedded_content= Gtk::manage (new Gtk::Label("", Gtk::ALIGN_START));
+    Gtk::Label *label_embedded_content= Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_START);
     label_embedded_content->set_markup (_("<b>Content:</b>"));
 
     label_embedded_content->set_hexpand();
@@ -953,13 +1018,10 @@ void DocumentProperties::build_scripting()
     _external_remove_btn.signal_clicked().connect(sigc::mem_fun(*this, &DocumentProperties::removeExternalScript));
     _embed_remove_btn.signal_clicked().connect(sigc::mem_fun(*this, &DocumentProperties::removeEmbeddedScript));
 
-    _ExternalScriptsList.signal_button_release_event().connect_notify(sigc::mem_fun(*this, &DocumentProperties::external_scripts_list_button_release));
-    external_create_popup_menu(_ExternalScriptsList, sigc::mem_fun(*this, &DocumentProperties::removeExternalScript));
+    connect_remove_popup_menu(_ExternalScriptsList, sigc::mem_fun(*this, &DocumentProperties::removeExternalScript));
+    connect_remove_popup_menu(_EmbeddedScriptsList, sigc::mem_fun(*this, &DocumentProperties::removeEmbeddedScript));
 
-    _EmbeddedScriptsList.signal_button_release_event().connect_notify(sigc::mem_fun(*this, &DocumentProperties::embedded_scripts_list_button_release));
-    embedded_create_popup_menu(_EmbeddedScriptsList, sigc::mem_fun(*this, &DocumentProperties::removeEmbeddedScript));
-
-//TODO: review this observers code:
+    //TODO: review this observers code:
     if (auto document = getDocument()) {
         std::vector<SPObject *> current = document->getResourceList( "script" );
         if (! current.empty()) {
@@ -975,21 +1037,19 @@ void DocumentProperties::build_metadata()
 {
     using Inkscape::UI::Widget::EntityEntry;
 
-    _page_metadata1->show();
+    _page_metadata1->set_visible(true);
 
-    Gtk::Label *label = Gtk::manage (new Gtk::Label);
+    auto const label = Gtk::make_managed<Gtk::Label>();
     label->set_markup (_("<b>Dublin Core Entities</b>"));
     label->set_halign(Gtk::ALIGN_START);
     label->set_valign(Gtk::ALIGN_CENTER);
     _page_metadata1->table().attach (*label, 0,0,2,1);
 
      /* add generic metadata entry areas */
-    struct rdf_work_entity_t * entity;
     int row = 1;
-    for (entity = rdf_work_entities; entity && entity->name; entity++, row++) {
-        if ( entity->editable == RDF_EDIT_GENERIC ) {
-            EntityEntry *w = EntityEntry::create (entity, _wr);
-            _rdflist.push_back(w);
+    for (auto entity = rdf_work_entities; entity && entity->name; ++entity, ++row) {
+        if (entity->editable == RDF_EDIT_GENERIC) {
+            auto w = std::unique_ptr<EntityEntry>{EntityEntry::create(entity, _wr)};
 
             w->_label.set_halign(Gtk::ALIGN_START);
             w->_label.set_valign(Gtk::ALIGN_CENTER);
@@ -998,28 +1058,28 @@ void DocumentProperties::build_metadata()
             w->_packable->set_hexpand();
             w->_packable->set_valign(Gtk::ALIGN_CENTER);
             _page_metadata1->table().attach(*w->_packable, 1, row, 1, 1);
+
+            _rdflist.push_back(std::move(w));
         }
     }
 
-    Gtk::Button *button_save = Gtk::manage (new Gtk::Button(_("_Save as default"),true));
+    auto const button_save = Gtk::make_managed<Gtk::Button>(_("_Save as default"),true);
     button_save->set_tooltip_text(_("Save this metadata as the default metadata"));
-    Gtk::Button *button_load = Gtk::manage (new Gtk::Button(_("Use _default"),true));
+    auto const button_load = Gtk::make_managed<Gtk::Button>(_("Use _default"),true);
     button_load->set_tooltip_text(_("Use the previously saved default metadata here"));
 
-    auto box_buttons = Gtk::manage (new Gtk::Box);
-
-    box_buttons->set_spacing(4);
-    box_buttons->pack_end(*button_save, true, true, 6);
-    box_buttons->pack_end(*button_load, true, true, 6);
-    _page_metadata1->pack_end(*box_buttons, false, false, 0);
+    auto const box_buttons = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
+    UI::pack_end(*box_buttons, *button_save, true, true, 6);
+    UI::pack_end(*box_buttons, *button_load, true, true, 6);
+    UI::pack_end(*_page_metadata1, *box_buttons, false, false);
 
     button_save->signal_clicked().connect(sigc::mem_fun(*this, &DocumentProperties::save_default_metadata));
     button_load->signal_clicked().connect(sigc::mem_fun(*this, &DocumentProperties::load_default_metadata));
 
-    _page_metadata2->show();
+    _page_metadata2->set_visible(true);
 
     row = 0;
-    Gtk::Label *llabel = Gtk::manage (new Gtk::Label);
+    auto const llabel = Gtk::make_managed<Gtk::Label>();
     llabel->set_markup (_("<b>License</b>"));
     llabel->set_halign(Gtk::ALIGN_START);
     llabel->set_valign(Gtk::ALIGN_CENTER);
@@ -1067,7 +1127,6 @@ void  DocumentProperties::browseExternalScript() {
     //# Get the current directory for finding files
     static Glib::ustring open_path;
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-
 
     Glib::ustring attr = prefs->getString(_prefs_path);
     if (!attr.empty()) open_path = attr;
@@ -1230,9 +1289,8 @@ void DocumentProperties::changeEmbeddedScript(){
             //TODO: shouldn't we get all children instead of simply the first child?
 
             if (child && child->getRepr()){
-                const gchar* content = child->getRepr()->content();
-                if (content){
-                    voidscript=false;
+                if (auto const content = child->getRepr()->content()) {
+                    voidscript = false;
                     _EmbeddedContent.get_buffer()->set_text(content);
                 }
             }
@@ -1266,7 +1324,7 @@ void DocumentProperties::editEmbeddedScript(){
             if (repr){
                 auto tmp = obj->children | boost::adaptors::transformed([](SPObject& o) { return &o; });
                 std::vector<SPObject*> vec(tmp.begin(), tmp.end());
-                for (auto &child: vec) {
+                for (auto const child: vec) {
                     child->deleteObject();
                 }
                 obj->appendChildRepr(document->getReprDoc()->createTextNode(_EmbeddedContent.get_buffer()->get_text().c_str()));
@@ -1326,7 +1384,7 @@ void DocumentProperties::rebuild_gridspage()
 
 void DocumentProperties::add_grid_widget(SPGrid *grid, bool select)
 {
-    auto widget = Gtk::manage(new Inkscape::UI::Widget::GridWidget(grid));
+    auto const widget = Gtk::make_managed<Inkscape::UI::Widget::GridWidget>(grid);
     _grids_notebook.append_page(*widget, *widget->getTabWidget());
     _grids_notebook.show_all();
 
@@ -1339,7 +1397,7 @@ void DocumentProperties::add_grid_widget(SPGrid *grid, bool select)
 void DocumentProperties::remove_grid_widget(XML::Node &node)
 {
     // The SPObject is already gone, so we're working from the xml node directly.
-    for (auto &child : _grids_notebook.get_children()) {
+    for (auto const child : UI::get_children(_grids_notebook)) {
         if (auto widget = dynamic_cast<Inkscape::UI::Widget::GridWidget *>(child)) {
             if (&node == widget->getGridRepr()) {
                 _grids_notebook.remove_page(*child);
@@ -1347,6 +1405,7 @@ void DocumentProperties::remove_grid_widget(XML::Node &node)
             }
         }
     }
+
     _grids_button_remove.set_sensitive(_grids_notebook.get_n_pages() > 0);
 }
 
@@ -1363,31 +1422,30 @@ void DocumentProperties::build_gridspage()
     _grids_label_def.set_markup(_("<b>Defined grids</b>"));
     _grids_label_def.get_style_context()->add_class("heading");
     _grids_hbox_crea.set_spacing(5);
-    _grids_hbox_crea.pack_start(*Gtk::make_managed<Gtk::Label>("Add grid:"), false, true);
+    UI::pack_start(_grids_hbox_crea, *Gtk::make_managed<Gtk::Label>("Add grid:"), false, true);
     auto btn_size = Gtk::SizeGroup::create(Gtk::SizeGroupMode::SIZE_GROUP_HORIZONTAL);
-    for (auto [label, type, icon]: (std::tuple<const char*, GridType, const char*>[]) {
+    for (auto const &[label, type, icon]: {std::tuple
         {C_("Grid", "Rectangular"), GridType::RECTANGULAR, "grid-rectangular"},
         {C_("Grid", "Axonometric"), GridType::AXONOMETRIC, "grid-axonometric"},
         {C_("Grid", "Modular"), GridType::MODULAR, "grid-modular"}
     }) {
-        auto btn = Gtk::make_managed<Gtk::Button>(label, false);
+        auto const btn = Gtk::make_managed<Gtk::Button>(label, false);
         btn->set_image_from_icon_name(icon, Gtk::ICON_SIZE_MENU);
         btn->set_always_show_image();
         btn_size->add_widget(*btn);
-        _grids_hbox_crea.pack_start(*btn, false, true);
-        GridType grid_type = type;
-        btn->signal_clicked().connect([=](){ onNewGrid(grid_type); });
+        UI::pack_start(_grids_hbox_crea, *btn, false, true);
+        btn->signal_clicked().connect([this, type = type]{ onNewGrid(type); });
     }
 
     _grids_vbox.set_name("NotebookPage");
-    _grids_vbox.set_border_width(4);
+    _grids_vbox.property_margin().set_value(4);
     _grids_vbox.set_spacing(4);
-    _grids_vbox.pack_start(_grids_label_crea, false, false);
-    _grids_vbox.pack_start(_grids_hbox_crea, false, false);
-    _grids_vbox.pack_start(_grids_label_def, false, false);
-    _grids_vbox.pack_start(_grids_notebook, false, false);
+    UI::pack_start(_grids_vbox, _grids_label_crea, false, false);
+    UI::pack_start(_grids_vbox, _grids_hbox_crea, false, false);
+    UI::pack_start(_grids_vbox, _grids_label_def, false, false);
+    UI::pack_start(_grids_vbox, _grids_notebook, false, false);
     _grids_notebook.set_scrollable();
-    _grids_vbox.pack_start(_grids_button_remove, false, false);
+    UI::pack_start(_grids_vbox, _grids_button_remove, false, false);
 }
 
 void DocumentProperties::update_viewbox(SPDesktop* desktop) {
@@ -1479,7 +1537,7 @@ void DocumentProperties::update_widgets()
     //-----------------------------------------------------------meta pages
     // update the RDF entities; note that this may modify document, maybe doc-undo should be called?
     if (auto document = getDocument()) {
-        for (auto &it : _rdflist) {
+        for (auto const &it : _rdflist) {
             bool read_only = false;
             it->update(document, read_only);
         }
@@ -1487,7 +1545,6 @@ void DocumentProperties::update_widgets()
     }
     _wr.setUpdating (false);
 }
-
 
 //--------------------------------------------------------------------
 
@@ -1500,13 +1557,13 @@ void DocumentProperties::on_response (int id)
     }
 
     if (id == Gtk::RESPONSE_CLOSE)
-        hide();
+        set_visible(false);
 }
 
 void DocumentProperties::load_default_metadata()
 {
     /* Get the data RDF entities data from preferences*/
-    for (auto &it : _rdflist) {
+    for (auto const &it : _rdflist) {
         it->load_from_preferences ();
     }
 }
@@ -1515,7 +1572,7 @@ void DocumentProperties::save_default_metadata()
 {
     /* Save these RDF entities to preferences*/
     if (auto document = getDocument()) {
-        for (auto &it : _rdflist) {
+        for (auto const &it : _rdflist) {
             it->save_to_preferences(document);
         }
     }
@@ -1594,10 +1651,9 @@ void DocumentProperties::onNewGrid(GridType grid_type)
     DocumentUndo::done(document, _("Create new grid"), INKSCAPE_ICON("document-properties"));
 }
 
-
 void DocumentProperties::onRemoveGrid()
 {
-    gint pagenum = _grids_notebook.get_current_page();
+    int pagenum = _grids_notebook.get_current_page();
     if (pagenum == -1) // no pages
       return;
 
@@ -1627,7 +1683,7 @@ void DocumentProperties::display_unit_change(const Inkscape::Util::Unit* doc_uni
     action->activate(doc_unit->abbr);
 }
 
-}; // namespace Dialog
+} // namespace Dialog
 
 namespace Widget {
 
@@ -1641,18 +1697,17 @@ GridWidget::GridWidget(SPGrid *grid)
 
     // Tab label is constructed here and passed back to parent widget for display to
     // reduce the number of watchers that have to keep tabs on the properties
-    _tab = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
-    _tab_img = Gtk::manage(new Gtk::Image());
-    _tab_lbl = Gtk::manage(new Gtk::Label("-", true));
-    _tab->set_spacing(4);
-    _tab->pack_start(*_tab_img);
-    _tab->pack_start(*_tab_lbl);
+    _tab = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
+    _tab_img = Gtk::make_managed<Gtk::Image>();
+    _tab_lbl = Gtk::make_managed<Gtk::Label>("-", true);
+    UI::pack_start(*_tab, *_tab_img);
+    UI::pack_start(*_tab, *_tab_lbl);
     _tab->show_all();
 
     _name_label = Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_CENTER);
     _name_label->set_margin_bottom(4);
     _name_label->get_style_context()->add_class("heading");
-    pack_start(*_name_label, false, false);
+    UI::pack_start(*this, *_name_label, false, false);
 
     _wr.setUpdating(true);
     _grid_rcb_enabled = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
@@ -1671,18 +1726,18 @@ GridWidget::GridWidget(SPGrid *grid)
             "visible", _wr, false, repr, doc);
 
     _grid_as_alignment = Gtk::make_managed<Inkscape::UI::Widget::AlignmentSelector>();
-    _grid_as_alignment->on_alignmentClicked().connect([this, grid](int align) {
-                Geom::Point dimensions = grid->document->getDimensions();
-                dimensions[Geom::X] *= align % 3 * 0.5;
-                dimensions[Geom::Y] *= align / 3 * 0.5;
-                dimensions *= grid->document->doc2dt();
-                grid->setOrigin(dimensions);
+    _grid_as_alignment->connectAlignmentClicked([this, grid](int const align) {
+        auto dimensions = grid->document->getDimensions();
+        dimensions[Geom::X] *= align % 3 * 0.5;
+        dimensions[Geom::Y] *= align / 3 * 0.5;
+        dimensions *= grid->document->doc2dt();
+        grid->setOrigin(dimensions);
     });
 
-    auto left = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
-    left->pack_start(*_grid_rcb_enabled, false, false);
-    left->pack_start(*_grid_rcb_visible, false, false);
-    left->pack_start(*_grid_rcb_snap_visible_only, false, false);
+    auto const left = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
+    UI::pack_start(*left, *_grid_rcb_enabled, false, false);
+    UI::pack_start(*left, *_grid_rcb_visible, false, false);
+    UI::pack_start(*left, *_grid_rcb_snap_visible_only, false, false);
     if (auto label = dynamic_cast<Gtk::Label*>(_grid_rcb_snap_visible_only->get_child())) {
         label->set_line_wrap();
     }
@@ -1690,10 +1745,10 @@ GridWidget::GridWidget(SPGrid *grid)
     _grid_rcb_dotted = Gtk::make_managed<Inkscape::UI::Widget::RegisteredCheckButton>(
             _("_Show dots instead of lines"), _("If set, displays dots at gridpoints instead of gridlines"),
             "dotted", _wr, false, repr, doc );
-    left->pack_start(*_grid_rcb_dotted, false, false);
+    UI::pack_start(*left, *_grid_rcb_dotted, false, false);
 
-    left->pack_start(*Gtk::make_managed<Gtk::Label>(_("Align to page:")), false, false);
-    left->pack_start(*_grid_as_alignment, false, false);
+    UI::pack_start(*left, *Gtk::make_managed<Gtk::Label>(_("Align to page:")), false, false);
+    UI::pack_start(*left, *_grid_as_alignment, false, false);
 
     _rumg = Gtk::make_managed<RegisteredUnitMenu>(
                 _("Grid _units:"), "units", _wr, repr, doc);
@@ -1724,9 +1779,9 @@ GridWidget::GridWidget(SPGrid *grid)
                 *_rumg, _wr, repr, doc, RSU_y);
 
     _rsu_ax = Gtk::make_managed<RegisteredScalar>(
-                _("Angle X:"), _("Angle of x-axis"), "gridanglex", _wr, repr, doc);
+                _("An_gle X:"), _("Angle of x-axis"), "gridanglex", _wr, repr, doc);
     _rsu_az = Gtk::make_managed<RegisteredScalar>(
-                _("Angle Z:"), _("Angle of z-axis"), "gridanglez", _wr, repr, doc);
+                _("Ang_le Z:"), _("Angle of z-axis"), "gridanglez", _wr, repr, doc);
     _rcp_gcol = Gtk::make_managed<RegisteredColorPicker>(
                 _("Minor grid line _color:"), _("Minor grid line color"), _("Color of the minor grid lines"),
                 "color", "opacity", _wr, repr, doc);
@@ -1734,8 +1789,9 @@ GridWidget::GridWidget(SPGrid *grid)
                 _("Ma_jor grid line color:"), _("Major grid line color"),
                 _("Color of the major (highlighted) grid lines"),
                 "empcolor", "empopacity", _wr, repr, doc);
-    _rsi = Gtk::make_managed<RegisteredSuffixedInteger>(
-                _("_Major grid line every:"), "", _("lines"), "empspacing", _wr, repr, doc);
+    _rsi = Gtk::make_managed<RegisteredInteger>(
+                _("Major grid line e_very:"), _("Number of lines"),
+                "empspacing", _wr, repr, doc);
 
     _rumg->set_hexpand();
     _rsu_ax->set_hexpand();
@@ -1748,55 +1804,43 @@ GridWidget::GridWidget(SPGrid *grid)
     _rsu_ox->setProgrammatically = false;
     _rsu_oy->setProgrammatically = false;
 
-    auto column = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
-    column->pack_start(*_rumg, true, false);
+    auto const column = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
+    UI::pack_start(*column, *_rumg, true, false);
 
     for (auto rs : {_rsu_ox, _rsu_oy, _rsu_sx, _rsu_sy, _rsu_gx, _rsu_gy, _rsu_mx, _rsu_my}) {
         rs->setDigits(5);
         rs->setIncrements(0.1, 1.0);
         rs->set_hexpand();
         rs->setWidthChars(12);
-        column->pack_start(*rs, true, false);
+        UI::pack_start(*column, *rs, true, false);
     }
 
-    column->pack_start(*_rsu_ax, true, false);
-    column->pack_start(*_rsu_az, true, false);
-    column->pack_start(*_rcp_gcol, true, false);
-    column->pack_start(*_rcp_gmcol, true, false);
-    column->pack_start(*_rsi, true, false);    
+    UI::pack_start(*column, *_rsu_ax, true, false);
+    UI::pack_start(*column, *_rsu_az, true, false);
+    UI::pack_start(*column, *_rcp_gcol, true, false);
+    UI::pack_start(*column, *_rcp_gmcol, true, false);
+    UI::pack_start(*column, *_rsi, true, false);    
 
-    _modified_signal = grid->connectModified([this, grid](SPObject *obj, guint flags) {
+    _modified_signal = grid->connectModified([this, grid](SPObject const * /*obj*/, unsigned /*flags*/) {
         update();
     });
     update();
 
     column->set_hexpand(false);
 
-    auto inner = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
-    inner->pack_start(*left, true, true);
-    inner->pack_start(*column, false, false);
+    auto const inner = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
+    UI::pack_start(*inner, *left, true, true);
+    UI::pack_start(*inner, *column, false, false);
     inner->show_all();
-    pack_start(*inner, false, false);
-    set_border_width(4);
+    UI::pack_start(*this, *inner, false, false);
+    property_margin().set_value(4);
 
-    std::list<Gtk::Widget*> slaves;
-    for (auto &item : left->get_children()) {
-        if (item != _grid_rcb_enabled) {
-            slaves.push_back(item);
-        }
-    }
-    slaves.push_back(column);
-    _grid_rcb_enabled->setSlaveWidgets(slaves);
+    auto widgets = UI::get_children(*left);
+    widgets.erase(std::remove(widgets.begin(), widgets.end(), _grid_rcb_enabled), widgets.end());
+    widgets.push_back(column);
+    _grid_rcb_enabled->setSubordinateWidgets(std::move(widgets));
+
     _wr.setUpdating(false);
-}
-
-GridWidget::~GridWidget()
-{
-    _grid_rcb_enabled = nullptr;
-    _grid_rcb_snap_visible_only = nullptr;
-    _grid_rcb_visible = nullptr;
-    _grid_rcb_dotted = nullptr;
-    _grid_as_alignment = nullptr;
 }
 
 /**
@@ -1821,12 +1865,12 @@ void GridWidget::update()
     auto spacing = grid->getSpacing() * scale;
     _rsu_sx->setValueKeepUnit(spacing[Geom::X], "px");
     _rsu_sy->setValueKeepUnit(spacing[Geom::Y], "px");
-    const_cast<Gtk::Label*>(_rsu_sx->getLabel())->set_markup_with_mnemonic(modular ? _("Block _width:") : _("Spacing _X:"));
-    const_cast<Gtk::Label*>(_rsu_sy->getLabel())->set_markup_with_mnemonic(modular ? _("Block _height:") : _("Spacing _Y:"));
+    _rsu_sx->getLabel()->set_markup_with_mnemonic(modular ? _("Block _width:") : _("Spacing _X:"));
+    _rsu_sy->getLabel()->set_markup_with_mnemonic(modular ? _("Block _height:") : _("Spacing _Y:"));
 
     auto show = [](Gtk::Widget* w, bool do_show){
         w->set_no_show_all(false);
-        if (do_show) { w->show_all(); } else { w->hide(); }
+        if (do_show) { w->show_all(); } else { w->set_visible(false); }
         w->set_no_show_all();
     };
 
@@ -1879,8 +1923,8 @@ void GridWidget::update()
 }
 
 } // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+
+} // namespace Inkscape::UI
 
 /*
   Local Variables:

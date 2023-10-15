@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+/** @file
+ * Inkscape canvas widget.
+ */
 /*
  * Authors:
  *   Tavmjong Bah
@@ -9,48 +12,47 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <iostream> // Logging
-#include <algorithm> // Sort
-#include <set> // Coarsener
-#include <thread>
-#include <mutex>
-#include <array>
-#include <cassert>
-#include <boost/asio/thread_pool.hpp>
-#include <boost/asio/post.hpp>
-#include <2geom/convex-hull.h>
-
 #include "canvas.h"
 
-#include "color.h"          // Background color
-#include "desktop-events.h"
-#include "desktop.h"
-#include "document.h"
-#include "preferences.h"
-#include "ui/util.h"
-#include "helper/geom.h"
-#include "util/callback-converter.h"
+#include <algorithm> // Sort
+#include <array>
+#include <cassert>
+#include <iostream> // Logging
+#include <mutex>
+#include <set> // Coarsener
+#include <stdexcept>
+#include <thread>
+#include <utility>
+#include <vector>
+#include <boost/asio/thread_pool.hpp>
+#include <boost/asio/post.hpp>
+#include <gdkmm/frameclock.h>
+#include <gdkmm/glcontext.h>
+#include <gtkmm/applicationwindow.h>
+#include <gtkmm/gesturemultipress.h>
+#include <sigc++/functors/mem_fun.h>
 
-#include "canvas/prefs.h"
 #include "canvas/fragment.h"
-#include "canvas/util.h"
-#include "canvas/stores.h"
 #include "canvas/graphics.h"
+#include "canvas/prefs.h"
+#include "canvas/stores.h"
 #include "canvas/synchronizer.h"
+#include "canvas/util.h"
 #include "color/cms-system.h"     // Color correction
-#include "display/drawing.h"
-#include "display/drawing-item.h"
+#include "color.h"          // Background color
+#include "desktop.h"
 #include "display/control/canvas-item-drawing.h"
 #include "display/control/canvas-item-group.h"
 #include "display/control/snap-indicator.h"
+#include "display/drawing.h"
+#include "display/drawing-item.h"
+#include "document.h"
 #include "events/canvas-event.h"
-
-// Hack: Needed for the workaround that closes the command palette.
-#include "ui/dialog/command-palette.h"
-#include "ui/widget/canvas-grid.h"
-#include "widgets/desktop-widget.h"
-
+#include "helper/geom.h"
+#include "preferences.h"
+#include "ui/controller.h"
 #include "ui/tools/tool-base.h"      // Default cursor
+#include "ui/util.h"
 
 #include "canvas/updaters.h"         // Update strategies
 #include "canvas/framecheck.h"       // For frame profiling
@@ -97,6 +99,7 @@
  */
 
 namespace Inkscape::UI::Widget {
+
 namespace {
 
 /*
@@ -238,7 +241,7 @@ public:
     bool redraw_active = false;
     bool redraw_requested = false;
     sigc::connection schedule_redraw_conn;
-    void schedule_redraw();
+    void schedule_redraw(int priority = Glib::PRIORITY_DEFAULT);
     void launch_redraw();
     void after_redraw();
     void commit_tiles();
@@ -249,7 +252,7 @@ public:
     bool repick();
     bool emit_event(CanvasEvent &event);
     void ensure_geometry_uptodate();
-    Inkscape::CanvasItem *pre_scroll_grabbed_item;
+    CanvasItem *pre_scroll_grabbed_item;
 
     // Various state affecting what is drawn.
     uint32_t desk   = 0xffffffff; // The background colour, with the alpha channel used to control checkerboard.
@@ -259,11 +262,15 @@ public:
     bool clip_to_page = false; // Whether to enable clip-to-page mode.
     PageInfo pi; // The list of page rectangles.
     std::optional<Geom::PathVector> calc_page_clip() const; // Union of the page rectangles if in clip-to-page mode, otherwise no clip.
+    bool is_point_on_page(const Geom::Point &point) const;
 
     int scale_factor = 1; // The device scale the stores are drawn at.
 
+    RenderMode render_mode = RenderMode::NORMAL;
+    SplitMode  split_mode  = SplitMode::NORMAL;
+
     bool outlines_enabled = false; // Whether to enable the outline layer.
-    bool outlines_required() const { return q->_split_mode != Inkscape::SplitMode::NORMAL || q->_render_mode == Inkscape::RenderMode::OUTLINE_OVERLAY; }
+    bool outlines_required() const { return split_mode != SplitMode::NORMAL || render_mode == RenderMode::OUTLINE_OVERLAY; }
 
     bool background_in_stores_enabled = false; // Whether the page and desk should be drawn into the stores/tiles; if not then transparency is used instead.
     bool background_in_stores_required() const { return !q->get_opengl_enabled() && SP_RGBA32_A_U(page) == 255 && SP_RGBA32_A_U(desk) == 255; } // Enable solid colour optimisation if both page and desk are solid (as opposed to checkerboard).
@@ -311,34 +318,15 @@ Canvas::Canvas()
     set_name("InkscapeCanvas");
 
     // Events
-    add_events(Gdk::BUTTON_PRESS_MASK   |
-               Gdk::BUTTON_RELEASE_MASK |
-               Gdk::ENTER_NOTIFY_MASK   |
-               Gdk::LEAVE_NOTIFY_MASK   |
-               Gdk::FOCUS_CHANGE_MASK   |
-               Gdk::KEY_PRESS_MASK      |
-               Gdk::KEY_RELEASE_MASK    |
-               Gdk::POINTER_MOTION_MASK |
-               Gdk::SCROLL_MASK         |
-               Gdk::SMOOTH_SCROLL_MASK  );
-
-    scroll_controller = Glib::wrap(gtk_event_controller_scroll_new(Gtk::Widget::gobj(), GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES));
-    g_signal_connect(scroll_controller->gobj(), "scroll", Util::make_g_callback<&Canvas::on_scroll>, this);
-
-    click_gesture = Glib::wrap(gtk_gesture_multi_press_new(Gtk::Widget::gobj()));
-    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click_gesture->gobj()), 0); // all buttons
-    g_signal_connect(click_gesture->gobj(), "pressed", Util::make_g_callback<&Canvas::on_button_pressed>, this);
-    g_signal_connect(click_gesture->gobj(), "released", Util::make_g_callback<&Canvas::on_button_released>, this);
-
-    key_controller = Glib::wrap(gtk_event_controller_key_new(Gtk::Widget::gobj()));
-    g_signal_connect(key_controller->gobj(), "focus-in", Util::make_g_callback<&Canvas::on_focus_in>, this);
-    g_signal_connect(key_controller->gobj(), "key-pressed", Util::make_g_callback<&Canvas::on_key_pressed>, this);
-    g_signal_connect(key_controller->gobj(), "key-released", Util::make_g_callback<&Canvas::on_key_released>, this);
-
-    motion_controller = Glib::wrap(gtk_event_controller_motion_new(Gtk::Widget::gobj()));
-    g_signal_connect(motion_controller->gobj(), "motion", Util::make_g_callback<&Canvas::on_motion>, this);
-    g_signal_connect(motion_controller->gobj(), "enter", Util::make_g_callback<&Canvas::on_enter>, this);
-    g_signal_connect(motion_controller->gobj(), "leave", Util::make_g_callback<&Canvas::on_leave>, this);
+    Controller::add_scroll<nullptr, &Canvas::on_scroll, nullptr>
+                          (*this, *this, GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+    Controller::add_click(*this, sigc::mem_fun(*this, &Canvas::on_button_pressed ),
+                                 sigc::mem_fun(*this, &Canvas::on_button_released));
+    // N.B. Iʼm not convinced that Key::focus-in works in GTK3, but try it… —djb
+    Controller::add_key<&Canvas::on_key_pressed, &Canvas::on_key_released, nullptr,
+                        &Canvas::on_focus_in>(*this, *this);
+    Controller::add_motion<&Canvas::on_enter, &Canvas::on_motion, &Canvas::on_leave>
+                          (*this, *this);
 
     // Updater
     d->updater = Updater::create(pref_to_updater(d->prefs.update_strategy));
@@ -389,7 +377,7 @@ Canvas::Canvas()
     d->canvasitem_ctx.emplace(this);
 
     // Split view.
-    _split_direction = Inkscape::SplitDirection::EAST;
+    _split_direction = SplitDirection::EAST;
     _split_frac = {0.5, 0.5};
 
     // CMS  Set initial CMS transform.
@@ -462,7 +450,8 @@ void CanvasPrivate::activate()
 
     active = true;
 
-    schedule_redraw();
+    // Run the first redraw at high priority so it happens before the first call to paint_widget().
+    schedule_redraw(Glib::PRIORITY_HIGH);
 }
 
 void CanvasPrivate::deactivate()
@@ -541,7 +530,7 @@ void Canvas::on_unrealize()
  */
 
 // Schedule another redraw iteration to take place, waiting for the current one to finish if necessary.
-void CanvasPrivate::schedule_redraw()
+void CanvasPrivate::schedule_redraw(int priority)
 {
     if (!active) {
         // We can safely discard calls until active, because we will run an iteration on activation later in initialisation.
@@ -566,13 +555,28 @@ void CanvasPrivate::schedule_redraw()
         if (prefs.debug_logging) std::cout << "Redraw start" << std::endl;
         launch_redraw();
         return false;
-    }, Glib::PRIORITY_HIGH);
+    }, priority); // Usually default priority; any higher results in competition with other idle callbacks => flickering snap indicators.
 }
 
 // Update state and launch redraw process in background. Requires a current OpenGL context.
 void CanvasPrivate::launch_redraw()
 {
     assert(redraw_active);
+
+    if (q->_render_mode != render_mode) {
+        if ((render_mode == RenderMode::OUTLINE_OVERLAY) != (q->_render_mode == RenderMode::OUTLINE_OVERLAY) && !q->get_opengl_enabled()) {
+            q->queue_draw(); // Clear the whitewash effect, an artifact of cairo mode.
+        }
+        render_mode = q->_render_mode;
+        q->_drawing->setRenderMode(render_mode == RenderMode::OUTLINE_OVERLAY ? RenderMode::NORMAL : render_mode);
+        q->_drawing->setOutlineOverlay(outlines_required());
+    }
+
+    if (q->_split_mode != split_mode) {
+        q->queue_draw(); // Clear the splitter overlay.
+        split_mode = q->_split_mode;
+        q->_drawing->setOutlineOverlay(outlines_required());
+    }
 
     // Determine whether the rendering parameters have changed, and trigger full store recreation if so.
     if ((outlines_required() && !outlines_enabled) || scale_factor != q->get_scale_factor()) {
@@ -795,7 +799,7 @@ void CanvasPrivate::commit_tiles()
 static Geom::Point cap_length(Geom::Point const &pt, double max)
 {
     auto const r = pt.length();
-    return r <= max ? pt : pt * max / r;
+    return r <= max ? pt : pt * (max / r);
 }
 
 static double profile(double r)
@@ -850,12 +854,10 @@ void CanvasPrivate::autoscroll_begin(Geom::IntPoint const &to)
         displacement -= dpos;
 
         if (last_mouse) {
-            auto gdkevent = GdkEventUniqPtr(gdk_event_new(GDK_MOTION_NOTIFY));
-            gdkevent->motion.x = last_mouse->x();
-            gdkevent->motion.y = last_mouse->y();
-            gdkevent->motion.state = q->_state;
             ensure_geometry_uptodate();
-            auto event = MotionEvent(std::move(gdkevent), q->_state);
+            auto event = MotionEvent();
+            event.modifiers = q->_state;
+            event.pos = *last_mouse;
             emit_event(event);
         }
 
@@ -892,17 +894,25 @@ void Canvas::enable_autoscroll()
  * Event handling
  */
 
-bool Canvas::on_scroll(GtkEventControllerScroll *controller, double dx, double dy)
+bool Canvas::on_scroll(GtkEventControllerScroll const * const controller,
+                       double /*dx*/, double /*dy*/)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_SCROLL);
     _state = gdkevent->scroll.state;
 
-    auto event = ScrollEvent(std::move(gdkevent));
+    auto event = ScrollEvent();
+    event.modifiers = _state;
+    event.source_device = Util::GObjectPtr(gdk_event_get_source_device(gdkevent.get()), true);
+    event.delta = { gdkevent->scroll.delta_x, gdkevent->scroll.delta_y };
+    event.direction = gdkevent->scroll.direction;
+    event.extinput = extinput_from_gdkevent(gdkevent.get());
+
     return d->process_event(event);
 }
 
-bool Canvas::on_button_pressed(GtkGestureMultiPress *controller, int n_press, double x, double y)
+Gtk::EventSequenceState Canvas::on_button_pressed(Gtk::GestureMultiPress const &controller,
+                                                  int const n_press, double const x, double const y)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_BUTTON_PRESS);
@@ -911,42 +921,45 @@ bool Canvas::on_button_pressed(GtkGestureMultiPress *controller, int n_press, do
 
     grab_focus();
 
-    // Close the command palette if it loses focus; it can't do it itself since signal_focus() appears to be broken.
-    // Todo: (GTK4) Try to get rid of this using GtkEventControllerFocus.
-    _desktop->getDesktopWidget()->get_canvas_grid()->getCommandPalette()->close();
-
-    if (gdkevent->button.button == 3) {
-        _desktop->getCanvasDrawing()->set_sticky(_state & GDK_SHIFT_MASK);
+    if (controller.get_current_button() == 3) {
+        _drawing->getCanvasItemDrawing()->set_sticky(_state & GDK_SHIFT_MASK);
     }
 
     // Drag the split view controller.
-    if (_split_mode == Inkscape::SplitMode::SPLIT && _hover_direction != Inkscape::SplitDirection::NONE) {
+    if (_split_mode == SplitMode::SPLIT && _hover_direction != SplitDirection::NONE) {
         if (n_press == 1) {
             _split_dragging = true;
             _split_drag_start = Geom::IntPoint(x, y);
-            return true;
+            return Gtk::EVENT_SEQUENCE_CLAIMED;
         } else if (n_press == 2) {
             _split_direction = _hover_direction;
             _split_dragging = false;
             queue_draw();
-            return true;
+            return Gtk::EVENT_SEQUENCE_CLAIMED;
         }
     }
 
-    auto event = ButtonPressEvent(std::move(gdkevent), 1);
+    auto event = ButtonPressEvent();
+    event.modifiers = _state;
+    event.source_device = Util::GObjectPtr(gdk_event_get_source_device(gdkevent.get()), true);
+    event.pos = *d->last_mouse;
+    event.button = gdkevent->button.button;
+    event.time = gdkevent->button.time;
+    event.num_press = 1;
+    event.extinput = extinput_from_gdkevent(gdkevent.get());
+
     bool result = d->process_event(event);
 
     if (n_press > 1) {
-        auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
-        gdkevent->type = (GdkEventType)(GDK_BUTTON_PRESS + (n_press - 1) % 3);
-        auto event = ButtonPressEvent(std::move(gdkevent), n_press);
+        event.num_press = n_press;
         result = d->process_event(event);
     }
 
-    return result;
+    return result ? Gtk::EVENT_SEQUENCE_CLAIMED : Gtk::EVENT_SEQUENCE_NONE;
 }
 
-bool Canvas::on_button_released(GtkGestureMultiPress *controller, int n_press, double x, double y)
+Gtk::EventSequenceState Canvas::on_button_released(Gtk::GestureMultiPress const &controller,
+                                                   int /*n_press*/, double const x, double const y)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_BUTTON_RELEASE);
@@ -954,7 +967,7 @@ bool Canvas::on_button_released(GtkGestureMultiPress *controller, int n_press, d
     d->last_mouse = Geom::IntPoint(x, y);
 
     // Drag the split view controller.
-    if (_split_mode == Inkscape::SplitMode::SPLIT && _split_dragging) {
+    if (_split_mode == SplitMode::SPLIT && _split_dragging) {
         _split_dragging = false;
 
         // Check if we are near the edge. If so, revert to normal mode.
@@ -964,91 +977,122 @@ bool Canvas::on_button_released(GtkGestureMultiPress *controller, int n_press, d
             y > get_allocation().get_height() - 5)
         {
             // Reset everything.
-            _split_frac = {0.5, 0.5};
             set_cursor();
-            set_split_mode(Inkscape::SplitMode::NORMAL);
+            set_split_mode(SplitMode::NORMAL);
 
             // Update action (turn into utility function?).
             auto window = dynamic_cast<Gtk::ApplicationWindow*>(get_toplevel());
             if (!window) {
                 std::cerr << "Canvas::on_motion_notify_event: window missing!" << std::endl;
-                return true;
+                return Gtk::EVENT_SEQUENCE_CLAIMED;
             }
 
             auto action = window->lookup_action("canvas-split-mode");
             if (!action) {
                 std::cerr << "Canvas::on_motion_notify_event: action 'canvas-split-mode' missing!" << std::endl;
-                return true;
+                return Gtk::EVENT_SEQUENCE_CLAIMED;
             }
 
             auto saction = Glib::RefPtr<Gio::SimpleAction>::cast_dynamic(action);
             if (!saction) {
                 std::cerr << "Canvas::on_motion_notify_event: action 'canvas-split-mode' not SimpleAction!" << std::endl;
-                return true;
+                return Gtk::EVENT_SEQUENCE_CLAIMED;
             }
 
-            saction->change_state(static_cast<int>(Inkscape::SplitMode::NORMAL));
+            saction->change_state(static_cast<int>(SplitMode::NORMAL));
         }
     }
 
-    int button = gtk_gesture_single_get_current_button(GTK_GESTURE_SINGLE(controller));
+    auto const button = controller.get_current_button();
     if (button == 1) {
         d->autoscroll_end();
     }
 
-    auto event = ButtonReleaseEvent(std::move(gdkevent));
-    return d->process_event(event);
+    auto event = ButtonReleaseEvent();
+    event.modifiers = _state;
+    event.source_device = Util::GObjectPtr(gdk_event_get_source_device(gdkevent.get()), true);
+    event.pos = *d->last_mouse;
+    event.button = gdkevent->button.button;
+    event.time = gdkevent->button.time;
+
+    return d->process_event(event) ? Gtk::EVENT_SEQUENCE_CLAIMED : Gtk::EVENT_SEQUENCE_NONE;
 }
 
-bool Canvas::on_enter(GtkEventControllerMotion *controller, double x, double y)
+void Canvas::on_enter(GtkEventControllerMotion const * const controller,
+                      double const x, double const y)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_ENTER_NOTIFY);
     _state = gdkevent->crossing.state;
     d->last_mouse = Geom::IntPoint(x, y);
 
-    auto event = EnterEvent(std::move(gdkevent), _state);
-    return d->process_event(event);
+    auto event = EnterEvent();
+    event.modifiers = _state;
+    event.pos = *d->last_mouse;
+
+    d->process_event(event);
 }
 
-bool Canvas::on_leave(GtkEventControllerMotion *controller)
+void Canvas::on_leave(GtkEventControllerMotion const * const controller)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_LEAVE_NOTIFY);
     _state = gdkevent->crossing.state;
     d->last_mouse = {};
 
-    auto event = LeaveEvent(std::move(gdkevent), _state);
-    return d->process_event(event);
+    auto event = LeaveEvent();
+    event.modifiers = _state;
+
+    d->process_event(event);
 }
 
-bool Canvas::on_focus_in(GtkEventControllerKey *controller)
+void Canvas::on_focus_in(GtkEventControllerKey const * /*controller*/)
 {
     grab_focus();
-    return false;
 }
 
-bool Canvas::on_key_pressed(GtkEventControllerKey *controller, unsigned keyval, unsigned keycode, GdkModifierType *state)
+bool Canvas::on_key_pressed(GtkEventControllerKey const * /*controller*/,
+                            unsigned /*keyval*/, unsigned /*keycode*/, GdkModifierType const state)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_KEY_PRESS);
     _state = gdkevent->key.state;
 
-    auto event = KeyPressEvent(std::move(gdkevent));
+    auto event = KeyPressEvent();
+    event.modifiers = _state;
+    event.source_device = Util::GObjectPtr(gdk_event_get_source_device(gdkevent.get()), true);
+    event.keyval = gdkevent->key.keyval;
+    event.hardware_keycode = gdkevent->key.hardware_keycode;
+    event.group = gdkevent->key.group;
+    event.time = gdkevent->key.time;
+    event.original = std::move(gdkevent);
+    event.pos = d->last_mouse;
+
     return d->process_event(event);
 }
 
-bool Canvas::on_key_released(GtkEventControllerKey *controller, unsigned keyval, unsigned keycode, GdkModifierType *state)
+bool Canvas::on_key_released(GtkEventControllerKey const * /*controller*/,
+                             unsigned /*keyval*/, unsigned /*keycode*/, GdkModifierType const state)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_KEY_RELEASE);
     _state = gdkevent->key.state;
 
-    auto event = KeyReleaseEvent(std::move(gdkevent));
+    auto event = KeyReleaseEvent();
+    event.modifiers = _state;
+    event.source_device = Util::GObjectPtr(gdk_event_get_source_device(gdkevent.get()), true);
+    event.keyval = gdkevent->key.keyval;
+    event.hardware_keycode = gdkevent->key.hardware_keycode;
+    event.group = gdkevent->key.group;
+    event.time = gdkevent->key.time;
+    event.original = std::move(gdkevent);
+    event.pos = d->last_mouse;
+
     return d->process_event(event);
 }
 
-bool Canvas::on_motion(GtkEventControllerMotion *controller, double x, double y)
+void Canvas::on_motion(GtkEventControllerMotion const * const controller,
+                       double const x, double const y)
 {
     auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
     assert(gdkevent->type == GDK_MOTION_NOTIFY);
@@ -1056,54 +1100,54 @@ bool Canvas::on_motion(GtkEventControllerMotion *controller, double x, double y)
     d->last_mouse = Geom::IntPoint(x, y);
 
     // Handle interactions with the split view controller.
-    if (_split_mode == Inkscape::SplitMode::XRAY) {
+    if (_split_mode == SplitMode::XRAY) {
         queue_draw();
-    } else if (_split_mode == Inkscape::SplitMode::SPLIT) {
+    } else if (_split_mode == SplitMode::SPLIT) {
         auto cursor_position = Geom::IntPoint(x, y);
 
         // Move controller.
         if (_split_dragging) {
             auto delta = cursor_position - _split_drag_start;
-            if (_hover_direction == Inkscape::SplitDirection::HORIZONTAL) {
+            if (_hover_direction == SplitDirection::HORIZONTAL) {
                 delta.x() = 0;
-            } else if (_hover_direction == Inkscape::SplitDirection::VERTICAL) {
+            } else if (_hover_direction == SplitDirection::VERTICAL) {
                 delta.y() = 0;
             }
             _split_frac += Geom::Point(delta) / get_dimensions();
             _split_drag_start = cursor_position;
             queue_draw();
-            return true;
+            return;
         }
 
         auto split_position = (_split_frac * get_dimensions()).round();
         auto diff = cursor_position - split_position;
-        auto hover_direction = Inkscape::SplitDirection::NONE;
+        auto hover_direction = SplitDirection::NONE;
         if (Geom::Point(diff).length() < 20.0) {
             // We're hovering over circle, figure out which direction we are in.
             if (diff.y() - diff.x() > 0) {
                 if (diff.y() + diff.x() > 0) {
-                    hover_direction = Inkscape::SplitDirection::SOUTH;
+                    hover_direction = SplitDirection::SOUTH;
                 } else {
-                    hover_direction = Inkscape::SplitDirection::WEST;
+                    hover_direction = SplitDirection::WEST;
                 }
             } else {
                 if (diff.y() + diff.x() > 0) {
-                    hover_direction = Inkscape::SplitDirection::EAST;
+                    hover_direction = SplitDirection::EAST;
                 } else {
-                    hover_direction = Inkscape::SplitDirection::NORTH;
+                    hover_direction = SplitDirection::NORTH;
                 }
             }
-        } else if (_split_direction == Inkscape::SplitDirection::NORTH ||
-                   _split_direction == Inkscape::SplitDirection::SOUTH)
+        } else if (_split_direction == SplitDirection::NORTH ||
+                   _split_direction == SplitDirection::SOUTH)
         {
             if (std::abs(diff.y()) < 3) {
                 // We're hovering over the horizontal line.
-                hover_direction = Inkscape::SplitDirection::HORIZONTAL;
+                hover_direction = SplitDirection::HORIZONTAL;
             }
         } else {
             if (std::abs(diff.x()) < 3) {
                 // We're hovering over the vertical line.
-                hover_direction = Inkscape::SplitDirection::VERTICAL;
+                hover_direction = SplitDirection::VERTICAL;
             }
         }
 
@@ -1113,9 +1157,9 @@ bool Canvas::on_motion(GtkEventControllerMotion *controller, double x, double y)
             queue_draw();
         }
 
-        if (_hover_direction != Inkscape::SplitDirection::NONE) {
+        if (_hover_direction != SplitDirection::NONE) {
             // We're hovering, don't pick or emit event.
-            return true;
+            return;
         }
     }
 
@@ -1124,8 +1168,14 @@ bool Canvas::on_motion(GtkEventControllerMotion *controller, double x, double y)
         d->autoscroll_end();
     }
 
-    auto event = MotionEvent(std::move(gdkevent), _state);
-    return d->process_event(event);
+    auto event = MotionEvent();
+    event.modifiers = _state;
+    event.source_device = Util::GObjectPtr(gdk_event_get_source_device(gdkevent.get()), true);
+    event.pos = *d->last_mouse;
+    event.time = gdkevent->motion.time;
+    event.extinput = extinput_from_gdkevent(gdkevent.get());
+
+    d->process_event(event);
 }
 
 /**
@@ -1141,17 +1191,6 @@ bool CanvasPrivate::process_event(CanvasEvent &event)
         std::cerr << "Canvas::process_event: Called while not active!" << std::endl;
         return false;
     }
-
-    auto calc_button_mask = [&] () -> int {
-        switch (static_cast<ButtonEvent const &>(event).button()) {
-            case 1:  return GDK_BUTTON1_MASK; break;
-            case 2:  return GDK_BUTTON2_MASK; break;
-            case 3:  return GDK_BUTTON3_MASK; break;
-            case 4:  return GDK_BUTTON4_MASK; break;
-            case 5:  return GDK_BUTTON5_MASK; break;
-            default: return 0; // Buttons can range at least to 9 but mask defined only to 5.
-        }
-    };
 
     // Do event-specific processing.
     switch (event.type()) {
@@ -1180,7 +1219,7 @@ bool CanvasPrivate::process_event(CanvasEvent &event)
             repick();
 
             // ...then process the event after the button has been pressed.
-            q->_state ^= calc_button_mask();
+            q->_state = event.modifiersAfter();
             return emit_event(event);
         }
 
@@ -1191,7 +1230,7 @@ bool CanvasPrivate::process_event(CanvasEvent &event)
             bool retval = emit_event(event);
 
             // ...then repick after the button has been released.
-            q->_state ^= calc_button_mask();
+            q->_state = event.modifiersAfter();
             repick();
 
             return retval;
@@ -1205,7 +1244,7 @@ bool CanvasPrivate::process_event(CanvasEvent &event)
             pre_scroll_grabbed_item = nullptr;
             // This is needed to remove alignment or distribution snap indicators.
             if (q->_desktop) {
-                q->_desktop->snapindicator->remove_snaptarget();
+                q->_desktop->getSnapIndicator()->remove_snaptarget();
             }
             return repick();
 
@@ -1304,16 +1343,15 @@ bool CanvasPrivate::repick()
     // Synthesize events for old and new current items.
     bool retval = false;
     if (q->_current_canvas_item_new != q->_current_canvas_item &&
-        q->_current_canvas_item != nullptr                     &&
-        !q->_left_grabbed_item                                 ) {
-
-        auto gdkevent = GdkEventUniqPtr(gdk_event_new(GDK_LEAVE_NOTIFY));
-        gdkevent->crossing.state = q->_state;
-        auto event = LeaveEvent(std::move(gdkevent), q->_state);
+        q->_current_canvas_item &&
+        !q->_left_grabbed_item)
+    {
+        auto event = LeaveEvent();
+        event.modifiers = q->_state;
         retval = emit_event(event);
     }
 
-    if (q->_all_enter_events == false) {
+    if (!q->_all_enter_events) {
         // new_current_item may have been set to nullptr during the call to emitEvent() above.
         if (q->_current_canvas_item_new != q->_current_canvas_item && button_down) {
             q->_left_grabbed_item = true;
@@ -1326,11 +1364,9 @@ bool CanvasPrivate::repick()
     q->_current_canvas_item = q->_current_canvas_item_new;
 
     if (q->_current_canvas_item) {
-        auto gdkevent = GdkEventUniqPtr(gdk_event_new(GDK_ENTER_NOTIFY));
-        gdkevent->crossing.x = last_mouse->x();
-        gdkevent->crossing.y = last_mouse->y();
-        gdkevent->crossing.state = q->_state;
-        auto event = EnterEvent(std::move(gdkevent), q->_state);
+        auto event = EnterEvent();
+        event.modifiers = q->_state;
+        event.pos = *last_mouse; // nonempty by if condition
         retval = emit_event(event);
     }
 
@@ -1361,36 +1397,42 @@ bool CanvasPrivate::emit_event(CanvasEvent &event)
         return false;
     }
 
-    // Convert to world coordinates. We have two different cases due to different event structures.
-    auto conv = [&, this] (double &x, double &y) {
-        auto p = Geom::Point(x, y) + q->_pos;
-        if (stores.mode() == Stores::Mode::Decoupled) {
-            p *= q->_affine.inverse() * canvasitem_ctx->affine();
+    // Convert to world coordinates.
+    auto conv = [&, this](Geom::Point &p, Geom::Point *orig_pos = nullptr) {
+        // Store orig point in case anyone needs it for widget-relative positioning.
+        if (orig_pos) {
+            *orig_pos = p;
         }
-        x = p.x();
-        y = p.y();
+
+        p += q->_pos;
+        if (stores.mode() == Stores::Mode::Decoupled) {
+            p = p * q->_affine.inverse() * canvasitem_ctx->affine();
+        }
     };
 
-    switch (event.type()) {
-        case EventType::ENTER:
-        case EventType::LEAVE:
-            conv(event.original()->crossing.x, event.original()->crossing.y);
-            break;
-        case EventType::MOTION:
-        case EventType::BUTTON_PRESS:
-        case EventType::BUTTON_RELEASE:
-            conv(event.original()->motion.x, event.original()->motion.y);
-            break;
-        default:
-            break;
-    }
+    inspect_event(event,
+        [&] (EnterEvent &event) { conv(event.pos); },
+        [&] (MotionEvent &event) { conv(event.pos); },
+        [&] (ButtonEvent &event) { conv(event.pos, &event.orig_pos); },
+        [&] (KeyEvent &event) {
+            if (event.pos) {
+                event.orig_pos.emplace();
+                conv(*event.pos, &*event.orig_pos);
+            }
+        },
+        [&] (CanvasEvent &event) {}
+    );
 
     // Block undo/redo while anything is dragged.
-    if (event.type() == EventType::BUTTON_PRESS && static_cast<ButtonEvent const &>(event).button() == 1) {
-        q->_is_dragging = true;
-    } else if (event.type() == EventType::BUTTON_RELEASE) {
-        q->_is_dragging = false;
-    }
+    inspect_event(event,
+        [&] (ButtonPressEvent &event) {
+            if (event.button == 1) {
+                q->_is_dragging = true;
+            }
+        },
+        [&] (ButtonReleaseEvent &event) { q->_is_dragging = false; },
+        [&] (CanvasEvent &event) {}
+    );
 
     if (q->_current_canvas_item) {
         // Choose where to send event.
@@ -1652,28 +1694,35 @@ void Canvas::set_page(uint32_t rgba)
     queue_draw();
 }
 
-uint32_t Canvas::get_effective_background() const
+/**
+ * Gets the average desk color when desk is a checkerboard
+ */
+uint32_t Canvas::get_effective_background(const Geom::Point &point) const
 {
-    auto arr = checkerboard_darken(rgb_to_array(d->desk), 1.0f - 0.5f * SP_RGBA32_A_U(d->desk) / 255.0f);
+    auto color = d->is_point_on_page(point) ? d->rd.page : d->rd.desk;
+    auto arr = checkerboard_darken(rgb_to_array(color), 1.0f - 0.5f * SP_RGBA32_A_U(color) / 255.0f);
     return SP_RGBA32_F_COMPOSE(arr[0], arr[1], arr[2], 1.0);
 }
 
-void Canvas::set_render_mode(Inkscape::RenderMode mode)
+/**
+ * Returns true if this canvas is painted using stores
+ */
+bool Canvas::background_in_stores() const
 {
-    if ((_render_mode == RenderMode::OUTLINE_OVERLAY) != (mode == RenderMode::OUTLINE_OVERLAY) && !get_opengl_enabled()) {
-        queue_draw();
-    }
+    return d->rd.background_in_stores_required;
+}
+
+void Canvas::set_render_mode(RenderMode mode)
+{
+    if (mode == _render_mode) return;
     _render_mode = mode;
-    if (_drawing) {
-        _drawing->setRenderMode(_render_mode == RenderMode::OUTLINE_OVERLAY ? RenderMode::NORMAL : _render_mode);
-        _drawing->setOutlineOverlay(d->outlines_required());
-    }
+    d->schedule_redraw();
     if (_desktop) {
         _desktop->setWindowTitle(); // Mode is listed in title.
     }
 }
 
-void Canvas::set_color_mode(Inkscape::ColorMode mode)
+void Canvas::set_color_mode(ColorMode mode)
 {
     _color_mode = mode;
     if (_drawing) {
@@ -1684,17 +1733,14 @@ void Canvas::set_color_mode(Inkscape::ColorMode mode)
     }
 }
 
-void Canvas::set_split_mode(Inkscape::SplitMode mode)
+void Canvas::set_split_mode(SplitMode mode)
 {
-    if (_split_mode != mode) {
-        _split_mode = mode;
-        if (_split_mode == Inkscape::SplitMode::SPLIT) {
-            _hover_direction = Inkscape::SplitDirection::NONE;
-        }
-        if (_drawing) {
-            _drawing->setOutlineOverlay(d->outlines_required());
-        }
-        redraw_all();
+    if (mode == _split_mode) return;
+    _split_mode = mode;
+    d->schedule_redraw();
+    if (_split_mode == SplitMode::SPLIT) {
+        _hover_direction = SplitDirection::NONE;
+        _split_frac = {0.5, 0.5};
     }
 }
 
@@ -1717,7 +1763,7 @@ void Canvas::set_clip_to_page_mode(bool clip)
 /**
  * Clear current and grabbed items.
  */
-void Canvas::canvas_item_destructed(Inkscape::CanvasItem *item)
+void Canvas::canvas_item_destructed(CanvasItem *item)
 {
     if (!d->active) {
         return;
@@ -1753,6 +1799,16 @@ std::optional<Geom::PathVector> CanvasPrivate::calc_page_clip() const
     return pv;
 }
 
+bool CanvasPrivate::is_point_on_page(const Geom::Point &point) const
+{
+    for (auto &rect : pi.pages) {
+        if (rect.contains(point)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Set the cms transform
 void Canvas::set_cms_transform()
 {
@@ -1765,7 +1821,7 @@ void Canvas::set_cms_transform()
     // auto surface = get_surface();
     // auto the_monitor = display->get_monitor_at_surface(surface);
 
-    auto cms_system = Inkscape::CMSSystem::get();
+    auto cms_system = CMSSystem::get();
     _cms_transform = cms_system->get_cms_transform( /* monitor */ );
 }
 
@@ -1779,28 +1835,28 @@ void Canvas::set_cursor()
     auto display = Gdk::Display::get_default();
 
     switch (_hover_direction) {
-        case Inkscape::SplitDirection::NONE:
-            _desktop->event_context->use_tool_cursor();
+        case SplitDirection::NONE:
+            _desktop->getTool()->use_tool_cursor();
             break;
 
-        case Inkscape::SplitDirection::NORTH:
-        case Inkscape::SplitDirection::EAST:
-        case Inkscape::SplitDirection::SOUTH:
-        case Inkscape::SplitDirection::WEST:
+        case SplitDirection::NORTH:
+        case SplitDirection::EAST:
+        case SplitDirection::SOUTH:
+        case SplitDirection::WEST:
         {
             auto cursor = Gdk::Cursor::create(display, "pointer");
             get_window()->set_cursor(cursor);
             break;
         }
 
-        case Inkscape::SplitDirection::HORIZONTAL:
+        case SplitDirection::HORIZONTAL:
         {
             auto cursor = Gdk::Cursor::create(display, "ns-resize");
             get_window()->set_cursor(cursor);
             break;
         }
 
-        case Inkscape::SplitDirection::VERTICAL:
+        case SplitDirection::VERTICAL:
         {
             auto cursor = Gdk::Cursor::create(display, "ew-resize");
             get_window()->set_cursor(cursor);
@@ -1811,16 +1867,6 @@ void Canvas::set_cursor()
             // Shouldn't reach.
             std::cerr << "Canvas::set_cursor: Unknown hover direction!" << std::endl;
     }
-}
-
-void Canvas::get_preferred_width_vfunc(int &minimum_width, int &natural_width) const
-{
-    minimum_width = natural_width = 256;
-}
-
-void Canvas::get_preferred_height_vfunc(int &minimum_height, int &natural_height) const
-{
-    minimum_height = natural_height = 256;
 }
 
 void Canvas::on_size_allocate(Gtk::Allocation &allocation)
@@ -1888,10 +1934,11 @@ void Canvas::paint_widget(Cairo::RefPtr<Cairo::Context> const &cr)
 
     if constexpr (false) d->canvasitem_ctx->root()->canvas_item_print_tree();
 
-    // Although launch_redraw() is scheduled at a priority higher than draw, and should therefore always be called first if
-    // asked, there are times when GTK simply decides to call on_draw anyway. Since launch_redraw() is required to have been
-    // called at least once to perform vital initalisation, if it has not been called, we have to exit.
+    // On activation, launch_redraw() is scheduled at a priority much higher than draw, so it
+    // should have been called at least one before this point to perform vital initialisation
+    // (needed not to crash). However, we don't want to rely on that, hence the following check.
     if (d->stores.mode() == Stores::Mode::None) {
+        std::cerr << "Canvas::paint_widget: Called while active but uninitialised!" << std::endl;
         return;
     }
 
@@ -1906,8 +1953,8 @@ void Canvas::paint_widget(Cairo::RefPtr<Cairo::Context> const &cr)
 
     Graphics::PaintArgs args;
     args.mouse = d->last_mouse;
-    args.render_mode = _render_mode;
-    args.splitmode = _split_mode;
+    args.render_mode = d->render_mode;
+    args.splitmode = d->split_mode;
     args.splitfrac = _split_frac;
     args.splitdir = _split_direction;
     args.hoverdir = _hover_direction;
@@ -2341,7 +2388,7 @@ void CanvasPrivate::paint_rect(Geom::IntRect const &rect)
     Tile tile;
     tile.fragment.affine = rd.store.affine;
     tile.fragment.rect = rect;
-    tile.surface = paint(background_in_stores_required(), false);
+    tile.surface = paint(rd.background_in_stores_required, false);
     if (outlines_enabled) {
         tile.outline_surface = paint(false, true);
     }
@@ -2372,7 +2419,7 @@ void CanvasPrivate::paint_single_buffer(Cairo::RefPtr<Cairo::ImageSurface> const
     cr->restore();
 
     // Render drawing on top of background.
-    auto buf = Inkscape::CanvasItemBuffer{ rect, scale_factor, cr, outline_pass };
+    auto buf = CanvasItemBuffer{ rect, scale_factor, cr, outline_pass };
     canvasitem_ctx->root()->render(buf);
 
     // Apply CMS transform.

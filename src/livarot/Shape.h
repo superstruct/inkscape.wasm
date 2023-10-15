@@ -19,7 +19,6 @@
 #include <2geom/point.h>
 
 #include "livarot/LivarotDefs.h"
-#include "object/object-set.h"   // For BooleanOp
 
 class Path;
 class FloatLigne;
@@ -292,9 +291,9 @@ public:
      * @param nbP Number of paths that were originally fed to the directed graph with Path::Fill.
      * @param orig An array of pointers to Path, one Path object for each path id in the graph.
      */
-    void ConvertToForme(Path *dest, int nbP, Path *const *orig);
+    void ConvertToForme(Path *dest, int nbP, Path *const *orig, bool never_split = false);
     // version trying to recover the nesting of subpaths (ie: holes)
-    void ConvertToFormeNested(Path *dest, int nbP, Path *const *orig, int &nbNest, int *&nesting, int *&contStart);
+    void ConvertToFormeNested(Path *dest, int nbP, Path *const *orig, int &nbNest, int *&nesting, int *&contStart, bool never_split = false);
   
     // sweeping a digraph to produce a intersection-free polygon
     // return 0 if everything is ok and a return code otherwise (see LivarotDefs.h)
@@ -1013,12 +1012,9 @@ private:
      * Basically, given the winding numbers to the left and right of the current edge, and the orientation of the next edge
      * with this one, we can calculate the winding number of the next edge and then repeat this process.
      *
-     * @param a Useless.
-     * @param b Useless.
-     * @param mod Useless.
      * @param brutal Should the algorithm use winding number seeds left by the sweepline or brutually compute the seeds?
      */
-    void GetWindings(Shape *a, Shape *b = nullptr, BooleanOp mod = bool_op_union, bool brutal = false);
+    void GetWindings(bool brutal = false);
 
     void Validate();
 
@@ -1054,19 +1050,16 @@ private:
      * Add a contour.
      *
      * @param dest The pointer to the Path object where we want to add contours.
-     * @param nbP  The total number of path object points in the array orig.
+     * @param num_orig The total number of path object points in the array orig.
      * @param orig A pointer of Path object pointers. These are the original Path objects which were used to fill the directed graph.
-     * @param startBord The first edge in the contour.
+     * @param start_edge The first edge in the contour.
+     * @param never_split Always coalesce pieces that come from the same original path, and don't insert forced points.
      */
-    void AddContour(Path *dest, int nbP, Path *const *orig, int startBord);
+    void AddContour(Path *dest, int num_orig, Path *const *orig, int start_edge, bool never_split = false);
 
-    int ReFormeLineTo(int bord, Path *dest);
-    int ReFormeArcTo(int bord, Path *dest, Path *orig);
-    int ReFormeCubicTo(int bord, Path *dest, Path *orig);
-    int ReFormeBezierTo(int bord, Path *dest, Path *orig);
-    void ReFormeBezierChunk(const Geom::Point px, const Geom::Point nx,
-                            Path *dest, int inBezier, int nbInterm,
-                            Path *from, int p, double ts, double te);
+    int ReFormeLineTo(int bord, Path *dest, bool never_split);
+    int ReFormeArcTo(int bord, Path *dest, Path *orig, bool never_split);
+    int ReFormeCubicTo(int bord, Path *dest, Path *orig, bool never_split);
 
     bool _need_points_sorting;  ///< points have been added or removed: we need to sort the points again
     bool _need_edges_sorting;   ///< edges have been added: maybe they are not ordered clockwise

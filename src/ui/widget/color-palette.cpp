@@ -1,42 +1,81 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+/** @file
+ * @brief Color palette widget
+ */
+/* Authors:
+ *   Michael Kowalski
+ *
+ * Copyright (C) 2021 Michael Kowalski
+ * Released under GNU GPL v2+, read the file 'COPYING' for more information.
+ */
 
+#include <utility>
+#include <glibmm/i18n.h>
+#include <glibmm/main.h>
+#include <glibmm/ustring.h>
 #include <gtkmm/adjustment.h>
-#include <gtkmm/box.h>
+#include <gtkmm/builder.h>
 #include <gtkmm/button.h>
-#include <gtkmm/cssprovider.h>
-#include <gtkmm/menu.h>
+#include <gtkmm/drawingarea.h>
+#include <gtkmm/flowbox.h>
+#include <gtkmm/flowboxchild.h>
 #include <gtkmm/menubutton.h>
 #include <gtkmm/popover.h>
-#include <gtkmm/radiomenuitem.h>
+#include <gtkmm/radiobutton.h>
 #include <gtkmm/scale.h>
 #include <gtkmm/scrollbar.h>
+#include <gtkmm/scrolledwindow.h>
+#include <gtkmm/separator.h>
+#include <sigc++/functors/mem_fun.h>
 
 #include "color-palette.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog/color-item.h"
+#include "ui/util.h"
+#include "ui/widget/popover-menu.h"
+#include "ui/widget/popover-menu-item.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
+
+[[nodiscard]] static auto make_menu(Gtk::Widget &parent)
+{
+    auto const separator = Gtk::make_managed<Gtk::Separator>(Gtk::ORIENTATION_HORIZONTAL);
+    separator->set_margin_top   (5);
+    separator->set_margin_bottom(5);
+
+    auto const config = Gtk::make_managed<PopoverMenuItem>(_("Configure..."), true);
+
+    auto menu = std::make_unique<PopoverMenu>(parent, Gtk::POS_TOP);
+    menu->get_style_context()->add_class("ColorPalette");
+    menu->append(*separator);
+    menu->append(*config);
+    menu->show_all_children();
+
+    return std::make_pair(std::move(menu), std::ref(*config));
+}
 
 ColorPalette::ColorPalette():
     _builder(create_builder("color-palette.glade")),
     _normal_box(get_widget<Gtk::FlowBox>(_builder, "flow-box")),
     _pinned_box(get_widget<Gtk::FlowBox>(_builder, "pinned")),
-    _menu(get_widget<Gtk::Menu>(_builder, "menu")),
     _scroll_btn(get_widget<Gtk::FlowBox>(_builder, "scroll-buttons")),
     _scroll_left(get_widget<Gtk::Button>(_builder, "btn-left")),
     _scroll_right(get_widget<Gtk::Button>(_builder, "btn-right")),
     _scroll_up(get_widget<Gtk::Button>(_builder, "btn-up")),
     _scroll_down(get_widget<Gtk::Button>(_builder, "btn-down")),
     _scroll(get_widget<Gtk::ScrolledWindow>(_builder, "scroll-wnd"))
-    {
+{
+    get_widget<Gtk::CheckButton>(_builder, "show-labels").set_visible(false);
+    _normal_box.set_filter_func([](Gtk::FlowBoxChild*){ return true; });
 
     auto& box = get_widget<Gtk::Box>(_builder, "palette-box");
     this->add(box);
 
-    auto& config = get_widget<Gtk::MenuItem>(_builder, "config");
-    auto& dlg = get_widget<Gtk::Popover>(_builder, "config-popup");
+    auto [menu, config] = make_menu(*this);
+    _menu = std::move(menu);
+    auto& btn_menu = get_widget<Gtk::MenuButton>(_builder, "btn-menu");
+    btn_menu.set_popover(*_menu);
+    auto& dlg = get_settings_popover();
     config.signal_activate().connect([=,&dlg](){
         dlg.popup();
     });
@@ -103,67 +142,39 @@ ColorPalette::ColorPalette():
 
     _scroll.set_min_content_height(1);
 
-    // set style for small buttons; we need them reasonably small, since they impact min height of color palette strip
-    {
-        auto css_provider = Gtk::CssProvider::create();
-        css_provider->load_from_data(
-        ".small {"
-        " padding: 1px;"
-        " margin: 0;"
-        "}"
-        );
-
-        auto& btn_menu = get_widget<Gtk::MenuButton>(_builder, "btn-menu");
-        Gtk::Widget* small_buttons[5] = {&_scroll_up, &_scroll_down, &_scroll_left, &_scroll_right, &btn_menu};
-        for (auto button : small_buttons) {
-            button->get_style_context()->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-        }
-    }
-
     _scroll_down.signal_clicked().connect([=](){ scroll(0, get_palette_height(), get_tile_height() + _border, true); });
     _scroll_up.signal_clicked().connect([=](){ scroll(0, -get_palette_height(), get_tile_height() + _border, true); });
     _scroll_left.signal_clicked().connect([=](){ scroll(-10 * (get_tile_width() + _border), 0, 0.0, false); });
     _scroll_right.signal_clicked().connect([=](){ scroll(10 * (get_tile_width() + _border), 0, 0.0, false); });
 
-    {
-        auto css_provider = Gtk::CssProvider::create();
-        css_provider->load_from_data(
-        "flowbox, scrolledwindow {"
-        " padding: 0;"
-        " border: 0;"
-        " margin: 0;"
-        " min-width: 1px;"
-        " min-height: 1px;"
-        "}");
-        _scroll.get_style_context()->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-        _normal_box.get_style_context()->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-        _pinned_box.get_style_context()->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-    }
-
-    // remove padding/margins from FlowBoxChild widgets, so previews can be adjacent to each other
-    {
-        auto css_provider = Gtk::CssProvider::create();
-        css_provider->load_from_data(
-        ".color-palette-main-box flowboxchild {"
-        " padding: 0;"
-        " border: 0;"
-        " margin: 0;"
-        " min-width: 1px;"
-        " min-height: 1px;"
-        "}");
-        get_style_context()->add_provider_for_screen(this->get_screen(), css_provider, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-    }
-
     set_vexpand_set(true);
     set_up_scrolling();
 
-    signal_size_allocate().connect([=](Gtk::Allocation& a){ set_up_scrolling(); });
+    signal_size_allocate().connect([=](Gtk::Allocation& a){
+        if (_allocation == a) return;
+
+        _allocation = a;
+        _idle_resize = Glib::signal_idle().connect([=](){
+            // make size adjustments outside of the allocation cycle
+            set_up_scrolling();
+            return false; // disconnect
+        });
+    }, false);
 }
 
 ColorPalette::~ColorPalette() {
     if (_active_timeout) {
         g_source_remove(_active_timeout);
     }
+}
+
+Gtk::Popover& ColorPalette::get_settings_popover() {
+    return get_widget<Gtk::Popover>(_builder, "config-popup");
+}
+
+void ColorPalette::set_settings_visibility(bool show) {
+    auto& btn_menu = get_widget<Gtk::MenuButton>(_builder, "btn-menu");
+    btn_menu.set_visible(show);
 }
 
 void ColorPalette::do_scroll(int dx, int dy) {
@@ -270,7 +281,7 @@ void ColorPalette::_set_tile_border(int border) {
     }
 
     _border = border;
-    set_up_scrolling();
+    refresh();
 }
 
 void ColorPalette::set_tile_size(int size) {
@@ -288,7 +299,7 @@ void ColorPalette::_set_tile_size(int size) {
     }
 
     _size = size;
-    set_up_scrolling();
+    refresh();
 }
 
 void ColorPalette::set_aspect(double aspect) {
@@ -306,7 +317,12 @@ void ColorPalette::_set_aspect(double aspect) {
     }
 
     _aspect = aspect;
+    refresh();
+}
+
+void ColorPalette::refresh() {
     set_up_scrolling();
+    queue_resize();
 }
 
 void ColorPalette::set_rows(int rows) {
@@ -322,16 +338,16 @@ void ColorPalette::_set_rows(int rows) {
         g_warning("Unexpected number of rows for color palette: %d", rows);
         return;
     }
-
     _rows = rows;
     update_checkbox();
-    set_up_scrolling();
+    refresh();
 }
 
 void ColorPalette::update_checkbox() {
     auto& sb = get_widget<Gtk::CheckButton>(_builder, "use-sb");
     // scrollbar can only be applied to single-row layouts
-    sb.set_sensitive(_rows == 1);
+    bool sens = _rows == 1;
+    if (sb.get_sensitive() != sens) sb.set_sensitive(sens);
 }
 
 void ColorPalette::set_compact(bool compact) {
@@ -342,7 +358,7 @@ void ColorPalette::set_compact(bool compact) {
         get_widget<Gtk::Scale>(_builder, "row-slider").set_visible(compact);
         get_widget<Gtk::Label>(_builder, "row-label").set_visible(compact);
         get_widget<Gtk::CheckButton>(_builder, "enlarge").set_visible(compact);
-        get_widget<Gtk::CheckButton>(_builder, "show-labels").set_visible(!compact);
+        // get_widget<Gtk::CheckButton>(_builder, "show-labels").set_visible(false);
     }
 }
 
@@ -366,13 +382,17 @@ void ColorPalette::_enable_stretch(bool enable) {
     _stretch_tiles = enable;
     _normal_box.set_halign(enable ? Gtk::ALIGN_FILL : Gtk::ALIGN_START);
     update_stretch();
-    set_up_scrolling();
+    refresh();
 }
 
 void ColorPalette::enable_labels(bool labels) {
     auto& sl = get_widget<Gtk::CheckButton>(_builder, "show-labels");
     sl.set_active(labels);
-    _show_labels = labels;
+    if (_show_labels != labels) {
+        _show_labels = labels;
+        rebuild_widgets();
+        refresh();
+    }
 }
 
 void ColorPalette::update_stretch() {
@@ -396,15 +416,29 @@ void ColorPalette::_enable_scrollbar(bool show) {
 }
 
 void ColorPalette::set_up_scrolling() {
-    auto& box = get_widget<Gtk::Box>(_builder, "palette-box");
-    auto& btn_menu = get_widget<Gtk::MenuButton>(_builder, "btn-menu");
-    auto normal_count = std::max(1, static_cast<int>(_normal_box.get_children().size()));
-    auto pinned_count = std::max(1, static_cast<int>(_pinned_box.get_children().size()));
+    auto &box = get_widget<Gtk::Box>(_builder, "palette-box");
+    auto &btn_menu = get_widget<Gtk::MenuButton>(_builder, "btn-menu");
+    auto const colors = UI::get_children(_normal_box);
+    auto normal_count = std::max(1, static_cast<int>(colors.size()));
+    auto pinned_count = std::max(1, static_cast<int>(UI::get_children(_pinned_box).size()));
 
-    _normal_box.set_max_children_per_line(_show_labels ? 1 : normal_count);
+    _normal_box.set_max_children_per_line(normal_count);
     _normal_box.set_min_children_per_line(1);
-    _pinned_box.set_max_children_per_line(_show_labels ? 1 : pinned_count);
+    _pinned_box.set_max_children_per_line(pinned_count);
     _pinned_box.set_min_children_per_line(1);
+
+    auto alloc_width = _normal_box.get_parent()->get_allocated_width();
+    // if page-size is defined, align color tiles in columns
+    if (_page_size > 1 && alloc_width > 1 && !_show_labels && !colors.empty()) {
+        int width = get_tile_width();
+        if (width > 1) {
+            int cols = alloc_width / (width + _border);
+            cols = std::max(cols - cols % _page_size, _page_size);
+            if (_normal_box.get_max_children_per_line() != cols) {
+                _normal_box.set_max_children_per_line(cols);
+            }
+        }
+    }
 
     if (_compact) {
         box.set_orientation(Gtk::ORIENTATION_HORIZONTAL);
@@ -421,15 +455,15 @@ void ColorPalette::set_up_scrolling() {
             // horizontal scrolling with single row
             _normal_box.set_min_children_per_line(normal_count);
 
-            _scroll_btn.hide();
+            _scroll_btn.set_visible(false);
 
             if (_force_scrollbar) {
-                _scroll_left.hide();
-                _scroll_right.hide();
+                _scroll_left.set_visible(false);
+                _scroll_right.set_visible(false);
             }
             else {
-                _scroll_left.show();
-                _scroll_right.show();
+                _scroll_left.set_visible(true);
+                _scroll_right.set_visible(true);
             }
 
             // ideally we should be able to use POLICY_AUTOMATIC, but on some themes this leads to a scrollbar
@@ -440,9 +474,9 @@ void ColorPalette::set_up_scrolling() {
             // vertical scrolling with multiple rows
             // 'external' allows scrollbar to shrink vertically
             _scroll.set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_EXTERNAL);
-            _scroll_left.hide();
-            _scroll_right.hide();
-            _scroll_btn.show();
+            _scroll_left.set_visible(false);
+            _scroll_right.set_visible(false);
+            _scroll_btn.set_visible(true);
         }
 
         int div = _large_pinned_panel ? (_rows > 2 ? 2 : 1) : _rows;
@@ -457,9 +491,9 @@ void ColorPalette::set_up_scrolling() {
         set_valign(Gtk::ALIGN_FILL);
         set_vexpand(true);
 
-        _scroll_left.hide();
-        _scroll_right.hide();
-        _scroll_btn.hide();
+        _scroll_left.set_visible(false);
+        _scroll_right.set_visible(false);
+        _scroll_btn.set_visible(false);
 
         _normal_box.set_valign(Gtk::ALIGN_START);
         _scroll.set_valign(Gtk::ALIGN_FILL);
@@ -474,16 +508,19 @@ int ColorPalette::get_tile_size(bool horz) const {
     if (_stretch_tiles) return _size;
 
     double aspect = horz ? _aspect : -_aspect;
+    int scale = _show_labels ? 2.0 : 1.0;
+    int size = 0;
 
     if (aspect > 0) {
-        return static_cast<int>(round((1.0 + aspect) * _size));
+        size = static_cast<int>(round((1.0 + aspect) * _size));
     }
     else if (aspect < 0) {
-        return static_cast<int>(round((1.0 / (1.0 - aspect)) * _size));
+        size = static_cast<int>(round((1.0 / (1.0 - aspect)) * _size));
     }
     else {
-        return _size;
+        size = _size;
     }
+    return size * scale;
 }
 
 int ColorPalette::get_tile_width() const {
@@ -508,7 +545,7 @@ void ColorPalette::_set_large_pinned_panel(bool large) {
     if (_large_pinned_panel == large) return;
 
     _large_pinned_panel = large;
-    set_up_scrolling();
+    refresh();
 }
 
 bool ColorPalette::is_pinned_panel_large() const {
@@ -535,10 +572,8 @@ void ColorPalette::resize() {
     _pinned_box.set_column_spacing(_border);
     _pinned_box.set_row_spacing(_border);
 
-    double scale = _show_labels ? 2.0 : 1.0;
-
-    int width = get_tile_width() * scale;
-    int height = get_tile_height() * scale;
+    int width = get_tile_width();
+    int height = get_tile_height();
     for (auto item : _normal_items) {
         item->set_size_request(width, height);
     }
@@ -551,14 +586,6 @@ void ColorPalette::resize() {
     }
     for (auto item : _pinned_items) {
         item->set_size_request(pinned_width, pinned_height);
-    }
-}
-
-void free_colors(Gtk::FlowBox& flowbox) {
-    for (auto widget : flowbox.get_children()) {
-        if (widget) {
-            flowbox.remove(*widget);
-        }
     }
 }
 
@@ -582,6 +609,7 @@ void ColorPalette::set_colors(std::vector<Dialog::ColorItem*> const &swatches)
         });
     }
     rebuild_widgets();
+    refresh();
 }
 
 Gtk::Widget *ColorPalette::_get_widget(Dialog::ColorItem *item) {
@@ -590,8 +618,8 @@ Gtk::Widget *ColorPalette::_get_widget(Dialog::ColorItem *item) {
     }
     if (_show_labels) {
         item->set_valign(Gtk::ALIGN_CENTER);
-        auto box = Gtk::make_managed<Gtk::Box>();
-        auto label = Gtk::make_managed<Gtk::Label>(item->get_description());
+        auto const box = Gtk::make_managed<Gtk::Box>();
+        auto const label = Gtk::make_managed<Gtk::Label>(item->get_description());
         box->add(*item);
         box->add(*label);
         return box;
@@ -606,10 +634,16 @@ void ColorPalette::rebuild_widgets()
     _pinned_box.freeze_notify();
     _pinned_box.freeze_child_notify();
 
-    free_colors(_normal_box);
-    free_colors(_pinned_box);
+    UI::remove_all_children(_normal_box);
+    UI::remove_all_children(_pinned_box);
 
     for (auto item : _normal_items) {
+        // in a tile mode (no labels) groups headers are hidden:
+        if (!_show_labels && item->is_group()) continue;
+
+        // in a list mode with labels, do not show fillers:
+        if (_show_labels && item->is_filler()) continue;
+
         _normal_box.add(*_get_widget(item));
     }
     for (auto item : _pinned_items) {
@@ -627,78 +661,94 @@ void ColorPalette::rebuild_widgets()
     _pinned_box.thaw_notify();
 }
 
-class CustomMenuItem : public Gtk::RadioMenuItem {
+class ColorPaletteMenuItem : public PopoverMenuItem {
 public:
-    CustomMenuItem(Gtk::RadioMenuItem::Group& group, const Glib::ustring& label, std::vector<ColorPalette::rgb_t> colors):
-        Gtk::RadioMenuItem(group, label), _colors(std::move(colors)) {
+    ColorPaletteMenuItem(Gtk::RadioButton::Group &group,
+                         Glib::ustring const &label,
+                         Glib::ustring id,
+                         std::vector<ColorPalette::rgb_t> colors)
+        : Glib::ObjectBase{"ColorPaletteMenuItem"}
+        , PopoverMenuItem{}
+        , _radio_button{Gtk::make_managed<Gtk::RadioButton>(group, label)}
+        , _drawing_area{Gtk::make_managed<Gtk::DrawingArea>()}
+        , id{std::move(id)}
+        , _colors{std::move(colors)}
+    {
+        _drawing_area->set_size_request(-1, 2);
+        _drawing_area->signal_draw().connect(
+            sigc::mem_fun(*this, &ColorPaletteMenuItem::on_drawing_area_draw));
 
-        set_margin_bottom(2);
+        auto const box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
+        box->add(*_radio_button);
+        box->add(*_drawing_area);
+        add(*box);
+        show_all();
     }
+
+    void set_active(bool const active) { _radio_button->set_active(active); }
+
+    Glib::ustring const id;
+
 private:
-    bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override;
+    Gtk::RadioButton *_radio_button;
+    Gtk::DrawingArea *_drawing_area;
     std::vector<ColorPalette::rgb_t> _colors;
+
+    bool on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr);
 };
 
-bool CustomMenuItem::on_draw(const Cairo::RefPtr<Cairo::Context>& cr) {
-    RadioMenuItem::on_draw(cr);
-    if (_colors.empty()) return false;
+bool ColorPaletteMenuItem::on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr)
+{
+    if (_colors.empty()) return true;
 
-    auto allocation = get_allocation();
-    auto x = 0;
-    auto y = 0;
-    auto width = allocation.get_width();
-    auto height = allocation.get_height();
-    auto left = x + height;
-    auto right = x + width - height;
-    auto dx = 1;
-    auto dy = 2;
+    auto const width = _drawing_area->get_width(), height = _drawing_area->get_height();
+    // Skip height of radiobutton at side, to skip the circular radio indicator.
+    auto const left = _radio_button->get_height();
+    constexpr auto dx = 1; // width per color
+    auto const w = width - left;
+    if (w <= 0) return true;
+
     auto px = left;
-    auto py = y + height - dy;
-    auto w = right - left;
-    if (w <= 0) return false;
-
     for (int i = 0; i < w; ++i) {
-        if (px >= right) break;
+        if (px >= width) return true;
 
         int index = i * _colors.size() / w;
         auto& color = _colors.at(index);
 
         cr->set_source_rgb(color.r, color.g, color.b);
-        cr->rectangle(px, py, dx, dy);
+        cr->rectangle(px, 0, dx, height);
         cr->fill();
 
         px += dx;
     }
 
-    return false;
+    return true;
 }
 
 void ColorPalette::set_palettes(const std::vector<ColorPalette::palette_t>& palettes) {
-    auto items = _menu.get_children();
-    auto count = items.size();
-
-    int index = 0;
-    while (count > 2) {
-        if (auto item = items[index++]) {
-            _menu.remove(*item);
-            delete item;
-        }
-        count--;
+    for (auto const &item: _palette_menu_items) {
+        _menu->remove(*item);
     }
 
-    Gtk::RadioMenuItem::Group group;
-    for (auto it = palettes.rbegin(); it != palettes.rend(); ++it) {
+    _palette_menu_items.clear();
+    _palette_menu_items.reserve(palettes.size());
+
+    Gtk::RadioButton::Group group;
+    // We prepend in reverse so we add the palettes above the constant separator & Configure items.
+    for (auto it = palettes.crbegin(); it != palettes.crend(); ++it) {
         auto& name = it->name;
-        auto item = Gtk::manage(new CustomMenuItem(group, name, it->colors));
+        auto& id = it->id;
+        auto item = std::make_unique<ColorPaletteMenuItem>(group, name, id, it->colors);
         item->signal_activate().connect([=](){
             if (!_in_update) {
                 _in_update = true;
-                _signal_palette_selected.emit(name);
+                _signal_palette_selected.emit(id);
                 _in_update = false;
             }
         });
-        item->show();
-        _menu.prepend(*item);
+        item->set_visible(true);
+        _menu->prepend(*item);
+        _palette_menu_items.push_back(std::move(item));
     }
 }
 
@@ -710,15 +760,46 @@ sigc::signal<void ()>& ColorPalette::get_settings_changed_signal() {
     return _signal_settings_changed;
 }
 
-void ColorPalette::set_selected(const Glib::ustring& name) {
-    auto items = _menu.get_children();
+void ColorPalette::set_selected(const Glib::ustring& id) {
     _in_update = true;
-    for (auto item : items) {
-        if (auto radio = dynamic_cast<Gtk::RadioMenuItem*>(item)) {
-            radio->set_active(radio->get_label() == name);
-        }
+
+    for (auto const &item : _palette_menu_items) {
+        item->set_active(item->id == id);
     }
+
     _in_update = false;
 }
 
-}}} // namespace
+void ColorPalette::set_page_size(int page_size) {
+    _page_size = page_size;
+}
+
+void ColorPalette::set_filter(std::function<bool (const Dialog::ColorItem&)> filter) {
+    _normal_box.set_filter_func([=](Gtk::FlowBoxChild* c){
+        auto child = c->get_child();
+        if (auto box = dynamic_cast<Gtk::Box*>(child)) {
+            child = UI::get_children(*box).at(0);
+        }
+        if (auto color = dynamic_cast<Dialog::ColorItem*>(child)) {
+            return filter(*color);
+        }
+        return true;
+    });
+}
+
+void ColorPalette::apply_filter() {
+    _normal_box.invalidate_filter();
+}
+
+} // namespace Inkscape::UI::Widget
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

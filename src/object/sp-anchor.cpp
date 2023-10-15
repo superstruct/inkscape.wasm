@@ -16,22 +16,14 @@
 #define noSP_ANCHOR_VERBOSE
 
 #include <glibmm/i18n.h>
-#include "xml/quote.h"
-#include "xml/repr.h"
-#include "xml/href-attribute-helper.h"
+
 #include "attributes.h"
-#include "sp-anchor.h"
-#include "ui/view/svg-view-widget.h"
 #include "document.h"
+#include "sp-anchor.h"
 
-SPAnchor::SPAnchor() : SPGroup() {
-    this->href = nullptr;
-    this->type = nullptr;
-    this->title = nullptr;
-    this->page = nullptr;
-}
-
-SPAnchor::~SPAnchor() = default;
+#include "xml/document.h"               // for Document
+#include "xml/href-attribute-helper.h"  // for setHrefAttribute
+#include "xml/quote.h"                  // for xml_quote_strdup
 
 void SPAnchor::build(SPDocument *document, Inkscape::XML::Node *repr) {
     SPGroup::build(document, repr);
@@ -159,43 +151,6 @@ gchar* SPAnchor::description() const {
     } else {
         return g_strdup (_("without URI"));
     }
-}
-
-/* fixme: We should forward event to appropriate container/view */
-/* The only use of SPEvent appears to be here, to change the cursor in Inkview when over a link (and
- * which hasn't worked since at least 0.48). GUI code should not be here. */
-int SPAnchor::event(SPEvent* event) {
-
-    switch (event->type) {
-	case SPEvent::ACTIVATE:
-            if (this->href) {
-                // If this actually worked, it could be useful to open a webpage with the link.
-                g_message("Activated xlink:href=\"%s\"", this->href);
-                return TRUE;
-            }
-            break;
-
-	case SPEvent::MOUSEOVER:
-        {
-            if (event->view) {
-                event->view->mouseover();
-            }
-            break;
-        }
-
-	case SPEvent::MOUSEOUT:
-        {
-            if (event->view) {
-                event->view->mouseout();
-            }
-            break;
-        }
-
-	default:
-            break;
-    }
-
-    return FALSE;
 }
 
 /*

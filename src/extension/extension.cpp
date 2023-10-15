@@ -19,7 +19,6 @@
 #include "extension.h"
 
 #include <glib/gprintf.h>
-#include <glib/gstdio.h>
 #include <glibmm/fileutils.h>
 #include <glibmm/i18n.h>
 #include <glibmm/miscutils.h>
@@ -30,6 +29,8 @@
 
 #include "db.h"
 #include "dependency.h"
+#include "document.h"
+#include "processing-action.h"
 #include "implementation/implementation.h"
 #include "implementation/script.h"
 #include "implementation/xslt.h"
@@ -41,7 +42,8 @@
 #include "prefdialog/widget.h"
 #include "timer.h"
 #include "ui/dialog-run.h"
-#include "xml/repr.h"
+#include "ui/pack.h"
+#include "xml/node.h"
 
 namespace Inkscape {
 namespace Extension {
@@ -129,6 +131,8 @@ Extension::Extension(Inkscape::XML::Node *in_repr, Implementation::Implementatio
             if (widget) {
                 _widgets.push_back(widget);
             }
+        } else if (!strcmp(chname, "action")) {
+            _actions.emplace_back(child_repr);
         } else if (!strcmp(chname, "dependency")) {
             _deps.push_back(new Dependency(child_repr, this));
         } else if (!strcmp(chname, "script")) { // TODO: should these be parsed in their respective Implementation?
@@ -572,6 +576,9 @@ void Extension::set_environment(const SPDocument *doc) {
     // This is needed so extensions can interact with the user's profile, keep settings etc.
     Glib::setenv("INKSCAPE_PROFILE_DIR", Inkscape::IO::Resource::profile_path());
 
+    // This is needed if an extension calls inkscape itself
+    Glib::setenv("SELF_CALL", "true");
+
     // This is needed so files can be saved relative to their document location (see image-extract)
     if (doc) {
         auto path = doc->getDocumentFilename();
@@ -999,8 +1006,8 @@ public:
     void addWidget(Gtk::Widget *widg, gchar const *tooltip, int indent) {
         if (widg) {
             widg->set_margin_start(indent * InxParameter::GUI_INDENTATION);
-            this->pack_start(*widg, false, true, 0); // fill=true does not have an effect here, but allows the
-                                                     // child to choose to expand by setting hexpand/vexpand
+            UI::pack_start(*this, *widg, widg->get_vexpand(), true);
+
             if (tooltip) {
                 widg->set_tooltip_text(tooltip);
             } else {
@@ -1026,8 +1033,8 @@ Extension::autogui (SPDocument *doc, Inkscape::XML::Node *node, sigc::signal<voi
         return nullptr;
     }
 
-    AutoGUI * agui = Gtk::manage(new AutoGUI());
-    agui->set_border_width(InxParameter::GUI_BOX_MARGIN);
+    auto const agui = Gtk::make_managed<AutoGUI>();
+    agui->property_margin().set_value(InxParameter::GUI_BOX_MARGIN);
     agui->set_spacing(InxParameter::GUI_BOX_SPACING);
 
     // go through the list of widgets and add the all non-hidden ones
@@ -1043,7 +1050,7 @@ Extension::autogui (SPDocument *doc, Inkscape::XML::Node *node, sigc::signal<voi
         agui->addWidget(widg, tip, indent);
     }
 
-    agui->show();
+    agui->set_visible(true);
     return agui;
 };
 
@@ -1052,16 +1059,15 @@ Extension::autogui (SPDocument *doc, Inkscape::XML::Node *node, sigc::signal<voi
 Gtk::Box *
 Extension::get_info_widget()
 {
-    Gtk::Box * retval = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    retval->set_border_width(4);
+    auto const retval = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
+    retval->property_margin().set_value(4);
 
-    Gtk::Frame * info = Gtk::manage(new Gtk::Frame("General Extension Information"));
-    retval->pack_start(*info, true, true, 4);
+    auto const info = Gtk::make_managed<Gtk::Frame>("General Extension Information");
+    UI::pack_start(*retval, *info, true, true, 4);
 
-    auto table = Gtk::manage(new Gtk::Grid());
-    table->set_border_width(4);
+    auto const table = Gtk::make_managed<Gtk::Grid>();
+    table->property_margin().set_value(4);
     table->set_column_spacing(4);
-
     info->add(*table);
 
     int row = 0;
@@ -1075,30 +1081,25 @@ Extension::get_info_widget()
 
 void Extension::add_val(Glib::ustring labelstr, Glib::ustring valuestr, Gtk::Grid * table, int * row)
 {
-    Gtk::Label * label;
-    Gtk::Label * value;
+    auto const label = Gtk::make_managed<Gtk::Label>(labelstr, Gtk::ALIGN_START);
+    auto const value = Gtk::make_managed<Gtk::Label>(valuestr, Gtk::ALIGN_START);
 
     (*row)++;
-    label = Gtk::manage(new Gtk::Label(labelstr, Gtk::ALIGN_START));
-    value = Gtk::manage(new Gtk::Label(valuestr, Gtk::ALIGN_START));
-
     table->attach(*label, 0, (*row) - 1, 1, 1);
     table->attach(*value, 1, (*row) - 1, 1, 1);
 
-    label->show();
-    value->show();
-
-    return;
+    label->set_visible(true);
+    value->set_visible(true);
 }
 
 Gtk::Box *
 Extension::get_params_widget()
 {
-    Gtk::Box * retval = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    Gtk::Widget * content = Gtk::manage(new Gtk::Label("Params"));
-    retval->pack_start(*content, true, true, 4);
-    content->show();
-    retval->show();
+    auto const retval = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
+    Gtk::Widget * content = Gtk::make_managed<Gtk::Label>("Params");
+    UI::pack_start(*retval, *content, true, true, 4);
+    content->set_visible(true);
+    retval->set_visible(true);
     return retval;
 }
 
@@ -1138,6 +1139,19 @@ bool Extension::prefs()
 
     // No controls, no prefs
     return true;
+}
+
+/**
+ * Runs any pre-processing actions and modifies the document
+ */
+void Extension::run_processing_actions(SPDocument *doc)
+{
+    for (auto &process_action : _actions) {
+        // Pass in the extensions internal prefs if needed in the future.
+        if (process_action.is_enabled()) {
+            process_action.run(doc);
+        }
+    }
 }
 
 }  /* namespace Extension */

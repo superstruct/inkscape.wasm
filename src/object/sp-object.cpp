@@ -564,7 +564,8 @@ void SPObject::cropToObjects(std::vector<SPObject *> except_objects)
     getObjectsExcept(toDelete, except_objects);
 
     for (auto &i : toDelete) {
-        i->deleteObject(true, true);
+        // Don't propergate the delete signal as we may delete clones later
+        i->deleteObject(false, false);
     }
 }
 
@@ -987,7 +988,6 @@ void SPObject::notifyElementNameChanged(Inkscape::XML::Node &node, GQuark old_na
 }
 
 void SPObject::set(SPAttr key, gchar const* value) {
-
 #ifdef OBJECT_TRACE
     std::stringstream temp;
     temp << "SPObject::set: " << sp_attribute_name(key)  << " " << (value?value:"null");
@@ -1096,6 +1096,7 @@ void SPObject::set(SPAttr key, gchar const* value) {
         default:
             break;
     }
+
 #ifdef OBJECT_TRACE
     objectTrace( "SPObject::set", false );
 #endif
@@ -1144,11 +1145,6 @@ void SPObject::notifyAttributeChanged(Inkscape::XML::Node &, GQuark key_, Util::
 {
     auto const key = g_quark_to_string(key_);
     readAttr(key);
-
-    auto lpeitem = cast<SPLPEItem>(this);
-    if (lpeitem && lpeitem->document->isSeeking()) {
-        lpeitem->modified(SP_OBJECT_MODIFIED_FLAG);
-    }
 }
 
 void SPObject::notifyContentChanged(Inkscape::XML::Node &, Util::ptr_shared, Util::ptr_shared)

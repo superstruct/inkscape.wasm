@@ -31,6 +31,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/actions/actions-selection-object.cpp
 ../src/actions/actions-selection-window.cpp
 ../src/actions/actions-selection.cpp
+../src/actions/actions-svg-processing.cpp
 ../src/actions/actions-text.cpp
 ../src/actions/actions-tools.cpp
 ../src/actions/actions-transform.cpp
@@ -277,7 +278,6 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/dialog/clonetiler.cpp
 ../src/ui/dialog/color-item.cpp
 ../src/ui/dialog/command-palette.cpp
-../src/ui/dialog/debug.cpp
 ../src/ui/dialog/dialog-container.cpp
 ../src/ui/dialog/dialog-data.cpp
 ../src/ui/dialog/dialog-data.h
@@ -289,6 +289,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/dialog/export-batch.cpp
 ../src/ui/dialog/export-single.cpp
 ../src/ui/dialog/export.cpp
+../src/ui/dialog/extensions-gallery.cpp
 ../src/ui/dialog/filedialogimpl-gtkmm.cpp
 ../src/ui/dialog/filedialogimpl-win32.cpp
 ../src/ui/dialog/fill-and-stroke.cpp
@@ -296,15 +297,14 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/dialog/find.cpp
 ../src/ui/dialog/font-collections-manager.cpp
 ../src/ui/dialog/font-substitution.cpp
+../src/ui/dialog/global-palettes.cpp
 ../src/ui/dialog/glyphs.cpp
 ../src/ui/dialog/grid-arrange-tab.cpp
 ../src/ui/dialog/guides.cpp
 ../src/ui/dialog/icon-preview.cpp
 ../src/ui/dialog/inkscape-preferences.cpp
-../src/ui/dialog/input.cpp
 ../src/ui/dialog/knot-properties.cpp
 ../src/ui/dialog/layer-properties.cpp
-../src/ui/dialog/livepatheffect-add.cpp
 ../src/ui/dialog/livepatheffect-editor.cpp
 ../src/ui/dialog/lpe-fillet-chamfer-properties.cpp
 ../src/ui/dialog/lpe-powerstroke-properties.cpp
@@ -324,6 +324,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/dialog/styledialog.cpp
 ../src/ui/dialog/svg-fonts-dialog.cpp
 ../src/ui/dialog/svg-preview.cpp
+../src/ui/dialog/swatches.cpp
 ../src/ui/dialog/symbols.cpp
 ../src/ui/dialog/text-edit.cpp
 ../src/ui/dialog/tile.cpp
@@ -346,8 +347,6 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/toolbar/box3d-toolbar.cpp
 ../src/ui/toolbar/calligraphy-toolbar.cpp
 ../src/ui/toolbar/connector-toolbar.cpp
-../src/ui/toolbar/dropper-toolbar.cpp
-../src/ui/toolbar/eraser-toolbar.cpp
 ../src/ui/toolbar/gradient-toolbar.cpp
 ../src/ui/toolbar/lpe-toolbar.cpp
 ../src/ui/toolbar/measure-toolbar.cpp
@@ -359,11 +358,10 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/toolbar/rect-toolbar.cpp
 ../src/ui/toolbar/select-toolbar.cpp
 ../src/ui/toolbar/spiral-toolbar.cpp
-../src/ui/toolbar/spray-toolbar.cpp
 ../src/ui/toolbar/star-toolbar.cpp
 ../src/ui/toolbar/text-toolbar.cpp
+../src/ui/toolbar/tool-toolbar.cpp
 ../src/ui/toolbar/toolbars.cpp
-../src/ui/toolbar/tweak-toolbar.cpp
 ../src/ui/tools/arc-tool.cpp
 ../src/ui/tools/booleans-tool.cpp
 ../src/ui/tools/box3d-tool.cpp
@@ -394,9 +392,11 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/widget/color-entry.cpp
 ../src/ui/widget/color-icc-selector.cpp
 ../src/ui/widget/color-notebook.cpp
+../src/ui/widget/color-palette.cpp
 ../src/ui/widget/color-scales.cpp
 ../src/ui/widget/combo-enums.h
 ../src/ui/widget/dash-selector.cpp
+../src/ui/widget/desktop-widget.cpp
 ../src/ui/widget/entity-entry.cpp
 ../src/ui/widget/export-lists.cpp
 ../src/ui/widget/fill-style.cpp
@@ -422,6 +422,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/widget/registered-widget.cpp
 ../src/ui/widget/rendering-options.cpp
 ../src/ui/widget/selected-style.cpp
+../src/ui/widget/status-bar.cpp
 ../src/ui/widget/stroke-style.cpp
 ../src/ui/widget/style-swatch.cpp
 ../src/ui/widget/swatch-selector.cpp
@@ -430,7 +431,5 @@ ${_build_dir}/share/templates/templates.h
 ../src/util/font-collections.h
 ../src/util/paper.cpp
 ../src/vanishing-point.cpp
-../src/widgets/desktop-widget.cpp
 ../src/widgets/paintdef.cpp
 ../src/widgets/sp-attribute-widget.cpp
-../src/widgets/toolbox.cpp

@@ -30,17 +30,17 @@
 #include "object-properties.h"
 
 #include <glibmm/i18n.h>
-
 #include <gtkmm/grid.h>
 
 #include "document-undo.h"
 #include "document.h"
 #include "inkscape.h"
+#include "selection.h"
 #include "style.h"
 #include "style-enums.h"
-
 #include "object/sp-image.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "widgets/sp-attribute-widget.h"
 
 namespace Inkscape {
@@ -62,7 +62,7 @@ ObjectProperties::ObjectProperties()
     , _cb_lock(_("L_ock"), true)
     , _cb_aspect_ratio(_("Preserve Ratio"), true)
     , _exp_interactivity(_("_Interactivity"), true)
-    , _attr_table(Gtk::manage(new SPAttributeTable()))
+    , _attr_table(Gtk::make_managed<SPAttributeTable>())
 {
     //initialize labels for the table at the bottom of the dialog
     _int_attrs.emplace_back("onclick");
@@ -92,12 +92,12 @@ void ObjectProperties::_init()
 {
     set_spacing(0);
 
-    auto grid_top = Gtk::manage(new Gtk::Grid());
+    auto const grid_top = Gtk::make_managed<Gtk::Grid>();
     grid_top->set_row_spacing(4);
     grid_top->set_column_spacing(0);
-    grid_top->set_border_width(4);
+    grid_top->property_margin().set_value(4);
 
-    pack_start(*grid_top, false, false, 0);
+    UI::pack_start(*this, *grid_top, false, false);
 
 
     /* Create the label for the object id */
@@ -158,14 +158,14 @@ void ObjectProperties::_init()
     _highlight_color.connectChanged(sigc::mem_fun(*this, &ObjectProperties::_highlightChanged));
 
     /* Create the frame for the object description */
-    Gtk::Label *label_desc = Gtk::manage(new Gtk::Label(_("_Description:"), true));
-    UI::Widget::Frame *frame_desc = Gtk::manage(new UI::Widget::Frame("", FALSE));
+    auto const label_desc = Gtk::make_managed<Gtk::Label>(_("_Description:"), true);
+    auto const frame_desc = Gtk::make_managed<UI::Widget::Frame>("", FALSE);
     frame_desc->set_label_widget(*label_desc);
     frame_desc->set_padding (0,0,0,0);
-    pack_start(*frame_desc, true, true, 0);
+    UI::pack_start(*this, *frame_desc, true, true);
 
     /* Create the text view box for the object description */
-    _ft_description.set_border_width(4);
+    _ft_description.property_margin().set_value(4);
     _ft_description.set_sensitive(FALSE);
     frame_desc->add(_ft_description);
     _ft_description.set_shadow_type(Gtk::SHADOW_IN);
@@ -230,15 +230,15 @@ void ObjectProperties::_init()
     grid_top->attach(_combo_image_rendering, 1, 5, 1, 1);
 
     /* Check boxes */
-    Gtk::Box *hb_checkboxes = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
-    pack_start(*hb_checkboxes, Gtk::PACK_SHRINK, 0);
+    auto const hb_checkboxes = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
+    UI::pack_start(*this, *hb_checkboxes, UI::PackOptions::shrink);
 
-    auto grid_cb = Gtk::manage(new Gtk::Grid());
+    auto const grid_cb = Gtk::make_managed<Gtk::Grid>();
     grid_cb->set_row_homogeneous();
     grid_cb->set_column_homogeneous(true);
 
-    grid_cb->set_border_width(4);
-    hb_checkboxes->pack_start(*grid_cb, true, true, 0);
+    grid_cb->property_margin().set_value(4);
+    UI::pack_start(*hb_checkboxes, *grid_cb, true, true);
 
     /* Hide */
     _cb_hide.set_tooltip_text (_("Check to make the object invisible"));
@@ -267,7 +267,7 @@ void ObjectProperties::_init()
 
 
     /* Button for setting the object's id, label, title and description. */
-    Gtk::Button *btn_set = Gtk::manage(new Gtk::Button(_("_Set"), true));
+    auto const btn_set = Gtk::make_managed<Gtk::Button>(_("_Set"), true);
     btn_set->set_hexpand();
     btn_set->set_valign(Gtk::ALIGN_CENTER);
     grid_cb->attach(*btn_set, 1, 1, 1, 1);
@@ -276,7 +276,7 @@ void ObjectProperties::_init()
 
     /* Interactivity options */
     _exp_interactivity.set_vexpand(false);
-    pack_start(_exp_interactivity, Gtk::PACK_SHRINK);
+    UI::pack_start(*this, _exp_interactivity, UI::PackOptions::shrink);
     show_all();
 }
 
@@ -358,23 +358,23 @@ void ObjectProperties::update_entries()
 
         /* Image Rendering */
         if (is<SPImage>(item)) {
-            _combo_image_rendering.show();
-            _label_image_rendering.show();
+            _combo_image_rendering.set_visible(true);
+            _label_image_rendering.set_visible(true);
             _combo_image_rendering.set_active(obj->style->image_rendering.value);
             if (obj->getAttribute("inkscape:svg-dpi")) {
                 _spin_dpi.set_value(std::stod(obj->getAttribute("inkscape:svg-dpi")));
-                _spin_dpi.show();
-                _label_dpi.show();
+                _spin_dpi.set_visible(true);
+                _label_dpi.set_visible(true);
             } else {
-                _spin_dpi.hide();
-                _label_dpi.hide();
+                _spin_dpi.set_visible(false);
+                _label_dpi.set_visible(false);
             }
         } else {
-            _combo_image_rendering.hide();
+            _combo_image_rendering.set_visible(false);
             _combo_image_rendering.unset_active();
-            _label_image_rendering.hide();
-            _spin_dpi.hide();
-            _label_dpi.hide();
+            _label_image_rendering.set_visible(false);
+            _spin_dpi.set_visible(false);
+            _label_dpi.set_visible(false);
         }
 
         /* Description */

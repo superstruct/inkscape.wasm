@@ -13,13 +13,14 @@
 #include <giomm.h>
 #include <glibmm/i18n.h>
 
-#include "actions-pages.h"
 #include "actions-helper.h"
+#include "actions-pages.h"
+#include "desktop.h"
+#include "document-undo.h"
 #include "inkscape-application.h"
 #include "inkscape-window.h"
-#include "document-undo.h"
-
 #include "page-manager.h"
+
 #include "object/sp-page.h"
 #include "ui/icon-names.h"
 
@@ -112,8 +113,7 @@ void add_actions_pages(SPDocument* doc)
 
     // Note: This will only work for the first ux to load, possible problem.
     auto app = InkscapeApplication::instance();
-    if (!app) {
-        show_output("add_actions_pages: no app!");
+    if (!app) { // i.e. Inkview
         return;
     }
     app->get_action_extra_data().add_data(doc_page_actions);

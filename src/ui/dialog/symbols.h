@@ -17,38 +17,53 @@
 #define INKSCAPE_UI_DIALOG_SYMBOLS_H
 
 #include <cstddef>
-#include <glibmm/refptr.h>
-#include <glibmm/ustring.h>
-#include <gtkmm.h>
-#include <gtkmm/builder.h>
-#include <gtkmm/cellrendererpixbuf.h>
-#include <gtkmm/checkbutton.h>
-#include <gtkmm/iconview.h>
-#include <gtkmm/label.h>
-#include <gtkmm/menubutton.h>
-#include <gtkmm/treeiter.h>
-#include <gtkmm/treemodel.h>
-#include <gtkmm/treemodelcolumn.h>
-#include <sigc++/connection.h>
+#include <optional>
 #include <string>
 #include <vector>
-#include <boost/compute/detail/lru_cache.hpp>
 
-#include "desktop.h"
+#include <boost/compute/detail/lru_cache.hpp>  // for lru_cache
+
+#include <glibmm/refptr.h>                     // for RefPtr
+#include <glibmm/ustring.h>                    // for ustring
+#include <gtkmm/builder.h>                     // for Builder
+#include <gtkmm/cellrendererpixbuf.h>          // for CellRendererPixbuf
+#include <gtkmm/liststore.h>                   // for ListStore
+#include <gtkmm/treeiter.h>                    // for TreeIter
+#include <gtkmm/treemodel.h>                   // for TreeModel
+#include <gtkmm/treemodelfilter.h>             // for TreeModelFilter
+#include <gtkmm/treemodelsort.h>               // for TreeModelSort
+#include <gtkmm/treepath.h>                    // for TreePath
+
 #include "display/drawing.h"
-#include "document.h"
 #include "helper/auto-connection.h"
-#include "selection.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/operation-blocker.h"
 
+namespace Gtk {
+class Box;
+class Builder;
+class Button;
+class CheckButton;
+class IconView;
+class Image;
+class Label;
+class MenuButton;
+class Overlay;
+class Scale;
+class ScrolledWindow;
+class SearchEntry;
+} // namespace Gtk
+
+class SPDesktop;
 class SPObject;
 class SPSymbol;
 class SPUse;
 
 namespace Inkscape {
-namespace UI {
-namespace Dialog {
+class Selection;
+} // namespace Inkscape
+
+namespace Inkscape::UI::Dialog {
 
 /**
  * A dialog that displays selectable symbols and allows users to drag or paste
@@ -69,27 +84,24 @@ namespace Dialog {
  * new symbols documents to be constructed and if saved in the prefs folder will
  * make those symbols available for all future documents.
  */
-
-
-class SymbolsDialog : public DialogBase
+class SymbolsDialog final : public DialogBase
 {
 public:
     SymbolsDialog(char const *prefsPath = "/dialogs/symbols");
-    ~SymbolsDialog() override;
+    ~SymbolsDialog() final;
 
 private:
     void documentReplaced() override;
     void selectionChanged(Inkscape::Selection *selection) override;
-    void on_unrealize() override;
     void rebuild();
-    void rebuild(Gtk::TreeIter current);
+    void rebuild(Gtk::TreeModel::iterator current);
     void insertSymbol();
     void revertSymbol();
     void iconChanged();
-    void sendToClipboard(const Gtk::TreeIter& symbol_iter, Geom::Rect const &bbox);
-    Glib::ustring getSymbolId(const std::optional<Gtk::TreeIter>& it) const;
-    Geom::Point getSymbolDimensions(const std::optional<Gtk::TreeIter>& it) const;
-    SPDocument* get_symbol_document(const std::optional<Gtk::TreeIter>& it) const;
+    void sendToClipboard(const Gtk::TreeModel::iterator& symbol_iter, Geom::Rect const &bbox);
+    Glib::ustring getSymbolId(const std::optional<Gtk::TreeModel::iterator>& it) const;
+    Geom::Point getSymbolDimensions(const std::optional<Gtk::TreeModel::iterator>& it) const;
+    SPDocument* get_symbol_document(const std::optional<Gtk::TreeModel::iterator>& it) const;
     void iconDragDataGet(const Glib::RefPtr<Gdk::DragContext>& context, Gtk::SelectionData& selection_data, guint info, guint time);
     void onDragStart();
     void addSymbol(SPSymbol* symbol, Glib::ustring doc_title, SPDocument* document);
@@ -105,10 +117,10 @@ private:
     Glib::RefPtr<Gdk::Pixbuf> getOverlay(gint width, gint height);
     void set_info();
     void set_info(const Glib::ustring& text);
-    std::optional<Gtk::TreeIter> get_current_set() const;
+    std::optional<Gtk::TreeModel::iterator> get_current_set() const;
     Glib::ustring get_current_set_id() const;
     std::optional<Gtk::TreeModel::Path> get_selected_symbol_path() const;
-    std::optional<Gtk::TreeIter> get_selected_symbol() const;
+    std::optional<Gtk::TreeModel::iterator> get_selected_symbol() const;
     void load_all_symbols();
     void update_tool_buttons();
     size_t total_symbols() const;
@@ -127,7 +139,6 @@ private:
     OperationBlocker _update;
     double previous_height;
     double previous_width;
-    Geom::Point _last_mousedown; ///< Last button press position in the icon view coordinates.
     Glib::RefPtr<Gtk::ListStore> _store;
     Gtk::MenuButton& _symbols_popup;
     Gtk::SearchEntry& _set_search;
@@ -147,14 +158,15 @@ private:
     Gtk::CheckButton* fit_symbol;
     Gtk::CellRendererPixbuf _renderer;
     Gtk::CellRendererPixbuf _renderer2;
-    SPDocument* preview_document = nullptr; /* Document to render single symbol */
+    SPDocument *preview_document = nullptr; /* Document to render single symbol */
     Glib::RefPtr<Gtk::ListStore> _symbol_sets;
+
     struct Store {
         Glib::RefPtr<Gtk::ListStore> _store;
         Glib::RefPtr<Gtk::TreeModelFilter> _filtered;
         Glib::RefPtr<Gtk::TreeModelSort> _sorted;
 
-        Gtk::TreeIter path_to_child_iter(Gtk::TreeModel::Path path) const {
+        Gtk::TreeModel::iterator path_to_child_iter(Gtk::TreeModel::Path path) const {
             if (_sorted) path = _sorted->convert_path_to_child_path(path);
             if (_filtered) path = _filtered->convert_path_to_child_path(path);
             return _store->get_iter(path);
@@ -167,16 +179,13 @@ private:
     /* For rendering the template drawing */
     unsigned key;
     Inkscape::Drawing renderDrawing;
-    std::vector<sigc::connection> gtk_connections;
     auto_connection _defs_modified;
     auto_connection _doc_resource_changed;
     auto_connection _idle_refresh;
     boost::compute::detail::lru_cache<std::string, Cairo::RefPtr<Cairo::Surface>> _image_cache;
 };
 
-} //namespace Dialogs
-} //namespace UI
-} //namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 #endif // INKSCAPE_UI_DIALOG_SYMBOLS_H
 

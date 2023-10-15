@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef INKSCAPE_UI_TOOLS_TOOL_BASE_H
-#define INKSCAPE_UI_TOOLS_TOOL_BASE_H
-
 /*
  * Authors:
  *   Lauris Kaplinski <lauris@kaplinski.com>
@@ -13,6 +10,9 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#ifndef INKSCAPE_UI_TOOLS_TOOL_BASE_H
+#define INKSCAPE_UI_TOOLS_TOOL_BASE_H
+
 #include <cstddef>
 #include <string>
 #include <memory>
@@ -22,6 +22,8 @@
 #include <2geom/point.h>
 
 #include <sigc++/trackable.h>
+#include <gdk/gdk.h>
+#include <gtk/gtk.h> // GtkEventControllerKey
 #include <gdkmm/cursor.h>
 
 #include "helper/auto-connection.h"
@@ -38,9 +40,10 @@ class KnotHolder;
 namespace Inkscape {
 class MessageContext;
 class SelCue;
-class CanvasEvent;
-class MotionEvent;
-class KeyEvent;
+struct CanvasEvent;
+struct MotionEvent;
+struct KeyEvent;
+struct ButtonPressEvent;
 
 namespace UI {
 class ShapeEditor;
@@ -65,17 +68,17 @@ public:
 
     DelayedSnapEvent(ToolBase *tool, gpointer item, gpointer item2, MotionEvent const &event, DelayedSnapEvent::Origin origin);
 
-    ToolBase *getEventContext() const { return _tool; }
+    ToolBase *getTool() const { return _tool; }
     gpointer getItem() const { return _item; }
     gpointer getItem2() const { return _item2; }
-    CanvasEvent const &getEvent() const { return *_event; }
+    MotionEvent const &getEvent() const { return *_event; }
     Origin getOrigin() const { return _origin; }
 
 private:
     ToolBase *_tool;
     gpointer _item;
     gpointer _item2;
-    std::unique_ptr<CanvasEvent> _event;
+    std::unique_ptr<MotionEvent> _event;
     Origin _origin;
 };
 
@@ -130,7 +133,8 @@ protected:
     std::string _cursor_filename = "select.svg";
     std::string _cursor_default = "select.svg";
 
-    Geom::IntPoint xyp;           ///< where drag started
+    Geom::IntPoint xyp;             ///< where drag started
+    bool dragging = false;          ///< are we dragging?
     int tolerance = 0;
     bool within_tolerance = false;  ///< are we still within tolerance of origin
     bool _button1on = false;
@@ -139,7 +143,9 @@ protected:
     SPItem *item_to_select = nullptr; ///< the item where mouse_press occurred, to
                                       ///< be selected if this is a click not drag
 
-    Geom::Point setup_for_drag_start(GdkEvent *ev);
+    void setup_for_drag_start(ButtonPressEvent const &ev);
+    void saveDragOrigin(Geom::Point const &pos);
+    bool checkDragMoved(Geom::Point const &pos);
 
     // Commonly used CanvasItemCatchall grab/ungrab.
     void grabCanvasEvents(EventMask mask =
@@ -199,7 +205,6 @@ public:
 
 protected:
     bool sp_event_context_knot_mouseover() const;
-
     void set_high_motion_precision(bool high_precision = true);
 
     SPDesktop *_desktop = nullptr;
@@ -214,17 +219,25 @@ private:
     bool _dse_callback_in_process = false;
 };
 
-void sp_event_context_read(ToolBase *ec, char const *key);
+void sp_event_context_read(ToolBase *tool, char const *key);
 
 // Todo: These functions are destined for removal, since events cannot be gobbled in GTK4.
 gint gobble_key_events(guint keyval, guint mask);
 void gobble_motion_events(guint mask);
 
-void sp_event_show_modifier_tip(MessageContext *message_context, GdkEvent *event,
+void sp_event_show_modifier_tip(MessageContext *message_context, KeyEvent const &event,
                                 char const *ctrl_tip, char const *shift_tip, char const *alt_tip);
 
 void init_latin_keys_group();
-unsigned get_latin_keyval(GdkEventKey const *event, unsigned *consumed_modifiers = nullptr);
+// Prefer one of the non-_impl versions below. This is public for shortcuts.cpp.
+unsigned get_latin_keyval_impl(unsigned event_keyval, unsigned event_keycode,
+                               GdkModifierType event_state, unsigned event_group,
+                               unsigned *consumed_modifiers);
+unsigned get_latin_keyval(GdkEventKey const *event, unsigned *consumed_modifiers = nullptr); // Todo: Remove.
+unsigned get_latin_keyval(GtkEventControllerKey const *controller,
+                          unsigned keyval, unsigned keycode, GdkModifierType state,
+                          unsigned *consumed_modifiers = nullptr);
+unsigned get_latin_keyval(KeyEvent const &event, unsigned *consumed_modifiers = nullptr);
 
 SPItem *sp_event_context_find_item(SPDesktop *desktop, Geom::Point const &p, bool select_under, bool into_groups);
 SPItem *sp_event_context_over_item(SPDesktop *desktop, SPItem *item, Geom::Point const &p);

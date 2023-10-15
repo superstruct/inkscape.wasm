@@ -15,15 +15,19 @@
 #ifndef ACTION_ACCEL_H_SEEN
 #define ACTION_ACCEL_H_SEEN
 
-#include <gdk/gdk.h>
-#include <glibmm/ustring.h>
-#include <gtkmm.h>
 #include <set>
-#include <sigc++/sigc++.h>
 #include <vector>
+#include <gdk/gdk.h> // GdkEventKey
+#include <gtk/gtk.h> // GtkEventControllerKey
+#include <glibmm/ustring.h>
+#include <gtkmm/accelkey.h>
+#include <sigc++/signal.h>
 
-namespace Inkscape {
-namespace Util {
+#include "helper/auto-connection.h"
+
+namespace Inkscape { struct KeyEvent; }
+
+namespace Inkscape::Util {
 
 /** Gtk::AccelKey but with equality and less-than operators */
 class AcceleratorKey : public Gtk::AccelKey
@@ -57,7 +61,7 @@ public:
  * Typical usage example:
  * \code{.cpp}
     auto accel = Inkscape::Util::ActionAccel("doc.undo");
-    GdkEventKey *key = get_from_somewhere();
+    KeyEvent const &key = get_from_somewhere();
     if (accel.isTriggeredBy(key)) {
         ... // do stuff
     }
@@ -69,10 +73,10 @@ public:
 class ActionAccel
 {
 private:
-    sigc::signal<void ()> _we_changed;   ///< Emitted when the keybindings for the action are changed
-    sigc::connection _prefs_changed;  ///< To listen to changes to the keyboard shortcuts
-    Glib::ustring _action;            ///< Name of the action
-    std::set<AcceleratorKey> _accels; ///< Stores the accelerator keys for the action
+    sigc::signal<void ()> _we_changed; ///< Emitted when the keybindings for the action are changed
+    auto_connection _prefs_changed;    ///< To listen to changes to the keyboard shortcuts
+    Glib::ustring _action;             ///< Name of the action
+    std::set<AcceleratorKey> _accels;  ///< Stores the accelerator keys for the action
 
     /** Queries and updates the stored shortcuts, returning true if they have changed. */
     bool _query();
@@ -86,8 +90,6 @@ public:
      * @param action_name - the name of the action to hold and observe the keybindings of.
      */
     ActionAccel(Glib::ustring action_name);
-
-    ~ActionAccel();
 
     /**
      * @brief Returns all keyboard shortcuts for the action.
@@ -109,17 +111,29 @@ public:
 
     /**
      * @brief Checks whether a given key event triggers this action.
-     * @param key - a pointer to a GdkEventKey struct containing key event data.
+     * @param key - a pointer to a KeyEvent containing key event data.
      * @return true if one of the keyboard shortcuts for the action is triggered by the passed event,
      *         false otherwise.
      */
-    bool isTriggeredBy(GdkEventKey *key) const;
+    bool isTriggeredBy(KeyEvent const &key) const;
+
+    /**
+     * @brief Checks whether a key controller and its signal handler arguments trigger this action.
+     * @param controller - pointer to GtkEventController emitting ::key-pressed or released signal
+     * @param keyval - the keyval received by the signal handler
+     * @param keycode - the hardware key code received by the signal handler
+     * @param state - the keyboard modifier state received by the signal handler
+     * @return true if one of the keyboard shortcuts for the action is triggered by the arguments,
+     *         false otherwise.
+     */
+    bool isTriggeredBy(GtkEventControllerKey const *controller,
+                       unsigned keyval, unsigned keycode, GdkModifierType state) const;
 };
 
-} // namespace Util
-} // namespace Inkscape
+} // namespace Inkscape::Util
 
 #endif // ACTION_ACCEL_H_SEEN
+
 /*
   Local Variables:
   mode:c++

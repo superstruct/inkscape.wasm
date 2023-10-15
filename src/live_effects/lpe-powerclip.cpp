@@ -2,7 +2,18 @@
 /*
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
-#include "live_effects/lpe-powerclip.h"
+
+#include "lpe-powerclip.h"
+
+#include <glibmm/i18n.h>
+
+#include <2geom/intersection-graph.h>
+#include <2geom/path-intersection.h>
+
+#include "selection.h"
+#include "style.h"
+
+#include "inkscape.h"
 #include "display/curve.h"
 #include "live_effects/lpeobject-reference.h"
 #include "live_effects/lpeobject.h"
@@ -13,13 +24,7 @@
 #include "object/sp-path.h"
 #include "object/sp-shape.h"
 #include "object/sp-use.h"
-#include "style.h"
 #include "svg/svg.h"
-
-#include <2geom/intersection-graph.h>
-#include <2geom/path-intersection.h>
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
 
 namespace Inkscape {
 namespace LivePathEffect {
@@ -146,9 +151,10 @@ void LPEPowerClip::add()
     if (clip_path) {
         Inkscape::XML::Document *xml_doc = document->getReprDoc();
         Inkscape::XML::Node *parent = clip_path->getRepr();
-        auto childitem = cast<SPLPEItem>(clip_path->childList(true).back());
+        auto childitems = clip_path->childList(true);
+        auto childitem = cast<SPLPEItem>(childitems.empty() ? nullptr : childitems.back());
         if (childitem) {
-            if (const gchar *powerclip = childitem->getRepr()->attribute("class")) {
+           if (const gchar *powerclip = childitem->getRepr()->attribute("class")) {
                 if (!strcmp(powerclip, "powerclip")) {
                     Glib::ustring newclip = Glib::ustring("clipath_") + getId();
                     Glib::ustring uri = Glib::ustring("url(#") + newclip + Glib::ustring(")");
@@ -157,8 +163,8 @@ void LPEPowerClip::add()
                     clip_path = document->getDefs()->appendChildRepr(parent);
                     Inkscape::GC::release(parent);
                     sp_lpe_item->setAttribute("clip-path", uri);
-                    auto childitemdel = cast<SPLPEItem>(clip_path->childList(true).back());
-                    if (childitemdel) {
+                    auto childitems2 = clip_path->childList(true);
+                    if (auto childitemdel = cast<SPLPEItem>(childitems2.empty() ? nullptr : childitems2.back())) {
                         childitemdel->setAttribute("id", getId());
                         return;
                     }

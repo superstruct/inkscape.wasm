@@ -25,9 +25,7 @@
 #include "helper/geom.h"
 
 #include "live_effects/lpeobject.h"
-#include "live_effects/lpeobject-reference.h"
 #include "live_effects/lpe-powerstroke.h"
-#include "live_effects/lpe-slice.h"
 #include "live_effects/lpe-bspline.h"
 #include "live_effects/parameter/path.h"
 
@@ -37,18 +35,18 @@
 #include "ui/icon-names.h"
 #include "ui/tool/control-point-selection.h"
 #include "ui/tool/curve-drag-point.h"
-#include "ui/tool/event-utils.h"
 #include "ui/tool/multi-path-manipulator.h"
 #include "ui/tool/node-types.h"
 #include "ui/tool/path-manipulator.h"
 #include "ui/tools/node-tool.h"
+#include "ui/widget/events/canvas-event.h"
 #include "path/splinefit/bezier-fit.h"
 #include "xml/node-observer.h"
 
-namespace Inkscape {
-namespace UI {
+namespace Inkscape::UI {
 
 namespace {
+
 /// Types of path changes that we must react to.
 enum PathChange {
     PATH_CHANGE_D,
@@ -56,9 +54,9 @@ enum PathChange {
 };
 
 } // anonymous namespace
-const double NO_POWER = 0.0;
-const double DEFAULT_START_POWER = 1.0/3.0;
 
+static constexpr double NO_POWER = 0.0;
+static constexpr double DEFAULT_START_POWER = 1.0/3.0;
 
 /**
  * Notifies the path manipulator when something changes the path being edited
@@ -131,7 +129,7 @@ PathManipulator::PathManipulator(MultiPathManipulator &mpm, SPObject *path,
     _getGeometry();
 
     _outline = make_canvasitem<Inkscape::CanvasItemBpath>(_multi_path_manipulator._path_data.outline_group);
-    _outline->hide();
+    _outline->set_visible(false);
     _outline->set_stroke(outline_color);
     _outline->set_fill(0x0, SP_WIND_RULE_NONZERO);
 
@@ -156,18 +154,19 @@ PathManipulator::~PathManipulator()
 }
 
 /** Handle motion events to update the position of the curve drag point. */
-bool PathManipulator::event(Inkscape::UI::Tools::ToolBase * /*event_context*/, GdkEvent *event)
+bool PathManipulator::event(Tools::ToolBase *, CanvasEvent const &event)
 {
-    if (empty()) return false;
-
-    switch (event->type)
-    {
-    case GDK_MOTION_NOTIFY:
-        _updateDragPoint(event_point(event->motion));
-        break;
-    default:
-        break;
+    if (empty()) {
+        return false;
     }
+
+    inspect_event(event,
+        [&] (MotionEvent const &event) {
+            _updateDragPoint(event.pos);
+        },
+        [&] (CanvasEvent const &event) {}
+    );
+
     return false;
 }
 
@@ -292,7 +291,6 @@ void PathManipulator::insertNode(NodeList::iterator first, double t, bool take_s
     _commit(_("Add node"));
 }
 
-
 static void
 add_or_replace_if_extremum(std::vector< std::pair<NodeList::iterator, double> > &vec,
                            double & extrvalue, double testvalue, NodeList::iterator const& node, double t)
@@ -353,7 +351,6 @@ void PathManipulator::insertNodeAtExtremum(ExtremumType extremum)
     }
 }
 
-
 /** Insert new nodes exactly at the positions of selected nodes while preserving shape.
  * This is equivalent to breaking, except that it doesn't split into subpaths. */
 void PathManipulator::duplicateNodes()
@@ -364,7 +361,7 @@ void PathManipulator::duplicateNodes()
         for (NodeList::iterator j = _subpath->begin(); j != _subpath->end(); ++j) {
             if (j->selected()) {
                 NodeList::iterator k = j.next();
-                Node *n = new Node(_multi_path_manipulator._path_data.node_data, *j);
+                Node *n = new Node(_multi_path_manipulator._path_data.node_data, j->position());
 
                 if (k) {
                     // Move the new node to the bottom of the Z-order. This way you can drag all
@@ -373,7 +370,7 @@ void PathManipulator::duplicateNodes()
                     n->sink();
                 }
 
-                n->front()->setPosition(*j->front());
+                n->front()->setPosition(j->front()->position());
                 j->front()->retract();
                 j->setType(NODE_CUSP, false);
                 _subpath->insert(k, n);
@@ -476,11 +473,11 @@ void PathManipulator::weldNodes(NodeList::iterator preserve_pos)
             unsigned num_points = 0;
             bool use_pos = false;
             Geom::Point back_pos, front_pos;
-            back_pos = *sel_beg->back();
+            back_pos = sel_beg->back()->position();
 
             for (sel_end = sel_beg; sel_end && sel_end->selected(); sel_end = sel_end.next()) {
                 ++num_points;
-                front_pos = *sel_end->front();
+                front_pos = sel_end->front()->position();
                 if (pos_valid && sel_end == preserve_pos) use_pos = true;
             }
             if (num_points > 1) {
@@ -739,7 +736,7 @@ unsigned PathManipulator::_deleteStretch(NodeList::iterator start, NodeList::ite
         unsigned seg = 0;
 
         for (NodeList::iterator cur = start.prev(); cur != end; cur = cur.next()) {
-            Geom::CubicBezier bc(*cur, *cur->front(), *cur.next()->back(), *cur.next());
+            auto bc = Geom::CubicBezier(cur->position(), cur->front()->position(), cur.next()->back()->position(), cur.next()->position());
             for (unsigned s = 0; s < samples_per_segment; ++s) {
                 auto t = t_step * s;
                 input.emplace_back(InputPoint(bc.pointAt(t), t));
@@ -889,8 +886,8 @@ void PathManipulator::setSegmentType(SegmentType type)
             case SEGMENT_STRAIGHT:
                 if (j->front()->isDegenerate() && k->back()->isDegenerate())
                     break;
-                j->front()->move(*j);
-                k->back()->move(*k);
+                j->front()->move(j->position());
+                k->back()->move(k->position());
                 break;
             case SEGMENT_CUBIC_BEZIER:
                 if (!j->front()->isDegenerate() || !k->back()->isDegenerate())
@@ -1157,7 +1154,7 @@ NodeList::iterator PathManipulator::extremeNode(NodeList::iterator origin, bool 
             } else {
                 if (!search_unselected) continue;
             }
-            double dist = Geom::distance(*j, *origin);
+            double dist = Geom::distance(j->position(), origin->position());
             bool cond = closest ? (dist < extr_dist) : (dist > extr_dist);
             if (cond) {
                 match = j;
@@ -1531,7 +1528,7 @@ std::string PathManipulator::_createTypeString()
 void PathManipulator::_updateOutline()
 {
     if (!_show_outline) {
-        _outline->hide();
+        _outline->set_visible(false);
         return;
     }
 
@@ -1559,7 +1556,7 @@ void PathManipulator::_updateOutline()
     }
     auto tmp = SPCurve(std::move(pv));
     _outline->set_bpath(&tmp);
-    _outline->show();
+    _outline->set_visible(true);
 }
 
 /** Retrieve the geometry of the edited object from the object tree */
@@ -1640,10 +1637,10 @@ Inkscape::XML::Node *PathManipulator::_getXMLNode()
     return lpeobj->getRepr();
 }
 
-bool PathManipulator::_nodeClicked(Node *n, GdkEventButton *event)
+bool PathManipulator::_nodeClicked(Node *n, ButtonReleaseEvent const &event)
 {
-    if (event->button != 1) return false;
-    if (held_alt(*event) && held_control(*event)) {
+    if (event.button != 1) return false;
+    if (held_alt(event) && held_ctrl(event)) {
         // Ctrl+Alt+click: delete nodes
         hideDragPoint();
         NodeList::iterator iter = NodeList::get_iterator(n);
@@ -1665,7 +1662,7 @@ bool PathManipulator::_nodeClicked(Node *n, GdkEventButton *event)
         _multi_path_manipulator._doneWithCleanup(_("Delete node"));
 
         return true;
-    } else if (held_control(*event)) {
+    } else if (held_ctrl(event)) {
         // Ctrl+click: cycle between node types
         if (!n->isEndNode()) {
             n->setType(static_cast<NodeType>((n->type() + 1) % NODE_LAST_REAL_TYPE));
@@ -1688,10 +1685,10 @@ void PathManipulator::_handleUngrabbed()
     _commit(_("Drag handle"));
 }
 
-bool PathManipulator::_handleClicked(Handle *h, GdkEventButton *event)
+bool PathManipulator::_handleClicked(Handle *h, ButtonReleaseEvent const &event)
 {
     // retracting by Ctrl+click
-    if (event->button == 1 && held_control(*event)) {
+    if (event.button == 1 && held_ctrl(event)) {
         h->move(h->parent()->position());
         update();
         _commit(_("Retract handle"));
@@ -1832,8 +1829,7 @@ double PathManipulator::_getStrokeTolerance()
     return ret;
 }
 
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI
 
 /*
   Local Variables:

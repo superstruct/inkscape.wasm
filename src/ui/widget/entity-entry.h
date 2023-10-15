@@ -8,10 +8,11 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#ifndef INKSCAPE_UI_WIDGET_ENTITY_ENTRY__H
-#define INKSCAPE_UI_WIDGET_ENTITY_ENTRY__H
+#ifndef SEEN_INKSCAPE_UI_WIDGET_ENTITY_ENTRY_H
+#define SEEN_INKSCAPE_UI_WIDGET_ENTITY_ENTRY_H
 
 #include <glibmm/ustring.h>
+#include <gtkmm/label.h>
 #include <gtkmm/textview.h>
 
 struct rdf_work_entity_t;
@@ -21,9 +22,7 @@ namespace Gtk {
 class TextBuffer;
 }
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 class Registry;
 
@@ -71,11 +70,9 @@ protected:
     Gtk::TextView _v;
 };
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // Inkscape::UI::Widget
 
-#endif // INKSCAPE_UI_WIDGET_ENTITY_ENTRY__H
+#endif // SEEN_INKSCAPE_UI_WIDGET_ENTITY_ENTRY_H
 
 /*
   Local Variables:

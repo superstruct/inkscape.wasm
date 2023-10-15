@@ -12,9 +12,10 @@
 #include <gtkmm/box.h>
 #include <gtkmm/checkbutton.h>
 
-#include "xml/node.h"
 #include "extension/extension.h"
 #include "preferences.h"
+#include "ui/pack.h"
+#include "xml/node.h"
 
 namespace Inkscape {
 namespace Extension {
@@ -115,16 +116,14 @@ Gtk::Widget *ParamBool::get_widget(sigc::signal<void ()> *changeSignal)
         return nullptr;
     }
 
-    auto hbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, GUI_PARAM_WIDGETS_SPACING));
-    hbox->set_homogeneous(false);
+    auto const hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, GUI_PARAM_WIDGETS_SPACING);
 
-    ParamBoolCheckButton * checkbox = Gtk::manage(new ParamBoolCheckButton(this, _text, changeSignal));
-    checkbox->show();
-    hbox->pack_start(*checkbox, false, false);
+    auto const checkbox = Gtk::make_managed<ParamBoolCheckButton>(this, _text, changeSignal);
+    checkbox->set_visible(true);
+    UI::pack_start(*hbox, *checkbox, false, false);
 
-    hbox->show();
-
-    return dynamic_cast<Gtk::Widget *>(hbox);
+    hbox->set_visible(true);
+    return hbox;
 }
 
 }  /* namespace Extension */

@@ -19,6 +19,7 @@
  *   Tavmjong Bah <tavmjong@free.fr>
  *   Abhishek Sharma
  *   Kris De Gussem <Kris.DeGussem@gmail.com>
+ *   Vaibhav Malik <vaibhavmalik2018@gmail.com>
  *
  * Copyright (C) 2004 David Turner
  * Copyright (C) 2003 MenTaLguY
@@ -28,19 +29,19 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <gtkmm/adjustment.h>
-
 #include "toolbar.h"
-
 #include "xml/node-observer.h"
+
+namespace Gtk {
+class Builder;
+class Button;
+class Label;
+class Adjustment;
+} // namespace Gtk
 
 class SPDesktop;
 class SPItem;
 class SPRect;
-
-namespace Gtk {
-class Toolbutton;
-}
 
 namespace Inkscape {
 class Selection;
@@ -55,58 +56,52 @@ class ToolBase;
 }
 
 namespace Widget {
-class LabelToolItem;
-class SpinButtonToolItem;
+class Label;
+class SpinButton;
 class UnitTracker;
 }
 
 namespace Toolbar {
-class RectToolbar
-	: public Toolbar
-	, private Inkscape::XML::NodeObserver
+
+class RectToolbar final
+    : public Toolbar
+    , private Inkscape::XML::NodeObserver
 {
+public:
+    RectToolbar(SPDesktop *desktop);
+    ~RectToolbar() override;
+
 private:
-    UI::Widget::UnitTracker *_tracker;
+    Glib::RefPtr<Gtk::Builder> _builder;
+    std::unique_ptr<UI::Widget::UnitTracker> _tracker;
 
     XML::Node *_repr{nullptr};
     SPItem *_item;
 
-    UI::Widget::LabelToolItem      *_mode_item;
-    UI::Widget::SpinButtonToolItem *_width_item;
-    UI::Widget::SpinButtonToolItem *_height_item;
-    UI::Widget::SpinButtonToolItem *_rx_item;
-    UI::Widget::SpinButtonToolItem *_ry_item;
-    Gtk::ToolButton *_not_rounded;
-
-    Glib::RefPtr<Gtk::Adjustment> _width_adj;
-    Glib::RefPtr<Gtk::Adjustment> _height_adj;
-    Glib::RefPtr<Gtk::Adjustment> _rx_adj;
-    Glib::RefPtr<Gtk::Adjustment> _ry_adj;
+    Gtk::Label &_mode_item;
+    UI::Widget::SpinButton &_width_item;
+    UI::Widget::SpinButton &_height_item;
+    UI::Widget::SpinButton &_rx_item;
+    UI::Widget::SpinButton &_ry_item;
+    Gtk::Button &_not_rounded;
 
     bool _freeze{false};
     bool _single{true};
 
-    void value_changed(Glib::RefPtr<Gtk::Adjustment>&  adj,
-                       gchar const                    *value_name,
+    void setup_derived_spin_button(UI::Widget::SpinButton &btn, Glib::ustring const &name,
+                                   void (SPRect::*setter_fun)(gdouble));
+    void value_changed(Glib::RefPtr<Gtk::Adjustment> &adj, Glib::ustring const &value_name,
                        void (SPRect::*setter)(gdouble));
 
     void sensitivize();
     void defaults();
-    void watch_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* ec);
+    void watch_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* tool);
     void selection_changed(Inkscape::Selection *selection);
 
     sigc::connection _changed;
 
-	void notifyAttributeChanged(Inkscape::XML::Node &node, GQuark name,
-								Inkscape::Util::ptr_shared old_value,
-								Inkscape::Util::ptr_shared new_value) final;
-
-protected:
-    RectToolbar(SPDesktop *desktop);
-    ~RectToolbar() override;
-
-public:
-    static GtkWidget * create(SPDesktop *desktop);
+    void notifyAttributeChanged(Inkscape::XML::Node &node, GQuark name, Inkscape::Util::ptr_shared old_value,
+                                Inkscape::Util::ptr_shared new_value) final;
 };
 
 }

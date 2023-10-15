@@ -20,41 +20,48 @@
 
 #include "xml-tree.h"
 
+#include <initializer_list>
+#include <memory>
 #include <glibmm/i18n.h>
 #include <glibmm/ustring.h>
+#include <glibmm/variant.h>
+#include <giomm/simpleactiongroup.h>
 #include <gtkmm/button.h>
+#include <gtkmm/box.h>
 #include <gtkmm/enums.h>
+#include <gtkmm/entry.h>
 #include <gtkmm/image.h>
 #include <gtkmm/menubutton.h>
 #include <gtkmm/object.h>
 #include <gtkmm/paned.h>
-#include <gtkmm/radiomenuitem.h>
 #include <gtkmm/scrolledwindow.h>
-#include <memory>
+#include <gtkmm/treeview.h>
 
 #include "desktop.h"
-#include "document-undo.h"
 #include "document.h"
+#include "document-undo.h"
 #include "inkscape.h"
 #include "layer-manager.h"
 #include "message-context.h"
 #include "message-stack.h"
-
+#include "selection.h"
+#include "preferences.h"
 #include "object/sp-root.h"
 #include "object/sp-string.h"
-
-#include "preferences.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog-events.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
-#include "ui/tools/tool-base.h"
+#include "ui/menuize.h"
+#include "ui/pack.h"
 #include "ui/syntax.h"
-
+#include "ui/tools/tool-base.h"
+#include "ui/util.h"
 #include "util/trim.h"
 #include "widgets/sp-xmlview-tree.h"
 
 namespace {
+
 /**
  * Set the orientation of `paned` to vertical or horizontal, and make the first child resizable
  * if vertical, and the second child resizable if horizontal.
@@ -73,6 +80,7 @@ void paned_set_vertical(Gtk::Paned &paned, bool vertical)
     assert(paned.child_property_resize(second));
     paned.set_orientation(vertical ? Gtk::ORIENTATION_VERTICAL : Gtk::ORIENTATION_HORIZONTAL);
 }
+
 } // namespace
 
 namespace Inkscape::UI::Dialog {
@@ -110,8 +118,8 @@ XmlTree::XmlTree()
     attributes->set_margin_start(0);
     attributes->set_margin_end(0);
     attributes->get_scrolled_window().set_shadow_type(Gtk::SHADOW_IN);
-    attributes->show();
-    attributes->get_status_box().hide();
+    attributes->set_visible(true);
+    attributes->get_status_box().set_visible(false);
     attributes->get_status_box().set_no_show_all();
     _paned.pack2(*attributes, true, false);
 
@@ -147,7 +155,7 @@ XmlTree::XmlTree()
     _paned.property_position() = panedpos;
     _paned.property_position().signal_changed().connect(sigc::mem_fun(*this, &XmlTree::_resized));
 
-    pack_start(get_widget<Gtk::Box>(_builder, "main"), true, true);
+    UI::pack_start(*this, get_widget<Gtk::Box>(_builder, "main"), true, true);
 
     int min_width = 0, dummy;
     get_preferred_width(min_width, dummy);
@@ -195,6 +203,7 @@ XmlTree::XmlTree()
         tooltip->set_text(tip);
         return true;
     });
+    UI::menuize_popover(*popup.get_popover());
 
     auto set_layout = [=](DialogLayout layout){
         Glib::ustring icon = "layout-auto";
@@ -209,19 +218,17 @@ XmlTree::XmlTree()
         _layout = layout;
     };
 
-    auto menu_items = get_widget<Gtk::Menu>(_builder, "menu-popup").get_children();
-
-    DialogLayout layouts[] = {Auto, Horizontal, Vertical};
-    int index = 0;
-    for (auto item : menu_items) {
-        g_assert(index < 3);
-        auto layout = layouts[index++];
-        static_cast<Gtk::RadioMenuItem*>(item)->signal_activate().connect([=](){ set_layout(layout); });
-    }
-
     _layout = static_cast<DialogLayout>(prefs->getIntLimited("/dialogs/xml/layout", Auto, Auto, Vertical));
-    static_cast<Gtk::RadioMenuItem*>(menu_items.at(_layout))->set_active();
+    auto action_group = Gio::SimpleActionGroup::create();
+    auto action = action_group->add_action_radio_integer("layout", _layout);
+    action->property_state().signal_changed().connect([=, &popup]
+    {
+        popup.set_active(false);
+        int target; action->get_state(target); set_layout(static_cast<DialogLayout>(target));
+    });
+    insert_action_group("xml-tree", std::move(action_group));
     set_layout(_layout);
+
     // establish initial layout to prevent unwanted panels resize in auto layout mode
     paned_set_vertical(_paned, true);
 

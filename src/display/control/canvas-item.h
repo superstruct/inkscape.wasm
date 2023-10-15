@@ -46,7 +46,7 @@ inline constexpr uint32_t CANVAS_ITEM_COLORS[] = { 0x0000ff7f, 0xff00007f, 0xfff
 
 namespace UI::Widget { class Canvas; }
 class CanvasItemGroup;
-class CanvasEvent;
+struct CanvasEvent;
 
 class CanvasItem
 {
@@ -82,8 +82,6 @@ public:
     void render(Inkscape::CanvasItemBuffer &buf) const;
     bool is_visible() const { return _visible; }
     virtual void set_visible(bool visible);
-    void show() { set_visible(true); }
-    void hide() { set_visible(false); }
     void request_redraw(); // queue redraw request
 
     // Properties
@@ -149,12 +147,6 @@ protected:
 };
 
 } // namespace Inkscape
-
-// Todo: Move to lib2geom.
-inline auto &operator<<(std::ostream &s, Geom::OptRect const &rect)
-{
-    return rect ? (s << *rect) : (s << "(empty)");
-}
 
 #endif // SEEN_CANVAS_ITEM_H
 

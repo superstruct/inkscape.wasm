@@ -19,6 +19,7 @@
  *   Tavmjong Bah <tavmjong@free.fr>
  *   Abhishek Sharma
  *   Kris De Gussem <Kris.DeGussem@gmail.com>
+ *   Vaibhav Malik <vaibhavmalik2018@gmail.com>
  *
  * Copyright (C) 2004 David Turner
  * Copyright (C) 2003 MenTaLguY
@@ -28,30 +29,47 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include <memory>
+#include <2geom/coord.h>
+
 #include "toolbar.h"
-#include "2geom/coord.h"
+
+namespace Gtk {
+class Builder;
+class Button;
+class ToggleButton;
+} // namespace Gtk
 
 class SPDesktop;
 
 namespace Inkscape {
+
 class Selection;
 
 namespace UI {
+
 class SimplePrefPusher;
 class ControlPointSelection;
 
 namespace Tools {
 class ToolBase;
-}
+} // namespace Tools
 
 namespace Widget {
-class SpinButtonToolItem;
+class SpinButton;
 class UnitTracker;
-}
+} // namespace Widget
 
 namespace Toolbar {
-class NodeToolbar : public Toolbar {
+
+class NodeToolbar final : public Toolbar
+{
+public:
+    NodeToolbar(SPDesktop *desktop);
+    ~NodeToolbar() override;
+
 private:
+    Glib::RefPtr<Gtk::Builder> _builder;
     std::unique_ptr<UI::Widget::UnitTracker> _tracker;
 
     std::unique_ptr<UI::SimplePrefPusher> _pusher_show_transform_handles;
@@ -60,19 +78,16 @@ private:
     std::unique_ptr<UI::SimplePrefPusher> _pusher_edit_clipping_paths;
     std::unique_ptr<UI::SimplePrefPusher> _pusher_edit_masks;
 
-    Gtk::ToggleToolButton *_object_edit_clip_path_item;
-    Gtk::ToggleToolButton *_object_edit_mask_path_item;
-    Gtk::ToggleToolButton *_show_transform_handles_item;
-    Gtk::ToggleToolButton *_show_handles_item;
-    Gtk::ToggleToolButton *_show_helper_path_item;
+    Gtk::Button &_nodes_lpeedit_btn;
 
-    Gtk::ToolButton *_nodes_lpeedit_item;
+    Gtk::ToggleButton *_show_helper_path_btn;
+    Gtk::ToggleButton *_show_handles_btn;
+    Gtk::ToggleButton *_show_transform_handles_btn;
+    Gtk::ToggleButton *_object_edit_mask_path_btn;
+    Gtk::ToggleButton *_object_edit_clip_path_btn;
 
-    UI::Widget::SpinButtonToolItem *_nodes_x_item;
-    UI::Widget::SpinButtonToolItem *_nodes_y_item;
-
-    Glib::RefPtr<Gtk::Adjustment> _nodes_x_adj;
-    Glib::RefPtr<Gtk::Adjustment> _nodes_y_adj;
+    UI::Widget::SpinButton &_nodes_x_item;
+    UI::Widget::SpinButton &_nodes_y_item;
 
     bool _freeze;
 
@@ -84,7 +99,7 @@ private:
     void sel_changed(Inkscape::Selection *selection);
     void sel_modified(Inkscape::Selection *selection, guint /*flags*/);
     void coord_changed(Inkscape::UI::ControlPointSelection* selected_nodes);
-    void watch_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* ec);
+    void watch_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* tool);
     void edit_add();
     void edit_add_min_x();
     void edit_add_max_x();
@@ -101,16 +116,24 @@ private:
     void edit_auto();
     void edit_toline();
     void edit_tocurve();
-    void on_pref_toggled(Gtk::ToggleToolButton *item,
-                         const Glib::ustring&   path);
+    void on_pref_toggled(Gtk::ToggleButton *item, const Glib::ustring &path);
 
-protected:
-    NodeToolbar(SPDesktop *desktop);
-
-public:
-    static GtkWidget * create(SPDesktop *desktop);
+    void setup_derived_spin_button(Inkscape::UI::Widget::SpinButton &btn, Glib::ustring const &name);
 };
-}
-}
-}
+
+} // namespace Toolbar
+} // namespace UI
+} // namespace Inkscape
+
 #endif /* !SEEN_SELECT_TOOLBAR_H */
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim: filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99 :

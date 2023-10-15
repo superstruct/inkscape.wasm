@@ -16,6 +16,7 @@
  *   Tavmjong Bah <tavmjong@free.fr>
  *   Abhishek Sharma
  *   Kris De Gussem <Kris.DeGussem@gmail.com>
+ *   Vaibhav Malik <vaibhavmalik2018@gmail.com>
  *
  * Copyright (C) 2004 David Turner
  * Copyright (C) 2003 MenTaLguY
@@ -28,129 +29,79 @@
 #include "connector-toolbar.h"
 
 #include <glibmm/i18n.h>
-
-#include <gtkmm/separatortoolitem.h>
+#include <gtkmm/adjustment.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/togglebutton.h>
 
 #include "conn-avoid-ref.h"
-
 #include "desktop.h"
 #include "document-undo.h"
 #include "enums.h"
 #include "layer-manager.h"
-#include "selection.h"
-
 #include "object/algorithms/graphlayout.h"
 #include "object/sp-namedview.h"
 #include "object/sp-path.h"
-
+#include "selection.h"
+#include "ui/builder-utils.h"
 #include "ui/icon-names.h"
 #include "ui/tools/connector-tool.h"
 #include "ui/widget/canvas.h"
-#include "ui/widget/spin-button-tool-item.h"
+#include "ui/widget/spinbutton.h"
 
 using Inkscape::DocumentUndo;
 
-namespace Inkscape {
-namespace UI {
-namespace Toolbar {
+namespace Inkscape::UI::Toolbar {
+
 ConnectorToolbar::ConnectorToolbar(SPDesktop *desktop)
     : Toolbar(desktop)
+    , _builder(create_builder("toolbar-connector.ui"))
+    , _orthogonal_btn(get_widget<Gtk::ToggleButton>             (_builder, "_orthogonal_btn"))
+    , _curvature_item(get_derived_widget<UI::Widget::SpinButton>(_builder, "_curvature_item"))
+    , _spacing_item  (get_derived_widget<UI::Widget::SpinButton>(_builder, "_spacing_item"))
+    , _length_item   (get_derived_widget<UI::Widget::SpinButton>(_builder, "_length_item"))
+    , _directed_btn  (get_widget<Gtk::ToggleButton>             (_builder, "_directed_btn"))
+    , _overlap_btn   (get_widget<Gtk::ToggleButton>             (_builder, "_overlap_btn"))
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
-    {
-        auto avoid_item = Gtk::manage(new Gtk::ToolButton(_("Avoid")));
-        avoid_item->set_tooltip_text(_("Make connectors avoid selected objects"));
-        avoid_item->set_icon_name(INKSCAPE_ICON("connector-avoid"));
-        avoid_item->signal_clicked().connect(sigc::mem_fun(*this, &ConnectorToolbar::path_set_avoid));
-        add(*avoid_item);
-    }
+    setup_derived_spin_button(_curvature_item, "curvature", defaultConnCurvature, &ConnectorToolbar::curvature_changed);
+    setup_derived_spin_button(_spacing_item, "spacing", defaultConnSpacing, &ConnectorToolbar::spacing_changed);
+    setup_derived_spin_button(_length_item, "length", 100, &ConnectorToolbar::length_changed);
 
-    {
-        auto ignore_item = Gtk::manage(new Gtk::ToolButton(_("Ignore")));
-        ignore_item->set_tooltip_text(_("Make connectors ignore selected objects"));
-        ignore_item->set_icon_name(INKSCAPE_ICON("connector-ignore"));
-        ignore_item->signal_clicked().connect(sigc::mem_fun(*this, &ConnectorToolbar::path_set_ignore));
-        add(*ignore_item);
-    }
+    _toolbar = &get_widget<Gtk::Box>(_builder, "connector-toolbar");
+    add(*_toolbar);
 
     // Orthogonal connectors toggle button
-    {
-        _orthogonal = add_toggle_button(_("Orthogonal"),
-                                        _("Make connector orthogonal or polyline"));
-        _orthogonal->set_icon_name(INKSCAPE_ICON("connector-orthogonal"));
-
-        bool tbuttonstate = prefs->getBool("/tools/connector/orthogonal");
-        _orthogonal->set_active(( tbuttonstate ? TRUE : FALSE ));
-        _orthogonal->signal_toggled().connect(sigc::mem_fun(*this, &ConnectorToolbar::orthogonal_toggled));
-    }
-
-    add(* Gtk::manage(new Gtk::SeparatorToolItem()));
-
-    // Curvature spinbox
-    auto curvature_val = prefs->getDouble("/tools/connector/curvature", defaultConnCurvature);
-    _curvature_adj = Gtk::Adjustment::create(curvature_val, 0, 100, 1.0, 10.0);
-    auto curvature_item = Gtk::manage(new UI::Widget::SpinButtonToolItem("inkscape:connector-curvature", _("Curvature:"), _curvature_adj, 1, 0));
-    curvature_item->set_tooltip_text(_("The amount of connectors curvature"));
-    curvature_item->set_focus_widget(desktop->canvas);
-    _curvature_adj->signal_value_changed().connect(sigc::mem_fun(*this, &ConnectorToolbar::curvature_changed));
-    add(*curvature_item);
-
-    // Spacing spinbox
-    auto spacing_val = prefs->getDouble("/tools/connector/spacing", defaultConnSpacing);
-    _spacing_adj = Gtk::Adjustment::create(spacing_val, 0, 100, 1.0, 10.0);
-    auto spacing_item = Gtk::manage(new UI::Widget::SpinButtonToolItem("inkscape:connector-spacing", _("Spacing:"), _spacing_adj, 1, 0));
-    spacing_item->set_tooltip_text(_("The amount of space left around objects by auto-routing connectors"));
-    spacing_item->set_focus_widget(desktop->canvas);
-    _spacing_adj->signal_value_changed().connect(sigc::mem_fun(*this, &ConnectorToolbar::spacing_changed));
-    add(*spacing_item);
-
-    // Graph (connector network) layout
-    {
-        auto graph_item = Gtk::manage(new Gtk::ToolButton(_("Graph")));
-        graph_item->set_tooltip_text(_("Nicely arrange selected connector network"));
-        graph_item->set_icon_name(INKSCAPE_ICON("distribute-graph"));
-        graph_item->signal_clicked().connect(sigc::mem_fun(*this, &ConnectorToolbar::graph_layout));
-        add(*graph_item);
-    }
-
-    // Default connector length spinbox
-    auto length_val = prefs->getDouble("/tools/connector/length", 100);
-    _length_adj = Gtk::Adjustment::create(length_val, 10, 1000, 10.0, 100.0);
-    auto length_item = Gtk::manage(new UI::Widget::SpinButtonToolItem("inkscape:connector-length", _("Length:"), _length_adj, 1, 0));
-    length_item->set_tooltip_text(_("Ideal length for connectors when layout is applied"));
-    length_item->set_focus_widget(desktop->canvas);
-    _length_adj->signal_value_changed().connect(sigc::mem_fun(*this, &ConnectorToolbar::length_changed));
-    add(*length_item);
+    bool tbuttonstate = prefs->getBool("/tools/connector/orthogonal");
+    _orthogonal_btn.set_active((tbuttonstate ? TRUE : FALSE));
 
     // Directed edges toggle button
-    {
-        _directed_item = add_toggle_button(_("Downwards"),
-                                           _("Make connectors with end-markers (arrows) point downwards"));
-        _directed_item->set_icon_name(INKSCAPE_ICON("distribute-graph-directed"));
-
-        bool tbuttonstate = prefs->getBool("/tools/connector/directedlayout");
-        _directed_item->set_active(tbuttonstate ? TRUE : FALSE);
-
-        _directed_item->signal_toggled().connect(sigc::mem_fun(*this, &ConnectorToolbar::directed_graph_layout_toggled));
-        desktop->getSelection()->connectChanged(sigc::mem_fun(*this, &ConnectorToolbar::selection_changed));
-    }
+    tbuttonstate = prefs->getBool("/tools/connector/directedlayout");
+    _directed_btn.set_active(tbuttonstate ? TRUE : FALSE);
 
     // Avoid overlaps toggle button
-    {
-        _overlap_item = add_toggle_button(_("Remove overlaps"),
-                                          _("Do not allow overlapping shapes"));
-        _overlap_item->set_icon_name(INKSCAPE_ICON("distribute-remove-overlaps"));
+    tbuttonstate = prefs->getBool("/tools/connector/avoidoverlaplayout");
+    _overlap_btn.set_active(tbuttonstate ? TRUE : FALSE);
 
-        bool tbuttonstate = prefs->getBool("/tools/connector/avoidoverlaplayout");
-        _overlap_item->set_active(tbuttonstate ? TRUE : FALSE);
+    // Signals.
+    get_widget<Gtk::Button>(_builder, "avoid_btn")
+        .signal_clicked()
+        .connect(sigc::mem_fun(*this, &ConnectorToolbar::path_set_avoid));
+    get_widget<Gtk::Button>(_builder, "ignore_btn")
+        .signal_clicked()
+        .connect(sigc::mem_fun(*this, &ConnectorToolbar::path_set_ignore));
+    get_widget<Gtk::Button>(_builder, "graph_btn")
+        .signal_clicked()
+        .connect(sigc::mem_fun(*this, &ConnectorToolbar::graph_layout));
 
-        _overlap_item->signal_toggled().connect(sigc::mem_fun(*this, &ConnectorToolbar::nooverlaps_graph_layout_toggled));
-    }
+    _orthogonal_btn.signal_toggled().connect(sigc::mem_fun(*this, &ConnectorToolbar::orthogonal_toggled));
+    _directed_btn.signal_toggled().connect(sigc::mem_fun(*this, &ConnectorToolbar::directed_graph_layout_toggled));
+    _overlap_btn.signal_toggled().connect(sigc::mem_fun(*this, &ConnectorToolbar::nooverlaps_graph_layout_toggled));
+    desktop->getSelection()->connectChanged(sigc::mem_fun(*this, &ConnectorToolbar::selection_changed));
 
     // Code to watch for changes to the connector-spacing attribute in
     // the XML.
-    Inkscape::XML::Node *repr = desktop->namedview->getRepr();
+    Inkscape::XML::Node *repr = desktop->getNamedView()->getRepr();
     g_assert(repr != nullptr);
 
     if(_repr) {
@@ -169,27 +120,31 @@ ConnectorToolbar::ConnectorToolbar(SPDesktop *desktop)
     show_all();
 }
 
-GtkWidget *
-ConnectorToolbar::create( SPDesktop *desktop)
-{
-    auto toolbar = new ConnectorToolbar(desktop);
-    return GTK_WIDGET(toolbar->gobj());
-} // end of ConnectorToolbar::prep()
+ConnectorToolbar::~ConnectorToolbar() = default;
 
-void
-ConnectorToolbar::path_set_avoid()
+void ConnectorToolbar::setup_derived_spin_button(UI::Widget::SpinButton &btn, Glib::ustring const &name,
+                                                 double default_value, ValueChangedMemFun const value_changed_mem_fun)
+{
+    auto adj = btn.get_adjustment();
+    const Glib::ustring path = "/tools/connector/" + name;
+    auto const val = Preferences::get()->getDouble(path, default_value);
+    adj->set_value(val);
+    adj->signal_value_changed().connect(sigc::mem_fun(*this, value_changed_mem_fun));
+
+    btn.set_defocus_widget(_desktop->getCanvas());
+}
+
+void ConnectorToolbar::path_set_avoid()
 {
     Inkscape::UI::Tools::cc_selection_set_avoid(_desktop, true);
 }
 
-void
-ConnectorToolbar::path_set_ignore()
+void ConnectorToolbar::path_set_ignore()
 {
     Inkscape::UI::Tools::cc_selection_set_avoid(_desktop, false);
 }
 
-void
-ConnectorToolbar::orthogonal_toggled()
+void ConnectorToolbar::orthogonal_toggled()
 {
     auto doc = _desktop->getDocument();
 
@@ -205,7 +160,7 @@ ConnectorToolbar::orthogonal_toggled()
     // in turn, prevent callbacks from responding
     _freeze = true;
 
-    bool is_orthog = _orthogonal->get_active();
+    bool is_orthog = _orthogonal_btn.get_active();
     gchar orthog_str[] = "orthogonal";
     gchar polyline_str[] = "polyline";
     gchar *value = is_orthog ? orthog_str : polyline_str ;
@@ -223,8 +178,7 @@ ConnectorToolbar::orthogonal_toggled()
     }
 
     if (!modmade) {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setBool("/tools/connector/orthogonal", is_orthog);
+        Preferences::get()->setBool("/tools/connector/orthogonal", is_orthog);
     } else {
 
         DocumentUndo::done(doc, is_orthog ? _("Set connector type: orthogonal"): _("Set connector type: polyline"), INKSCAPE_ICON("draw-connector"));
@@ -233,8 +187,7 @@ ConnectorToolbar::orthogonal_toggled()
     _freeze = false;
 }
 
-void
-ConnectorToolbar::curvature_changed()
+void ConnectorToolbar::curvature_changed()
 {
     SPDocument *doc = _desktop->getDocument();
 
@@ -251,7 +204,7 @@ ConnectorToolbar::curvature_changed()
     // in turn, prevent callbacks from responding
     _freeze = true;
 
-    auto newValue = _curvature_adj->get_value();
+    auto newValue = _curvature_item.get_adjustment()->get_value();
     gchar value[G_ASCII_DTOSTR_BUF_SIZE];
     g_ascii_dtostr(value, G_ASCII_DTOSTR_BUF_SIZE, newValue);
 
@@ -268,8 +221,7 @@ ConnectorToolbar::curvature_changed()
     }
 
     if (!modmade) {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setDouble(Glib::ustring("/tools/connector/curvature"), newValue);
+        Preferences::get()->setDouble(Glib::ustring("/tools/connector/curvature"), newValue);
     }
     else {
         DocumentUndo::done(doc, _("Change connector curvature"), INKSCAPE_ICON("draw-connector"));
@@ -278,8 +230,7 @@ ConnectorToolbar::curvature_changed()
     _freeze = false;
 }
 
-void
-ConnectorToolbar::spacing_changed()
+void ConnectorToolbar::spacing_changed()
 {
     SPDocument *doc = _desktop->getDocument();
 
@@ -287,10 +238,10 @@ ConnectorToolbar::spacing_changed()
         return;
     }
 
-    Inkscape::XML::Node *repr = _desktop->namedview->getRepr();
+    Inkscape::XML::Node *repr = _desktop->getNamedView()->getRepr();
 
-    if ( !repr->attribute("inkscape:connector-spacing") &&
-            ( _spacing_adj->get_value() == defaultConnSpacing )) {
+    if (!repr->attribute("inkscape:connector-spacing") &&
+        (_spacing_item.get_adjustment()->get_value() == defaultConnSpacing)) {
         // Don't need to update the repr if the attribute doesn't
         // exist and it is being set to the default value -- as will
         // happen at startup.
@@ -305,8 +256,8 @@ ConnectorToolbar::spacing_changed()
     // in turn, prevent listener from responding
     _freeze = true;
 
-    repr->setAttributeCssDouble("inkscape:connector-spacing", _spacing_adj->get_value());
-    _desktop->namedview->updateRepr();
+    repr->setAttributeCssDouble("inkscape:connector-spacing", _spacing_item.get_adjustment()->get_value());
+    _desktop->getNamedView()->updateRepr();
     bool modmade = false;
 
     auto items = get_avoided_items(_desktop->layerManager().currentRoot(), _desktop);
@@ -322,8 +273,7 @@ ConnectorToolbar::spacing_changed()
     _freeze = false;
 }
 
-void
-ConnectorToolbar::graph_layout()
+void ConnectorToolbar::graph_layout()
 {
     assert(_desktop);
     if (!_desktop) {
@@ -344,40 +294,32 @@ ConnectorToolbar::graph_layout()
     DocumentUndo::done(_desktop->getDocument(), _("Arrange connector network"), INKSCAPE_ICON("dialog-align-and-distribute"));
 }
 
-void
-ConnectorToolbar::length_changed()
+void ConnectorToolbar::length_changed()
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    prefs->setDouble("/tools/connector/length", _length_adj->get_value());
+    Preferences::get()->setDouble("/tools/connector/length", _length_item.get_adjustment()->get_value());
 }
 
-void
-ConnectorToolbar::directed_graph_layout_toggled()
+void ConnectorToolbar::directed_graph_layout_toggled()
 {
-    auto prefs = Inkscape::Preferences::get();
-    prefs->setBool("/tools/connector/directedlayout", _directed_item->get_active());
+    Preferences::get()->setBool("/tools/connector/directedlayout", _directed_btn.get_active());
 }
 
-void
-ConnectorToolbar::selection_changed(Inkscape::Selection *selection)
+void ConnectorToolbar::selection_changed(Inkscape::Selection *selection)
 {
     SPItem *item = selection->singleItem();
     if (is<SPPath>(item))
     {
         gdouble curvature = cast<SPPath>(item)->connEndPair.getCurvature();
         bool is_orthog = cast<SPPath>(item)->connEndPair.isOrthogonal();
-        _orthogonal->set_active(is_orthog);
-        _curvature_adj->set_value(curvature);
+        _orthogonal_btn.set_active(is_orthog);
+        _curvature_item.get_adjustment()->set_value(curvature);
     }
 
 }
 
-void
-ConnectorToolbar::nooverlaps_graph_layout_toggled()
+void ConnectorToolbar::nooverlaps_graph_layout_toggled()
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    prefs->setBool("/tools/connector/avoidoverlaplayout",
-                _overlap_item->get_active());
+    Preferences::get()->setBool("/tools/connector/avoidoverlaplayout", _overlap_btn.get_active());
 }
 
 void ConnectorToolbar::notifyAttributeChanged(Inkscape::XML::Node &repr, GQuark name_,
@@ -388,17 +330,15 @@ void ConnectorToolbar::notifyAttributeChanged(Inkscape::XML::Node &repr, GQuark 
     if (!_freeze && (strcmp(name, "inkscape:connector-spacing") == 0) ) {
         gdouble spacing = repr.getAttributeDouble("inkscape:connector-spacing", defaultConnSpacing);
 
-        _spacing_adj->set_value(spacing);
+        _spacing_item.get_adjustment()->set_value(spacing);
 
-        if (_desktop->canvas) {
-            _desktop->canvas->grab_focus();
+        if (_desktop->getCanvas()) {
+            _desktop->getCanvas()->grab_focus();
         }
     }
 }
 
-}
-}
-}
+} // namespace Inkscape::UI::Toolbar
 
 /*
   Local Variables:

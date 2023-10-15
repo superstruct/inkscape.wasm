@@ -14,14 +14,19 @@
 
 #include "svg-fonts-dialog.h"
 
-#include <sstream>
+#include <algorithm>
+#include <exception>
 #include <iomanip>
-
-#include <gtkmm/scale.h>
-#include <gtkmm/notebook.h>
-#include <gtkmm/expander.h>
-#include <glibmm/stringutils.h>
+#include <sstream>
+#include <vector>
 #include <glibmm/i18n.h>
+#include <glibmm/markup.h>
+#include <glibmm/stringutils.h>
+#include <gtkmm/expander.h>
+#include <gtkmm/liststore.h>
+#include <gtkmm/notebook.h>
+#include <gtkmm/radiobutton.h>
+#include <gtkmm/scale.h>
 
 #include "desktop.h"
 #include "document.h"
@@ -29,7 +34,6 @@
 #include "layer-manager.h"
 #include "message-stack.h"
 #include "selection.h"
-
 #include "display/nr-svgfonts.h"
 #include "object/sp-defs.h"
 #include "object/sp-font-face.h"
@@ -40,6 +44,8 @@
 #include "object/sp-missing-glyph.h"
 #include "object/sp-path.h"
 #include "svg/svg.h"
+#include "ui/pack.h"
+#include "ui/util.h"
 #include "util/units.h"
 #include "xml/repr.h"
 
@@ -64,11 +70,11 @@ void SvgFontDrawingArea::set_text(Glib::ustring text){
 void SvgFontDrawingArea::set_size(int x, int y){
     _x = x;
     _y = y;
-    ((Gtk::Widget*) this)->set_size_request(_x, _y);
+    set_size_request(_x, _y);
 }
 
 void SvgFontDrawingArea::redraw(){
-    ((Gtk::Widget*) this)->queue_draw();
+    queue_draw();
 }
 
 bool SvgFontDrawingArea::on_draw(const Cairo::RefPtr<Cairo::Context> &cr) {
@@ -76,24 +82,19 @@ bool SvgFontDrawingArea::on_draw(const Cairo::RefPtr<Cairo::Context> &cr) {
     cr->set_font_face( Cairo::RefPtr<Cairo::FontFace>(new Cairo::FontFace(_svgfont->get_font_face(), false /* does not have reference */)) );
     cr->set_font_size (_y-20);
     cr->move_to (10, 10);
-    auto context = get_style_context();
-    Gdk::RGBA fg = context->get_color(get_state_flags());
+    auto const fg = get_foreground_color(get_style_context());
     cr->set_source_rgb(fg.get_red(), fg.get_green(), fg.get_blue());
     // crash on macos: https://gitlab.com/inkscape/inkscape/-/issues/266
     try {
         cr->show_text(_text.c_str());
-    }
-    catch (std::exception& ex) {
+    } catch (std::exception const &ex) {
         g_warning("Error drawing custom SVG font text: %s", ex.what());
     }
   }
   return true;
 }
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
-
+namespace Inkscape::UI::Dialog {
 
 void SvgGlyphRenderer::render_vfunc(
         const Cairo::RefPtr<Cairo::Context>& cr, Gtk::Widget& widget,
@@ -107,18 +108,16 @@ void SvgGlyphRenderer::render_vfunc(
     Cairo::TextExtents ext;
     cr->get_text_extents(glyph, ext);
     cr->move_to(cell_area.get_x() + (_width - ext.width) / 2, cell_area.get_y() + 1);
-    auto context = _tree->get_style_context();
-    Gtk::StateFlags sflags = _tree->get_state_flags();
-    if (flags & Gtk::CELL_RENDERER_SELECTED) {
-        sflags |= Gtk::STATE_FLAG_SELECTED;
-    }
-    Gdk::RGBA fg = context->get_color(sflags);
+
+    auto const selected = (flags & Gtk::CELL_RENDERER_SELECTED) != Gtk::CellRendererState{};
+    auto const css_class = selected ? "theme_selected_bg_color" : "";
+    auto const fg = get_color_with_class(_tree->get_style_context(), css_class);
     cr->set_source_rgb(fg.get_red(), fg.get_green(), fg.get_blue());
+
     // crash on macos: https://gitlab.com/inkscape/inkscape/-/issues/266
     try {
         cr->show_text(glyph);
-    }
-    catch (std::exception& ex) {
+    } catch (std::exception const &ex) {
         g_warning("Error drawing custom SVG font glyphs: %s", ex.what());
     }
 }
@@ -138,7 +137,7 @@ SvgFontsDialog::AttrEntry::AttrEntry(SvgFontsDialog* d, gchar* lbl, Glib::ustrin
     this->attr = attr;
     entry.set_tooltip_text(tooltip);
     _label = Gtk::make_managed<Gtk::Label>(lbl);
-    _label->show();
+    _label->set_visible(true);
     _label->set_halign(Gtk::ALIGN_START);
     entry.signal_changed().connect(sigc::mem_fun(*this, &SvgFontsDialog::AttrEntry::on_attr_changed));
 }
@@ -183,9 +182,9 @@ SvgFontsDialog::AttrSpin::AttrSpin(SvgFontsDialog* d, gchar* lbl, Glib::ustring 
     this->dialog = d;
     this->attr = attr;
     spin.set_tooltip_text(tooltip);
-    spin.show();
+    spin.set_visible(true);
     _label = Gtk::make_managed<Gtk::Label>(lbl);
-    _label->show();
+    _label->set_visible(true);
     _label->set_halign(Gtk::ALIGN_START);
     spin.set_range(0, 4096);
     spin.set_increments(10, 0);
@@ -249,9 +248,9 @@ void SvgFontsDialog::AttrSpin::on_attr_changed(){
 }
 
 Gtk::Box* SvgFontsDialog::AttrCombo(gchar* lbl, const SPAttr /*attr*/){
-    Gtk::Box* hbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
-    hbox->add(* Gtk::manage(new Gtk::Label(lbl)) );
-    hbox->add(* Gtk::manage(new Gtk::ComboBox()) );
+    auto const hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
+    hbox->add(* Gtk::make_managed<Gtk::Label>(lbl) );
+    hbox->add(* Gtk::make_managed<Gtk::ComboBox>() );
     hbox->show_all();
     return hbox;
 }
@@ -778,7 +777,7 @@ Gtk::Box* SvgFontsDialog::global_settings_tab(){
     _fonts_scroller.set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
     _fonts_scroller.add(_FontsList);
     _fonts_scroller.set_hexpand();
-    _fonts_scroller.show();
+    _fonts_scroller.set_visible(true);
 
     _header_box.set_column_spacing(MARGIN_SPACE);
     _header_box.set_row_spacing(MARGIN_SPACE);
@@ -799,7 +798,7 @@ Gtk::Box* SvgFontsDialog::global_settings_tab(){
     _font_remove.signal_clicked().connect([=](){ remove_selected_font(); });
 
     global_vbox.set_name("SVGFontsGlobalSettingsTab");
-    global_vbox.pack_start(_header_box, false, false);
+    UI::pack_start(global_vbox, _header_box, false, false);
 
     _font_label          = new Gtk::Label(Glib::ustring("<b>") + _("Font Attributes") + "</b>", Gtk::ALIGN_START, Gtk::ALIGN_CENTER);
     _horiz_adv_x_spin    = new AttrSpin( this, (gchar*) _("Horizontal advance X:"), _("Default glyph width for horizontal text"), SPAttr::HORIZ_ADV_X);
@@ -845,7 +844,7 @@ Gtk::Box* SvgFontsDialog::global_settings_tab(){
         _grid.attach(*spin->getSpin(), 1, row++);
     }
 
-    auto setup = Gtk::make_managed<Gtk::Button>(_("Set up canvas"));
+    auto const setup = Gtk::make_managed<Gtk::Button>(_("Set up canvas"));
     _grid.attach(*setup, 0, row++, 2);
     setup->set_halign(Gtk::ALIGN_START);
     setup->signal_clicked().connect([=](){
@@ -860,13 +859,14 @@ Gtk::Box* SvgFontsDialog::global_settings_tab(){
         );
     });
 
-    global_vbox.set_border_width(2);
-    global_vbox.pack_start(_grid, false, true);
+    global_vbox.property_margin().set_value(2);
+    UI::pack_start(global_vbox, _grid, false, true);
 
 /*    global_vbox->add(*AttrCombo((gchar*) _("Style:"), SPAttr::FONT_STYLE));
     global_vbox->add(*AttrCombo((gchar*) _("Variant:"), SPAttr::FONT_VARIANT));
     global_vbox->add(*AttrCombo((gchar*) _("Weight:"), SPAttr::FONT_WEIGHT));
 */
+
     return &global_vbox;
 }
 
@@ -1276,35 +1276,35 @@ void SvgFontsDialog::edit_glyph(SPGlyph* glyph) {
 
 void SvgFontsDialog::set_glyphs_view_mode(bool list) {
     if (list) {
-        _glyphs_icon_scroller.hide();
-        _GlyphsListScroller.show();
+        _glyphs_icon_scroller.set_visible(false);
+        _GlyphsListScroller.set_visible(true);
     }
     else {
-        _GlyphsListScroller.hide();
-        _glyphs_icon_scroller.show();
+        _GlyphsListScroller.set_visible(false);
+        _glyphs_icon_scroller.set_visible(true);
     }
 }
 
 Gtk::Box* SvgFontsDialog::glyphs_tab() {
 
     glyphs_vbox.set_name("SVGFontsGlyphsTab");
-    glyphs_vbox.set_border_width(4);
+    glyphs_vbox.property_margin().set_value(4);
     glyphs_vbox.set_spacing(4);
 
-    auto missing_glyph_button = Gtk::make_managed<Gtk::Button>(_("From selection"));
+    auto const missing_glyph_button = Gtk::make_managed<Gtk::Button>(_("From selection"));
     missing_glyph_button->set_margin_top(MARGIN_SPACE);
     missing_glyph_button->signal_clicked().connect(sigc::mem_fun(*this, &SvgFontsDialog::missing_glyph_description_from_selected_path));
 
-    auto missing_glyph_reset_button = Gtk::make_managed<Gtk::Button>(_("Reset"));
+    auto const missing_glyph_reset_button = Gtk::make_managed<Gtk::Button>(_("Reset"));
     missing_glyph_reset_button->set_margin_top(MARGIN_SPACE);
     missing_glyph_reset_button->signal_clicked().connect(sigc::mem_fun(*this, &SvgFontsDialog::reset_missing_glyph_description));
 
-    auto missing_glyph_hbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4));
+    auto const missing_glyph_hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
     missing_glyph_hbox->set_hexpand(false);
-    missing_glyph_hbox->pack_start(*missing_glyph_button, false,false);
-    missing_glyph_hbox->pack_start(*missing_glyph_reset_button, false,false);
+    UI::pack_start(*missing_glyph_hbox, *missing_glyph_button, false,false);
+    UI::pack_start(*missing_glyph_hbox, *missing_glyph_reset_button, false,false);
 
-    auto missing_glyph = Gtk::make_managed<Gtk::Expander>();
+    auto const missing_glyph = Gtk::make_managed<Gtk::Expander>();
     missing_glyph->set_label(_("Missing glyph"));
     missing_glyph->add(*missing_glyph_hbox);
     missing_glyph->set_valign(Gtk::ALIGN_CENTER);
@@ -1315,7 +1315,7 @@ Gtk::Box* SvgFontsDialog::glyphs_tab() {
     _GlyphsList.set_model(_GlyphsListStore);
     _GlyphsList.set_enable_search(false);
 
-    _glyph_renderer = Gtk::manage(new SvgGlyphRenderer());
+    _glyph_renderer = Gtk::make_managed<SvgGlyphRenderer>();
     const int size = 20; // arbitrarily chosen to keep glyphs small but still legible
     _glyph_renderer->set_font_size(size * 9 / 10);
     _glyph_renderer->set_cell_size(size * 3 / 2, size);
@@ -1332,45 +1332,45 @@ Gtk::Box* SvgFontsDialog::glyphs_tab() {
     _GlyphsList.append_column_editable(_("Characters"), _GlyphsListColumns.unicode);
     _GlyphsList.append_column(_("Unicode"), _GlyphsListColumns.UplusCode);
     _GlyphsList.append_column_numeric_editable(_("Advance"), _GlyphsListColumns.advance, "%.2f");
-    _GlyphsList.show();
+    _GlyphsList.set_visible(true);
     _GlyphsList.signal_row_activated().connect([=](const Gtk::TreeModel::Path& path, Gtk::TreeViewColumn*) {
         edit_glyph(get_selected_glyph());
     });
 
-    auto glyph_from_path_button = Gtk::make_managed<Gtk::Button>(_("Get curves"));
+    auto const glyph_from_path_button = Gtk::make_managed<Gtk::Button>(_("Get curves"));
     glyph_from_path_button->set_always_show_image();
     glyph_from_path_button->set_image_from_icon_name("glyph-copy-from");
     glyph_from_path_button->set_tooltip_text(_("Get curves from selection to replace current glyph"));
     glyph_from_path_button->signal_clicked().connect(sigc::mem_fun(*this, &SvgFontsDialog::set_glyph_description_from_selected_path));
 
-    auto edit = Gtk::make_managed<Gtk::Button>(_("Edit"));
+    auto const edit = Gtk::make_managed<Gtk::Button>(_("Edit"));
     edit->set_always_show_image();
     edit->set_image_from_icon_name("edit");
     edit->set_tooltip_text(_("Switch to a layer with the same name as current glyph"));
     edit->signal_clicked().connect([=]() { edit_glyph(get_selected_glyph()); });
 
-    auto sort_glyphs_button = Gtk::make_managed<Gtk::Button>(_("Sort glyphs"));
+    auto const sort_glyphs_button = Gtk::make_managed<Gtk::Button>(_("Sort glyphs"));
     sort_glyphs_button->set_tooltip_text(_("Sort glyphs in Unicode order"));
     sort_glyphs_button->signal_clicked().connect([=]() { sort_glyphs(get_selected_spfont()); });
 
-    auto add_glyph_button = Gtk::make_managed<Gtk::Button>();
+    auto const add_glyph_button = Gtk::make_managed<Gtk::Button>();
     add_glyph_button->set_image_from_icon_name("list-add");
     add_glyph_button->set_tooltip_text(_("Add new glyph"));
     add_glyph_button->signal_clicked().connect(sigc::mem_fun(*this, &SvgFontsDialog::add_glyph));
 
-    auto remove_glyph_button = Gtk::make_managed<Gtk::Button>();
+    auto const remove_glyph_button = Gtk::make_managed<Gtk::Button>();
     remove_glyph_button->set_image_from_icon_name("list-remove");
     remove_glyph_button->set_tooltip_text(_("Delete current glyph"));
     remove_glyph_button->signal_clicked().connect([=](){ remove_selected_glyph(); });
 
-    Gtk::Box* hb = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4));
-    hb->pack_start(*glyph_from_path_button, false, false);
-    hb->pack_start(*edit, false, false);
-    hb->pack_start(*sort_glyphs_button, false, false);
-    hb->pack_end(*remove_glyph_button, false, false);
-    hb->pack_end(*add_glyph_button, false, false);
+    auto const hb = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
+    UI::pack_start(*hb, *glyph_from_path_button, false, false);
+    UI::pack_start(*hb, *edit, false, false);
+    UI::pack_start(*hb, *sort_glyphs_button, false, false);
+    UI::pack_end(*hb, *remove_glyph_button, false, false);
+    UI::pack_end(*hb, *add_glyph_button, false, false);
 
-    _glyph_cell_renderer = Gtk::manage(new SvgGlyphRenderer());
+    _glyph_cell_renderer = Gtk::make_managed<SvgGlyphRenderer>();
     _glyph_cell_renderer->set_tree(&_glyphs_grid);
     const int cell_width = 70;
     const int cell_height = 50;
@@ -1391,7 +1391,7 @@ Gtk::Box* SvgFontsDialog::glyphs_tab() {
     _glyphs_grid.set_markup_column(_GlyphsListColumns.name_markup);
     _glyphs_grid.pack_start(*_glyph_cell_renderer);
     _glyphs_grid.add_attribute(*_glyph_cell_renderer, "glyph", _GlyphsListColumns.unicode);
-    _glyphs_grid.show();
+    _glyphs_grid.set_visible(true);
     _glyphs_grid.signal_item_activated().connect([=](const Gtk::TreeModel::Path& path) {
         edit_glyph(get_selected_glyph());
     });
@@ -1418,28 +1418,28 @@ Gtk::Box* SvgFontsDialog::glyphs_tab() {
     }
 
     // display mode switching buttons
-    auto hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
+    auto const hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
     Gtk::RadioButtonGroup group;
-    auto list = Gtk::make_managed<Gtk::RadioButton>(group);
+    auto const list = Gtk::make_managed<Gtk::RadioButton>(group);
     list->set_mode(false);
     list->set_image_from_icon_name("glyph-list");
     list->set_tooltip_text(_("Glyph list view"));
     list->set_valign(Gtk::ALIGN_START);
     list->signal_toggled().connect([=]() { set_glyphs_view_mode(true); });
-    auto grid = Gtk::make_managed<Gtk::RadioButton>(group);
+    auto const grid = Gtk::make_managed<Gtk::RadioButton>(group);
     grid->set_mode(false);
     grid->set_image_from_icon_name("glyph-grid");
     grid->set_tooltip_text(_("Glyph grid view"));
     grid->set_valign(Gtk::ALIGN_START);
     grid->signal_toggled().connect([=]() { set_glyphs_view_mode(false); });
-    hbox->pack_start(*missing_glyph);
-    hbox->pack_end(*grid, false, false);
-    hbox->pack_end(*list, false, false);
+    UI::pack_start(*hbox, *missing_glyph);
+    UI::pack_end(*hbox, *grid, false, false);
+    UI::pack_end(*hbox, *list, false, false);
 
-    glyphs_vbox.pack_start(*hb, false, false);
-    glyphs_vbox.pack_start(_GlyphsListScroller, true, true);
-    glyphs_vbox.pack_start(_glyphs_icon_scroller, true, true);
-    glyphs_vbox.pack_start(*hbox, false,false);
+    UI::pack_start(glyphs_vbox, *hb, false, false);
+    UI::pack_start(glyphs_vbox, _GlyphsListScroller, true, true);
+    UI::pack_start(glyphs_vbox, _glyphs_icon_scroller, true, true);
+    UI::pack_start(glyphs_vbox, *hbox, false,false);
 
     _GlyphsListScroller.set_no_show_all();
     _glyphs_icon_scroller.set_no_show_all();
@@ -1515,18 +1515,18 @@ Gtk::Box* SvgFontsDialog::kerning_tab(){
 
 //Kerning Setup:
 
-    auto add_kernpair_button = Gtk::make_managed<Gtk::Button>(_("Add pair"));
+    auto const add_kernpair_button = Gtk::make_managed<Gtk::Button>(_("Add pair"));
     add_kernpair_button->signal_clicked().connect(sigc::mem_fun(*this, &SvgFontsDialog::add_kerning_pair));
 
-    auto remove_kernpair_button = Gtk::make_managed<Gtk::Button>(_("Remove pair"));
+    auto const remove_kernpair_button = Gtk::make_managed<Gtk::Button>(_("Remove pair"));
     remove_kernpair_button->signal_clicked().connect(sigc::mem_fun(*this, &SvgFontsDialog::remove_selected_kerning_pair));
 
-    auto kerning_selector = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
-    kerning_selector->pack_start(*Gtk::manage(new Gtk::Label(_("Select glyphs:"))), false, false);
-    kerning_selector->pack_start(first_glyph, false, false, MARGIN_SPACE / 2);
-    kerning_selector->pack_start(second_glyph, false, false, MARGIN_SPACE / 2);
-    kerning_selector->pack_start(*add_kernpair_button, false, false, MARGIN_SPACE / 2);
-    kerning_selector->pack_start(*remove_kernpair_button, false, false, MARGIN_SPACE / 2);
+    auto const kerning_selector = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
+    UI::pack_start(*kerning_selector, *Gtk::make_managed<Gtk::Label>(_("Select glyphs:")), false, false);
+    UI::pack_start(*kerning_selector, first_glyph, false, false, MARGIN_SPACE / 2);
+    UI::pack_start(*kerning_selector, second_glyph, false, false, MARGIN_SPACE / 2);
+    UI::pack_start(*kerning_selector, *add_kernpair_button, false, false, MARGIN_SPACE / 2);
+    UI::pack_start(*kerning_selector, *remove_kernpair_button, false, false, MARGIN_SPACE / 2);
 
 
     _KerningPairsList.set_model(_KerningPairsListStore);
@@ -1540,21 +1540,20 @@ Gtk::Box* SvgFontsDialog::kerning_tab(){
     kerning_slider->signal_value_changed().connect(sigc::mem_fun(*this, &SvgFontsDialog::on_kerning_value_changed));
 
     // kerning_slider has a big handle. Extra padding added
-    Gtk::Box* kerning_amount_hbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
-    kerning_amount_hbox->pack_start(*Gtk::manage(new Gtk::Label(_("Kerning value:"))), false,false);
-    kerning_amount_hbox->pack_start(*kerning_slider, true,true);
+    auto const kerning_amount_hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 8);
+    UI::pack_start(*kerning_amount_hbox, *Gtk::make_managed<Gtk::Label>(_("Kerning value:")), false,false);
+    UI::pack_start(*kerning_amount_hbox, *kerning_slider, true,true);
 
     kerning_preview.set_size(-1, 150 + 20);
     _font_da.set_size(-1, 60 + 20);
 
     kerning_vbox.set_name("SVGFontsKerningTab");
-    kerning_vbox.set_border_width(4);
+    kerning_vbox.property_margin().set_value(4);
     kerning_vbox.set_spacing(4);
-    kerning_vbox.pack_start(*kerning_selector, false,false);
-    kerning_vbox.pack_start(_KerningPairsListScroller, true,true);
-    kerning_vbox.pack_start((Gtk::Widget&) kerning_preview, false,false);
-    kerning_vbox.pack_start(*kerning_amount_hbox, false,false);
-
+    UI::pack_start(kerning_vbox, *kerning_selector, false,false);
+    UI::pack_start(kerning_vbox, _KerningPairsListScroller, true,true);
+    UI::pack_start(kerning_vbox, (Gtk::Widget&) kerning_preview, false,false);
+    UI::pack_start(kerning_vbox, *kerning_amount_hbox, false,false);
     return &kerning_vbox;
 }
 
@@ -1641,7 +1640,7 @@ SvgFontsDialog::SvgFontsDialog()
  , glyphs_vbox(Gtk::ORIENTATION_VERTICAL)
  , kerning_vbox(Gtk::ORIENTATION_VERTICAL)
 {
-    kerning_slider = Gtk::manage(new Gtk::Scale(Gtk::ORIENTATION_HORIZONTAL));
+    kerning_slider = Gtk::make_managed<Gtk::Scale>(Gtk::ORIENTATION_HORIZONTAL);
 
     // kerning pairs store
     _KerningPairsListStore = Gtk::ListStore::create(_KerningPairsListColumns);
@@ -1668,7 +1667,7 @@ SvgFontsDialog::SvgFontsDialog()
         });
     }
 
-    Gtk::Notebook *tabs = Gtk::manage(new Gtk::Notebook());
+    auto const tabs = Gtk::make_managed<Gtk::Notebook>();
     tabs->set_scrollable();
 
     tabs->append_page(*global_settings_tab(), _("_Global settings"), true);
@@ -1684,24 +1683,26 @@ SvgFontsDialog::SvgFontsDialog()
         }
     });
 
-    pack_start(*tabs, true, true, 0);
+    UI::pack_start(*this, *tabs, true, true);
 
     // Text Preview:
     _preview_entry.signal_changed().connect(sigc::mem_fun(*this, &SvgFontsDialog::on_preview_text_changed));
-    pack_start((Gtk::Widget&) _font_da, false, false);
+    UI::pack_start(*this, _font_da, false, false);
     _preview_entry.set_text(_("Sample text"));
     _font_da.set_text(_("Sample text"));
 
-    Gtk::Box* preview_entry_hbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, MARGIN_SPACE));
-    pack_start(*preview_entry_hbox, false, false); // Non-latin characters may need more height.
-    preview_entry_hbox->pack_start(*Gtk::manage(new Gtk::Label(_("Preview text:"))), false, false);
-    preview_entry_hbox->pack_start(_preview_entry, true, true);
+    auto const preview_entry_hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, MARGIN_SPACE);
+    UI::pack_start(*this, *preview_entry_hbox, false, false); // Non-latin characters may need more height.
+    UI::pack_start(*preview_entry_hbox, *Gtk::make_managed<Gtk::Label>(_("Preview text:")), false, false);
+    UI::pack_start(*preview_entry_hbox, _preview_entry, true, true);
     preview_entry_hbox->set_margin_bottom(MARGIN_SPACE);
     preview_entry_hbox->set_margin_start(MARGIN_SPACE);
     preview_entry_hbox->set_margin_end(MARGIN_SPACE);
 
     show_all();
 }
+
+SvgFontsDialog::~SvgFontsDialog() = default;
 
 void SvgFontsDialog::documentReplaced()
 {
@@ -1713,9 +1714,7 @@ void SvgFontsDialog::documentReplaced()
     update_fonts(true);
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

@@ -16,6 +16,8 @@
 
 #ifdef HAVE_POPPLER
 
+#include "pdf-parser.h"
+
 #ifdef USE_GCC_PRAGMAS
 #pragma implementation
 #endif
@@ -25,8 +27,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex> // std::call_once()
+#include <utility>
+#include <vector>
+#include <2geom/transforms.h>
 
-#include "2geom/transforms.h"
 #include "Annot.h"
 #include "Array.h"
 #include "CharTypes.h"
@@ -46,7 +51,6 @@
 #include "glib/poppler-features.h"
 #include "goo/GooString.h"
 #include "goo/gmem.h"
-#include "pdf-parser.h"
 #include "pdf-utils.h"
 #include "poppler-cairo-font-engine.h"
 #include "poppler-transition-api.h"
@@ -291,7 +295,7 @@ PdfParser::PdfParser(std::shared_ptr<PDFDoc> pdf_doc, Inkscape::Extension::Inter
         Catalog *catalog = pdf_doc->getCatalog();
         GooString *label = new GooString("");
         catalog->indexToLabel(page->getNum() - 1, label);
-        builder->pushPage(label->getCString(), state);
+        builder->pushPage(getString(label), state);
     }
 
     // Must come after pushPage!
@@ -507,7 +511,7 @@ void PdfParser::execOp(Object *cmd, Object args[], int numArgs) {
 
   // find operator
   name = cmd->getCmd();
-  if (!(op = findOp(name))) {
+    if (!(op = findOp(name))) {
     if (ignoreUndef == 0)
       error(errSyntaxError, getPos(), "Unknown operator '{0:s}'", name);
     return;
@@ -618,6 +622,8 @@ void PdfParser::opConcat(Object args[], int /*numArgs*/)
 // TODO not good that numArgs is ignored but args[] is used:
 void PdfParser::opSetDash(Object args[], int /*numArgs*/)
 {
+  builder->beforeStateChange(state);
+
   double *dash = nullptr;
 
   Array *a = args[0].getArray();
@@ -647,6 +653,7 @@ void PdfParser::opSetFlat(Object args[], int /*numArgs*/)
 // TODO not good that numArgs is ignored but args[] is used:
 void PdfParser::opSetLineJoin(Object args[], int /*numArgs*/)
 {
+  builder->beforeStateChange(state);
   state->setLineJoin(args[0].getInt());
   builder->updateStyle(state);
 }
@@ -654,6 +661,7 @@ void PdfParser::opSetLineJoin(Object args[], int /*numArgs*/)
 // TODO not good that numArgs is ignored but args[] is used:
 void PdfParser::opSetLineCap(Object args[], int /*numArgs*/)
 {
+  builder->beforeStateChange(state);
   state->setLineCap(args[0].getInt());
   builder->updateStyle(state);
 }
@@ -661,6 +669,7 @@ void PdfParser::opSetLineCap(Object args[], int /*numArgs*/)
 // TODO not good that numArgs is ignored but args[] is used:
 void PdfParser::opSetMiterLimit(Object args[], int /*numArgs*/)
 {
+  builder->beforeStateChange(state);
   state->setMiterLimit(args[0].getNum());
   builder->updateStyle(state);
 }
@@ -668,6 +677,7 @@ void PdfParser::opSetMiterLimit(Object args[], int /*numArgs*/)
 // TODO not good that numArgs is ignored but args[] is used:
 void PdfParser::opSetLineWidth(Object args[], int /*numArgs*/)
 {
+  builder->beforeStateChange(state);
   state->setLineWidth(args[0].getNum());
   builder->updateStyle(state);
 }
@@ -941,8 +951,8 @@ GfxColorSpace *PdfParser::lookupColorSpaceCopy(Object &arg)
     GfxColorSpace *colorSpace = nullptr;
 
     if (char const *name = arg.isName() ? arg.getName() : nullptr) {
-        auto cache_name = std::to_string(formDepth) + "-" + std::string(name);
-        if (colorSpace = colorSpacesCache[cache_name].get()) {
+        auto const cache_name = std::to_string(formDepth) + "-" += name;
+        if ((colorSpace = colorSpacesCache[cache_name].get())) {
             return colorSpace->copy();
         }
 
@@ -977,7 +987,7 @@ GfxPattern *PdfParser::lookupPattern(Object *obj, GfxState *state)
 void PdfParser::opSetFillGray(Object args[], int /*numArgs*/)
 {
   GfxColor color;
-
+  builder->beforeStateChange(state);
   state->setFillPattern(nullptr);
   state->setFillColorSpace(new GfxDeviceGrayColorSpace());
   color.c[0] = dblToCol(args[0].getNum());
@@ -989,7 +999,7 @@ void PdfParser::opSetFillGray(Object args[], int /*numArgs*/)
 void PdfParser::opSetStrokeGray(Object args[], int /*numArgs*/)
 {
   GfxColor color;
-
+  builder->beforeStateChange(state);
   state->setStrokePattern(nullptr);
   state->setStrokeColorSpace(new GfxDeviceGrayColorSpace());
   color.c[0] = dblToCol(args[0].getNum());
@@ -1002,7 +1012,7 @@ void PdfParser::opSetFillCMYKColor(Object args[], int /*numArgs*/)
 {
   GfxColor color;
   int i;
-
+  builder->beforeStateChange(state);
   state->setFillPattern(nullptr);
   state->setFillColorSpace(new GfxDeviceCMYKColorSpace());
   for (i = 0; i < 4; ++i) {
@@ -1016,7 +1026,7 @@ void PdfParser::opSetFillCMYKColor(Object args[], int /*numArgs*/)
 void PdfParser::opSetStrokeCMYKColor(Object args[], int /*numArgs*/)
 {
   GfxColor color;
-
+  builder->beforeStateChange(state);
   state->setStrokePattern(nullptr);
   state->setStrokeColorSpace(new GfxDeviceCMYKColorSpace());
   for (int i = 0; i < 4; ++i) {
@@ -1030,7 +1040,7 @@ void PdfParser::opSetStrokeCMYKColor(Object args[], int /*numArgs*/)
 void PdfParser::opSetFillRGBColor(Object args[], int /*numArgs*/)
 {
   GfxColor color;
-
+  builder->beforeStateChange(state);
   state->setFillPattern(nullptr);
   state->setFillColorSpace(new GfxDeviceRGBColorSpace());
   for (int i = 0; i < 3; ++i) {
@@ -1043,7 +1053,7 @@ void PdfParser::opSetFillRGBColor(Object args[], int /*numArgs*/)
 // TODO not good that numArgs is ignored but args[] is used:
 void PdfParser::opSetStrokeRGBColor(Object args[], int /*numArgs*/) {
   GfxColor color;
-
+  builder->beforeStateChange(state);
   state->setStrokePattern(nullptr);
   state->setStrokeColorSpace(new GfxDeviceRGBColorSpace());
   for (int i = 0; i < 3; ++i) {
@@ -1058,11 +1068,11 @@ void PdfParser::opSetFillColorSpace(Object args[], int numArgs)
 {
   assert(numArgs >= 1);
   GfxColorSpace *colorSpace = lookupColorSpaceCopy(args[0]);
-
+  builder->beforeStateChange(state);
   state->setFillPattern(nullptr);
 
   if (colorSpace) {
-  GfxColor color;
+    GfxColor color;
     state->setFillColorSpace(colorSpace);
     colorSpace->getDefaultColor(&color);
     state->setFillColor(&color);
@@ -1076,6 +1086,8 @@ void PdfParser::opSetFillColorSpace(Object args[], int numArgs)
 void PdfParser::opSetStrokeColorSpace(Object args[], int numArgs)
 {
   assert(numArgs >= 1);
+  builder->beforeStateChange(state);
+
   GfxColorSpace *colorSpace = lookupColorSpaceCopy(args[0]);
 
   state->setStrokePattern(nullptr);
@@ -1099,6 +1111,7 @@ void PdfParser::opSetFillColor(Object args[], int numArgs) {
     error(errSyntaxError, getPos(), "Incorrect number of arguments in 'sc' command");
     return;
   }
+  builder->beforeStateChange(state);
   state->setFillPattern(nullptr);
   for (i = 0; i < numArgs; ++i) {
     color.c[i] = dblToCol(args[i].getNum());
@@ -1115,6 +1128,7 @@ void PdfParser::opSetStrokeColor(Object args[], int numArgs) {
     error(errSyntaxError, getPos(), "Incorrect number of arguments in 'SC' command");
     return;
   }
+  builder->beforeStateChange(state);
   state->setStrokePattern(nullptr);
   for (i = 0; i < numArgs; ++i) {
     color.c[i] = dblToCol(args[i].getNum());
@@ -1126,7 +1140,7 @@ void PdfParser::opSetStrokeColor(Object args[], int numArgs) {
 void PdfParser::opSetFillColorN(Object args[], int numArgs) {
   GfxColor color;
   int i;
-
+  builder->beforeStateChange(state);
   if (state->getFillColorSpace()->getMode() == csPattern) {
     if (numArgs > 1) {
       if (!((GfxPatternColorSpace *)state->getFillColorSpace())->getUnder() ||
@@ -1167,6 +1181,7 @@ void PdfParser::opSetFillColorN(Object args[], int numArgs) {
 void PdfParser::opSetStrokeColorN(Object args[], int numArgs) {
   GfxColor color;
   int i;
+  builder->beforeStateChange(state);
 
   if (state->getStrokeColorSpace()->getMode() == csPattern) {
     if (numArgs > 1) {
@@ -2051,6 +2066,7 @@ void PdfParser::opSetTextLeading(Object args[], int /*numArgs*/)
 // TODO not good that numArgs is ignored but args[] is used:
 void PdfParser::opSetTextRender(Object args[], int /*numArgs*/)
 {
+  builder->beforeStateChange(state);
   state->setRender(args[0].getInt());
   builder->updateStyle(state);
 }
@@ -2255,6 +2271,7 @@ void PdfParser::doShowText(GooString *s) {
 #else
     char *p;
 #endif
+
     int len, n, uLen;
 
     auto font = state->getFont();
@@ -3068,6 +3085,9 @@ void PdfParser::setApproximationPrecision(int shadingType, double colorDelta,
  */
 void PdfParser::loadOptionalContentLayers(Dict *resources)
 {
+    if (!resources) 
+        return;
+
     auto props = resources->lookup("Properties");
     if (!props.isDict())
         return;
@@ -3127,70 +3147,15 @@ void PdfParser::loadColorProfile()
 #endif
 }
 
-void PdfParser::debug_array(const Array *array, int depth, XRef *xref)
-{
-    if (depth > 20) {
-        std::cout << "[ ... ]";
-        return;
-    }
-    std::cout << "[\n";
-    for (int i = 0; i < array->getLength(); ++i) {
-        for (int x = depth; x > -1; x--)
-            std::cout << " ";
-        std::cout << i << ": ";
-        Object obj = array->get(i);
-        PdfParser::debug_object(&obj, depth + 1, xref);
-        std::cout << ",\n";
-    }
-    for (int x = depth; x > 0; x--)
-        std::cout << " ";
-    std::cout << "]";
-}
-
-void PdfParser::debug_dict(const Dict *dict, int depth, XRef *xref)
-{
-    if (depth > 20) {
-        std::cout << "{ ... }";
-        return;
-    }
-    std::cout << "{\n";
-    for (auto j = 0; j < dict->getLength(); j++) {
-        auto key = dict->getKey(j);
-        auto val = dict->getVal(j);
-        for (int x = depth; x > -1; x--)
-            std::cout << " ";
-        std::cout << key << ": ";
-        PdfParser::debug_object(&val, depth + 1, xref);
-        std::cout << ",\n";
-    }
-    for (int x = depth; x > 0; x--)
-        std::cout << " ";
-    std::cout << "}";
-}
-
-void PdfParser::debug_object(const Object *obj, int depth, XRef *xref)
-{
-    if (obj->isRef()) {
-        std::cout << " > REF(" << obj->getRef().num << "):";
-        if (xref) {
-            auto ref = obj->fetch(xref);
-            PdfParser::debug_object(&ref, depth + 1, xref);
-        }
-    } else if (obj->isDict()) {
-        PdfParser::debug_dict(obj->getDict(), depth, xref);
-    } else if (obj->isArray()) {
-        PdfParser::debug_array(obj->getArray(), depth, xref);
-    } else if (obj->isString()) {
-        std::cout << " STR '" << obj->getString()->getCString() << "'";
-    } else if (obj->isName()) {
-        std::cout << " NAME '" << obj->getName() << "'";
-    } else if (obj->isBool()) {
-        std::cout << " BOOL " << (obj->getBool() ? "true" : "false");
-    } else if (obj->isNum()) {
-        std::cout << " NUM " << obj->getNum();
-    } else {
-        std::cout << " > ? " << obj->getType() << "";
-    }
-}
-
 #endif /* HAVE_POPPLER */
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

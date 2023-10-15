@@ -10,9 +10,12 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <2geom/rect.h>
 #include <cmath>
 #include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <tuple>
 #include <glibmm/i18n.h>
 #include <glibmm/markup.h>
 #include <glibmm/ustring.h>
@@ -22,15 +25,18 @@
 #include <gtkmm/label.h>
 #include <gtkmm/radiobutton.h>
 #include <gtkmm/spinbutton.h>
-#include <gtkmm/widget.h>
-#include <memory>
-#include <optional>
-#include <string>
-#include <tuple>
-#include "actions/actions-tools.h"
+#include <gtkmm/treemodel.h>
+#include <2geom/rect.h>
+
 #include "desktop.h"
-#include "live_effects/effect-enum.h"
 #include "mod360.h"
+#include "selection.h"
+#include "streq.h"
+#include "actions/actions-tools.h"
+#include "live_effects/effect-enum.h"
+#include "live_effects/effect.h"
+#include "live_effects/lpeobject-reference.h"
+#include "live_effects/lpeobject.h"
 #include "object/sp-anchor.h"
 #include "object/sp-ellipse.h"
 #include "object/sp-image.h"
@@ -41,28 +47,20 @@
 #include "object/sp-rect.h"
 #include "object/sp-star.h"
 #include "object/tags.h"
-#include "streq.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog/object-attributes.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/tools/node-tool.h"
-#include "ui/util.h"
 #include "ui/widget/image-properties.h"
 #include "ui/widget/spinbutton.h"
 #include "ui/widget/style-swatch.h"
 #include "widgets/sp-attribute-widget.h"
 #include "xml/href-attribute-helper.h"
-#include "live_effects/lpeobject-reference.h"
-#include "live_effects/lpeobject.h"
-#include "live_effects/effect.h"
 
 namespace Inkscape {
 namespace UI {
-
-void sp_apply_lpeffect(SPDesktop* desktop, SPLPEItem* item, LivePathEffect::EffectType etype);
-
 namespace Dialog {
-
 
 struct SPAttrDesc {
     gchar const *label;
@@ -98,10 +96,10 @@ ObjectAttributes::ObjectAttributes()
     _obj_title.set_text("");
     _style_swatch.set_hexpand(false);
     _style_swatch.set_valign(Gtk::ALIGN_CENTER);
-    get_widget<Gtk::Box>(_builder, "main-header").pack_end(_style_swatch, false, true);
+    UI::pack_end(get_widget<Gtk::Box>(_builder, "main-header"), _style_swatch, false, true);
     add(main);
     create_panels();
-    _style_swatch.hide();
+    _style_swatch.set_visible(false);
 }
 
 void ObjectAttributes::widget_setup() {
@@ -136,11 +134,11 @@ void ObjectAttributes::widget_setup() {
     _obj_title.set_markup("<b>" + Glib::Markup::escape_text(title) + "</b>");
 
     if (!panel) {
-        _style_swatch.hide();
+        _style_swatch.set_visible(false);
         return;
     }
 
-    _main_panel.pack_start(panel->widget(), true, true);
+    UI::pack_start(_main_panel, panel->widget(), true, true);
     bool show_style = false;
     if (panel->supports_fill_stroke()) {
         if (auto style = item ? item->style : nullptr) {
@@ -148,9 +146,9 @@ void ObjectAttributes::widget_setup() {
             show_style = true;
         }
     }
-    widget_show(_style_swatch, show_style);
+    _style_swatch.set_visible(show_style);
     panel->update_panel(item, getDesktop());
-    panel->widget().show();
+    panel->widget().set_visible(true);
     _current_item = item;
 
     // TODO
@@ -342,7 +340,7 @@ public:
         _title = _("Anchor");
         _show_fill_stroke = false;
         _table = std::make_unique<SPAttributeTable>();
-        _table->show();
+        _table->set_visible(true);
         _table->set_hexpand();
         _table->set_vexpand(false);
         _widget = _table.get();
@@ -429,7 +427,8 @@ public:
             _ry.get_adjustment()->set_value(0);
             // add flexible corners effect if not yet present
             if (!find_lpeffect(_rect, LivePathEffect::FILLET_CHAMFER)) {
-                sp_apply_lpeffect(_desktop, _rect, LivePathEffect::FILLET_CHAMFER);
+                LivePathEffect::Effect::createAndApply("fillet_chamfer", _rect->document, _rect);
+                DocumentUndo::done(_rect->document, _("Add fillet/chamfer effect"), INKSCAPE_ICON("dialog-path-effects"));
             }
         });
     }
@@ -670,9 +669,9 @@ public:
         }
         _rounded.set_value(_path->rounded);
         _rand.set_value(_path->randomized);
-        widget_show(_clear_rnd, _path->randomized != 0);
-        widget_show(_clear_round, _path->rounded != 0);
-        widget_show(_clear_ratio, std::abs(_ratio.get_value() - 0.5) > 0.0005);
+        _clear_rnd  .set_visible(_path->randomized != 0);
+        _clear_round.set_visible(_path->rounded != 0);
+        _clear_ratio.set_visible(std::abs(_ratio.get_value() - 0.5) > 0.0005);
 
         _poly.set_active(_path->flatsided);
         _star.set_active(!_path->flatsided);

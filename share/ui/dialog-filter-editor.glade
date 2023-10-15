@@ -2,101 +2,22 @@
 <!-- Generated with glade 3.40.0 -->
 <interface>
   <requires lib="gtk+" version="3.24"/>
-  <object class="GtkMenu" id="filters-ctx-menu">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="reserve-toggle-size">False</property>
-    <child>
-      <object class="GtkMenuItem" id="item-duplicate">
-        <property name="visible">True</property>
-        <property name="can-focus">False</property>
-        <property name="label" translatable="yes">_Duplicate</property>
-        <property name="use-underline">True</property>
-      </object>
-    </child>
-    <child>
-      <object class="GtkMenuItem" id="item-remove">
-        <property name="visible">True</property>
-        <property name="can-focus">False</property>
-        <property name="label" translatable="yes">_Remove</property>
-        <property name="use-underline">True</property>
-      </object>
-    </child>
-    <child>
-      <object class="GtkMenuItem" id="item-rename">
-        <property name="visible">True</property>
-        <property name="can-focus">False</property>
-        <property name="label" translatable="yes">R_ename</property>
-        <property name="use-underline">True</property>
-      </object>
-    </child>
-    <child>
-      <object class="GtkMenuItem" id="item-select">
-        <property name="visible">True</property>
-        <property name="can-focus">False</property>
-        <property name="label" translatable="yes">Select filter elements</property>
-        <property name="use-underline">True</property>
-      </object>
-    </child>
-  </object>
   <object class="GtkPopover" id="gen-settings">
     <property name="width-request">300</property>
-    <property name="can-focus">False</property>
-    <property name="border-width">5</property>
-    <child>
-      <placeholder/>
-    </child>
+    <property name="margin">5</property>
   </object>
   <object class="GtkImage" id="image-connect">
     <property name="visible">True</property>
-    <property name="can-focus">False</property>
     <property name="icon-name">show-sources</property>
-  </object>
-  <object class="GtkImage" id="image-del">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">edit-delete</property>
-  </object>
-  <object class="GtkImage" id="image-delete">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">edit-delete</property>
-  </object>
-  <object class="GtkImage" id="image-dup">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">edit-duplicate</property>
-  </object>
-  <object class="GtkImage" id="image-dup-2">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">edit-duplicate</property>
-  </object>
-  <object class="GtkImage" id="image-new">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">list-add</property>
-  </object>
-  <object class="GtkImage" id="image-new-2">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">list-add</property>
-  </object>
-  <object class="GtkImage" id="image-select">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">object-select</property>
   </object>
   <object class="GtkPopover" id="filters-popover">
     <property name="width-request">300</property>
     <property name="height-request">350</property>
-    <property name="can-focus">False</property>
-    <property name="border-width">5</property>
     <child>
       <object class="GtkBox">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <property name="orientation">vertical</property>
+        <property name="margin">5</property>
         <property name="spacing">3</property>
         <child>
           <object class="GtkScrolledWindow" id="filter-wnd">
@@ -106,11 +27,9 @@
             <child>
               <object class="GtkViewport">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <child>
                   <object class="GtkTreeView" id="filter-list">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="enable-search">False</property>
                     <child internal-child="selection">
                       <object class="GtkTreeSelection"/>
@@ -122,28 +41,25 @@
           </object>
           <packing>
             <property name="expand">True</property>
-            <property name="fill">True</property>
-            <property name="position">0</property>
           </packing>
         </child>
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <child>
               <object class="GtkButton" id="btn-new">
                 <property name="visible">True</property>
                 <property name="can-focus">True</property>
                 <property name="receives-default">True</property>
                 <property name="tooltip-text" translatable="yes">Create a new filter</property>
-                <property name="image">image-new-2</property>
                 <property name="relief">none</property>
+                <child>
+                  <object class="GtkImage" id="image-new-2">
+                    <property name="visible">True</property>
+                    <property name="icon-name">list-add</property>
+                  </object>
+                </child>
               </object>
-              <packing>
-                <property name="expand">False</property>
-                <property name="fill">True</property>
-                <property name="position">0</property>
-              </packing>
             </child>
             <child>
               <object class="GtkButton" id="btn-dup">
@@ -151,12 +67,15 @@
                 <property name="can-focus">True</property>
                 <property name="receives-default">True</property>
                 <property name="tooltip-text" translatable="yes">Duplicate current filter</property>
-                <property name="image">image-dup-2</property>
                 <property name="relief">none</property>
+                <child>
+                  <object class="GtkImage" id="image-dup-2">
+                    <property name="visible">True</property>
+                    <property name="icon-name">edit-duplicate</property>
+                  </object>
+                </child>
               </object>
               <packing>
-                <property name="expand">False</property>
-                <property name="fill">True</property>
                 <property name="position">1</property>
               </packing>
             </child>
@@ -166,23 +85,23 @@
                 <property name="can-focus">True</property>
                 <property name="receives-default">True</property>
                 <property name="tooltip-text" translatable="yes">Delete current filter</property>
-                <property name="image">image-del</property>
                 <property name="relief">none</property>
+                <child>
+                  <object class="GtkImage" id="image-del">
+                    <property name="visible">True</property>
+                    <property name="icon-name">edit-delete</property>
+                  </object>
+                </child>
               </object>
               <packing>
-                <property name="expand">False</property>
-                <property name="fill">True</property>
                 <property name="position">2</property>
               </packing>
             </child>
             <child>
               <object class="GtkSeparator">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
               </object>
               <packing>
-                <property name="expand">False</property>
-                <property name="fill">True</property>
                 <property name="position">3</property>
               </packing>
             </child>
@@ -192,17 +111,17 @@
                 <property name="can-focus">True</property>
                 <property name="receives-default">True</property>
                 <property name="tooltip-text" translatable="yes">Select objects that use this filter</property>
-                <property name="image">image-select</property>
                 <property name="relief">none</property>
+                <child>
+                  <object class="GtkImage" id="image-select">
+                    <property name="visible">True</property>
+                    <property name="icon-name">object-select</property>
+                  </object>
+                </child>
               </object>
               <packing>
-                <property name="expand">False</property>
-                <property name="fill">True</property>
                 <property name="position">4</property>
               </packing>
-            </child>
-            <child>
-              <placeholder/>
             </child>
             <child>
               <object class="GtkSearchEntry" id="stock-filters">
@@ -217,15 +136,12 @@
               </object>
               <packing>
                 <property name="expand">True</property>
-                <property name="fill">True</property>
                 <property name="pack-type">end</property>
                 <property name="position">6</property>
               </packing>
             </child>
           </object>
           <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
             <property name="position">1</property>
           </packing>
         </child>
@@ -234,20 +150,17 @@
   </object>
   <object class="GtkPopover" id="info-popover">
     <property name="width-request">300</property>
-    <property name="can-focus">False</property>
-    <property name="border-width">5</property>
+    <!-- n-columns=2 n-rows=4 -->
     <child>
-      <!-- n-columns=2 n-rows=4 -->
       <object class="GtkGrid">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
+        <property name="margin">5</property>
         <property name="column-spacing">5</property>
         <child>
           <object class="GtkImage" id="effect-icon">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="icon-name">effect</property>
-            <property name="icon_size">5</property>
+            <property name="icon-size">5</property>
           </object>
           <packing>
             <property name="left-attach">0</property>
@@ -257,7 +170,6 @@
         <child>
           <object class="GtkTextView" id="effect-info">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="hexpand">True</property>
             <property name="editable">False</property>
             <property name="wrap-mode">word</property>
@@ -272,7 +184,6 @@
         <child>
           <object class="GtkTextView" id="effect-desc">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="hexpand">True</property>
             <property name="editable">False</property>
             <property name="wrap-mode">word</property>
@@ -289,7 +200,6 @@
         </child>
         <child>
           <object class="GtkImage" id="effect-image">
-            <property name="can-focus">False</property>
             <property name="stock">gtk-missing-image</property>
           </object>
           <packing>
@@ -298,19 +208,15 @@
             <property name="width">2</property>
           </packing>
         </child>
-        <child>
-          <placeholder/>
-        </child>
-        <child>
-          <placeholder/>
-        </child>
       </object>
     </child>
+    <style>
+      <class name="filter-effects-info"/>
+    </style>
   </object>
   <!-- n-columns=3 n-rows=4 -->
   <object class="GtkGrid" id="main">
     <property name="visible">True</property>
-    <property name="can-focus">False</property>
     <property name="no-show-all">True</property>
     <property name="margin-top">3</property>
     <property name="row-spacing">4</property>
@@ -318,13 +224,10 @@
     <child>
       <object class="GtkBox">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <child>
           <object class="GtkCheckButton" id="label">
             <property name="label" translatable="yes">Filter</property>
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
-            <property name="receives-default">False</property>
             <property name="tooltip-text" translatable="yes">Apply filter to selection</property>
             <property name="margin-end">5</property>
             <property name="draw-indicator">True</property>
@@ -332,11 +235,6 @@
               <class name="dialog-heading"/>
             </style>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="position">0</property>
-          </packing>
         </child>
         <child>
           <object class="GtkMenuButton">
@@ -348,11 +246,9 @@
             <child>
               <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <child>
                   <object class="GtkLabel" id="filter-name">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="halign">start</property>
                     <property name="label" translatable="yes">-</property>
                     <property name="ellipsize">end</property>
@@ -360,19 +256,14 @@
                   </object>
                   <packing>
                     <property name="expand">True</property>
-                    <property name="fill">True</property>
-                    <property name="position">0</property>
                   </packing>
                 </child>
                 <child>
                   <object class="GtkImage">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="icon-name">pan-down-symbolic</property>
                   </object>
                   <packing>
-                    <property name="expand">False</property>
-                    <property name="fill">True</property>
                     <property name="position">1</property>
                   </packing>
                 </child>
@@ -381,7 +272,6 @@
           </object>
           <packing>
             <property name="expand">True</property>
-            <property name="fill">True</property>
             <property name="position">1</property>
           </packing>
         </child>
@@ -394,21 +284,20 @@
     <child>
       <object class="GtkBox">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <child>
           <object class="GtkButton" id="new-filter">
             <property name="visible">True</property>
             <property name="can-focus">True</property>
             <property name="receives-default">True</property>
             <property name="tooltip-text" translatable="yes">Create a new filter</property>
-            <property name="image">image-new</property>
             <property name="relief">none</property>
+            <child>
+              <object class="GtkImage" id="image-new">
+                <property name="visible">True</property>
+                <property name="icon-name">list-add</property>
+              </object>
+            </child>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="position">0</property>
-          </packing>
         </child>
         <child>
           <object class="GtkMenuButton" id="filter-opt">
@@ -422,14 +311,11 @@
             <child>
               <object class="GtkImage">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="icon-name">gear</property>
               </object>
             </child>
           </object>
           <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
             <property name="position">1</property>
           </packing>
         </child>
@@ -449,21 +335,16 @@
         <child>
           <object class="GtkScrolledWindow" id="filter">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="margin-bottom">2</property>
             <property name="hexpand">True</property>
             <property name="vexpand">True</property>
             <property name="shadow-type">in</property>
             <property name="propagate-natural-height">True</property>
-            <child>
-              <placeholder/>
-            </child>
             <style>
               <class name="filter-effects"/>
             </style>
           </object>
           <packing>
-            <property name="resize">True</property>
             <property name="shrink">False</property>
           </packing>
         </child>
@@ -478,23 +359,19 @@
             <child>
               <object class="GtkViewport">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <child>
                   <object class="GtkBox" id="params">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="margin-start">5</property>
                     <property name="margin-end">5</property>
                     <property name="orientation">vertical</property>
                     <child>
                       <object class="GtkBox" id="effect-header">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="margin-bottom">2</property>
                         <child>
                           <object class="GtkLabel" id="cur-effect">
                             <property name="visible">True</property>
-                            <property name="can-focus">False</property>
                             <property name="halign">start</property>
                             <property name="label" translatable="yes">label</property>
                             <property name="xalign">0</property>
@@ -502,14 +379,6 @@
                               <class name="dialog-heading"/>
                             </style>
                           </object>
-                          <packing>
-                            <property name="expand">False</property>
-                            <property name="fill">True</property>
-                            <property name="position">0</property>
-                          </packing>
-                        </child>
-                        <child>
-                          <placeholder/>
                         </child>
                         <child>
                           <object class="GtkMenuButton" id="info-btn">
@@ -521,17 +390,15 @@
                             <property name="margin-start">5</property>
                             <property name="relief">none</property>
                             <property name="popover">info-popover</property>
+                            <property name="tooltip-text">View information about the effect</property>
                             <child>
                               <object class="GtkImage">
                                 <property name="visible">True</property>
-                                <property name="can-focus">False</property>
                                 <property name="icon-name">info-outline</property>
                               </object>
                             </child>
                           </object>
                           <packing>
-                            <property name="expand">False</property>
-                            <property name="fill">True</property>
                             <property name="position">2</property>
                           </packing>
                         </child>
@@ -541,12 +408,15 @@
                             <property name="can-focus">True</property>
                             <property name="receives-default">True</property>
                             <property name="tooltip-text" translatable="yes">Duplicate effect</property>
-                            <property name="image">image-dup</property>
                             <property name="relief">none</property>
+                            <child>
+                              <object class="GtkImage" id="image-dup">
+                                <property name="visible">True</property>
+                                <property name="icon-name">edit-duplicate</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
-                            <property name="expand">False</property>
-                            <property name="fill">True</property>
                             <property name="position">3</property>
                           </packing>
                         </child>
@@ -556,24 +426,19 @@
                             <property name="can-focus">True</property>
                             <property name="receives-default">True</property>
                             <property name="tooltip-text" translatable="yes">Remove effect</property>
-                            <property name="image">image-delete</property>
                             <property name="relief">none</property>
+                            <child>
+                              <object class="GtkImage" id="image-delete">
+                                <property name="visible">True</property>
+                                <property name="icon-name">edit-delete</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
-                            <property name="expand">False</property>
-                            <property name="fill">True</property>
                             <property name="position">4</property>
                           </packing>
                         </child>
                       </object>
-                      <packing>
-                        <property name="expand">False</property>
-                        <property name="fill">True</property>
-                        <property name="position">0</property>
-                      </packing>
-                    </child>
-                    <child>
-                      <placeholder/>
                     </child>
                   </object>
                 </child>
@@ -584,7 +449,6 @@
             </style>
           </object>
           <packing>
-            <property name="resize">True</property>
             <property name="shrink">False</property>
           </packing>
         </child>
@@ -598,23 +462,13 @@
     <child>
       <object class="GtkBox" id="search-wide">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <property name="homogeneous">True</property>
-        <child>
-          <placeholder/>
-        </child>
         <child>
           <object class="GtkBox" id="connect-box-wide">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="halign">end</property>
-            <child>
-              <placeholder/>
-            </child>
           </object>
           <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
             <property name="pack-type">end</property>
             <property name="position">1</property>
           </packing>
@@ -628,7 +482,6 @@
     <child>
       <object class="GtkBox" id="connect-box">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <property name="halign">end</property>
         <child>
           <object class="GtkToggleButton" id="btn-connect">
@@ -640,11 +493,6 @@
             <property name="image">image-connect</property>
             <property name="relief">none</property>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="position">0</property>
-          </packing>
         </child>
       </object>
       <packing>
@@ -655,30 +503,11 @@
     <child>
       <object class="GtkBox" id="search">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
-        <child>
-          <placeholder/>
-        </child>
       </object>
       <packing>
         <property name="left-attach">0</property>
         <property name="top-attach">1</property>
       </packing>
-    </child>
-    <child>
-      <placeholder/>
-    </child>
-    <child>
-      <placeholder/>
-    </child>
-    <child>
-      <placeholder/>
-    </child>
-    <child>
-      <placeholder/>
-    </child>
-    <child>
-      <placeholder/>
     </child>
   </object>
   <object class="GtkSizeGroup" id="param-labels">

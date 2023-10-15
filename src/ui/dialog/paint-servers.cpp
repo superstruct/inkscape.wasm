@@ -11,35 +11,37 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "paint-servers.h"
+
 #include <algorithm>
-#include <map>
+#include <cstddef>
+#include <stdexcept>
 
 #include <giomm/listmodel.h>
+#include <glibmm/i18n.h>
 #include <glibmm/regex.h>
-#include <gtkmm/drawingarea.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/comboboxtext.h>
+#include <gtkmm/grid.h>
 #include <gtkmm/iconview.h>
-#include <gtkmm/liststore.h>
-#include <gtkmm/stockid.h>
-#include <gtkmm/switch.h>
+#include <gtkmm/radiobutton.h>
 
 #include "document.h"
-#include "inkscape.h"
-#include "paint-servers.h"
-#include "path-prefix.h"
+#include "selection.h"
 #include "style.h"
-
+#include "style-internal.h"
 #include "io/resource.h"
 #include "object/sp-defs.h"
-#include "object/sp-hatch.h"
-#include "object/sp-pattern.h"
+#include "object/sp-item.h"
+#include "object/sp-object.h"
+#include "object/sp-paint-server.h"
 #include "object/sp-root.h"
+#include "ui/builder-utils.h"
 #include "ui/cache/svg_preview_cache.h"
-#include "ui/widget/scrollprotected.h"
+#include "ui/pack.h"
 #include "xml/href-attribute-helper.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 static Glib::ustring const wrapper = R"=====(
 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
@@ -77,12 +79,7 @@ PaintServersDialog::PaintServersDialog()
     _loadStockPaints();
 }
 
-
-PaintServersDialog::~PaintServersDialog()
-{
-    _defs_changed.disconnect();
-    _document_closed.disconnect();
-}
+PaintServersDialog::~PaintServersDialog() = default;
 
 /** Handles the replacement of the document that we edit */
 void PaintServersDialog::documentReplaced()
@@ -111,32 +108,19 @@ void PaintServersDialog::documentReplaced()
 void PaintServersDialog::_buildDialogWindow(char const *const glade_file)
 {
     // Load the dialog from the Glade file
-    auto file_path = get_filename_string(IO::Resource::UIS, glade_file);
-    Glib::RefPtr<Gtk::Builder> builder;
-    try {
-        builder = Gtk::Builder::create_from_file(file_path);
-    } catch (Glib::Error const &e) {
-        Glib::ustring message{"Could not load the Glade file for the Paint Servers dialog: "};
-        message += file_path + "\n" + e.what();
-        g_warn_message("Inkscape", __FILE__, __LINE__, __func__, message.c_str());
-        return;
-    }
+
+    auto builder = create_builder(glade_file);
 
     // Place top-level grid container in the window
-    Gtk::Grid *container = nullptr;
-    builder->get_widget("PaintServersContainerGrid", container);
-    if (container) {
-        pack_start(*container, Gtk::PACK_EXPAND_WIDGET);
-    } else {
-        return;
-    }
+    auto &container = get_widget<Gtk::Grid>(builder, "PaintServersContainerGrid");
+    UI::pack_start(*this, container, UI::PackOptions::expand_widget);
 
-    builder->get_widget("ServersDropdown", dropdown);
+    dropdown = &get_widget<Gtk::ComboBoxText>(builder, "ServersDropdown");
     dropdown->append(ALLDOCS, _(ALLDOCS));
     dropdown->set_active_id(ALLDOCS);
     dropdown->signal_changed().connect([=]() { onPaintSourceDocumentChanged(); });
 
-    builder->get_widget("PaintIcons", icon_view);
+    icon_view = &get_widget<Gtk::IconView>(builder, "PaintIcons");
     icon_view->set_model(static_cast<Glib::RefPtr<Gtk::TreeModel>>(store[current_store]));
     icon_view->set_tooltip_column(columns.id.index());
     icon_view->set_pixbuf_column(columns.pixbuf.index());
@@ -144,8 +128,7 @@ void PaintServersDialog::_buildDialogWindow(char const *const glade_file)
         onPaintClicked(p);
     });
 
-    Gtk::RadioButton *fill_radio = nullptr;
-    builder->get_widget("TargetRadioFill", fill_radio);
+    auto fill_radio = &get_widget<Gtk::RadioButton>(builder, "TargetRadioFill");
     fill_radio->signal_toggled().connect([=]() {
         _targetting_fill = fill_radio->get_active();
         _updateActiveItem();
@@ -243,7 +226,7 @@ void PaintServersDialog::_loadStockPaints()
             }
             _loadPaintsFromDocument(doc.get(), paints);
             _stock_documents.push_back(std::move(doc)); // Ensures eventual destruction in our dtor
-        } catch (std::exception &e) {
+        } catch (std::exception const &e) {
             auto message = Glib::ustring{"Cannot open paint server resource file '"} + path + "'!";
             g_warn_message("Inkscape", __FILE__, __LINE__, __func__, message.c_str());
             continue;
@@ -318,7 +301,7 @@ PaintDescription PaintServersDialog::_descriptionFromIterator(Gtk::ListStore::it
     SPDocument *doc_ptr;
     try {
         doc_ptr = document_map.at(doc_title);
-    } catch (std::out_of_range &exception) {
+    } catch (std::out_of_range const &exception) {
         doc_ptr = nullptr;
     }
     Glib::ustring paint_url = (*iter)[columns.paint];
@@ -640,15 +623,12 @@ void PaintDescription::write_to_iterator(Gtk::ListStore::iterator &it, PaintServ
     (*it)[cols->document] = doc_title;
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:
   mode:c++
   c-file-style:"stroustrup"
-  c-basic-offset:2
   c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
   indent-tabs-mode:nil
   fill-column:99

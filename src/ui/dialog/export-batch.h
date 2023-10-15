@@ -14,14 +14,31 @@
 #ifndef SP_EXPORT_BATCH_H
 #define SP_EXPORT_BATCH_H
 
-#include <gtkmm.h>
+#include <map>
+#include <memory>
+#include <string>
+#include <glibmm/refptr.h>
+#include <glibmm/ustring.h>
+#include <gtkmm/box.h>
+#include <gtkmm/checkbutton.h>
+#include <gtkmm/entry.h>
+#include <gtkmm/enums.h>
+#include <gtkmm/flowboxchild.h>
+#include <gtkmm/grid.h>
+#include <gtkmm/label.h>
+#include <gtkmm/radiobutton.h>
 
 #include "helper/auto-connection.h"
 #include "ui/widget/export-preview.h"
-#include "ui/widget/scrollprotected.h"
 
+namespace Gtk {
+class Builder;
+class Button;
+class FlowBox;
+class ProgressBar;
+class Widget;
+} // namespace Gtk
 
-class ExportProgressDialog;
 class InkscapeApplication;
 class SPDesktop;
 class SPDocument;
@@ -29,6 +46,7 @@ class SPItem;
 class SPPage;
 
 namespace Inkscape {
+
 class Preferences;
 class Selection;
 
@@ -42,21 +60,21 @@ namespace Dialog {
 
 class ExportList;
 
-class BatchItem : public Gtk::FlowBoxChild
+class BatchItem final : public Gtk::FlowBoxChild
 {
 public:
     BatchItem(SPItem *item, std::shared_ptr<PreviewDrawing> drawing);
     BatchItem(SPPage *page, std::shared_ptr<PreviewDrawing> drawing);
-    ~BatchItem() override = default;
+    ~BatchItem() final;
 
     Glib::ustring getLabel() { return _label_str; }
     SPItem *getItem() { return _item; }
     SPPage *getPage() { return _page; }
     void refresh(bool hide, guint32 bg_color);
-    void setDrawing(std::shared_ptr<PreviewDrawing> drawing) { _preview.setDrawing(drawing); }
+    void setDrawing(std::shared_ptr<PreviewDrawing> drawing);
 
     auto get_radio_group() { return _option.get_group(); }
-    void on_parent_changed(Gtk::Widget *) override;
+    void on_parent_changed(Gtk::Widget *) final;
     void on_mode_changed(Gtk::SelectionMode mode);
     void set_selected(bool selected);
     void update_selected();
@@ -79,11 +97,11 @@ private:
     auto_connection _object_modified_conn;
 };
 
-class BatchExport : public Gtk::Box
+class BatchExport final : public Gtk::Box
 {
 public:
     BatchExport(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder>& builder);
-    ~BatchExport() override = default;
+    ~BatchExport() final;
 
     void setApp(InkscapeApplication *app) { _app = app; }
     void setDocument(SPDocument *document);
@@ -92,7 +110,7 @@ public:
     void selectionModified(Inkscape::Selection *selection, guint flags);
     void pagesChanged();
     void queueRefreshItems();
-    void queueRefresh();
+    void queueRefresh(bool rename_file = false);
 
 private:
     enum selection_mode
@@ -102,8 +120,6 @@ private:
         SELECTION_PAGE,
     };
 
-    typedef Inkscape::UI::Widget::ScrollProtected<Gtk::SpinButton> SpinButton;
-
     InkscapeApplication *_app;
     SPDesktop *_desktop = nullptr;
     SPDocument *_document = nullptr;
@@ -111,17 +127,17 @@ private:
     bool setupDone = false; // To prevent setup() call add connections again.
 
     std::map<selection_mode, Gtk::RadioButton *> selection_buttons;
-    Gtk::FlowBox *preview_container = nullptr;
-    Gtk::CheckButton *show_preview = nullptr;
-    Gtk::Label *num_elements = nullptr;
-    Gtk::CheckButton *hide_all = nullptr;
-    Gtk::Entry *filename_entry = nullptr;
-    Gtk::Button *export_btn = nullptr;
-    Gtk::Button *cancel_btn = nullptr;
-    Gtk::ProgressBar *_prog = nullptr;
-    Gtk::ProgressBar *_prog_batch = nullptr;
-    ExportList *export_list = nullptr;
-    Gtk::Widget *progress_box = nullptr;
+    Gtk::FlowBox &preview_container;
+    Gtk::CheckButton &show_preview;
+    Gtk::Label &num_elements;
+    Gtk::CheckButton &hide_all;
+    Gtk::Entry &filename_entry;
+    Gtk::Button &export_btn;
+    Gtk::Button &cancel_btn;
+    Gtk::ProgressBar &_prog;
+    Gtk::ProgressBar &_prog_batch;
+    ExportList &export_list;
+    Gtk::Box &progress_box;
 
     // Store all items to be displayed in flowbox
     std::map<std::string, std::unique_ptr<BatchItem>> current_items;
@@ -145,7 +161,7 @@ private:
 
     void refreshPreview();
     void refreshItems();
-    void loadExportHints();
+    void loadExportHints(bool rename_file);
 
     void setExporting(bool exporting, Glib::ustring const &text = "", Glib::ustring const &test_batch = "");
 
@@ -165,10 +181,12 @@ private:
 
     std::unique_ptr<Inkscape::UI::Widget::ColorPicker> _bgnd_color_picker;
 };
+
 } // namespace Dialog
 } // namespace UI
 } // namespace Inkscape
-#endif
+
+#endif // SP_EXPORT_BATCH_H
 
 /*
   Local Variables:

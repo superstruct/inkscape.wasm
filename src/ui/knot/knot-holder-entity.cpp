@@ -18,29 +18,25 @@
 
 #include "knot-holder-entity.h"
 
+#include <glibmm/i18n.h>
+
 #include "desktop.h"
 #include "display/control/canvas-item-ctrl.h"
-#include "inkscape.h"
 #include "knot-holder.h"
 #include "live_effects/effect.h"
 #include "object/sp-hatch.h"
 #include "object/sp-item.h"
-#include "object/sp-marker.h"
 #include "object/sp-namedview.h"
 #include "object/sp-pattern.h"
 #include "object/filters/gaussian-blur.h"
 #include "preferences.h"
 #include "snap.h"
 #include "style.h"
-#include "object/sp-marker.h"
-
-#include "display/control/canvas-item-ctrl.h"
-#include <glibmm/i18n.h>
 
 void KnotHolderEntity::create(SPDesktop *desktop, SPItem *item, KnotHolder *parent,
                               Inkscape::CanvasItemCtrlType type,
-                              Glib::ustring const & name,
-                              const gchar *tip, guint32 color)
+                              Glib::ustring const &name,
+                              char const *tip, uint32_t color)
 {
     if (!desktop) {
         desktop = parent->getDesktop();
@@ -48,16 +44,14 @@ void KnotHolderEntity::create(SPDesktop *desktop, SPItem *item, KnotHolder *pare
 
     g_assert(item == parent->getItem());
     g_assert(desktop && desktop == parent->getDesktop());
-    g_assert(knot == nullptr);
+    g_assert(!knot);
 
     parent_holder = parent;
     this->item = item; // TODO: remove the item either from here or from knotholder.cpp
     this->desktop = desktop;
 
-    my_counter = KnotHolderEntity::counter++;
-
     knot = new SPKnot(desktop, tip, type, name);
-    knot->fill [SP_KNOT_STATE_NORMAL] = color;
+    knot->fill[SP_KNOT_STATE_NORMAL] = color;
     knot->ctrl->set_fill(color);
     on_created();
     update_knot();
@@ -68,32 +62,22 @@ void KnotHolderEntity::create(SPDesktop *desktop, SPItem *item, KnotHolder *pare
     _click_connection = knot->click_signal.connect(sigc::mem_fun(*parent_holder, &KnotHolder::knot_clicked_handler));
     _ungrabbed_connection = knot->ungrabbed_signal.connect(sigc::mem_fun(*parent_holder, &KnotHolder::knot_ungrabbed_handler));
 }
-                              
+
 KnotHolderEntity::~KnotHolderEntity()
 {
-    _mousedown_connection.disconnect();
-    _moved_connection.disconnect();
-    _click_connection.disconnect();
-    _ungrabbed_connection.disconnect();
-
-    /* unref should call destroy */
     if (knot) {
-        //g_object_unref(knot);
-        knot_unref(knot);
+        // unref should call destroy
+        SPKnot::unref(knot);
     } else {
         // FIXME: This shouldn't occur. Perhaps it is caused by LPE PointParams being knotholder entities, too
         //        If so, it will likely be fixed with upcoming refactoring efforts.
-        g_return_if_fail(knot);
     }
 }
 
-void
-KnotHolderEntity::update_knot()
+void KnotHolderEntity::update_knot()
 {
-    Geom::Point knot_pos(knot_get());
-    if (knot_pos.isFinite()) {
-        Geom::Point dp(knot_pos * parent_holder->getEditTransform() * item->i2dt_affine());
-
+    if (auto const knot_pos = knot_get(); knot_pos.isFinite()) {
+        auto const dp = knot_pos * parent_holder->getEditTransform() * item->i2dt_affine();
         _moved_connection.block();
         knot->setPosition(dp, SP_KNOT_STATE_NORMAL);
         _moved_connection.unblock();
@@ -103,19 +87,24 @@ KnotHolderEntity::update_knot()
     }
 }
 
-Geom::Point
-KnotHolderEntity::snap_knot_position(Geom::Point const &p, guint state)
+Geom::Point KnotHolderEntity::snap_knot_position(Geom::Point const &p, unsigned state)
 {
     if (state & GDK_SHIFT_MASK) { // Don't snap when shift-key is held
         return p;
     }
 
-    Geom::Affine const i2dt (parent_holder->getEditTransform() * item->i2dt_affine());
+    auto const i2dt = parent_holder->getEditTransform() * item->i2dt_affine();
     Geom::Point s = p * i2dt;
 
-    if (!desktop) std::cerr << "No desktop" << std::endl;
-    if (!desktop->namedview) std::cerr << "No named view" << std::endl;
-    SnapManager &m = desktop->namedview->snap_manager;
+    if (!desktop) {
+        std::cerr << "No desktop" << std::endl;
+        return {};
+    } else if (!desktop->getNamedView()) {
+        std::cerr << "No named view" << std::endl;
+        return {};
+    }
+
+    auto &m = desktop->getNamedView()->snap_manager;
     m.setup(desktop, true, item);
     m.freeSnapReturnByRef(s, Inkscape::SNAPSOURCE_NODE_HANDLE);
     m.unSetup();
@@ -123,17 +112,16 @@ KnotHolderEntity::snap_knot_position(Geom::Point const &p, guint state)
     return s * i2dt.inverse();
 }
 
-Geom::Point
-KnotHolderEntity::snap_knot_position_constrained(Geom::Point const &p, Inkscape::Snapper::SnapConstraint const &constraint, guint state)
+Geom::Point KnotHolderEntity::snap_knot_position_constrained(Geom::Point const &p, Inkscape::Snapper::SnapConstraint const &constraint, unsigned state)
 {
     if (state & GDK_SHIFT_MASK) { // Don't snap when shift-key is held
         return p;
     }
 
-    Geom::Affine const i2d (parent_holder->getEditTransform() * item->i2dt_affine());
+    auto const i2d = parent_holder->getEditTransform() * item->i2dt_affine();
     Geom::Point s = p * i2d;
 
-    SnapManager &m = desktop->namedview->snap_manager;
+    auto &m = desktop->getNamedView()->snap_manager;
     m.setup(desktop, true, item);
 
     // constrainedSnap() will first project the point p onto the constraint line and then try to snap along that line.
@@ -145,16 +133,16 @@ KnotHolderEntity::snap_knot_position_constrained(Geom::Point const &p, Inkscape:
     return s * i2d.inverse();
 }
 
-void
-LPEKnotHolderEntity::knot_ungrabbed(Geom::Point const &p, Geom::Point const &origin, guint state)
+// LPEs
+
+void LPEKnotHolderEntity::knot_ungrabbed(Geom::Point const &p, Geom::Point const &origin, unsigned state)
 {
     if (_effect) {
-        _effect->refresh_widgets = true;
         _effect->makeUndoDone(_("Move handle"));
     }
 }
 
-/* Pattern manipulation */
+// Pattern manipulation
 
 void PatternKnotHolderEntity::on_created()
 {
@@ -165,13 +153,12 @@ void PatternKnotHolderEntity::on_created()
 }
 
 /**
- * Returns the position based on the pattern's origin, shifted by the percent x/y of it's size.
+ * Returns the position based on the pattern's origin, shifted by the percent x/y of its size.
  */
-Geom::Point PatternKnotHolderEntity::_get_pos(gdouble x, gdouble y, bool transform) const
+Geom::Point PatternKnotHolderEntity::_get_pos(double x, double y, bool transform) const
 {
     auto pat = _pattern();
-    auto pt = Geom::Point((_cell[Geom::X] + x) * pat->width(),
-                          (_cell[Geom::Y] + y) * pat->height());
+    auto pt = (_cell + Geom::Point(x, y)) * Geom::Point(pat->width(), pat->height());
     return transform ? pt * pat->getTransform() : pt;
 }
 
@@ -182,11 +169,13 @@ bool PatternKnotHolderEntity::set_item_clickpos(Geom::Point loc)
     return true;
 }
 
-void PatternKnotHolderEntity::update_knot() {
+void PatternKnotHolderEntity::update_knot()
+{
     KnotHolderEntity::update_knot();
 }
 
-Geom::IntPoint PatternKnotHolderEntity::offset_to_cell(Geom::Point loc) const {
+Geom::IntPoint PatternKnotHolderEntity::offset_to_cell(Geom::Point loc) const
+{
     auto pat = _pattern();
 
     // 1. Turn the location into the pattern grid coordinate
@@ -201,7 +190,7 @@ Geom::IntPoint PatternKnotHolderEntity::offset_to_cell(Geom::Point loc) const {
 
 SPPattern *PatternKnotHolderEntity::_pattern() const
 {
-    return _fill ? cast<SPPattern>(item->style->getFillPaintServer()) : cast<SPPattern>(item->style->getStrokePaintServer());
+    return cast<SPPattern>(_fill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer());
 }
 
 bool PatternKnotHolderEntity::knot_missing() const
@@ -209,7 +198,7 @@ bool PatternKnotHolderEntity::knot_missing() const
     return !_pattern();
 }
 
-/* Pattern X/Y knot */
+// Pattern X/Y knot
 
 void PatternKnotHolderEntityXY::on_created()
 {
@@ -220,7 +209,7 @@ void PatternKnotHolderEntityXY::on_created()
     _quad->set_fill(0x00000000);
     _quad->set_stroke(0x808080ff);
     _quad->set_inverted(true);
-    _quad->hide();
+    _quad->set_visible(false);
 }
 
 void PatternKnotHolderEntityXY::update_knot()
@@ -229,7 +218,7 @@ void PatternKnotHolderEntityXY::update_knot()
     auto tr = item->i2dt_affine();
     _quad->set_coords(_get_pos(0, 0) * tr, _get_pos(0, 1) * tr,
                       _get_pos(1, 1) * tr, _get_pos(1, 0) * tr);
-    _quad->show();
+    _quad->set_visible(true);
 }
 
 Geom::Point PatternKnotHolderEntityXY::knot_get() const
@@ -237,50 +226,47 @@ Geom::Point PatternKnotHolderEntityXY::knot_get() const
     return _get_pos(0, 0);
 }
 
-void
-PatternKnotHolderEntityXY::knot_set(Geom::Point const &p, Geom::Point const &origin, guint state)
+void PatternKnotHolderEntityXY::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned state)
 {
-    // FIXME: this snapping should be done together with knowing whether control was pressed. If GDK_CONTROL_MASK, then constrained snapping should be used.
-    Geom::Point p_snapped = snap_knot_position(p, state);
+    auto p_snapped = snap_knot_position(p, state);
 
-    if ( state & GDK_CONTROL_MASK ) {
-        if (fabs((p - origin)[Geom::X]) > fabs((p - origin)[Geom::Y])) {
-            p_snapped[Geom::Y] = origin[Geom::Y];
+    if (state & GDK_CONTROL_MASK) {
+        if (std::abs((p - origin).x()) > std::abs((p - origin).y())) {
+            p_snapped.y() = origin.y();
         } else {
-            p_snapped[Geom::X] = origin[Geom::X];
+            p_snapped.x() = origin.x();
         }
     }
 
-    if (state)  {
-        Geom::Point const q = p_snapped - knot_get();
+    if (state) {
+        auto const q = p_snapped - knot_get();
         item->adjust_pattern(Geom::Translate(q), false, _fill ? TRANSFORM_FILL : TRANSFORM_STROKE);
     }
 
     item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-/* Pattern Angle knot */
+// Pattern Angle knot
 
 Geom::Point PatternKnotHolderEntityAngle::knot_get() const
 {
     return _get_pos(1.0, 0);
 }
 
-void
-PatternKnotHolderEntityAngle::knot_set(Geom::Point const &p, Geom::Point const &/*origin*/, guint state)
+void PatternKnotHolderEntityAngle::knot_set(Geom::Point const &p, Geom::Point const &/*origin*/, unsigned state)
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    auto prefs = Inkscape::Preferences::get();
     int const snaps = prefs->getInt("/options/rotationsnapsperpi/value", 12);
 
     // get the angle from pattern 0,0 to the cursor pos
     Geom::Point transform_origin = _get_pos(0, 0);
-    gdouble theta = atan2(p - transform_origin);
-    gdouble theta_old = atan2(knot_get() - transform_origin);
+    double theta = atan2(p - transform_origin);
+    double theta_old = atan2(knot_get() - transform_origin);
 
-    if ( state & GDK_CONTROL_MASK ) {
-        /* Snap theta */
-        double snaps_radian = M_PI/snaps;
-        theta = std::round(theta/snaps_radian) * snaps_radian;
+    if (state & GDK_CONTROL_MASK) {
+        // Snap theta
+        double snaps_radian = M_PI / snaps;
+        theta = std::round(theta / snaps_radian) * snaps_radian;
     }
 
     Geom::Affine rot = Geom::Translate(-transform_origin)
@@ -290,7 +276,7 @@ PatternKnotHolderEntityAngle::knot_set(Geom::Point const &p, Geom::Point const &
     item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-/* Pattern scale knot */
+// Pattern scale knot
 
 Geom::Point PatternKnotHolderEntityScale::knot_get() const
 {
@@ -309,15 +295,14 @@ void PatternKnotHolderEntityScale::knot_grabbed(Geom::Point const &grab_pos, uns
         // Compare the areas of the pattern and the item to find the number of repetitions.
         double const pattern_area = std::abs(_cached_diagonal[Geom::X] * _cached_diagonal[Geom::Y]);
         double const item_area = bounding_box->area() * _cached_inverse_linear.descrim2() /
-                                 (item->i2doc_affine().descrim2() ?: 1e-3);
+                                 (item->i2doc_affine().descrim2() ? 1.0 : 1e-3);
         _cached_min_scale = std::sqrt(item_area / (pattern_area * MAX_REPETITIONS));
     } else {
         _cached_min_scale = 1e-6;
     }
 }
 
-void
-PatternKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point const &, guint state)
+void PatternKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point const &, unsigned state)
 {
     using namespace Geom;
     // FIXME: this snapping should be done together with knowing whether control was pressed.
@@ -330,7 +315,7 @@ PatternKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point const &
     double scale_x = std::clamp(new_extent[X] / _cached_diagonal[X], _cached_min_scale, 1e9);
     double scale_y = std::clamp(new_extent[Y] / _cached_diagonal[Y], _cached_min_scale, 1e9);
 
-    Affine new_transform = (state & GDK_CONTROL_MASK) ? Scale(lerp(0.5, scale_x, scale_y))
+    Affine new_transform = (state & GDK_CONTROL_MASK) ? Scale((scale_x + scale_y) * 0.5)
                                                       : Scale(scale_x, scale_y);
 
     // 2. Calculate offset to keep pattern origin aligned
@@ -342,62 +327,62 @@ PatternKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point const &
     item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-/* Hatch manipulation */
+// Hatch manipulation
+
 bool HatchKnotHolderEntity::knot_missing() const
 {
-    SPHatch *hatch = _hatch();
-    return (hatch == nullptr);
+    return !_hatch();
 }
 
 SPHatch *HatchKnotHolderEntity::_hatch() const
 {
-    return _fill ? cast<SPHatch>(item->style->getFillPaintServer()) : cast<SPHatch>(item->style->getStrokePaintServer());
+    return cast<SPHatch>(_fill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer());
 }
 
-static Geom::Point sp_hatch_knot_get(SPHatch const *hatch, gdouble x, gdouble y)
+static Geom::Point sp_hatch_knot_get(SPHatch const *hatch, double x, double y)
 {
     return Geom::Point(x, y) * hatch->hatchTransform();
 }
 
 Geom::Point HatchKnotHolderEntityXY::knot_get() const
 {
-    SPHatch *hatch = _hatch();
-    return sp_hatch_knot_get(hatch, 0, 0);
+    return sp_hatch_knot_get(_hatch(), 0, 0);
 }
 
 Geom::Point HatchKnotHolderEntityAngle::knot_get() const
 {
-    SPHatch *hatch = _hatch();
+    auto hatch = _hatch();
     return sp_hatch_knot_get(hatch, hatch->pitch(), 0);
 }
 
 Geom::Point HatchKnotHolderEntityScale::knot_get() const
 {
-    SPHatch *hatch = _hatch();
-    return sp_hatch_knot_get(hatch, hatch->pitch(), hatch->pitch());
+    auto hatch = _hatch();
+    auto pitch = hatch->pitch();
+    return sp_hatch_knot_get(hatch, pitch, pitch);
 }
 
-void HatchKnotHolderEntityXY::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned int state)
+void HatchKnotHolderEntityXY::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned state)
 {
-    Geom::Point p_snapped = snap_knot_position(p, state);
+    auto p_snapped = snap_knot_position(p, state);
 
     if (state & GDK_CONTROL_MASK) {
-        if (fabs((p - origin)[Geom::X]) > fabs((p - origin)[Geom::Y])) {
-            p_snapped[Geom::Y] = origin[Geom::Y];
+        if (std::abs((p - origin).x()) > std::abs((p - origin).y())) {
+            p_snapped.y() = origin.y();
         } else {
-            p_snapped[Geom::X] = origin[Geom::X];
+            p_snapped.x() = origin.x();
         }
     }
 
     if (state) {
-        Geom::Point const q = p_snapped - knot_get();
+        auto const q = p_snapped - knot_get();
         item->adjust_hatch(Geom::Translate(q), false, _fill ? TRANSFORM_FILL : TRANSFORM_STROKE);
     }
 
     item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-void HatchKnotHolderEntityAngle::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned int state)
+void HatchKnotHolderEntityAngle::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned state)
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     int const snaps = prefs->getInt("/options/rotationsnapsperpi/value", 12);
@@ -405,14 +390,14 @@ void HatchKnotHolderEntityAngle::knot_set(Geom::Point const &p, Geom::Point cons
     SPHatch *hatch = _hatch();
 
     // get the angle from hatch 0,0 to the cursor pos
-    Geom::Point transform_origin = sp_hatch_knot_get(hatch, 0, 0);
-    gdouble theta = atan2(p - transform_origin);
-    gdouble theta_old = atan2(knot_get() - transform_origin);
+    auto const transform_origin = sp_hatch_knot_get(hatch, 0, 0);
+    double theta = atan2(p - transform_origin);
+    double theta_old = atan2(knot_get() - transform_origin);
 
     if (state & GDK_CONTROL_MASK) {
-        /* Snap theta */
-        double snaps_radian = M_PI/snaps;
-        theta = std::round(theta/snaps_radian) * snaps_radian;
+        // Snap theta
+        double snaps_radian = M_PI / snaps;
+        theta = std::round(theta / snaps_radian) * snaps_radian;
     }
 
     Geom::Affine rot =
@@ -421,7 +406,7 @@ void HatchKnotHolderEntityAngle::knot_set(Geom::Point const &p, Geom::Point cons
     item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-void HatchKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned int state)
+void HatchKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned state)
 {
     SPHatch *hatch = _hatch();
 
@@ -435,7 +420,7 @@ void HatchKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point cons
     Geom::Point d = p_snapped * transform_inverse;
     Geom::Point d_origin = origin * transform_inverse;
     Geom::Point origin_dt;
-    gdouble hatch_pitch = hatch->pitch();
+    double hatch_pitch = hatch->pitch();
     if (state & GDK_CONTROL_MASK) {
         // if ctrl is pressed: use 1:1 scaling
         d = d_origin * (d.length() / d_origin.length());
@@ -448,25 +433,29 @@ void HatchKnotHolderEntityScale::knot_set(Geom::Point const &p, Geom::Point cons
     item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-/* Filter visible size manipulation */
-void FilterKnotHolderEntity::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned int state)
+// Filter manipulation
+
+void FilterKnotHolderEntity::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned state)
 {
     // FIXME: this snapping should be done together with knowing whether control was pressed. If GDK_CONTROL_MASK, then constrained snapping should be used.
     Geom::Point p_snapped = snap_knot_position(p, state);
 
-    if ( state & GDK_CONTROL_MASK ) {
-        if (fabs((p - origin)[Geom::X]) > fabs((p - origin)[Geom::Y])) {
-            p_snapped[Geom::Y] = origin[Geom::Y];
+    if (state & GDK_CONTROL_MASK) {
+        if (std::abs((p - origin).x()) > std::abs((p - origin).y())) {
+            p_snapped.y() = origin.y();
         } else {
-            p_snapped[Geom::X] = origin[Geom::X];
+            p_snapped.x() = origin.x();
         }
     }
 
     if (state)  {
-        SPFilter *filter = (item->style) ? item->style->getFilter() : nullptr;
-        if(!filter) return;
-        Geom::OptRect orig_bbox = item->visualBounds();
-        std::unique_ptr<Geom::Rect> new_bbox(_topleft ? new Geom::Rect(p,orig_bbox->max()) : new Geom::Rect(orig_bbox->min(), p));
+        auto filter = item->style ? item->style->getFilter() : nullptr;
+        if (!filter) {
+            return;
+        }
+
+        auto const orig_bbox = item->visualBounds();
+        auto const new_bbox = _topleft ? Geom::Rect(p, orig_bbox->max()) : Geom::Rect(orig_bbox->min(), p);
 
         if (!filter->width._set) {
             filter->width.set(SVGLength::PERCENT, 1.2);
@@ -481,22 +470,21 @@ void FilterKnotHolderEntity::knot_set(Geom::Point const &p, Geom::Point const &o
             filter->y.set(SVGLength::PERCENT, -0.1);
         }
 
-        if(_topleft) {
+        if (_topleft) {
             float x_a = filter->width.computed;
             float y_a = filter->height.computed;
-            filter->height.scale(new_bbox->height()/orig_bbox->height());
-            filter->width.scale(new_bbox->width()/orig_bbox->width());
+            filter->height.scale(new_bbox.height() / orig_bbox->height());
+            filter->width.scale(new_bbox.width() / orig_bbox->width());
             float x_b = filter->width.computed;
             float y_b = filter->height.computed;
             filter->x.set(filter->x.unit, filter->x.computed + x_a - x_b);
             filter->y.set(filter->y.unit, filter->y.computed + y_a - y_b);
         } else {
-            filter->height.scale(new_bbox->height()/orig_bbox->height());
-            filter->width.scale(new_bbox->width()/orig_bbox->width());
+            filter->height.scale(new_bbox.height() / orig_bbox->height());
+            filter->width.scale(new_bbox.width() / orig_bbox->width());
         }
         filter->auto_region = false;
         filter->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
-
     }
 
     item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
@@ -504,14 +492,15 @@ void FilterKnotHolderEntity::knot_set(Geom::Point const &p, Geom::Point const &o
 
 Geom::Point FilterKnotHolderEntity::knot_get() const
 {
-    SPFilter *filter = (item->style) ? item->style->getFilter() : nullptr;
-    if(!filter) return Geom::Point(Geom::infinity(), Geom::infinity());
-    Geom::OptRect r = item->visualBounds();
-    if (_topleft) return Geom::Point(r->min());
-    else return Geom::Point(r->max());
+    auto filter = item->style ? item->style->getFilter() : nullptr;
+    if (!filter) {
+        return Geom::Point(Geom::infinity(), Geom::infinity());
+    }
+    auto r = item->visualBounds();
+    return _topleft ? r->min() : r->max();
 }
 
-/* Blur manipulation */
+// Blur manipulation
 
 void BlurKnotHolderEntity::on_created()
 {
@@ -521,7 +510,7 @@ void BlurKnotHolderEntity::on_created()
     _line = make_canvasitem<Inkscape::CanvasItemCurve>(desktop->getCanvasControls());
     _line->set_z_position(0);
     _line->set_stroke(0x0033cccc);
-    _line->hide();
+    _line->set_visible(false);
 
     // This watcher makes sure that adding or removing a blur results in updated knots.
     _watch_filter = item->style->signal_filter_changed.connect([=] (auto old_obj, auto obj) {
@@ -531,23 +520,19 @@ void BlurKnotHolderEntity::on_created()
 
 void BlurKnotHolderEntity::update_knot()
 {
-    auto blur = _blur();
-    if (blur) {
+    if (auto blur = _blur()) {
         knot->show();
         // This watcher makes sure anything outside that modifies the blur changes the knot.
-        _watch_blur = blur->connectModified([=](auto item, int flags) {
+        _watch_blur = blur->connectModified([=] (auto item, unsigned flags) {
             KnotHolderEntity::update_knot();
         });
-
     } else {
         knot->hide();
         _watch_blur.disconnect();
-        _line->hide();
+        _line->set_visible(false);
     }
     KnotHolderEntity::update_knot();
 }
-
-
 
 /* Return the first blur primitive of any applied filter. */
 SPGaussianBlur *BlurKnotHolderEntity::_blur() const
@@ -590,12 +575,13 @@ Geom::Point BlurKnotHolderEntity::knot_get() const
     if (_dir == Geom::Y) {
         p1 = p0 - Geom::Point(0, y * 2.4);
     }
-    _line->show();
+    _line->set_visible(true);
     _line->set_coords(p0 * tr, p1 * tr);
 
     return p1;
 }
-void BlurKnotHolderEntity::knot_set(Geom::Point const &p, Geom::Point const &origin, guint state)
+
+void BlurKnotHolderEntity::knot_set(Geom::Point const &p, Geom::Point const &origin, unsigned state)
 {
     auto blur = _blur();
     if (!blur)
@@ -607,7 +593,7 @@ void BlurKnotHolderEntity::knot_set(Geom::Point const &p, Geom::Point const &ori
 
     if (state & GDK_CONTROL_MASK) {
         if (state & GDK_SHIFT_MASK) {
-            dp[!_dir] *= (val / dp[_dir]);
+            dp[!_dir] *= val / dp[_dir];
         } else {
             dp[!_dir] = val;
         }

@@ -26,6 +26,10 @@
 class SPBox3D;
 class Persp3D;
 
+namespace Inkscape {
+class ObjectSet;
+}
+
 class Persp3DNodeObserver : public Inkscape::XML::NodeObserver
 {
     friend class Persp3D;
@@ -117,7 +121,7 @@ private:
     Persp3DNodeObserver &nodeObserver() { return *this; }
 };
 
-#endif /* __PERSP3D_H__ */
+#endif // SEEN_PERSP3D_H
 
 /*
   Local Variables:

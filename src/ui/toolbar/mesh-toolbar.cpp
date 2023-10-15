@@ -7,6 +7,7 @@
  *   Johan Engelen <j.b.c.engelen@ewi.utwente.nl>
  *   Abhishek Sharma
  *   Tavmjong Bah <tavjong@free.fr>
+ *   Vaibhav Malik <vaibhavmalik2018@gmail.com>
  *
  * Copyright (C) 2012 Tavmjong Bah
  * Copyright (C) 2007 Johan Engelen
@@ -18,36 +19,30 @@
 #include "mesh-toolbar.h"
 
 #include <glibmm/i18n.h>
-
 #include <gtkmm/comboboxtext.h>
+#include <gtkmm/liststore.h>
 #include <gtkmm/messagedialog.h>
-#include <gtkmm/radiotoolbutton.h>
-#include <gtkmm/separatortoolitem.h>
+#include <gtkmm/radiobutton.h>
 
-#include "desktop-style.h"
 #include "desktop.h"
 #include "document-undo.h"
-#include "gradient-chemistry.h"
+#include "document.h"
 #include "gradient-drag.h"
 #include "inkscape.h"
-
 #include "object/sp-defs.h"
 #include "object/sp-mesh-gradient.h"
-#include "object/sp-stop.h"
+#include "selection.h"
 #include "style.h"
-
-#include "svg/css-ostringstream.h"
-
+#include "ui/builder-utils.h"
+#include "ui/dialog-run.h"
 #include "ui/icon-names.h"
 #include "ui/simple-pref-pusher.h"
-#include "ui/tools/gradient-tool.h"
 #include "ui/tools/mesh-tool.h"
+#include "ui/util.h"
 #include "ui/widget/canvas.h"
-#include "ui/widget/color-preview.h"
 #include "ui/widget/combo-tool-item.h"
-#include "ui/widget/gradient-image.h"
-#include "ui/widget/spin-button-tool-item.h"
-#include "ui/dialog-run.h"
+#include "ui/widget/spinbutton.h"
+#include "ui/widget/toolbar-menu-button.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::UI::Tools::MeshTool;
@@ -69,8 +64,6 @@ std::vector<SPMeshGradient *>  ms_get_dt_selected_gradients(Inkscape::Selection 
         SPStyle *style = item->style;
 
         if (style) {
-
-            
             if (edit_fill   && style->fill.isPaintserver()) {
                 SPPaintServer *server = item->style->getFillPaintServer();
                 auto mesh = cast<SPMeshGradient>(server);
@@ -87,11 +80,9 @@ std::vector<SPMeshGradient *>  ms_get_dt_selected_gradients(Inkscape::Selection 
                 }
             }
         }
-
     }
     return ms_selected;
 }
-
 
 /*
  * Get the current selection status from the desktop
@@ -127,252 +118,164 @@ void ms_read_selection( Inkscape::Selection *selection,
     }
 }
 
-
 /*
  * Callback functions for user actions
  */
-
-
 /** Temporary hack: Returns the mesh tool in the active desktop.
  * Will go away during tool refactoring. */
 static MeshTool *get_mesh_tool()
 {
-    MeshTool *tool = nullptr;
+    MeshTool *mesh_tool = nullptr;
     if (SP_ACTIVE_DESKTOP ) {
-        Inkscape::UI::Tools::ToolBase *ec = SP_ACTIVE_DESKTOP->event_context;
-        if (SP_IS_MESH_CONTEXT(ec)) {
-            tool = static_cast<MeshTool*>(ec);
-        }
+        auto const tool = SP_ACTIVE_DESKTOP->getTool();
+        mesh_tool = dynamic_cast<MeshTool *>(tool);
     }
-    return tool;
+    return mesh_tool;
 }
 
+namespace Inkscape::UI::Toolbar {
 
-namespace Inkscape {
-namespace UI {
-namespace Toolbar {
 MeshToolbar::MeshToolbar(SPDesktop *desktop)
-    : Toolbar(desktop),
-    _edit_fill_pusher(nullptr)
+    : Toolbar(desktop)
+    // , _edit_fill_pusher(nullptr)
+    , _builder(create_builder("toolbar-mesh.ui"))
+    , _row_item(get_derived_widget<UI::Widget::SpinButton>(_builder, "_row_item"))
+    , _col_item(get_derived_widget<UI::Widget::SpinButton>(_builder, "_col_item"))
+    , _edit_fill_btn(&get_widget<Gtk::ToggleButton>(_builder, "_edit_fill_btn"))
+    , _edit_stroke_btn(&get_widget<Gtk::ToggleButton>(_builder, "_edit_stroke_btn"))
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    auto *prefs = Inkscape::Preferences::get();
 
-    /* New mesh: normal or conical */
-    {
-        add_label(_("New:"));
+    _toolbar = &get_widget<Gtk::Box>(_builder, "mesh-toolbar");
 
-        Gtk::RadioToolButton::Group new_type_group;
+    auto show_handles_btn = &get_widget<Gtk::ToggleButton>(_builder, "show_handles_btn");
 
-        auto normal_type_btn = Gtk::manage(new Gtk::RadioToolButton(new_type_group, _("normal")));
-        normal_type_btn->set_tooltip_text(_("Create mesh gradient"));
-        normal_type_btn->set_icon_name(INKSCAPE_ICON("paint-gradient-mesh"));
-        _new_type_buttons.push_back(normal_type_btn);
+    // Configure the types combo box.
+    UI::Widget::ComboToolItemColumns columns;
+    Glib::RefPtr<Gtk::ListStore> store = Gtk::ListStore::create(columns);
+    Gtk::TreeModel::Row row;
 
-        auto conical_type_btn = Gtk::manage(new Gtk::RadioToolButton(new_type_group, _("conical")));
-        conical_type_btn->set_tooltip_text(_("Create conical gradient"));
-        conical_type_btn->set_icon_name(INKSCAPE_ICON("paint-gradient-conical"));
-        _new_type_buttons.push_back(conical_type_btn);
+    row = *(store->append());
+    row[columns.col_label] = C_("Type", "Coons");
+    row[columns.col_sensitive] = true;
 
-        int btn_idx = 0;
-        for (auto btn : _new_type_buttons) {
-            add(*btn);
-            btn->set_sensitive();
-            btn->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &MeshToolbar::new_geometry_changed), btn_idx++));
-        }
+    row = *(store->append());
+    row[columns.col_label] = _("Bicubic");
+    row[columns.col_sensitive] = true;
 
-        gint mode = prefs->getInt("/tools/mesh/mesh_geometry", SP_MESH_GEOMETRY_NORMAL);
-        _new_type_buttons[mode]->set_active();
-    }
+    _select_type_item = Gtk::manage(UI::Widget::ComboToolItem::create(
+        _("Smoothing"),
+        // TRANSLATORS: Type of Smoothing. See https://en.wikipedia.org/wiki/Coons_patch
+        _("Coons: no smoothing. Bicubic: smoothing across patch boundaries."), "Not Used", store));
+    _select_type_item->use_group_label(true);
+    _select_type_item->set_active(0);
 
-    /* New gradient on fill or stroke*/
-    {
-        Gtk::RadioToolButton::Group new_fillstroke_group;
+    _select_type_item->signal_changed().connect(sigc::mem_fun(*this, &MeshToolbar::type_changed));
+    get_widget<Gtk::Box>(_builder, "select_type_box").add(*_select_type_item);
 
-        auto fill_button = Gtk::manage(new Gtk::RadioToolButton(new_fillstroke_group, _("fill")));
-        fill_button->set_tooltip_text(_("Create gradient in the fill"));
-        fill_button->set_icon_name(INKSCAPE_ICON("object-fill"));
-        _new_fillstroke_buttons.push_back(fill_button);
+    // Setup the spin buttons.
+    setup_derived_spin_button(_row_item, "mesh_rows", 1, &MeshToolbar::row_changed);
+    setup_derived_spin_button(_col_item, "mesh_cols", 1, &MeshToolbar::col_changed);
 
-        auto stroke_btn = Gtk::manage(new Gtk::RadioToolButton(new_fillstroke_group, _("stroke")));
-        stroke_btn->set_tooltip_text(_("Create gradient in the stroke"));
-        stroke_btn->set_icon_name(INKSCAPE_ICON("object-stroke"));
-        _new_fillstroke_buttons.push_back(stroke_btn);
+    // Configure mode buttons
+    int mode = prefs->getInt("/tools/mesh/mesh_geometry", SP_MESH_GEOMETRY_NORMAL);
 
-        int btn_idx = 0;
-        for(auto btn : _new_fillstroke_buttons) {
-            add(*btn);
-            btn->set_sensitive(true);
-            btn->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &MeshToolbar::new_fillstroke_changed), btn_idx++));
-        }
+    for_each_child(get_widget<Gtk::Box>(_builder, "new_type_buttons_box"), [=](Gtk::Widget &item) {
+        static int btn_index = 0;
+        auto &btn = dynamic_cast<Gtk::RadioButton &>(item);
+        btn.set_active(btn_index == mode);
+        btn.signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &MeshToolbar::new_geometry_changed), btn_index++));
 
-        gint mode = prefs->getInt("/tools/mesh/newfillorstroke");
-        _new_fillstroke_buttons[mode]->set_active();
-    }
+        return ForEachResult::_continue;
+    });
 
-    /* Number of mesh rows */
-    {
-        std::vector<double> values = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-        auto rows_val = prefs->getDouble("/tools/mesh/mesh_rows", 1);
-        _row_adj = Gtk::Adjustment::create(rows_val, 1, 20, 1, 1);
-        auto row_item = Gtk::manage(new UI::Widget::SpinButtonToolItem("mesh-row", _("Rows:"), _row_adj, 1.0, 0));
-        row_item->set_tooltip_text(_("Number of rows in new mesh"));
-        row_item->set_custom_numeric_menu_data(values);
-        row_item->set_focus_widget(desktop->canvas);
-        _row_adj->signal_value_changed().connect(sigc::mem_fun(*this, &MeshToolbar::row_changed));
-        add(*row_item);
-        row_item->set_sensitive(true);
-    }
+    mode = prefs->getInt("/tools/mesh/newfillorstroke");
 
-    /* Number of mesh columns */
-    {
-        std::vector<double> values = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-        auto col_val = prefs->getDouble("/tools/mesh/mesh_cols", 1);
-        _col_adj = Gtk::Adjustment::create(col_val, 1, 20, 1, 1);
-        auto col_item = Gtk::manage(new UI::Widget::SpinButtonToolItem("mesh-col", _("Columns:"), _col_adj, 1.0, 0));
-        col_item->set_tooltip_text(_("Number of columns in new mesh"));
-        col_item->set_custom_numeric_menu_data(values);
-        col_item->set_focus_widget(desktop->canvas);
-        _col_adj->signal_value_changed().connect(sigc::mem_fun(*this, &MeshToolbar::col_changed));
-        add(*col_item);
-        col_item->set_sensitive(true);
-    }
+    for_each_child(get_widget<Gtk::Box>(_builder, "new_fillstroke_buttons_box"), [=](Gtk::Widget &item) {
+        static int btn_index = 0;
+        auto &btn = dynamic_cast<Gtk::RadioButton &>(item);
+        btn.set_active(btn_index == mode);
+        btn.signal_clicked().connect(
+            sigc::bind(sigc::mem_fun(*this, &MeshToolbar::new_fillstroke_changed), btn_index++));
 
-    add(* Gtk::manage(new Gtk::SeparatorToolItem()));
+        return ForEachResult::_continue;
+    });
 
-    // TODO: These were disabled in the UI file.  Either activate or delete
-#if 0
-    /* Edit fill mesh */
-    {
-        _edit_fill_item = add_toggle_button(_("Edit Fill"),
-                                            _("Edit fill mesh"));
-        _edit_fill_item->set_icon_name(INKSCAPE_ICON("object-fill"));
-        _edit_fill_pusher.reset(new UI::SimplePrefPusher(_edit_fill_item, "/tools/mesh/edit_fill"));
-        _edit_fill_item->signal_toggled().connect(sigc::mem_fun(*this, &MeshToolbar::toggle_fill_stroke));
-    }
+    // Edit fill mesh.
+    _edit_fill_pusher.reset(new UI::SimplePrefPusher(_edit_fill_btn, "/tools/mesh/edit_fill"));
 
-    /* Edit stroke mesh */
-    {
-        _edit_stroke_item = add_toggle_button(_("Edit Stroke"),
-                                              _("Edit stroke mesh"));
-        _edit_stroke_item->set_icon_name(INKSCAPE_ICON("object-stroke"));
-        _edit_stroke_pusher.reset(new UI::SimplePrefPusher(_edit_stroke_item, "/tools/mesh/edit_stroke"));
-        _edit_stroke_item->signal_toggled().connect(sigc::mem_fun(*this, &MeshToolbar::toggle_fill_stroke));
-    }
+    // Edit stroke mesh.
+    _edit_stroke_pusher.reset(new UI::SimplePrefPusher(_edit_stroke_btn, "/tools/mesh/edit_stroke"));
 
-    /* Show/hide side and tensor handles */
-    {
-        auto show_handles_item = add_toggle_button(_("Show Handles"),
-                                                   _("Show handles"));
-        show_handles_item->set_icon_name(INKSCAPE_ICON("show-node-handles"));
-        _show_handles_pusher.reset(new UI::SimplePrefPusher(show_handles_item, "/tools/mesh/show_handles"));
-        show_handles_item->signal_toggled().connect(sigc::mem_fun(*this, &MeshToolbar::toggle_handles));
-    }
-#endif
+    // Show/hide side and tensor handles.
+    _show_handles_pusher.reset(new UI::SimplePrefPusher(show_handles_btn, "/tools/mesh/show_handles"));
+
+    // Fetch all the ToolbarMenuButtons at once from the UI file
+    // Menu Button #1
+    auto popover_box1 = &get_widget<Gtk::Box>(_builder, "popover_box1");
+    auto menu_btn1 = &get_derived_widget<UI::Widget::ToolbarMenuButton>(_builder, "menu_btn1");
+
+    // Initialize all the ToolbarMenuButtons only after all the children of the
+    // toolbar have been fetched. Otherwise, the children to be moved in the
+    // popover will get mapped to a different position and it will probably
+    // cause segfault.
+    auto children = _toolbar->get_children();
+
+    menu_btn1->init(1, "tag1", popover_box1, children);
+    addCollapsibleButton(menu_btn1);
+
+    add(*_toolbar);
+
+    // Signals.
+    _edit_fill_btn->signal_toggled().connect(sigc::mem_fun(*this, &MeshToolbar::toggle_fill_stroke));
+    _edit_stroke_btn->signal_toggled().connect(sigc::mem_fun(*this, &MeshToolbar::toggle_fill_stroke));
+    show_handles_btn->signal_toggled().connect(sigc::mem_fun(*this, &MeshToolbar::toggle_handles));
+    get_widget<Gtk::Button>(_builder, "toggle_sides_btn")
+        .signal_clicked()
+        .connect(sigc::mem_fun(*this, &MeshToolbar::toggle_sides));
+    get_widget<Gtk::Button>(_builder, "make_elliptical_btn")
+        .signal_clicked()
+        .connect(sigc::mem_fun(*this, &MeshToolbar::make_elliptical));
+    get_widget<Gtk::Button>(_builder, "pick_colors_btn")
+        .signal_clicked()
+        .connect(sigc::mem_fun(*this, &MeshToolbar::pick_colors));
+    get_widget<Gtk::Button>(_builder, "scale_mesh_btn")
+        .signal_clicked()
+        .connect(sigc::mem_fun(*this, &MeshToolbar::fit_mesh));
+
+    get_widget<Gtk::Button>(_builder, "warning_btn").signal_clicked().connect([this] { warning_popup(); });
 
     desktop->connectEventContextChanged(sigc::mem_fun(*this, &MeshToolbar::watch_ec));
-
-    {
-        auto btn = Gtk::manage(new Gtk::ToolButton(_("Toggle Sides")));
-        btn->set_tooltip_text(_("Toggle selected sides between Beziers and lines."));
-        btn->set_icon_name(INKSCAPE_ICON("node-segment-line"));
-        btn->signal_clicked().connect(sigc::mem_fun(*this, &MeshToolbar::toggle_sides));
-        add(*btn);
-    }
-
-    {
-        auto btn = Gtk::manage(new Gtk::ToolButton(_("Make elliptical")));
-        btn->set_tooltip_text(_("Make selected sides elliptical by changing length of handles. Works best if handles already approximate ellipse."));
-        btn->set_icon_name(INKSCAPE_ICON("node-segment-curve"));
-        btn->signal_clicked().connect(sigc::mem_fun(*this, &MeshToolbar::make_elliptical));
-        add(*btn);
-    }
-
-    {
-        auto btn = Gtk::manage(new Gtk::ToolButton(_("Pick colors:")));
-        btn->set_tooltip_text(_("Pick colors for selected corner nodes from underneath mesh."));
-        btn->set_icon_name(INKSCAPE_ICON("color-picker"));
-        btn->signal_clicked().connect(sigc::mem_fun(*this, &MeshToolbar::pick_colors));
-        add(*btn);
-    }
-
-
-    {
-        auto btn = Gtk::manage(new Gtk::ToolButton(_("Scale mesh to bounding box:")));
-        btn->set_tooltip_text(_("Scale mesh to fit inside bounding box."));
-        btn->set_icon_name(INKSCAPE_ICON("mesh-gradient-fit"));
-        btn->signal_clicked().connect(sigc::mem_fun(*this, &MeshToolbar::fit_mesh));
-        add(*btn);
-    }
-
-    add(* Gtk::manage(new Gtk::SeparatorToolItem()));
-
-    /* Warning */
-    {
-        auto btn = Gtk::make_managed<Gtk::ToolButton>(_("WARNING: Mesh SVG Syntax Subject to Change"));
-        btn->set_tooltip_text(_("WARNING: Mesh SVG Syntax Subject to Change"));
-        btn->set_icon_name(INKSCAPE_ICON("dialog-warning"));
-        add(*btn);
-        btn->signal_clicked().connect([this] { warning_popup(); });
-        btn->set_sensitive(true);
-    }
-
-    /* Type */
-    {
-        UI::Widget::ComboToolItemColumns columns;
-        Glib::RefPtr<Gtk::ListStore> store = Gtk::ListStore::create(columns);
-        Gtk::TreeModel::Row row;
-
-        row = *(store->append());
-        row[columns.col_label    ] = C_("Type", "Coons");
-        row[columns.col_sensitive] = true;
-
-        row = *(store->append());
-        row[columns.col_label    ] = _("Bicubic");
-        row[columns.col_sensitive] = true;
-
-        _select_type_item = Gtk::manage(UI::Widget::ComboToolItem::create(_("Smoothing"),
-            // TRANSLATORS: Type of Smoothing. See https://en.wikipedia.org/wiki/Coons_patch
-            _("Coons: no smoothing. Bicubic: smoothing across patch boundaries."),
-            "Not Used", store));
-        _select_type_item->use_group_label(true);
-
-        _select_type_item->set_active(0);
-
-        _select_type_item->signal_changed().connect(sigc::mem_fun(*this, &MeshToolbar::type_changed));
-        add(*_select_type_item);
-    }
 
     show_all();
 }
 
-/**
- * Mesh auxiliary toolbar construction and setup.
- * Don't forget to add to XML in widgets/toolbox.cpp!
- *
- */
-GtkWidget *
-MeshToolbar::create(SPDesktop * desktop)
+MeshToolbar::~MeshToolbar() = default;
+
+void MeshToolbar::setup_derived_spin_button(UI::Widget::SpinButton &btn, Glib::ustring const &name,
+                                            double default_value, ValueChangedMemFun const value_changed_mem_fun)
 {
-    auto toolbar = new MeshToolbar(desktop);
-    return GTK_WIDGET(toolbar->gobj());
+    const Glib::ustring path = "/tools/mesh/" + name;
+    auto const val = Preferences::get()->getDouble(path, default_value);
+
+    auto adj = btn.get_adjustment();
+    adj->set_value(val);
+    adj->signal_value_changed().connect(sigc::mem_fun(*this, value_changed_mem_fun));
+
+    btn.set_defocus_widget(_desktop->getCanvas());
 }
 
-void
-MeshToolbar::new_geometry_changed(int mode)
+void MeshToolbar::new_geometry_changed(int mode)
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    prefs->setInt("/tools/mesh/mesh_geometry", mode);
+    Preferences::get()->setInt("/tools/mesh/mesh_geometry", mode);
 }
 
-void
-MeshToolbar::new_fillstroke_changed(int mode)
+void MeshToolbar::new_fillstroke_changed(int mode)
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    prefs->setInt("/tools/mesh/newfillorstroke", mode);
+    Preferences::get()->setInt("/tools/mesh/newfillorstroke", mode);
 }
 
-void
-MeshToolbar::row_changed()
+void MeshToolbar::row_changed()
 {
     if (blocked) {
         return;
@@ -380,17 +283,14 @@ MeshToolbar::row_changed()
 
     blocked = TRUE;
 
-    int rows = _row_adj->get_value();
+    int rows = _row_item.get_adjustment()->get_value();
 
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-
-    prefs->setInt("/tools/mesh/mesh_rows", rows);
+    Preferences::get()->setInt("/tools/mesh/mesh_rows", rows);
 
     blocked = FALSE;
 }
 
-void
-MeshToolbar::col_changed()
+void MeshToolbar::col_changed()
 {
     if (blocked) {
         return;
@@ -398,21 +298,18 @@ MeshToolbar::col_changed()
 
     blocked = TRUE;
 
-    int cols = _col_adj->get_value();
+    int cols = _col_item.get_adjustment()->get_value();
 
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-
-    prefs->setInt("/tools/mesh/mesh_cols", cols);
+    Preferences::get()->setInt("/tools/mesh/mesh_cols", cols);
 
     blocked = FALSE;
 }
 
-void
-MeshToolbar::toggle_fill_stroke()
+void MeshToolbar::toggle_fill_stroke()
 {
     auto prefs = Inkscape::Preferences::get();
-    prefs->setBool("tools/mesh/edit_fill", _edit_fill_item->get_active());
-    prefs->setBool("tools/mesh/edit_stroke", _edit_stroke_item->get_active());
+    prefs->setBool("/tools/mesh/edit_fill", _edit_fill_btn->get_active());
+    prefs->setBool("/tools/mesh/edit_stroke", _edit_stroke_btn->get_active());
 
     MeshTool *mt = get_mesh_tool();
     if (mt) {
@@ -424,8 +321,7 @@ MeshToolbar::toggle_fill_stroke()
     }
 }
 
-void
-MeshToolbar::toggle_handles()
+void MeshToolbar::toggle_handles()
 {
     MeshTool *mt = get_mesh_tool();
     if (mt) {
@@ -434,10 +330,9 @@ MeshToolbar::toggle_handles()
     }
 }
 
-void
-MeshToolbar::watch_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* ec)
+void MeshToolbar::watch_ec(SPDesktop *desktop, Inkscape::UI::Tools::ToolBase *tool)
 {
-    if (SP_IS_MESH_CONTEXT(ec)) {
+    if (dynamic_cast<MeshTool*>(tool)) {
         // connect to selection modified and changed signals
         Inkscape::Selection *selection = desktop->getSelection();
         SPDocument *document = desktop->getDocument();
@@ -463,26 +358,22 @@ MeshToolbar::watch_ec(SPDesktop* desktop, Inkscape::UI::Tools::ToolBase* ec)
     }
 }
 
-void
-MeshToolbar::selection_modified(Inkscape::Selection *selection, guint /*flags*/)
+void MeshToolbar::selection_modified(Inkscape::Selection *selection, guint /*flags*/)
 {
     selection_changed(selection);
 }
 
-void
-MeshToolbar::drag_selection_changed(gpointer /*dragger*/)
+void MeshToolbar::drag_selection_changed(gpointer /*dragger*/)
 {
     selection_changed(nullptr);
 }
 
-void
-MeshToolbar::defs_release(SPObject * /*defs*/)
+void MeshToolbar::defs_release(SPObject * /*defs*/)
 {
     selection_changed(nullptr);
 }
 
-void
-MeshToolbar::defs_modified(SPObject * /*defs*/, guint /*flags*/)
+void MeshToolbar::defs_modified(SPObject * /*defs*/, guint /*flags*/)
 {
     selection_changed(nullptr);
 }
@@ -490,8 +381,7 @@ MeshToolbar::defs_modified(SPObject * /*defs*/, guint /*flags*/)
 /*
  * Core function, setup all the widgets whenever something changes on the desktop
  */
-void
-MeshToolbar::selection_changed(Inkscape::Selection * /* selection */)
+void MeshToolbar::selection_changed(Inkscape::Selection * /* selection */)
 {
     // std::cout << "ms_tb_selection_changed" << std::endl;
 
@@ -514,10 +404,10 @@ MeshToolbar::selection_changed(Inkscape::Selection * /* selection */)
         SPMeshGradient *ms_selected = nullptr;
         SPMeshType ms_type = SP_MESH_TYPE_COONS;
         bool ms_selected_multi = false;
-        bool ms_type_multi = false; 
+        bool ms_type_multi = false;
         ms_read_selection( selection, ms_selected, ms_selected_multi, ms_type, ms_type_multi );
         // std::cout << "   type: " << ms_type << std::endl;
-        
+
         if (_select_type_item) {
             _select_type_item->set_sensitive(!ms_type_multi);
             blocked = TRUE;
@@ -542,8 +432,7 @@ void MeshToolbar::warning_popup()
 /**
  * Sets mesh type: Coons, Bicubic
  */
-void
-MeshToolbar::type_changed(int mode)
+void MeshToolbar::type_changed(int mode)
 {
     if (blocked) {
         return;
@@ -563,42 +452,35 @@ MeshToolbar::type_changed(int mode)
     }
 }
 
-void
-MeshToolbar::toggle_sides()
+void MeshToolbar::toggle_sides()
 {
     if (MeshTool *mt = get_mesh_tool()) {
         mt->corner_operation(MG_CORNER_SIDE_TOGGLE);
     }
 }
 
-void
-MeshToolbar::make_elliptical()
+void MeshToolbar::make_elliptical()
 {
     if (MeshTool *mt = get_mesh_tool()) {
         mt->corner_operation(MG_CORNER_SIDE_ARC);
     }
 }
 
-void
-MeshToolbar::pick_colors()
+void MeshToolbar::pick_colors()
 {
     if (MeshTool *mt = get_mesh_tool()) {
         mt->corner_operation(MG_CORNER_COLOR_PICK);
     }
 }
 
-void
-MeshToolbar::fit_mesh()
+void MeshToolbar::fit_mesh()
 {
     if (MeshTool *mt = get_mesh_tool()) {
         mt->fit_mesh_in_bbox();
     }
 }
 
-
-}
-}
-}
+} // namespace Inkscape::UI::Toolbar
 
 /*
   Local Variables:

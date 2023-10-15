@@ -69,7 +69,6 @@ set(TEST_SOURCES
     attributes-test
     color-profile-test
     dir-util-test
-    min-bbox-test
     oklab-color-test
     sp-object-test
     sp-object-tags-test
@@ -90,6 +89,7 @@ set(TEST_SOURCES
     sp-gradient-test
     svg-path-geom-test
     visual-bounds-test
+    geom-pathstroke-test
     object-test
     sp-glyph-kerning-test
     cairo-utils-test

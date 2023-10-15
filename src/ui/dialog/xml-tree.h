@@ -13,27 +13,27 @@
 #ifndef INKSCAPE_UI_DIALOG_XML_TREE_H
 #define INKSCAPE_UI_DIALOG_XML_TREE_H
 
-#include <glibmm/ustring.h>
-#include <gtkmm/treeview.h>
-#include <gtkmm/widget.h>
 #include <memory>
 #include <glibmm/refptr.h>
-#include <gtkmm/builder.h>
-#include <gtkmm/button.h>
-#include <gtkmm/entry.h>
-#include <gtkmm/paned.h>
-#include <gtkmm/radiobutton.h>
-#include <gtkmm/scrolledwindow.h>
-#include <gtkmm/separatortoolitem.h>
+#include <glibmm/ustring.h>
 #include <gtkmm/switch.h>
-#include <gtkmm/textview.h>
-#include <gtkmm/toolbar.h>
+#include <gtkmm/widget.h>
 
-#include "message.h"
 #include "attrdialog.h"
 #include "dialog-base.h"
+#include "message.h"
 #include "preferences.h"
+
 #include "ui/syntax.h"
+
+namespace Gtk {
+class Box;
+class Builder;
+class Button;
+class Entry;
+class Paned;
+class TreeView;
+} // namespace Gtk
 
 class SPObject;
 struct SPXMLViewAttrList;
@@ -41,30 +41,31 @@ struct SPXMLViewContent;
 struct SPXMLViewTree;
 
 namespace Inkscape {
+
 class MessageStack;
 class MessageContext;
+
 namespace XML { class Node; }
 
-namespace UI {
-namespace Dialog {
+namespace UI::Dialog {
 
 /**
  * A dialog widget to view and edit the document xml
  */
 
-class XmlTree : public DialogBase
+class XmlTree final : public DialogBase
 {
 public:
     XmlTree();
-    ~XmlTree() override;
+    ~XmlTree() final;
 
     void setSyntaxStyle(Inkscape::UI::Syntax::XMLStyles const &new_style);
 
 private:
     void unsetDocument();
-    void documentReplaced() override;
-    void selectionChanged(Selection *selection) override;
-    void desktopReplaced() override;
+    void documentReplaced() final;
+    void selectionChanged(Selection *selection) final;
+    void desktopReplaced() final;
 
     /**
      * Select a node in the xml tree
@@ -174,16 +175,18 @@ private:
     Gtk::Button& raise_node_button;
     Gtk::Button& lower_node_button;
 
+    // Keep these options in sync with menu/actions @ share/ui/dialog-xml.glade!
     enum DialogLayout: int { Auto = 0, Horizontal, Vertical };
     DialogLayout _layout = Auto;
+
     Pref<Glib::ustring> _syntax_theme;
     Pref<bool> _mono_font;
     Inkscape::XML::Node* _dummy = nullptr;
     Inkscape::XML::Node* _node_parent = nullptr;
 };
 
-} // namespace Dialog
-} // namespace UI
+} // namespace UI::Dialog
+
 } // namespace Inkscape
 
 #endif // INKSCAPE_UI_DIALOG_XML_TREE_H

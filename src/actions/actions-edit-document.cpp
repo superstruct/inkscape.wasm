@@ -11,18 +11,19 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <giomm.h>
+#include "actions-edit-document.h"
+
 #include <glibmm/i18n.h>
 
-#include "actions-edit-document.h"
-#include "actions/actions-extra-data.h"
-#include "actions-helper.h"
-#include "inkscape-application.h"
 #include "document.h"
-#include "inkscape.h"
+#include "document-undo.h"
+#include "inkscape-application.h"
 #include "selection-chemistry.h"
+
+#include "actions/actions-extra-data.h"
 #include "object/sp-guide.h"
 #include "object/sp-namedview.h"
+#include "xml/node.h"
 
 void
 create_guides_around_page(SPDocument* document)
@@ -115,9 +116,8 @@ add_actions_edit_document(SPDocument* document)
 
     // Check if there is already an application instance (GUI or non-GUI).
     auto app = InkscapeApplication::instance();
-    if (!app) {
-        show_output("add_actions_edit_document: no app!");
-        return;
+    if (!app) { // i.e. Inkview
+      return;
     }
     app->get_action_extra_data().add_data(raw_data_edit_document);
 }

@@ -14,7 +14,28 @@
 #ifndef SP_EXPORT_SINGLE_H
 #define SP_EXPORT_SINGLE_H
 
+#include <map>
+#include <memory>
+#include <vector>
+#include <glibmm/refptr.h>
+#include <gtkmm/box.h>
+#include <gtkmm/entry.h>
+
+#include "helper/auto-connection.h"
 #include "ui/widget/scrollprotected.h"
+
+namespace Gtk {
+class Builder;
+class Button;
+class CheckButton;
+class FlowBox;
+class Grid;
+class Label;
+class ProgressBar;
+class RadioButton;
+class ScrolledWindow;
+class SpinButton;
+} // namespace Gtk
 
 class InkscapeApplication;
 class SPDesktop;
@@ -23,21 +44,22 @@ class SPObject;
 class SPPage;
 
 namespace Inkscape {
-    class Selection;
-    class Preferences;
 
-namespace Util {
-    class Unit;
-}
+class Selection;
+class Preferences;
+
 namespace UI {
-    namespace Widget {
-        class UnitMenu;
-        class ColorPicker;
-    }
+
+namespace Widget {
+class UnitMenu;
+class ColorPicker;
+} // namespace Widget
+
 namespace Dialog {
-    class PreviewDrawing;
-    class ExportPreview;
-    class ExtensionList;
+
+class PreviewDrawing;
+class ExportPreview;
+class ExtensionList;
 
 class SingleExport : public Gtk::Box
 {
@@ -92,26 +114,27 @@ private:
     std::map<sb_type, Gtk::Label *> spin_labels;
     std::map<selection_mode, Gtk::RadioButton *> selection_buttons;
 
-    Gtk::Box *si_units_row = nullptr;
     Gtk::CheckButton *show_export_area = nullptr;
-    Inkscape::UI::Widget::UnitMenu *units = nullptr;
-    Gtk::FlowBox *pages_list = nullptr;
 
-    Gtk::CheckButton *si_hide_all = nullptr;
-    Gtk::CheckButton *si_show_preview = nullptr;
+    // In order of intialization
+    Gtk::FlowBox &pages_list;
+    Gtk::ScrolledWindow &pages_list_box;
+    Gtk::Grid &size_box;
+    Inkscape::UI::Widget::UnitMenu &units;
+    Gtk::Box &si_units_row;
+    Gtk::CheckButton &si_hide_all;
+    Gtk::CheckButton &si_show_preview;
 
-    ExportPreview *preview = nullptr;
+    ExportPreview &preview;
+    Gtk::Box &preview_box;
 
-    ExtensionList *si_extension_cb = nullptr;
-    Gtk::Entry *si_filename_entry = nullptr;
-    Gtk::Button *si_export = nullptr;
-    Gtk::Box *adv_box = nullptr;
-    Gtk::Grid *size_box = nullptr;
-    Gtk::ProgressBar *_prog = nullptr;
-    Gtk::Widget *pages_list_box = nullptr;
-    Gtk::Widget *preview_box = nullptr;
-    Gtk::Widget *progress_box = nullptr;
-    Gtk::Button *cancel_button = nullptr;
+    ExtensionList &si_extension_cb;
+
+    Gtk::Entry &si_filename_entry;
+    Gtk::Button &si_export;
+    Gtk::ProgressBar &progress_bar;
+    Gtk::Widget &progress_box;
+    Gtk::Button &cancel_button;
 
     bool filename_modified = false;
     Glib::ustring original_name;
@@ -179,25 +202,26 @@ private:
     bool interrupted;
 
     // Gtk Signals
-    std::vector<sigc::connection> spinButtonConns;
-    sigc::connection filenameConn;
-    sigc::connection extensionConn;
-    sigc::connection exportConn;
-    sigc::connection cancelConn;
-    sigc::connection browseConn;
-    sigc::connection prefsConn;
-    sigc::connection _pages_list_changed;
+    std::vector<auto_connection> spinButtonConns;
+    auto_connection filenameConn;
+    auto_connection extensionConn;
+    auto_connection exportConn;
+    auto_connection cancelConn;
+    auto_connection browseConn;
+    auto_connection _pages_list_changed;
     // Document Signals
-    sigc::connection _page_selected_connection;
-    sigc::connection _page_modified_connection;
-    sigc::connection _page_changed_connection;
+    auto_connection _page_selected_connection;
+    auto_connection _page_modified_connection;
+    auto_connection _page_changed_connection;
 
     std::unique_ptr<Inkscape::UI::Widget::ColorPicker> _bgnd_color_picker;
 };
+
 } // namespace Dialog
 } // namespace UI
 } // namespace Inkscape
-#endif
+
+#endif // SP_EXPORT_SINGLE_H
 
 /*
   Local Variables:

@@ -7,27 +7,26 @@
  * Copyright (C) 2018 Authors
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
-#ifdef HAVE_CONFIG_H
-# include "config.h"  // only include where actually required!
-#endif
 
+#include "color-icc-selector.h"
+
+#include <array>
+#include <map>
 #include <set>
 #include <utility>
-
+#include <vector>
+#include <glibmm/i18n.h>
+#include <glibmm/refptr.h>
 #include <gtkmm/adjustment.h>
 #include <gtkmm/combobox.h>
 #include <gtkmm/spinbutton.h>
-#include <glibmm/i18n.h>
 
 #include "colorspace.h"
+#include "document.h"
 #include "inkscape.h"
 #include "profile-manager.h"
-
-#include "svg/svg-icc-color.h"
-
 #include "ui/dialog-events.h"
 #include "ui/util.h"
-#include "ui/widget/color-icc-selector.h"
 #include "ui/widget/color-scales.h"
 #include "ui/widget/color-slider.h"
 #include "ui/widget/scrollprotected.h"
@@ -35,7 +34,6 @@
 #define noDEBUG_LCMS
 
 #include "object/color-profile.h"
-#include "color/cms-system.h"
 #include "color/color-profile-cms-fns.h"
 
 #ifdef DEBUG_LCMS
@@ -63,21 +61,19 @@ extern guint update_in_progress;
     }
 #endif // DEBUG_LCMS
 
-
-#define XPAD 4
-#define YPAD 1
+static constexpr int XPAD = 4;
+static constexpr int YPAD = 1;
 
 namespace {
 
 GtkWidget *_scrollprotected_combo_box_new_with_model(GtkTreeModel *model)
 {
-    auto combobox = Gtk::manage(new Inkscape::UI::Widget::ScrollProtected<Gtk::ComboBox>());
+    auto const combobox = Gtk::make_managed<Inkscape::UI::Widget::ScrollProtected<Gtk::ComboBox>>();
     gtk_combo_box_set_model(combobox->gobj(), model);
-    return GTK_WIDGET(combobox->gobj());
+    return combobox->Gtk::Widget::gobj();
 }
 
 size_t maxColorspaceComponentCount = 0;
-
 
 /**
  * Internal variable to track all known colorspaces.
@@ -118,7 +114,6 @@ icSigCmyData
 #define SPACE_ID_CMY 1
 #define SPACE_ID_CMYK 2
 
-
 colorspace::Component::Component()
     : name()
     , tip()
@@ -136,9 +131,8 @@ colorspace::Component::Component(std::string name, std::string tip, guint scale)
 static cmsUInt16Number *getScratch()
 {
     // bytes per pixel * input channels * width
-    static cmsUInt16Number *scritch = static_cast<cmsUInt16Number *>(g_new(cmsUInt16Number, 4 * 1024));
-
-    return scritch;
+    static std::array<cmsUInt16Number, 4 * 1024> scritch;
+    return scritch.data();
 }
 
 std::vector<colorspace::Component> colorspace::getColorSpaceInfo(uint32_t space)
@@ -200,38 +194,25 @@ std::vector<colorspace::Component> colorspace::getColorSpaceInfo(uint32_t space)
     return target;
 }
 
-
 std::vector<colorspace::Component> colorspace::getColorSpaceInfo(Inkscape::ColorProfile *prof)
 {
     return getColorSpaceInfo(asICColorSpaceSig(prof->getColorSpace()));
 }
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 /**
  * Class containing the parts for a single color component's UI presence.
  */
-class ComponentUI {
-  public:
-    ComponentUI()
-        : _component()
-        , _adj(nullptr)
-        , _slider(nullptr)
-        , _btn(nullptr)
-        , _label(nullptr)
-        , _map(nullptr)
-    {
-    }
-
-    ComponentUI(colorspace::Component component)
+class ComponentUI final {
+public:
+    explicit ComponentUI(colorspace::Component component = {})
         : _component(std::move(component))
         , _adj(nullptr)
         , _slider(nullptr)
         , _btn(nullptr)
         , _label(nullptr)
-        , _map(nullptr)
+        , _map(4 * 1024, 0xFF)
     {
     }
 
@@ -240,19 +221,17 @@ class ComponentUI {
     Inkscape::UI::Widget::ColorSlider *_slider;
     GtkWidget *_btn;   // spinbutton
     GtkWidget *_label; // Label
-    guchar *_map;
+    std::vector<unsigned char> _map;
 };
 
 /**
  * Class that implements the internals of the selector.
  */
-class ColorICCSelectorImpl {
-  public:
+class ColorICCSelectorImpl final {
+public:
     ColorICCSelectorImpl(ColorICCSelector *owner, SelectedColor &color);
 
-    ~ColorICCSelectorImpl();
-
-    void _adjustmentChanged(Glib::RefPtr<Gtk::Adjustment> &adjustment);
+    void _adjustmentChanged(Glib::RefPtr<Gtk::Adjustment> const &adjustment);
 
     void _sliderGrabbed();
     void _sliderReleased();
@@ -290,28 +269,15 @@ class ColorICCSelectorImpl {
     gulong _profChangedID;
 };
 
-
-
-const gchar *ColorICCSelector::MODE_NAME = N_("CMS");
-
 ColorICCSelector::ColorICCSelector(SelectedColor &color, bool no_alpha)
-    : _impl(nullptr)
+    : _impl{std::make_unique<ColorICCSelectorImpl>(this, color)}
 {
-    _impl = new ColorICCSelectorImpl(this, color);
     init(no_alpha);
     color.signal_changed.connect(sigc::mem_fun(*this, &ColorICCSelector::_colorChanged));
     color.signal_icc_changed.connect(sigc::mem_fun(*this, &ColorICCSelector::_colorChanged));
 }
 
-ColorICCSelector::~ColorICCSelector()
-{
-    if (_impl) {
-        delete _impl;
-        _impl = nullptr;
-    }
-}
-
-
+ColorICCSelector::~ColorICCSelector() = default;
 
 ColorICCSelectorImpl::ColorICCSelectorImpl(ColorICCSelector *owner, SelectedColor &color)
     : _owner(owner)
@@ -333,12 +299,6 @@ ColorICCSelectorImpl::ColorICCSelectorImpl(ColorICCSelector *owner, SelectedColo
 {
 }
 
-ColorICCSelectorImpl::~ColorICCSelectorImpl()
-{
-    _sbtn = nullptr;
-    _label = nullptr;
-}
-
 void ColorICCSelector::init(bool no_alpha)
 {
     gint row = 0;
@@ -353,13 +313,12 @@ void ColorICCSelector::init(bool no_alpha)
     // Create components
     row = 0;
 
-
     _impl->_fixupBtn = gtk_button_new_with_label(_("Fix"));
     g_signal_connect(G_OBJECT(_impl->_fixupBtn), "clicked", G_CALLBACK(ColorICCSelectorImpl::_fixupHit),
-                     (gpointer)_impl);
+                     _impl.get());
     gtk_widget_set_sensitive(_impl->_fixupBtn, FALSE);
     gtk_widget_set_tooltip_text(_impl->_fixupBtn, _("Fix RGB fallback to match icc-color() value."));
-    gtk_widget_show(_impl->_fixupBtn);
+    gtk_widget_set_visible(_impl->_fixupBtn, true);
 
     attachToGridOrTable(t, _impl->_fixupBtn, 0, row, 1, 1);
 
@@ -375,17 +334,17 @@ void ColorICCSelector::init(bool no_alpha)
     gtk_list_store_append(store, &iter);
     gtk_list_store_set(store, &iter, 0, _("<none>"), 1, "null", -1);
 
-    gtk_widget_show(_impl->_profileSel);
+    gtk_widget_set_visible(_impl->_profileSel, true);
     gtk_combo_box_set_active(GTK_COMBO_BOX(_impl->_profileSel), 0);
 
     attachToGridOrTable(t, _impl->_profileSel, 1, row, 1, 1);
 
     _impl->_profChangedID = g_signal_connect(G_OBJECT(_impl->_profileSel), "changed",
-                                             G_CALLBACK(ColorICCSelectorImpl::_profileSelected), (gpointer)_impl);
+                                             G_CALLBACK(ColorICCSelectorImpl::_profileSelected), _impl.get());
 
     row++;
 
-// populate the data for colorspaces and channels:
+    // populate the data for colorspaces and channels:
     std::vector<colorspace::Component> things = colorspace::getColorSpaceInfo(cmsSigRgbData);
 
     for (size_t i = 0; i < maxColorspaceComponentCount; i++) {
@@ -396,12 +355,11 @@ void ColorICCSelector::init(bool no_alpha)
             _impl->_compUI.emplace_back();
         }
 
-        std::string labelStr = (i < things.size()) ? things[i].name.c_str() : "";
-        
-        _impl->_compUI[i]._label = gtk_label_new_with_mnemonic(labelStr.c_str());
+        auto const labelStr = i < things.size() ? things[i].name.c_str() : "";
+        _impl->_compUI[i]._label = gtk_label_new_with_mnemonic(labelStr);
 
         gtk_widget_set_halign(_impl->_compUI[i]._label, GTK_ALIGN_END);
-        gtk_widget_show(_impl->_compUI[i]._label);
+        gtk_widget_set_visible(_impl->_compUI[i]._label, true);
         gtk_widget_set_no_show_all(_impl->_compUI[i]._label, TRUE);
 
         attachToGridOrTable(t, _impl->_compUI[i]._label, 0, row, 1, 1);
@@ -415,26 +373,22 @@ void ColorICCSelector::init(bool no_alpha)
 
         // Slider
         _impl->_compUI[i]._slider =
-            Gtk::manage(new Inkscape::UI::Widget::ColorSlider(_impl->_compUI[i]._adj));
+            Gtk::make_managed<Inkscape::UI::Widget::ColorSlider>(_impl->_compUI[i]._adj);
         _impl->_compUI[i]._slider->set_tooltip_text((i < things.size()) ? things[i].tip.c_str() : "");
-        _impl->_compUI[i]._slider->show();
+        _impl->_compUI[i]._slider->set_visible(true);
         _impl->_compUI[i]._slider->set_no_show_all();
 
-        attachToGridOrTable(t, _impl->_compUI[i]._slider->gobj(), 1, row, 1, 1, true);
+        attachToGridOrTable(t, _impl->_compUI[i]._slider->Gtk::Widget::gobj(), 1, row, 1, 1, true);
 
-        auto spinbutton = Gtk::manage(new ScrollProtected<Gtk::SpinButton>(_impl->_compUI[i]._adj, step, digits));
-        _impl->_compUI[i]._btn = GTK_WIDGET(spinbutton->gobj());
+        auto const spinbutton = Gtk::make_managed<ScrollProtected<Gtk::SpinButton>>(_impl->_compUI[i]._adj, step, digits);
+        _impl->_compUI[i]._btn = spinbutton->Gtk::Widget::gobj();
         gtk_widget_set_tooltip_text(_impl->_compUI[i]._btn, (i < things.size()) ? things[i].tip.c_str() : "");
         sp_dialog_defocus_on_enter(_impl->_compUI[i]._btn);
         gtk_label_set_mnemonic_widget(GTK_LABEL(_impl->_compUI[i]._label), _impl->_compUI[i]._btn);
-        gtk_widget_show(_impl->_compUI[i]._btn);
+        gtk_widget_set_visible(_impl->_compUI[i]._btn, true);
         gtk_widget_set_no_show_all(_impl->_compUI[i]._btn, TRUE);
 
         attachToGridOrTable(t, _impl->_compUI[i]._btn, 2, row, 1, 1, false, true);
-
-        _impl->_compUI[i]._map = g_new(guchar, 4 * 1024);
-        memset(_impl->_compUI[i]._map, 0x0ff, 1024 * 4);
-
 
         // Signals
         _impl->_compUI[i]._adj->signal_value_changed().connect(sigc::bind(sigc::mem_fun(*_impl, &ColorICCSelectorImpl::_adjustmentChanged), _impl->_compUI[i]._adj));
@@ -452,7 +406,7 @@ void ColorICCSelector::init(bool no_alpha)
     _impl->_label = gtk_label_new_with_mnemonic(_("_A:"));
 
     gtk_widget_set_halign(_impl->_label, GTK_ALIGN_END);
-    gtk_widget_show(_impl->_label);
+    gtk_widget_set_visible(_impl->_label, true);
 
     attachToGridOrTable(t, _impl->_label, 0, row, 1, 1);
 
@@ -460,28 +414,27 @@ void ColorICCSelector::init(bool no_alpha)
     _impl->_adj = Gtk::Adjustment::create(0.0, 0.0, 100.0, 1.0, 10.0, 10.0);
 
     // Slider
-    _impl->_slider = Gtk::manage(new Inkscape::UI::Widget::ColorSlider(_impl->_adj));
+    _impl->_slider = Gtk::make_managed<Inkscape::UI::Widget::ColorSlider>(_impl->_adj);
     _impl->_slider->set_tooltip_text(_("Alpha (opacity)"));
-    _impl->_slider->show();
+    _impl->_slider->set_visible(true);
 
-    attachToGridOrTable(t, _impl->_slider->gobj(), 1, row, 1, 1, true);
+    attachToGridOrTable(t, _impl->_slider->Gtk::Widget::gobj(), 1, row, 1, 1, true);
 
     _impl->_slider->setColors(SP_RGBA32_F_COMPOSE(1.0, 1.0, 1.0, 0.0), SP_RGBA32_F_COMPOSE(1.0, 1.0, 1.0, 0.5),
                               SP_RGBA32_F_COMPOSE(1.0, 1.0, 1.0, 1.0));
 
-
     // Spinbutton
-    auto spinbuttonalpha = Gtk::manage(new ScrollProtected<Gtk::SpinButton>(_impl->_adj, 1.0));
-    _impl->_sbtn = GTK_WIDGET(spinbuttonalpha->gobj());
+    auto const spinbuttonalpha = Gtk::make_managed<ScrollProtected<Gtk::SpinButton>>(_impl->_adj, 1.0);
+    _impl->_sbtn = spinbuttonalpha->Gtk::Widget::gobj();
     gtk_widget_set_tooltip_text(_impl->_sbtn, _("Alpha (opacity)"));
     sp_dialog_defocus_on_enter(_impl->_sbtn);
     gtk_label_set_mnemonic_widget(GTK_LABEL(_impl->_label), _impl->_sbtn);
-    gtk_widget_show(_impl->_sbtn);
+    gtk_widget_set_visible(_impl->_sbtn, true);
 
     if (no_alpha) {
-        _impl->_slider->hide();
-        gtk_widget_hide(_impl->_label);
-        gtk_widget_hide(_impl->_sbtn);
+        _impl->_slider->set_visible(false);
+        gtk_widget_set_visible(_impl->_label, false);
+        gtk_widget_set_visible(_impl->_sbtn, false);
     }
 
     attachToGridOrTable(t, _impl->_sbtn, 2, row, 1, 1, false, true);
@@ -493,7 +446,7 @@ void ColorICCSelector::init(bool no_alpha)
     _impl->_slider->signal_released.connect(sigc::mem_fun(*_impl, &ColorICCSelectorImpl::_sliderReleased));
     _impl->_slider->signal_value_changed.connect(sigc::mem_fun(*_impl, &ColorICCSelectorImpl::_sliderChanged));
 
-    gtk_widget_show(t);
+    gtk_widget_set_visible(t, true);
 }
 
 void ColorICCSelectorImpl::_fixupHit(GtkWidget * /*src*/, gpointer data)
@@ -732,7 +685,6 @@ void ColorICCSelector::_colorChanged()
     }
     _impl->_updateSliders(-1);
 
-
     _impl->_updating = FALSE;
 #ifdef DEBUG_LCMS
     g_message("\\_________  %p::_colorChanged()", this);
@@ -756,9 +708,9 @@ void ColorICCSelectorImpl::_setProfile(const std::string &profile)
     }
 
     for (auto & i : _compUI) {
-        gtk_widget_hide(i._label);
-        i._slider->hide();
-        gtk_widget_hide(i._btn);
+        gtk_widget_set_visible(i._label, false);
+        i._slider->set_visible(false);
+        gtk_widget_set_visible(i._btn, false);
     }
 
     if (!profile.empty()) {
@@ -783,14 +735,14 @@ void ColorICCSelectorImpl::_setProfile(const std::string &profile)
                     _compUI[i]._slider->setColors(SPColor(0.0, 0.0, 0.0).toRGBA32(0xff),
                                                   SPColor(0.5, 0.5, 0.5).toRGBA32(0xff),
                                                   SPColor(1.0, 1.0, 1.0).toRGBA32(0xff));
-                    gtk_widget_show(_compUI[i]._label);
-                    _compUI[i]._slider->show();
-                    gtk_widget_show(_compUI[i]._btn);
+                    gtk_widget_set_visible(_compUI[i]._label, true);
+                    _compUI[i]._slider->set_visible(true);
+                    gtk_widget_set_visible(_compUI[i]._btn, true);
                 }
                 for (size_t i = _profChannelCount; i < _compUI.size(); i++) {
-                    gtk_widget_hide(_compUI[i]._label);
-                    _compUI[i]._slider->hide();
-                    gtk_widget_hide(_compUI[i]._btn);
+                    gtk_widget_set_visible(_compUI[i]._label, false);
+                    _compUI[i]._slider->set_visible(false);
+                    gtk_widget_set_visible(_compUI[i]._btn, false);
                 }
             }
         }
@@ -851,10 +803,9 @@ void ColorICCSelectorImpl::_updateSliders(gint ignore)
 
                         cmsHTRANSFORM trans = _prof->getTransfToSRGB8();
                         if (trans) {
-                            cmsDoTransform(trans, scratch, _compUI[i]._map, 1024);
-                            if (_compUI[i]._slider)
-                            {
-                                _compUI[i]._slider->setMap(_compUI[i]._map);
+                            cmsDoTransform(trans, scratch, _compUI[i]._map.data(), 1024);
+                            if (_compUI[i]._slider) {
+                                _compUI[i]._slider->setMap(_compUI[i]._map.data());
                             }
                         }
                     }
@@ -870,8 +821,7 @@ void ColorICCSelectorImpl::_updateSliders(gint ignore)
     _slider->setColors(start, mid, end);
 }
 
-
-void ColorICCSelectorImpl::_adjustmentChanged(Glib::RefPtr<Gtk::Adjustment> &adjustment)
+void ColorICCSelectorImpl::_adjustmentChanged(Glib::RefPtr<Gtk::Adjustment> const &adjustment)
 {
 #ifdef DEBUG_LCMS
     g_message("/^^^^^^^^^  %p::_adjustmentChanged()", this);
@@ -905,7 +855,6 @@ void ColorICCSelectorImpl::_adjustmentChanged(Glib::RefPtr<Gtk::Adjustment> &adj
             g_message(" channel %d", match);
 #endif // DEBUG_LCMS
         }
-
 
         cmsUInt16Number tmp[4];
         for (guint i = 0; i < 4; i++) {
@@ -967,14 +916,16 @@ void ColorICCSelectorImpl::_sliderChanged()
 
 Gtk::Widget *ColorICCSelectorFactory::createWidget(Inkscape::UI::SelectedColor &color, bool no_alpha) const
 {
-    Gtk::Widget *w = Gtk::manage(new ColorICCSelector(color, no_alpha));
-    return w;
+    return Gtk::make_managed<ColorICCSelector>(color, no_alpha);
 }
 
-Glib::ustring ColorICCSelectorFactory::modeName() const { return gettext(ColorICCSelector::MODE_NAME); }
+Glib::ustring ColorICCSelectorFactory::modeName() const
+{
+    return _("CMS");
 }
-}
-}
+
+} // namespace Inkscape::UI::widget
+
 /*
   Local Variables:
   mode:c++

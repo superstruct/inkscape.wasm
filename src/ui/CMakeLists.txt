@@ -3,6 +3,7 @@ set(ui_SRC
 	builder-utils.cpp
 	clipboard.cpp
 	contextmenu.cpp
+	controller.cpp
 	cursor-utils.cpp
 	dialog-events.cpp
 	dialog-run.cpp
@@ -10,7 +11,10 @@ set(ui_SRC
 	drag-and-drop.cpp
 	icon-loader.cpp
 	interface.cpp
+	menuize.cpp
 	monitor.cpp
+	pack.cpp
+	popup-menu.cpp
 	selected-color.cpp
 	shape-editor.cpp
 	shape-editor-knotholders.cpp
@@ -27,7 +31,7 @@ set(ui_SRC
 
 	desktop/document-check.cpp
 	desktop/menubar.cpp
-	desktop/menu-icon-shift.cpp
+	desktop/menu-set-tooltips-shift-icons.cpp
 
 	knot/knot.cpp
 	knot/knot-holder.cpp
@@ -37,7 +41,6 @@ set(ui_SRC
 	tool/control-point-selection.cpp
 	tool/control-point.cpp
 	tool/curve-drag-point.cpp
-	tool/event-utils.cpp
 	tool/modifier-tracker.cpp
 	tool/multi-path-manipulator.cpp
 	tool/node.cpp
@@ -68,9 +71,13 @@ set(ui_SRC
 	toolbar/star-toolbar.cpp
 	toolbar/text-toolbar.cpp
 	toolbar/toolbar.cpp
-	toolbar/toolbars.cpp
 	toolbar/tweak-toolbar.cpp
 	toolbar/zoom-toolbar.cpp
+
+	toolbar/command-toolbar.cpp
+	toolbar/tool-toolbar.cpp
+	toolbar/snap-toolbar.cpp
+	toolbar/toolbars.cpp
 
 	tools/arc-tool.cpp
 	tools/box3d-tool.cpp
@@ -110,7 +117,6 @@ set(ui_SRC
 	dialog/color-item.cpp
 	dialog/command-palette.cpp
 	dialog/attrdialog.cpp
-	dialog/debug.cpp
 	dialog/dialog-base.cpp
 	dialog/dialog-container.cpp
 	dialog/dialog-data.cpp
@@ -123,6 +129,7 @@ set(ui_SRC
 	dialog/export.cpp
 	dialog/export-batch.cpp
 	dialog/export-single.cpp
+	dialog/extensions-gallery.cpp
 	dialog/filedialog.cpp
 	dialog/filedialogimpl-gtkmm.cpp
 	dialog/fill-and-stroke.cpp
@@ -137,10 +144,8 @@ set(ui_SRC
 	dialog/guides.cpp
 	dialog/icon-preview.cpp
 	dialog/inkscape-preferences.cpp
-	dialog/input.cpp
 	dialog/knot-properties.cpp
 	dialog/layer-properties.cpp
-	dialog/livepatheffect-add.cpp
 	dialog/livepatheffect-editor.cpp
 	dialog/lpe-fillet-chamfer-properties.cpp
 	dialog/lpe-powerstroke-properties.cpp
@@ -198,8 +203,10 @@ set(ui_SRC
 	widget/color-slider.cpp
 	widget/combo-box-entry-tool-item.cpp
 	widget/combo-tool-item.cpp
+	widget/css-name-class-init.cpp
 	widget/custom-tooltip.cpp
 	widget/dash-selector.cpp
+        widget/desktop-widget.cpp
 	widget/entity-entry.cpp
 	widget/entry.cpp
 	widget/export-lists.cpp
@@ -222,7 +229,6 @@ set(ui_SRC
 	widget/ink-color-wheel.cpp
 	widget/ink-ruler.cpp
 	widget/ink-spinscale.cpp
-	widget/label-tool-item.cpp
 	widget/labelled.cpp
 	widget/layer-selector.cpp
 	widget/licensor.cpp
@@ -238,6 +244,8 @@ set(ui_SRC
 	widget/paint-selector.cpp
 	widget/pattern-editor.cpp
 	widget/point.cpp
+	widget/popover-menu.cpp
+	widget/popover-menu-item.cpp
 	widget/preferences-widget.cpp
 	widget/random.cpp
 	widget/registered-widget.cpp
@@ -249,22 +257,20 @@ set(ui_SRC
 	widget/scroll-utils.cpp
 	widget/selected-style.cpp
 	widget/shapeicon.cpp
-	widget/spin-button-tool-item.cpp
 	widget/spin-scale.cpp
 	widget/spinbutton.cpp
+        widget/status-bar.cpp
 	widget/stroke-style.cpp
 	widget/style-subject.cpp
 	widget/style-swatch.cpp
 	widget/swatch-selector.cpp
 	widget/template-list.cpp
 	widget/text.cpp
-	widget/tolerance-slider.cpp
+	widget/toolbar-menu-button.cpp
 	widget/unit-menu.cpp
 	widget/unit-tracker.cpp
 
 	view/svg-view-widget.cpp
-	view/view.cpp
-	view/view-widget.cpp
 
 
 	# -------
@@ -272,6 +278,7 @@ set(ui_SRC
 	builder-utils.h
 	clipboard.h
 	contextmenu.h
+	controller.h
 	cursor-utils.h
 	control-types.h
 	dialog-events.h
@@ -282,7 +289,11 @@ set(ui_SRC
 	icon-names.h
 	icon-loader.h
 	interface.h
+	manage.h
+	menuize.h
 	monitor.h
+	pack.h
+	popup-menu.h
 	selected-color.h
 	shape-editor.h
 	simple-pref-pusher.h
@@ -297,7 +308,7 @@ set(ui_SRC
 
 	desktop/document-check.h
 	desktop/menubar.h
-	desktop/menu-icon-shift.h
+	desktop/menu-set-tooltips-shift-icons.h
 
 	dialog/about.h
 	dialog/align-and-distribute.h
@@ -307,7 +318,6 @@ set(ui_SRC
 	dialog/color-item.h
 	dialog/command-palette.h
 	dialog/attrdialog.h
-	dialog/debug.h
 	dialog/dialog-base.h
 	dialog/dialog-container.h
 	dialog/dialog-data.h
@@ -319,6 +329,7 @@ set(ui_SRC
 	dialog/export.h
 	dialog/export-batch.h
 	dialog/export-single.h
+	dialog/extensions-gallery.h
 	dialog/filedialog.h
 	dialog/filedialogimpl-gtkmm.h
 	dialog/filedialogimpl-win32.h
@@ -333,10 +344,8 @@ set(ui_SRC
 	dialog/guides.h
 	dialog/icon-preview.h
 	dialog/inkscape-preferences.h
-	dialog/input.h
 	dialog/knot-properties.h
 	dialog/layer-properties.h
-	dialog/livepatheffect-add.h
 	dialog/livepatheffect-editor.h
 	dialog/lpe-fillet-chamfer-properties.h
 	dialog/lpe-powerstroke-properties.h
@@ -375,7 +384,6 @@ set(ui_SRC
 	tool/control-point-selection.h
 	tool/control-point.h
 	tool/curve-drag-point.h
-	tool/event-utils.h
 	tool/manipulator.h
 	tool/modifier-tracker.h
 	tool/multi-path-manipulator.h
@@ -409,9 +417,14 @@ set(ui_SRC
 	toolbar/star-toolbar.h
 	toolbar/text-toolbar.h
 	toolbar/toolbar.h
-	toolbar/toolbars.h
 	toolbar/tweak-toolbar.h
 	toolbar/zoom-toolbar.h
+
+	toolbar/toolbar-constants.h
+	toolbar/toolbars.h
+	toolbar/command-toolbar.h
+	toolbar/tool-toolbar.h
+	toolbar/snap-toolbar.h
 
 	tools/arc-tool.h
 	tools/box3d-tool.h
@@ -476,8 +489,10 @@ set(ui_SRC
 	widget/combo-enums.h
 	widget/combo-box-entry-tool-item.h
 	widget/combo-tool-item.h
+	widget/css-name-class-init.h
 	widget/custom-tooltip.h
 	widget/dash-selector.h
+        widget/desktop-widget.h
 	widget/entity-entry.h
 	widget/entry.h
 	widget/events/canvas-event.h
@@ -504,7 +519,6 @@ set(ui_SRC
 	widget/ink-color-wheel.h
 	widget/ink-ruler.h
 	widget/ink-spinscale.h
-	widget/label-tool-item.h
 	widget/labelled.h
 	widget/layer-selector.h
 	widget/licensor.h
@@ -518,6 +532,8 @@ set(ui_SRC
 	widget/paint-selector.h
 	widget/pattern-editor.h
 	widget/point.h
+	widget/popover-menu.h
+	widget/popover-menu-item.h
 	widget/preferences-widget.h
 	widget/random.h
 	widget/registered-enums.h
@@ -531,22 +547,19 @@ set(ui_SRC
 	widget/scrollprotected.h
 	widget/selected-style.h
 	widget/shapeicon.h
-	widget/spin-button-tool-item.h
 	widget/spin-scale.h
 	widget/spinbutton.h
+        widget/status-bar.h
 	widget/stroke-style.h
 	widget/style-subject.h
 	widget/style-swatch.h
 	widget/swatch-selector.h
 	widget/template-list.h
 	widget/text.h
-	widget/tolerance-slider.h
 	widget/unit-menu.h
 	widget/unit-tracker.h
 
 	view/svg-view-widget.h
-	view/view.h
-	view/view-widget.h
 )
 
 if(WIN32)

@@ -4,7 +4,7 @@
 
 /**
  * @file
- * Erasor aux toolbar
+ * Eraser toolbar
  */
 /* Authors:
  *   MenTaLguY <mental@rydia.net>
@@ -19,6 +19,7 @@
  *   Tavmjong Bah <tavmjong@free.fr>
  *   Abhishek Sharma
  *   Kris De Gussem <Kris.DeGussem@gmail.com>
+ *   Vaibhav Malik <vaibhavmalik2018@gmail.com>
  *
  * Copyright (C) 2004 David Turner
  * Copyright (C) 2003 MenTaLguY
@@ -30,13 +31,12 @@
 
 #include "toolbar.h"
 
-#include <gtkmm/adjustment.h>
+namespace Gtk {
+class Builder;
+class ToggleButton;
+} // namespace Gtk
 
 class SPDesktop;
-
-namespace Gtk {
-class SeparatorToolItem;
-}
 
 namespace Inkscape {
 namespace UI {
@@ -47,33 +47,37 @@ enum class EraserToolMode;
 } // namespace Tools
 
 namespace Widget {
-class SpinButtonToolItem;
+class SpinButton;
 } // namespace Widget
 
 namespace Toolbar {
-class EraserToolbar : public Toolbar {
+
+class EraserToolbar final : public Toolbar
+{
+public:
+    EraserToolbar(SPDesktop *desktop);
+    ~EraserToolbar() override;
+
 private:
-    UI::Widget::SpinButtonToolItem *_width;
-    UI::Widget::SpinButtonToolItem *_mass;
-    UI::Widget::SpinButtonToolItem *_thinning;
-    UI::Widget::SpinButtonToolItem *_cap_rounding;
-    UI::Widget::SpinButtonToolItem *_tremor;
+    using ValueChangedMemFun = void (EraserToolbar::*)();
 
-    Gtk::ToggleToolButton *_usepressure;
-    Gtk::ToggleToolButton *_split;
+    Glib::RefPtr<Gtk::Builder> _builder;
 
-    Glib::RefPtr<Gtk::Adjustment> _width_adj;
-    Glib::RefPtr<Gtk::Adjustment> _mass_adj;
-    Glib::RefPtr<Gtk::Adjustment> _thinning_adj;
-    Glib::RefPtr<Gtk::Adjustment> _cap_rounding_adj;
-    Glib::RefPtr<Gtk::Adjustment> _tremor_adj;
+    UI::Widget::SpinButton &_width_item;
+    UI::Widget::SpinButton &_thinning_item;
+    UI::Widget::SpinButton &_cap_rounding_item;
+    UI::Widget::SpinButton &_tremor_item;
+    UI::Widget::SpinButton &_mass_item;
+
+    Gtk::ToggleButton *_usepressure_btn;
+    Gtk::ToggleButton &_split_btn;
 
     std::unique_ptr<SimplePrefPusher> _pressure_pusher;
 
-    std::vector<Gtk::SeparatorToolItem *> _separators;
-
     bool _freeze;
 
+    void setup_derived_spin_button(UI::Widget::SpinButton &btn, Glib::ustring const &name, double default_value,
+                                   ValueChangedMemFun const value_changed_mem_fun);
     static guint _modeAsInt(Inkscape::UI::Tools::EraserToolMode mode);
     void mode_changed(int mode);
     void set_eraser_mode_visibility(const guint eraser_mode);
@@ -85,14 +89,7 @@ private:
     static void update_presets_list(gpointer data);
     void toggle_break_apart();
     void usepressure_toggled();
-
-protected:
-    EraserToolbar(SPDesktop *desktop);
-
-public:
-    static GtkWidget * create(SPDesktop *desktop);
 };
-
 }
 }
 }

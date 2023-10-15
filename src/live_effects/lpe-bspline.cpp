@@ -2,28 +2,30 @@
 /*
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
-#include <gtkmm.h>
 
-#include "preferences.h"
+#include <glibmm/i18n.h>
+#include <glibmm/ustring.h>                 // for operator==, ustring
+#include <gtkmm/box.h>                      // for Box
+#include <gtkmm/button.h>                   // for Button
+#include <gtkmm/entry.h>                    // for Entry
+#include <gtkmm/enums.h>                    // for Orientation
+#include <gtkmm/widget.h>                   // for Widget
 
 #include "display/curve.h"
-#include "helper/geom-curves.h"
 #include "live_effects/lpe-bspline.h"
 #include "object/sp-path.h"
+#include "preferences.h"
 #include "svg/svg.h"
-#include "ui/icon-names.h"
+#include "ui/pack.h"
+#include "ui/util.h"
 #include "ui/widget/scalar.h"
-#include "xml/repr.h"
 
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
+namespace Inkscape::LivePathEffect {
 
-namespace Inkscape {
-namespace LivePathEffect {
+static constexpr double NO_POWER = 0.0;
+static constexpr double DEFAULT_START_POWER = 1.0 / 3.0;
+static constexpr double DEFAULT_END_POWER = 2.0 / 3.0;
 
-const double NO_POWER = 0.0;
-const double DEFAULT_START_POWER = 1.0/3.0;
-const double DEFAULT_END_POWER = 2.0/3.0;
 Geom::Path sp_bspline_drawHandle(Geom::Point p, double helper_size);
 
 LPEBSpline::LPEBSpline(LivePathEffectObject *lpeobject)
@@ -66,7 +68,6 @@ void LPEBSpline::doBeforeEffect (SPLPEItem const* /*lpeitem*/)
     }
 }
 
-
 void LPEBSpline::doOnApply(SPLPEItem const* lpeitem)
 {
     if (!is<SPShape>(lpeitem)) {
@@ -87,61 +88,49 @@ Gtk::Widget *LPEBSpline::newWidget()
 {
     // use manage here, because after deletion of Effect object, others might
     // still be pointing to this widget.
-    Gtk::Box *vbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    vbox->set_homogeneous(false);
-    vbox->set_border_width(5);
-    std::vector<Parameter *>::iterator it = param_vector.begin();
-    while (it != param_vector.end()) {
-        if ((*it)->widget_is_visible) {
-            Parameter *param = *it;
-            Gtk::Widget *widg = dynamic_cast<Gtk::Widget *>(param->param_newWidget());
-            if (param->param_key == "weight") {
-                Gtk::Box * buttons = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL,0));
-                Gtk::Button *default_weight =
-                    Gtk::manage(new Gtk::Button(Glib::ustring(_("Default weight"))));
-                default_weight->signal_clicked()
+    auto const vbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
+    vbox->property_margin().set_value(5);
+
+    for (auto const param: param_vector) {
+        if (!param->widget_is_visible) continue;
+
+        auto const widg = param->param_newWidget();
+        if (!widg) continue;
+
+        if (param->param_key == "weight") {
+            auto const buttons = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL,0);
+
+            auto const default_weight = Gtk::make_managed<Gtk::Button>(_("Default weight"));
+            default_weight->signal_clicked()
                 .connect(sigc::mem_fun(*this, &LPEBSpline::toDefaultWeight));
-                buttons->pack_start(*default_weight, true, true, 2);
-                Gtk::Button *make_cusp =
-                    Gtk::manage(new Gtk::Button(Glib::ustring(_("Make cusp"))));
-                make_cusp->signal_clicked()
+            UI::pack_start(*buttons, *default_weight, true, true, 2);
+
+            auto const make_cusp = Gtk::make_managed<Gtk::Button>(_("Make cusp"));
+            make_cusp->signal_clicked()
                 .connect(sigc::mem_fun(*this, &LPEBSpline::toMakeCusp));
-                buttons->pack_start(*make_cusp, true, true, 2);
-                vbox->pack_start(*buttons, true, true, 2);
-            }
-            if (param->param_key == "weight" || param->param_key == "steps") {
-                Inkscape::UI::Widget::Scalar *widg_registered =
-                    Gtk::manage(dynamic_cast<Inkscape::UI::Widget::Scalar *>(widg));
-                widg_registered->signal_value_changed()
-                .connect(sigc::mem_fun(*this, &LPEBSpline::toWeight));
-                widg = dynamic_cast<Gtk::Widget *>(widg_registered);
-                if (widg) {
-                    Gtk::Box * hbox_weight_steps = dynamic_cast<Gtk::Box *>(widg);
-                    std::vector< Gtk::Widget* > childList = hbox_weight_steps->get_children();
-                    Gtk::Entry* entry_widget = dynamic_cast<Gtk::Entry *>(childList[1]);
-                    entry_widget->set_width_chars(9);
-                }
-            }
-            if (param->param_key == "only_selected" || param->param_key == "apply_no_weight" || param->param_key == "apply_with_weight") {
-                Gtk::CheckButton *widg_registered =
-                    Gtk::manage(dynamic_cast<Gtk::CheckButton *>(widg));
-                widg = dynamic_cast<Gtk::Widget *>(widg_registered);
-            }
-            Glib::ustring *tip = param->param_getTooltip();
-            if (widg) {
-                vbox->pack_start(*widg, true, true, 2);
-                if (tip) {
-                    widg->set_tooltip_markup(*tip);
-                } else {
-                    widg->set_tooltip_text("");
-                    widg->set_has_tooltip(false);
-                }
-            }
+            UI::pack_start(*buttons, *make_cusp, true, true, 2);
+
+            UI::pack_start(*vbox, *buttons, true, true, 2);
+        } else if (param->param_key == "weight" || param->param_key == "steps") {
+            auto &scalar = dynamic_cast<UI::Widget::Scalar &>(*widg);
+            scalar.signal_value_changed().connect(sigc::mem_fun(*this, &LPEBSpline::toWeight));
+
+            auto const childList = UI::get_children(scalar);
+            auto &entry = dynamic_cast<Gtk::Entry &>(*childList.at(1));
+            entry.set_width_chars(9);
         }
 
-        ++it;
+        UI::pack_start(*vbox, *widg, true, true, 2);
+
+        if (auto const tip = param->param_getTooltip()) {
+            widg->set_tooltip_markup(*tip);
+        } else {
+            widg->set_tooltip_text({});
+            widg->set_has_tooltip(false);
+        }
     }
-    return dynamic_cast<Gtk::Widget *>(vbox);
+
+    return vbox;
 }
 
 void LPEBSpline::toDefaultWeight()
@@ -488,8 +477,7 @@ void LPEBSpline::doBSplineFromWidget(SPCurve *curve, double weight_ammount)
     }
 }
 
-}; //namespace LivePathEffect
-}; /* namespace Inkscape */
+} // namespace Inkscape::LivePathEffect
 
 /*
   Local Variables:

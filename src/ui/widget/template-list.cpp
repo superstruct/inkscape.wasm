@@ -9,12 +9,20 @@
 
 #include "template-list.h"
 
+#include <map>
 #include <glib/gi18n.h>
+#include <gdkmm/pixbuf.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/iconview.h>
+#include <gtkmm/liststore.h>
+#include <gtkmm/scrolledwindow.h>
+#include <gtkmm/treemodel.h>
 
 #include "extension/db.h"
 #include "extension/template.h"
 #include "inkscape-application.h"
 #include "io/resource.h"
+#include "ui/builder-utils.h"
 #include "ui/util.h"
 #include "ui/icon-loader.h"
 #include "ui/svg-renderer.h"
@@ -22,11 +30,9 @@
 using namespace Inkscape::IO::Resource;
 using Inkscape::Extension::TemplatePreset;
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
-class TemplateCols : public Gtk::TreeModel::ColumnRecord
+class TemplateCols final : public Gtk::TreeModel::ColumnRecord
 {
 public:
     // These types must match those for the model in the .glade file
@@ -37,18 +43,16 @@ public:
         this->add(this->icon);
         this->add(this->key);
     }
+
     Gtk::TreeModelColumn<Glib::ustring> name;
     Gtk::TreeModelColumn<Glib::ustring> label;
     Gtk::TreeModelColumn<Glib::RefPtr<Gdk::Pixbuf>> icon;
     Gtk::TreeModelColumn<Glib::ustring> key;
 };
 
-TemplateList::TemplateList() {}
-
 TemplateList::TemplateList(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder> &refGlade)
     : Gtk::Notebook(cobject)
 {
-    TemplateList();
 }
 
 /**
@@ -57,23 +61,27 @@ TemplateList::TemplateList(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Buil
 void TemplateList::init(Inkscape::Extension::TemplateShow mode)
 {
     TemplateCols cols;
-    std::map<std::string, Glib::RefPtr<Gtk::ListStore>> _stores;
+    std::map<std::string, Glib::RefPtr<Gtk::ListStore>> stores;
 
     Inkscape::Extension::DB::TemplateList extensions;
     Inkscape::Extension::db.get_template_list(extensions);
 
     for (auto tmod : extensions) {
-        std::string cat = tmod->get_category();
-        if (!_stores.count(cat)) {
+        auto const &cat = tmod->get_category();
+
+        if (auto it = stores.lower_bound(cat);
+            it == stores.end() || it->first != cat)
+        {
             try {
-                _stores[cat] = this->generate_category(cat);
-                _stores[cat]->clear();
-            } catch (UIBuilderError &e) {
+                it = stores.emplace_hint(it, cat, generate_category(cat));
+                it->second->clear();
+            } catch (UIBuilderError const & /*error*/) {
                 return;
             }
         }
+
         for (auto preset : tmod->get_presets(mode)) {
-            Gtk::TreeModel::Row row = *(_stores[cat]->append());
+            Gtk::TreeModel::Row row = *stores[cat]->append();
             row[cols.name] = _(preset->get_name().c_str());
             row[cols.icon] = icon_to_pixbuf(preset->get_icon_path());
             auto label = preset->get_label();
@@ -88,7 +96,7 @@ void TemplateList::init(Inkscape::Extension::TemplateShow mode)
 /**
  * Turn the requested template icon name into a pixbuf
  */
-Glib::RefPtr<Gdk::Pixbuf> TemplateList::icon_to_pixbuf(std::string path)
+Glib::RefPtr<Gdk::Pixbuf> TemplateList::icon_to_pixbuf(std::string const &path)
 {
     // TODO: Add some caching here.
     if (!path.empty()) {
@@ -102,32 +110,17 @@ Glib::RefPtr<Gdk::Pixbuf> TemplateList::icon_to_pixbuf(std::string path)
 /**
  * Generate a new category with the given label and return it's list store.
  */
-Glib::RefPtr<Gtk::ListStore> TemplateList::generate_category(std::string label)
+Glib::RefPtr<Gtk::ListStore> TemplateList::generate_category(std::string const &label)
 {
-    static Glib::ustring uifile = get_filename(UIS, "widget-new-from-template.ui");
-
-    Glib::RefPtr<Gtk::Builder> builder;
-    try {
-        builder = Gtk::Builder::create_from_file(uifile);
-    } catch (const Glib::Error &ex) {
-        g_error("UI file loading failed for template list widget: %s", ex.what().c_str());
-        throw UIFileUnavailable();
-    }
-
-    Gtk::Widget *container = nullptr;
-    Gtk::IconView *icons = nullptr;
-    builder->get_widget("container", container);
-    builder->get_widget("iconview", icons);
-
-    if (!icons || !container) {
-        throw WidgetUnavailable();
-    }
+    auto builder = create_builder("widget-new-from-template.ui");
+    auto container = &get_widget<Gtk::ScrolledWindow>(builder, "container");
+    auto icons     = &get_widget<Gtk::IconView>      (builder, "iconview");
 
     // This packing keeps the Gtk widget alive, beyond the builder's lifetime
-    this->append_page(*container, g_dpgettext2(nullptr, "TemplateCategory", label.c_str()));
+    append_page(*container, g_dpgettext2(nullptr, "TemplateCategory", label.c_str()));
 
-    icons->signal_selection_changed().connect([=]() { _item_selected_signal.emit(); });
-    icons->signal_item_activated().connect([=](const Gtk::TreeModel::Path) { _item_activated_signal.emit(); });
+    icons->signal_selection_changed().connect([this]() { _item_selected_signal.emit(); });
+    icons->signal_item_activated().connect([this](const Gtk::TreeModel::Path) { _item_activated_signal.emit(); });
 
     return Glib::RefPtr<Gtk::ListStore>::cast_dynamic(icons->get_model());
 }
@@ -185,7 +178,7 @@ SPDocument *TemplateList::new_document()
 void TemplateList::reset_selection()
 {
     // TODO: Add memory here for the new document default (see new_document).
-    for (auto widget : get_children()) {
+    for (auto const widget : UI::get_children(*this)) {
         if (auto iconview = get_iconview(widget)) {
             iconview->unselect_all();
         }
@@ -197,19 +190,18 @@ void TemplateList::reset_selection()
  */
 Gtk::IconView *TemplateList::get_iconview(Gtk::Widget *widget)
 {
-    if (auto container = dynamic_cast<Gtk::Container *>(widget)) {
-        for (auto child : container->get_children()) {
-            if (auto iconview = get_iconview(child)) {
-                return iconview;
-            }
+    if (!widget) return nullptr;
+
+    for (auto const child : UI::get_children(*widget)) {
+        if (auto iconview = get_iconview(child)) {
+            return iconview;
         }
     }
+
     return dynamic_cast<Gtk::IconView *>(widget);
 }
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
 
 /*
   Local Variables:

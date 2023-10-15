@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef __UI_TOOLS_PAGES_CONTEXT_H__
-#define __UI_TOOLS_PAGES_CONTEXT_H__
+#ifndef INKSCAPE_UI_TOOLS_PAGES_TOOL_H
+#define INKSCAPE_UI_TOOLS_PAGES_TOOL_H
 
 /*
  * Page editing tool
@@ -32,9 +32,9 @@ class SnapCandidatePoint;
 class CanvasItemGroup;
 class CanvasItemRect;
 class CanvasItemBpath;
+} // namespace Inkscape
 
-namespace UI {
-namespace Tools {
+namespace Inkscape::UI::Tools {
 
 class PagesTool : public ToolBase
 {
@@ -93,8 +93,6 @@ private:
     static Geom::Point middleOfSide(int side, const Geom::Rect &rect);
 };
 
-} // namespace Tools
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Tools
 
-#endif
+#endif // INKSCAPE_UI_TOOLS_PAGES_TOOL_H

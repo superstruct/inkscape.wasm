@@ -1,55 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Generated with glade 3.40.0 -->
 <interface>
-  <requires lib="gtk+" version="3.22"/>
+  <requires lib="gtk+" version="3.24"/>
   <object class="GtkBox" id="CPBase">
     <property name="name">CommandPaletteBase</property>
     <property name="visible">True</property>
-    <property name="can-focus">False</property>
     <property name="orientation">vertical</property>
     <child>
-      <object class="GtkSearchBar" id="CPSearchBar">
+      <object class="GtkSearchEntry" id="CPFilter">
+        <property name="name">CPFilter</property>
+        <property name="width-request">696</property>
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
-        <property name="search-mode-enabled">True</property>
-        <child>
-          <object class="GtkBox" id="CPHeader">
-            <property name="visible">True</property>
-            <property name="can-focus">False</property>
-            <child>
-              <object class="GtkSearchEntry" id="CPFilter">
-                <property name="name">CPFilter</property>
-                <property name="width-request">696</property>
-                <property name="visible">True</property>
-                <property name="can-focus">True</property>
-                <property name="receives-default">True</property>
-                <property name="primary-icon-name">edit-find-symbolic</property>
-                <property name="primary-icon-activatable">False</property>
-                <property name="primary-icon-sensitive">False</property>
-                <style>
-                  <class name=".cpfilter"/>
-                </style>
-              </object>
-              <packing>
-                <property name="expand">False</property>
-                <property name="fill">True</property>
-                <property name="position">0</property>
-              </packing>
-            </child>
-          </object>
-        </child>
+        <property name="can-focus">True</property>
+        <property name="receives-default">True</property>
+        <property name="margin">6</property>
       </object>
-      <packing>
-        <property name="expand">False</property>
-        <property name="fill">True</property>
-        <property name="position">0</property>
-      </packing>
     </child>
     <child>
       <object class="GtkBox" id="CPListBase">
         <property name="height-request">300</property>
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <child>
           <object class="GtkScrolledWindow" id="CPSuggestionsScroll">
             <property name="height-request">300</property>
@@ -60,7 +29,6 @@
             <child>
               <object class="GtkViewport">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <child>
                   <object class="GtkListBox" id="CPSuggestions">
                     <property name="name">CPSuggestions</property>
@@ -71,11 +39,6 @@
               </object>
             </child>
           </object>
-          <packing>
-            <property name="expand">True</property>
-            <property name="fill">True</property>
-            <property name="position">0</property>
-          </packing>
         </child>
         <child>
           <object class="GtkScrolledWindow" id="CPHistoryScroll">
@@ -87,7 +50,6 @@
             <child>
               <object class="GtkViewport">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <child>
                   <object class="GtkListBox" id="CPHistory">
                     <property name="visible">True</property>
@@ -97,18 +59,8 @@
               </object>
             </child>
           </object>
-          <packing>
-            <property name="expand">True</property>
-            <property name="fill">True</property>
-            <property name="position">1</property>
-          </packing>
         </child>
       </object>
-      <packing>
-        <property name="expand">True</property>
-        <property name="fill">True</property>
-        <property name="position">1</property>
-      </packing>
     </child>
   </object>
 </interface>

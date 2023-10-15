@@ -12,27 +12,22 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "live_effects/lpe-taperstroke.h"
-#include "live_effects/fill-conversion.h"
+#include "lpe-taperstroke.h"
 
-#include <2geom/circle.h>
+#include <glibmm/i18n.h>
+
 #include <2geom/sbasis-to-bezier.h>
 
 #include "style.h"
 
-#include "display/curve.h"
 #include "helper/geom.h"
 #include "helper/geom-nodetype.h"
 #include "helper/geom-pathstroke.h"
+#include "live_effects/fill-conversion.h"
 #include "object/sp-shape.h"
-#include "svg/svg-color.h"
-#include "svg/css-ostringstream.h"
 #include "svg/svg.h"
 #include "ui/knot/knot-holder.h"
 #include "ui/knot/knot-holder-entity.h"
-
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
 
 template<typename T>
 inline bool withinRange(T value, T low, T high) {
@@ -91,6 +86,7 @@ enum TaperShape {
     TAPER_CENTER,
     TAPER_RIGHT,
     TAPER_LEFT,
+    TAPER_CLAMP,
     LAST_SHAPE
 };
 
@@ -98,6 +94,7 @@ static const Util::EnumData<unsigned> TaperShapeType[] = {
     {TAPER_CENTER, N_("Center"), "center"},
     {TAPER_LEFT,   N_("Left"),   "left"},
     {TAPER_RIGHT,  N_("Right"),  "right"},
+    {TAPER_CLAMP,  N_("Clamp"),  "clamp"},
 };
 
 static const Util::EnumDataConverter<unsigned> JoinTypeConverter(JoinType, sizeof (JoinType)/sizeof(*JoinType));
@@ -118,7 +115,21 @@ LPETaperStroke::LPETaperStroke(LivePathEffectObject *lpeobject) :
 {
     show_orig_path = true;
     _provides_knotholder_entities = true;
-
+    //backward compat
+    auto ss = this->getRepr()->attribute("start_shape");
+    auto se = this->getRepr()->attribute("end_shape");
+    if (!ss || !g_strcmp0(ss,"")){
+        this->getRepr()->setAttribute("start_shape", "center");
+        if (ss) {
+            g_warning("Your taper stroke is not set correctly in LPE id: %s, defaulting to center mode", this->getRepr()->attribute("id"));
+        }
+    };
+    if (!se || !g_strcmp0(se,"")){
+        this->getRepr()->setAttribute("end_shape", "center");
+        if (se) {
+            g_warning("Your taper stroke is not set correctly in LPE id: %s, defaulting to center mode", this->getRepr()->attribute("id"));
+        }
+    };
     attach_start.param_set_digits(3);
     attach_end.param_set_digits(3);
     subpath.param_set_range(1, 1);
@@ -157,7 +168,8 @@ void LPETaperStroke::doOnApply(SPLPEItem const* lpeitem)
     auto item = cast<SPShape>(lpeitem_mutable);
 
     if (!item) {
-        printf("WARNING: It only makes sense to apply Taper stroke to paths (not groups).\n");
+        g_warning("It only makes sense to apply Taper stroke to paths (not groups).");
+        return;
     }
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
@@ -227,7 +239,7 @@ Geom::PathVector LPETaperStroke::doEffect_path(Geom::PathVector const& path_in)
  */
 Geom::PathVector LPETaperStroke::doEffect_simplePath(Geom::Path const & path, size_t index, double start, double end)
 {
-    Geom::Coord endTime = path.size() - end;
+    auto const endTime = std::max(path.size() - end, start);
 
     Geom::Path p1 = path.portion(0., start);
     Geom::Path p2 = path.portion(start, endTime);
@@ -357,6 +369,15 @@ LPETaperStroke::doBeforeEffect (SPLPEItem const* lpeitem)
         end_shape.param_set_default();
         write = true;
     }
+    // Some SVGs have been made with bad smoothing vectors, correct them
+    for (int i = start_smoothing._vector.size(); i < (int)sicepv; i++) {
+        start_smoothing._vector.push_back(0.5);
+        write = true;
+    }
+    for (int i = end_smoothing._vector.size(); i < (int)sicepv; i++) {
+        end_smoothing._vector.push_back(0.5);
+        write = true;
+    }
     if (prev_subpath != subpath) {
         attach_start.param_setActive(subpath - 1);
         attach_end.param_setActive(subpath - 1);
@@ -389,6 +410,8 @@ LPETaperStroke::doBeforeEffect (SPLPEItem const* lpeitem)
         end_smoothing.param_set_and_write_new_value(end_smoothingv);
         attach_start.param_set_and_write_new_value(attach_startv);
         attach_end.param_set_and_write_new_value(attach_endv);
+        start_shape.param_set_and_write_new_value(start_shape._vector);
+        end_shape.param_set_and_write_new_value(end_shape._vector);
     }
     pathv_out.clear();
     if (pathvector_before_effect.empty()) {
@@ -474,11 +497,15 @@ LPETaperStroke::doBeforeEffect (SPLPEItem const* lpeitem)
         Piecewise<D2<SBasis> > pwd2;
         Geom::Path throwaway_path;
 
-        if (!zeroStart) {
+        if (!zeroStart && start_shape.valid_index(index) && start_smoothingv.size() > index) {
             // Construct the pattern
             std::stringstream pat_str;
             pat_str.imbue(std::locale::classic());
+            bool clamp = false;
             switch (TaperShapeTypeConverter.get_id_from_key(start_shape._vector[index])) {
+                case TAPER_CLAMP:
+                    clamp = true;
+                    break;
                 case TAPER_RIGHT:
                     pat_str << "M 1,0 Q " << 1 - (double)start_smoothingv[index] << ",0 0,1 L 1,1";
                     break;
@@ -489,13 +516,14 @@ LPETaperStroke::doBeforeEffect (SPLPEItem const* lpeitem)
                     pat_str << "M 1,0 C " << 1 - (double)start_smoothingv[index] << ",0 0,0.5 0,0.5 0,0.5 " << 1 - (double)start_smoothingv[index] << ",1 1,1";
                     break;
             }
+            if (!clamp) {
+                pat_vec = sp_svg_read_pathv(pat_str.str().c_str());
+                pwd2.concat(stretch_along(pathv_tmp[0].toPwSb(), pat_vec[0], fabs(line_width)));
+                throwaway_path = Geom::path_from_piecewise(pwd2, LPE_CONVERSION_TOLERANCE)[0];
 
-            pat_vec = sp_svg_read_pathv(pat_str.str().c_str());
-            pwd2.concat(stretch_along(pathv_tmp[0].toPwSb(), pat_vec[0], fabs(line_width)));
-            throwaway_path = Geom::path_from_piecewise(pwd2, LPE_CONVERSION_TOLERANCE)[0];
-
-            real_path.append(throwaway_path);
-        }
+                real_path.append(throwaway_path);
+            }
+        }    
         
         // if this condition happens to evaluate false, i.e. there was no space for a path to be drawn, it is simply skipped.
         // although this seems obvious, it can probably lead to bugs.
@@ -512,12 +540,15 @@ LPETaperStroke::doBeforeEffect (SPLPEItem const* lpeitem)
             real_path.append(throwaway_path);
         }
 
-        if (!zeroEnd) {
+        if (!zeroEnd && end_shape.valid_index(index) && end_smoothingv.size() > index) {
             // append the ending taper
             std::stringstream pat_str_1;
             pat_str_1.imbue(std::locale::classic());
-
+            bool clamp = false;
             switch (TaperShapeTypeConverter.get_id_from_key(end_shape._vector[index])) {
+                case TAPER_CLAMP:
+                    clamp = true;
+                    break;
                 case TAPER_RIGHT:
                     pat_str_1 << "M 0,1 L 1,1 Q " << (double)end_smoothingv[index] << ",0 0,0";
                     break;
@@ -528,19 +559,20 @@ LPETaperStroke::doBeforeEffect (SPLPEItem const* lpeitem)
                     pat_str_1 << "M 0,1 C " << (double)end_smoothingv[index] << ",1 1,0.5 1,0.5 1,0.5 " << (double)end_smoothingv[index] << ",0 0,0";
                     break;
             }
+            if (!clamp) {
+                pat_vec = sp_svg_read_pathv(pat_str_1.str().c_str());
 
-            pat_vec = sp_svg_read_pathv(pat_str_1.str().c_str());
+                pwd2 = Piecewise<D2<SBasis> >();
+                pwd2.concat(stretch_along(pathv_tmp[2].toPwSb(), pat_vec[0], fabs(line_width)));
 
-            pwd2 = Piecewise<D2<SBasis> >();
-            pwd2.concat(stretch_along(pathv_tmp[2].toPwSb(), pat_vec[0], fabs(line_width)));
-
-            throwaway_path = Geom::path_from_piecewise(pwd2, LPE_CONVERSION_TOLERANCE)[0];
-            if (!Geom::are_near(real_path.finalPoint(), throwaway_path.initialPoint()) && real_path.size() >= 1) {
-                real_path.appendNew<Geom::LineSegment>(throwaway_path.initialPoint());
-            } else {
-                real_path.setFinal(throwaway_path.initialPoint());
+                throwaway_path = Geom::path_from_piecewise(pwd2, LPE_CONVERSION_TOLERANCE)[0];
+                if (!Geom::are_near(real_path.finalPoint(), throwaway_path.initialPoint()) && real_path.size() >= 1) {
+                    real_path.appendNew<Geom::LineSegment>(throwaway_path.initialPoint());
+                } else {
+                    real_path.setFinal(throwaway_path.initialPoint());
+                }
+                real_path.append(throwaway_path);
             }
-            real_path.append(throwaway_path);
         }
         
         if (!metInMiddle) {
@@ -603,7 +635,7 @@ void KnotHolderEntityAttachBegin::knot_set(Geom::Point const &p, Geom::Point con
     Geom::Point const s = snap_knot_position(p, state);
 
     if (!is<SPShape>(_effect->sp_lpe_item)) {
-        printf("WARNING: LPEItem is not a path!\n");
+        g_warning("LPEItem is not a path!");
         return;
     }
     
@@ -635,7 +667,7 @@ void KnotHolderEntityAttachEnd::knot_set(Geom::Point const &p, Geom::Point const
     Geom::Point const s = snap_knot_position(p, state);
 
     if (!is<SPShape>(_effect->sp_lpe_item)) {
-        printf("WARNING: LPEItem is not a path!\n");
+        g_warning("LPEItem is not a path!");
         return;
     }
     

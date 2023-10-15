@@ -8,23 +8,34 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "font-selector.h"
+
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
 #include <glibmm/i18n.h>
 #include <glibmm/markup.h>
-
-#include "font-selector.h"
+#include <gtkmm/targetentry.h>
 
 #include "libnrtype/font-lister.h"
 #include "libnrtype/font-instance.h"
 #include "libnrtype/font-factory.h"
-
 // For updating from selection
 #include "inkscape.h"
 #include "desktop.h"
 #include "object/sp-text.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
+
+[[nodiscard]] static auto const &get_target_entries()
+{
+    static std::vector<Gtk::TargetEntry> const target_entries{
+        Gtk::TargetEntry{"STRING"    , {}, 0},
+        Gtk::TargetEntry{"text/plain", {}, 0},
+    };
+    return target_entries;
+}
 
 FontSelector::FontSelector (bool with_size, bool with_variations)
     : Gtk::Grid ()
@@ -35,9 +46,9 @@ FontSelector::FontSelector (bool with_size, bool with_variations)
     , signal_block (false)
     , font_size (18)
 {
-
     Inkscape::FontLister* font_lister = Inkscape::FontLister::get_instance();
     Glib::RefPtr<Gtk::TreeModel> model = font_lister->get_font_list();
+
     // Font family
     family_treecolumn.pack_start (family_cell, false);
     int total = model->children().size();
@@ -58,7 +69,6 @@ FontSelector::FontSelector (bool with_size, bool with_variations)
     }
     family_treecolumn.set_fixed_width (120); // limit minimal width to keep entire dialog narrow; column can still grow
     family_treecolumn.add_attribute (family_cell, "text", 0);
-    // family_treecolumn.set_cell_data_func (family_cell, &font_lister_cell_data_func);
     family_treecolumn.set_cell_data_func (family_cell, &font_lister_cell_data_func_markup);
     family_treeview.set_row_separator_func (&font_lister_separator_func);
     family_treeview.set_model(model);
@@ -126,12 +136,7 @@ FontSelector::FontSelector (bool with_size, bool with_variations)
     }
 
     // For drag and drop.
-    // Target entries for Drag and Drop.
-    // target_entries.emplace_back(Gtk::TargetEntry("text/uri-list", (Gtk::TargetFlags)0, 0));
-    target_entries.emplace_back(Gtk::TargetEntry("STRING", (Gtk::TargetFlags)0, 0));
-    target_entries.emplace_back(Gtk::TargetEntry("text/plain", (Gtk::TargetFlags)0, 0));
-
-    family_treeview.drag_source_set(target_entries, Gdk::BUTTON1_MASK, Gdk::ACTION_COPY | Gdk::ACTION_DEFAULT);
+    family_treeview.drag_source_set(get_target_entries(), Gdk::BUTTON1_MASK, Gdk::ACTION_COPY | Gdk::ACTION_DEFAULT);
     family_treeview.signal_drag_data_get().connect(sigc::mem_fun(*this, &FontSelector::on_drag_data_get));
     family_treeview.signal_drag_begin().connect(sigc::mem_fun(*this, &FontSelector::on_drag_start), false);
 
@@ -146,7 +151,6 @@ FontSelector::FontSelector (bool with_size, bool with_variations)
 
     // Initialize font family lists. (May already be done.) Should be done on document change.
     font_lister->update_font_list(SP_ACTIVE_DESKTOP->getDocument());
-   
 }
 
 void FontSelector::on_realize_list() {
@@ -157,22 +161,22 @@ void FontSelector::on_realize_list() {
 gboolean FontSelector::set_cell_markup(gpointer data)
 {
     FontSelector *self = static_cast<FontSelector *>(data);
-    self->family_treeview.hide();
+    self->family_treeview.set_visible(false);
     self->family_treecolumn.set_cell_data_func (self->family_cell, &font_lister_cell_data_func_markup);
-    self->family_treeview.show();
+    self->family_treeview.set_visible(true);
     return false;
 }
 
 void FontSelector::hide_others()
 {
     style_frame.set_no_show_all();
-    style_frame.hide();
+    style_frame.set_visible(false);
     size_label.set_no_show_all();
-    size_label.hide();
+    size_label.set_visible(false);
     size_combobox.set_no_show_all();
-    size_combobox.hide();
+    size_combobox.set_visible(false);
     font_variations.set_no_show_all();
-    font_variations_scroll.hide();
+    font_variations_scroll.set_visible(false);
     font_variations_scroll.set_vexpand(false);
 }
 
@@ -190,7 +194,7 @@ void FontSelector::on_drag_start(const Glib::RefPtr<Gdk::DragContext> &context)
     Inkscape::FontLister* font_lister = Inkscape::FontLister::get_instance();
     Glib::ustring family_name = font_lister->get_treeview_drag_selection();
     // std::cout << "FontSelector::on_drag_start()" << std::endl;
-    auto drag_label = Gtk::manage(new Gtk::Label(family_name));
+    auto const drag_label = Gtk::make_managed<Gtk::Label>(family_name);
 
     gtk_drag_set_icon_widget(context, drag_label, 0, 0);
     */
@@ -381,10 +385,11 @@ FontSelector::get_fontspec(bool use_variations) {
 }
 
 void
-FontSelector::style_cell_data_func (Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter)
+FontSelector::style_cell_data_func(Gtk::CellRenderer * const renderer,
+                                   Gtk::TreeModel::const_iterator const &iter)
 {
     Glib::ustring family = "Sans";  // Default...family list may not have been constructed.
-    Gtk::TreeModel::iterator iter_family = family_treeview.get_selection()->get_selected(); 
+    auto const iter_family = family_treeview.get_selection()->get_selected();
     if (iter_family) {
         (*iter_family).get_value(0, family);
     }
@@ -402,7 +407,6 @@ FontSelector::style_cell_data_func (Gtk::CellRenderer *renderer, Gtk::TreeIter c
 
     renderer->set_property("markup", markup);
 }
-
 
 // Callbacks
 
@@ -423,7 +427,7 @@ FontSelector::on_family_changed() {
     }
 
     Inkscape::FontLister *fontlister = Inkscape::FontLister::get_instance();
-    fontlister->ensureRowStyles(model, iter);
+    fontlister->ensureRowStyles(iter);
 
     Gtk::TreeModel::Row row = *iter;
 
@@ -546,9 +550,7 @@ void FontSelector::update_variations(const Glib::ustring& fontspec) {
     font_variations_scroll.set_vexpand(hasContent);
 }
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
 
 /*
   Local Variables:

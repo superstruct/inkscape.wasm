@@ -19,8 +19,9 @@
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/entry.h>
 
+#include "desktop.h"
+#include "document.h"
 #include "document-undo.h"
-#include "inkscape.h"
 #include "preferences.h"
 #include "rdf.h"
 
@@ -54,7 +55,7 @@ EntityEntry::create (rdf_work_entity_t* ent, Registry& wr)
     }
 
     g_assert (obj);
-    obj->_label.show();
+    obj->_label.set_visible(true);
     return obj;
 }
 

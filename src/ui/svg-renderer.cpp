@@ -11,13 +11,26 @@
  */
 
 #include "svg-renderer.h"
-#include "io/file.h"
-#include "util/safe-printf.h"
-#include "xml/repr.h"
-#include "object/sp-root.h"
+
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+#include <cairomm/surface.h>
+#include <glibmm/ustring.h>
+#include <giomm/file.h>
+#include <gdkmm/pixbuf.h>
+#include <gdkmm/rgba.h>
+
+#include "document.h"
+
 #include "display/cairo-utils.h"
 #include "helper/pixbuf-ops.h"
+#include "io/file.h"
+#include "object/sp-root.h"
+#include "util/safe-printf.h"
 #include "util/units.h"
+#include "xml/repr.h"
 
 namespace Inkscape {
 
@@ -53,12 +66,15 @@ std::shared_ptr<SPDocument> load_document(const char* svg_file_path) {
     return std::shared_ptr<SPDocument>(ink_file_open(file, nullptr));
 }
 
-svg_renderer::svg_renderer(const char* svg_file_path): svg_renderer(load_document(svg_file_path)) {
+svg_renderer::svg_renderer(const char * const svg_file_path)
+: svg_renderer(load_document(svg_file_path))
+{
 }
 
-svg_renderer::svg_renderer(std::shared_ptr<SPDocument> document) {
-    _document = document;
-    if (document) {
+svg_renderer::svg_renderer(std::shared_ptr<SPDocument> document)
+    : _document{std::move(document)}
+{
+    if (_document) {
         _root = _document->getRoot();
     }
 
@@ -85,13 +101,14 @@ double svg_renderer::get_height_px() const {
     return _document->getHeight().value("px");
 }
 
-Inkscape::Pixbuf *svg_renderer::do_render(double scale)
-{
-    auto dpi = 96 * scale;
+Inkscape::Pixbuf* svg_renderer::do_render(double device_scale) {
+    if (!_document) return nullptr;
+
+    auto dpi = 96 * device_scale * _scale;
     auto area = *(_document->preferredBounds());
 
     auto checkerboard_ptr = _checkerboard ? &*_checkerboard : nullptr;
-    return sp_generate_internal_bitmap(_document.get(), area, dpi, {}, false, checkerboard_ptr, scale);
+    return sp_generate_internal_bitmap(_document.get(), area, dpi, {}, false, checkerboard_ptr, device_scale);
 }
 
 Glib::RefPtr<Gdk::Pixbuf> svg_renderer::render(double scale) {
@@ -118,4 +135,21 @@ void svg_renderer::set_checkerboard_color(unsigned int rgba) {
     _checkerboard.emplace(rgba);
 }
 
-} // namespace
+void svg_renderer::set_scale(double scale) {
+    if (scale > 0) {
+        _scale = scale;
+    }
+}
+
+} // namespace Inkscape
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

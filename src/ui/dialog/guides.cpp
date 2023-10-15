@@ -21,34 +21,27 @@
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
-#include "message-context.h"
-
 #include "include/gtkmm_version.h"
-
+#include "message-context.h"
 #include "object/sp-guide.h"
 #include "object/sp-namedview.h"
-
 #include "page-manager.h"
-
 #include "ui/dialog-events.h"
 #include "ui/dialog-run.h"
+#include "ui/pack.h"
 #include "ui/tools/tool-base.h"
 #include "ui/widget/spinbutton.h"
 
-#include "widgets/desktop-widget.h"
-
-namespace Inkscape {
-namespace UI {
-namespace Dialogs {
+namespace Inkscape::UI::Dialog {
 
 GuidelinePropertiesDialog::GuidelinePropertiesDialog(SPGuide *guide, SPDesktop *desktop)
 : _desktop(desktop), _guide(guide),
   _locked_toggle(_("Lo_cked")),
   _relative_toggle(_("Rela_tive change")),
-  _spin_button_x(C_("Guides", "_X:"), "", UNIT_TYPE_LINEAR, "", "", &_unit_menu),
-  _spin_button_y(C_("Guides", "_Y:"), "", UNIT_TYPE_LINEAR, "", "", &_unit_menu),
+  _spin_button_x(C_("Guides", "_X:"), Glib::ustring{}, UNIT_TYPE_LINEAR, Glib::ustring{}, &_unit_menu),
+  _spin_button_y(C_("Guides", "_Y:"), Glib::ustring{}, UNIT_TYPE_LINEAR, Glib::ustring{}, &_unit_menu),
   _label_entry(_("_Label:"), _("Optionally give this guideline a name")),
-  _spin_angle(_("_Angle:"), "", UNIT_TYPE_RADIAL),
+  _spin_angle(_("_Angle:"), {}, UNIT_TYPE_RADIAL),
   _mode(true), _oldpos(0.,0.), _oldangle(0.0)
 {
     _locked_toggle.set_use_underline();
@@ -203,9 +196,9 @@ void GuidelinePropertiesDialog::_setup() {
     auto mainVBox = get_content_area();
     _layout_table.set_row_spacing(4);
     _layout_table.set_column_spacing(4);
-    _layout_table.set_border_width(4);
+    _layout_table.property_margin().set_value(4);
 
-    mainVBox->pack_start(_layout_table, false, false, 0);
+    UI::pack_start(*mainVBox, _layout_table, false, false);
 
     _label_name.set_label("foo0");
     _label_name.set_halign(Gtk::ALIGN_START);
@@ -238,8 +231,8 @@ void GuidelinePropertiesDialog::_setup() {
     /* fixme: We should allow percents here too, as percents of the canvas size */
     _unit_menu.setUnitType(UNIT_TYPE_LINEAR);
     _unit_menu.setUnit("px");
-    if (_desktop->namedview->display_units) {
-        _unit_menu.setUnit( _desktop->namedview->display_units->abbr );
+    if (_desktop->getNamedView()->display_units) {
+        _unit_menu.setUnit( _desktop->getNamedView()->display_units->abbr );
     }
     _spin_angle.setUnit(_angle_unit_status);
 
@@ -300,7 +293,7 @@ void GuidelinePropertiesDialog::_setup() {
     _relative_toggle.signal_toggled().connect(sigc::mem_fun(*this, &GuidelinePropertiesDialog::_modeChanged));
     _relative_toggle.set_active(_relative_toggle_status);
 
-    bool global_guides_lock = _desktop->namedview->getLockGuides();
+    bool global_guides_lock = _desktop->getNamedView()->getLockGuides();
     if(global_guides_lock){
         _locked_toggle.set_sensitive(false);
     }
@@ -372,9 +365,8 @@ GuidelinePropertiesDialog::on_sb_activate()
 {
     activate_default();
 }
-}
-}
-}
+
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

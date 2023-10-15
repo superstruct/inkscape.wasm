@@ -4,6 +4,7 @@
  *
  * Authors:
  *   Martin Owens
+ *   Vaibhav Malik <vaibhavmalik2018@gmail.com>
  *
  * Copyright (C) 2022 authors
  *
@@ -13,31 +14,37 @@
 #ifndef INKSCAPE_UI_TOOLBAR_BOOLEANS_TOOLBAR_H
 #define INKSCAPE_UI_TOOLBAR_BOOLEANS_TOOLBAR_H
 
-#include <gtkmm.h>
+#include <glibmm/refptr.h>
+
+#include "toolbar.h"
+
+namespace Gtk { class Builder; }
 
 class SPDesktop;
 
-namespace Inkscape {
-namespace UI {
-namespace Toolbar {
+namespace Inkscape::UI::Toolbar {
 
-class BooleansToolbar : public Gtk::Toolbar
+class BooleansToolbar final : public Toolbar
 {
 public:
-    static GtkWidget *create(SPDesktop *desktop);
+    BooleansToolbar(SPDesktop *desktop);
+    ~BooleansToolbar() final;
 
-    BooleansToolbar(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder> &builder, SPDesktop *desktop);
-
-    void on_parent_changed(Gtk::Widget *) override;
 private:
     Glib::RefPtr<Gtk::Builder> _builder;
-
-    Gtk::ToolButton &_btn_confirm;
-    Gtk::ToolButton &_btn_cancel;
 };
 
-} // namespace Toolbar
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Toolbar
 
 #endif // INKSCAPE_UI_TOOLBAR_BOOLEANS_TOOLBAR_H
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

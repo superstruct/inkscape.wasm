@@ -22,27 +22,20 @@
 #include "desktop.h"
 #include "display/curve.h"
 #include "document.h"
-#include "inkscape.h"
-#include "live_effects/effect-enum.h"
-#include "object/sp-clippath.h"
+#include "preferences.h"
+#include "snap-enums.h"
+#include "text-editing.h"
+#include "page-manager.h"
+
 #include "object/sp-flowtext.h"
-#include "object/sp-image.h"
-#include "object/sp-item-group.h"
-#include "object/sp-mask.h"
-#include "object/sp-namedview.h"
+#include "object/sp-item.h"
 #include "object/sp-path.h"
 #include "object/sp-page.h"
 #include "object/sp-root.h"
 #include "object/sp-shape.h"
-#include "object/sp-text.h"
 #include "object/sp-use.h"
+#include "object/sp-text.h"
 #include "path/path-util.h" // curve_for_item
-#include "preferences.h"
-#include "snap-enums.h"
-#include "style.h"
-#include "svg/svg.h"
-#include "text-editing.h"
-#include "page-manager.h"
 
 Inkscape::ObjectSnapper::ObjectSnapper(SnapManager *sm, Geom::Coord const d)
     : Snapper(sm, d)
@@ -439,7 +432,7 @@ void Inkscape::ObjectSnapper::_snapPaths(IntermSnapResults &isr,
     bool snap_perp = _snapmanager->snapprefs.isTargetSnappable(Inkscape::SNAPTARGET_PATH_PERPENDICULAR);
     bool snap_tang = _snapmanager->snapprefs.isTargetSnappable(Inkscape::SNAPTARGET_PATH_TANGENTIAL);
 
-    //dt->snapindicator->remove_debugging_points();
+    //dt->getSnapIndicator()->remove_debugging_points();
     for (const auto & it_p : *_paths_to_snap_to) {
         if (_allowSourceToSnapToTarget(p.getSourceType(), it_p.target_type, strict_snapping)) {
             bool const being_edited = node_tool_active && it_p.currently_being_edited;
@@ -457,7 +450,7 @@ void Inkscape::ObjectSnapper::_snapPaths(IntermSnapResults &isr,
                 for (; np != anp.end(); ++np, index++) {
                     Geom::Curve const *curve = &it_pv.at(index);
                     Geom::Point const sp_doc = curve->pointAt(*np);
-                    //dt->snapindicator->set_new_debugging_point(sp_doc*dt->doc2dt());
+                    //dt->getSnapIndicator()->set_new_debugging_point(sp_doc*dt->doc2dt());
                     bool c1 = true;
                     bool c2 = true;
                     if (being_edited) {

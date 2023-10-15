@@ -26,9 +26,6 @@
 #include "document.h"
 #include "gradient-chemistry.h"
 #include "gradient-drag.h"
-#include "include/macros.h"
-#include "inkscape.h"
-#include "selection-chemistry.h"
 #include "selection.h"
 #include "snap.h"
 
@@ -49,10 +46,9 @@
 #include "ui/icon-names.h"
 #include "ui/knot/knot.h"
 #include "ui/tools/tool-base.h"
-#include "ui/widget/canvas.h" // Forced redraws
+#include "ui/widget/events/canvas-event.h"
 
 #include "xml/sp-css-attr.h"
-#include "xml/attribute-record.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::allPaintTargets;
@@ -721,7 +717,7 @@ static void gr_knot_moved_handler(SPKnot *knot, Geom::Point const &ppointer, gui
 
     // Set-up snapping
     SPDesktop *desktop = dragger->parent->desktop;
-    SnapManager &m = desktop->namedview->snap_manager;
+    auto &m = desktop->getNamedView()->snap_manager;
     double snap_dist = m.snapprefs.getObjectTolerance() / dragger->parent->desktop->current_zoom();
 
     Geom::Point p = ppointer;
@@ -767,7 +763,7 @@ static void gr_knot_moved_handler(SPKnot *knot, Geom::Point const &ppointer, gui
                 delete dragger;
 
                 // throw out delayed snap context
-                desktop->event_context->discard_delayed_snap_event();
+                desktop->getTool()->discard_delayed_snap_event();
 
                 // update the new merged dragger
                 d_new->fireDraggables(true, false, true);
@@ -1006,7 +1002,7 @@ static void gr_knot_moved_midpoint_handler(SPKnot */*knot*/, Geom::Point const &
         if (!(state & GDK_SHIFT_MASK)) {
             Inkscape::Snapper::SnapConstraint cl(low_lim, high_lim - low_lim);
             SPDesktop *desktop = dragger->parent->desktop;
-            SnapManager &m = desktop->namedview->snap_manager;
+            auto &m = desktop->getNamedView()->snap_manager;
             m.setup(desktop);
             m.constrainedSnapReturnByRef(p, Inkscape::SNAPSOURCE_OTHER_HANDLE, cl);
             m.unSetup();
@@ -1407,12 +1403,9 @@ GrDragger::moveMeshHandles ( Geom::Point pc_old,  MeshNodeOperation op )
 void GrDragger::updateTip()
 {
     g_return_if_fail(this->knot != nullptr);
-    
-    if (this->knot && this->knot->tip) {
-        g_free (this->knot->tip);
-        this->knot->tip = nullptr;
-    }
 
+    char *tip = nullptr;
+    
     if (this->draggables.size() == 1) {
         GrDraggable *draggable = this->draggables[0];
         char *item_desc = draggable->item->detailedDescription();
@@ -1420,39 +1413,42 @@ void GrDragger::updateTip()
             case POINT_LG_MID:
             case POINT_RG_MID1:
             case POINT_RG_MID2:
-                this->knot->tip = g_strdup_printf (_("%s %d for: %s%s; drag with <b>Ctrl</b> to snap offset; click with <b>Ctrl+Alt</b> to delete stop"),
-                                                   _(gr_knot_descr[draggable->point_type]),
-                                                   draggable->point_i,
-                                                   item_desc,
-                                                   (draggable->fill_or_stroke == Inkscape::FOR_STROKE) ? _(" (stroke)") : "");
+                tip = g_strdup_printf (_("%s %d for: %s%s; drag with <b>Ctrl</b> to snap offset; click with <b>Ctrl+Alt</b> to delete stop"),
+                                       _(gr_knot_descr[draggable->point_type]),
+                                       draggable->point_i,
+                                       item_desc,
+                                       (draggable->fill_or_stroke == Inkscape::FOR_STROKE) ? _(" (stroke)") : "");
                 break;
 
             case POINT_MG_CORNER:
             case POINT_MG_HANDLE:
             case POINT_MG_TENSOR:
-                this->knot->tip = g_strdup_printf (_("%s for: %s%s"),
-                                                   _(gr_knot_descr[draggable->point_type]),
-                                                   item_desc,
-                                                   (draggable->fill_or_stroke == Inkscape::FOR_STROKE) ? _(" (stroke)") : "");
+                tip = g_strdup_printf (_("%s for: %s%s"),
+                                       _(gr_knot_descr[draggable->point_type]),
+                                       item_desc,
+                                       (draggable->fill_or_stroke == Inkscape::FOR_STROKE) ? _(" (stroke)") : "");
                 break;
 
             default:
-                this->knot->tip = g_strdup_printf (_("%s for: %s%s; drag with <b>Ctrl</b> to snap angle, with <b>Ctrl+Alt</b> to preserve angle, with <b>Ctrl+Shift</b> to scale around center"),
-                                                   _(gr_knot_descr[draggable->point_type]),
-                                                   item_desc,
-                                                   (draggable->fill_or_stroke == Inkscape::FOR_STROKE) ? _(" (stroke)") : "");
+                tip = g_strdup_printf (_("%s for: %s%s; drag with <b>Ctrl</b> to snap angle, with <b>Ctrl+Alt</b> to preserve angle, with <b>Ctrl+Shift</b> to scale around center"),
+                                       _(gr_knot_descr[draggable->point_type]),
+                                       item_desc,
+                                       (draggable->fill_or_stroke == Inkscape::FOR_STROKE) ? _(" (stroke)") : "");
                 break;
         }
         g_free(item_desc);
     } else if (draggables.size() == 2 && isA (POINT_RG_CENTER) && isA (POINT_RG_FOCUS)) {
-        this->knot->tip = g_strdup_printf ("%s", _("Radial gradient <b>center</b> and <b>focus</b>; drag with <b>Shift</b> to separate focus"));
+        tip = g_strdup_printf ("%s", _("Radial gradient <b>center</b> and <b>focus</b>; drag with <b>Shift</b> to separate focus"));
     } else {
         int length = this->draggables.size();
-        this->knot->tip = g_strdup_printf (ngettext("Gradient point shared by <b>%d</b> gradient; drag with <b>Shift</b> to separate",
-                                                    "Gradient point shared by <b>%d</b> gradients; drag with <b>Shift</b> to separate",
-                                                    length),
-                                           length);
+        tip = g_strdup_printf (ngettext("Gradient point shared by <b>%d</b> gradient; drag with <b>Shift</b> to separate",
+                                        "Gradient point shared by <b>%d</b> gradients; drag with <b>Shift</b> to separate",
+                                        length),
+                               length);
     }
+
+    knot->setTip(tip);
+    g_free(tip);
 }
 
 /**
@@ -1669,8 +1665,8 @@ GrDragger::~GrDragger()
     this->_mousedown_connection.disconnect();
     this->_ungrabbed_connection.disconnect();
 
-    /* unref should call destroy */
-    knot_unref(this->knot);
+    // unref should call destroy
+    SPKnot::unref(knot);
 
     // delete all draggables
     for (auto draggable : this->draggables) {
@@ -2323,7 +2319,7 @@ void GrDrag::refreshDraggersMesh(SPMeshGradient *mg, SPItem *item, Inkscape::Pai
 void GrDrag::grabKnot(GrDragger *dragger, gint x, gint y, guint32 etime)
 {
     if (dragger) {
-        dragger->knot->startDragging(dragger->point, x, y, etime);
+        dragger->knot->startDragging(dragger->point, {x, y}, etime);
     }
 }
 
@@ -2335,7 +2331,7 @@ void GrDrag::grabKnot(SPItem *item, GrPointType point_type, gint point_i, Inksca
 {
     GrDragger *dragger = getDraggerFor(item, point_type, point_i, fill_or_stroke);
     if (dragger) {
-        dragger->knot->startDragging(dragger->point, x, y, etime);
+        dragger->knot->startDragging(dragger->point, {x, y}, etime);
     }
 }
 
@@ -2676,6 +2672,14 @@ void GrDrag::selected_move(double x, double y, bool write_repr, bool scale_radia
 
     bool did = false;
 
+    auto delta = Geom::Point(x, y);
+
+    auto prefs = Inkscape::Preferences::get();
+    bool const rotated = prefs->getBool("/options/moverotated/value", true);
+    if (rotated) {
+        delta *= Geom::Rotate(-desktop->current_rotation());
+    }
+
     for(auto d : selected) {
         if (!d->isA(POINT_LG_MID) && !d->isA(POINT_RG_MID1) && !d->isA(POINT_RG_MID2)) {
             // if this is an endpoint,
@@ -2701,7 +2705,7 @@ void GrDrag::selected_move(double x, double y, bool write_repr, bool scale_radia
 
             did = true;
             Geom::Point p_old = d->point;
-            d->point += Geom::Point (x, y);
+            d->point += delta;
             d->point_original = d->point;
             d->knot->moveto(d->point);
 
@@ -2764,13 +2768,13 @@ void GrDrag::selected_move_screen(double x, double y)
  * @param event Event with type GDK_KEY_PRESS
  * @return True if the event was handled, false otherwise
  */
-bool GrDrag::key_press_handler(GdkEvent *event)
+bool GrDrag::key_press_handler(Inkscape::KeyPressEvent const &event)
 {
-    if (MOD__CTRL(event)) {
+    if (mod_ctrl(event)) {
         return false;
     }
 
-    auto keyval = Inkscape::UI::Tools::get_latin_keyval(&event->key);
+    auto keyval = Inkscape::UI::Tools::get_latin_keyval(event);
     double x_dir = 0;
     double y_dir = 0;
 
@@ -2807,11 +2811,11 @@ bool GrDrag::key_press_handler(GdkEvent *event)
 
     gint mul = 1 + Inkscape::UI::Tools::gobble_key_events(keyval, 0); // with any mask
 
-    if (MOD__SHIFT(event)) {
+    if (mod_shift(event)) {
         mul *= 10;
     }
 
-    if (MOD__ALT(event)) {
+    if (mod_alt(event)) {
         selected_move_screen(mul * x_dir, mul * y_dir);
     } else {
         auto *prefs = Inkscape::Preferences::get();

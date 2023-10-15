@@ -260,6 +260,7 @@ endif()
 pkg_check_modules(
     GTK3
     REQUIRED
+    glibmm-2.4>=2.58
     gtkmm-3.0>=3.24
     gdkmm-3.0>=3.24
     gtk+-3.0>=3.24
@@ -442,7 +443,8 @@ if(WITH_X11)
 endif(WITH_X11)
 
 if(WITH_INTERNAL_CAIRO)
-    add_definitions(-DWITH_PATCHED_CAIRO)
+    include_directories(${CMAKE_SOURCE_DIR}/src/3rdparty/cairo/src)
+    link_directories(${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/${CMAKE_LIBRARY_ARCHITECTURE})
 endif()
 
 # end Dependencies

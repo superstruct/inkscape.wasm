@@ -47,11 +47,12 @@
 #include "live_effects/lpe-interpolate_points.h"
 #include "live_effects/lpe-jointype.h"
 #include "live_effects/lpe-knot.h"
-#include "live_effects/lpe-lattice.h"
 #include "live_effects/lpe-lattice2.h"
+#include "live_effects/lpe-lattice.h"
 #include "live_effects/lpe-line_segment.h"
 #include "live_effects/lpe-measure-segments.h"
 #include "live_effects/lpe-mirror_symmetry.h"
+#include "live_effects/lpeobject.h"
 #include "live_effects/lpe-offset.h"
 #include "live_effects/lpe-parallel.h"
 #include "live_effects/lpe-path_length.h"
@@ -63,8 +64,8 @@
 #include "live_effects/lpe-powerstroke.h"
 #include "live_effects/lpe-pts2ellipse.h"
 #include "live_effects/lpe-recursiveskeleton.h"
-#include "live_effects/lpe-rough-hatches.h"
 #include "live_effects/lpe-roughen.h"
+#include "live_effects/lpe-rough-hatches.h"
 #include "live_effects/lpe-ruler.h"
 #include "live_effects/lpe-show_handles.h"
 #include "live_effects/lpe-simplify.h"
@@ -78,19 +79,18 @@
 #include "live_effects/lpe-tiling.h"
 #include "live_effects/lpe-transform_2pts.h"
 #include "live_effects/lpe-vonkoch.h"
-#include "live_effects/lpeobject.h"
 #include "message-stack.h"
 #include "object/sp-defs.h"
 #include "object/sp-root.h"
 #include "object/sp-shape.h"
 #include "path-chemistry.h"
 #include "ui/icon-loader.h"
+#include "ui/pack.h"
 #include "ui/tools/node-tool.h"
 #include "ui/tools/pen-tool.h"
 #include "xml/sp-css-attr.h"
 
 namespace Inkscape {
-
 namespace LivePathEffect {
 
 const EnumEffectData<EffectType> LPETypeData[] = {
@@ -1278,7 +1278,9 @@ Effect::isNodePointSelected(Geom::Point const &nodePoint) const
 // stack
 void Effect::doOnBeforeCommit()
 {
-    if (_lpe_action == LPE_NONE) {
+    SPDocument *document = getSPDoc();
+    if (!document || getLPEObj()->hrefList.empty() || _lpe_action == LPE_NONE) {
+        _lpe_action = LPE_NONE;
         return;
     }
     if (!sp_lpe_item || !sp_lpe_item->document) {
@@ -1312,10 +1314,7 @@ void Effect::doOnBeforeCommit()
     if (!lpesatellites && !lpesatellite) {
         return;
     }
-    SPDocument *document = getSPDoc();
-    if (!document) {
-        return;
-    }
+    
     if (sp_lpe_item) {
         sp_lpe_item_enable_path_effects(sp_lpe_item, false);
     }
@@ -1331,11 +1330,15 @@ void Effect::doOnBeforeCommit()
         SPObject *elemref;
         if (iter && iter->isAttached() && (elemref = iter->getObject())) {
             if (auto *item = cast<SPItem>(elemref)) {
+                auto lpeitem = cast<SPLPEItem>(item);
                 Inkscape::XML::Node *elemnode = elemref->getRepr();
                 SPCSSAttr *css;
                 Glib::ustring css_str;
                 switch (lpe_action) {
                     case LPE_TO_OBJECTS:
+                        if (lpeitem && item->isHidden()) {
+                            lpeitem->removeAllPathEffects(false);
+                        }
                         if (item->isHidden()) {
                             // We set updating because item signal fire a deletion that reset whole parameter satellites
                             if (lpesatellites) {
@@ -1357,6 +1360,9 @@ void Effect::doOnBeforeCommit()
                         break;
 
                     case LPE_ERASE:
+                        if (lpeitem) {
+                            lpeitem->removeAllPathEffects(false);
+                        }
                         // We set updating because item signal fire a deletion that reset whole parameter satellites
                         if (lpesatellites) {
                             lpesatellites->setUpdating(true);
@@ -1416,66 +1422,8 @@ void Effect::doOnBeforeCommit()
 }
 
 // we delay till current operation is done to aboid deleted items crashes
-void Effect::processObjects(LPEAction lpe_action)
-{
-    if (lpe_action == LPE_UPDATE && _lpe_action == LPE_NONE) {
-        _lpe_action = lpe_action;
-        return;
-    }
+void Effect::processObjects(LPEAction lpe_action) {
     _lpe_action = lpe_action;
-    Inkscape::LivePathEffect::SatelliteArrayParam *lpesatellites = nullptr;
-    Inkscape::LivePathEffect::OriginalSatelliteParam *lpesatellite = nullptr;
-    std::vector<Inkscape::LivePathEffect::Parameter *>::iterator p;
-    for (auto &p : param_vector) {
-        lpesatellites = dynamic_cast<SatelliteArrayParam *>(p);
-        lpesatellite = dynamic_cast<OriginalSatelliteParam *>(p);
-        if (lpesatellites || lpesatellite) {
-            break;
-        }
-    }
-    if (!lpesatellites && !lpesatellite) {
-        return;
-    }
-    SPDocument *document = getSPDoc();
-    if (!document) {
-        return;
-    }
-    if (!sp_lpe_item || !sp_lpe_item->document) {
-        sp_lpe_item = cast<SPLPEItem>(*getLPEObj()->hrefList.begin());
-        if (!sp_lpe_item) {
-            return;
-        }
-    }
-    std::vector<std::shared_ptr<SatelliteReference> > satelltelist;
-    if (lpesatellites) {
-        lpesatellites->read_from_SVG();
-        satelltelist = lpesatellites->data();
-    } else {
-        lpesatellite->read_from_SVG();
-        satelltelist.push_back(lpesatellite->lperef);
-    }
-    for (auto &iter : satelltelist) {
-        SPObject *elemref;
-        if (iter && iter->isAttached() && (elemref = iter->getObject())) {
-            if (auto *item = cast<SPItem>(elemref)) {
-                auto lpeitem = cast<SPLPEItem>(item);
-                switch (lpe_action) {
-                    case LPE_TO_OBJECTS:
-                        if (lpeitem && item->isHidden()) {
-                            lpeitem->removeAllPathEffects(false);
-                        }
-                        break;
-                    case LPE_ERASE:
-                        if (lpeitem) {
-                            lpeitem->removeAllPathEffects(false);
-                        }
-                        break;
-                    default:
-                        break;
-                }
-            }
-        }
-    }
 }
 
 /**
@@ -1576,8 +1524,7 @@ Effect::makeUndoDone(Glib::ustring message) {
     if (lpeitems.size() == 1) {
         refresh_widgets = true;
         sp_lpe_item = lpeitems[0];
-        writeParamsToSVG();
-        sp_lpe_item_update_patheffect(sp_lpe_item, true, true);
+        writeParamsToSVG(); // if the value change the LPEs become updated
         DocumentUndo::done(getSPDoc(), message.c_str(), INKSCAPE_ICON(LPETypeConverter.get_icon(effectType()).c_str()));
     }
     setReady();
@@ -1817,7 +1764,7 @@ void
 Effect::update_helperpath() {
     SPDesktop *desktop = SP_ACTIVE_DESKTOP;
     if (desktop) {
-        Inkscape::UI::Tools::NodeTool *nt = dynamic_cast<Inkscape::UI::Tools::NodeTool*>(desktop->event_context);
+        auto const nt = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(desktop->getTool());
         if (nt) {
             Inkscape::UI::Tools::sp_update_helperpath(desktop);
         }
@@ -1825,30 +1772,32 @@ Effect::update_helperpath() {
 }
 
 /**
- * This *creates* a new widget, management of deletion should be done by the caller
+ * This *creates* a managed widget. Deletion should be done by the eventual parent, or otherwise the caller.
  */
 Gtk::Widget *
 Effect::newWidget()
 {
     // use manage here, because after deletion of Effect object, others might still be pointing to this widget.
-    Gtk::Box * vbox = Gtk::manage( new Gtk::Box(Gtk::ORIENTATION_VERTICAL) );
+    auto const vbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
 
-    vbox->set_border_width(5);
+    vbox->property_margin().set_value(5);
 
     std::vector<Parameter *>::iterator it = param_vector.begin();
     while (it != param_vector.end()) {
         if ((*it)->widget_is_visible) {
             Parameter * param = *it;
             Gtk::Widget * widg = param->param_newWidget();
-            Glib::ustring * tip = param->param_getTooltip();
+
             if (widg) {
                 if (param->widget_is_enabled) {
                     widg->set_sensitive(true);
                 } else {
                     widg->set_sensitive(false);
                 }
-                vbox->pack_start(*widg, true, true, 2);
-                if (tip) {
+
+                UI::pack_start(*vbox, *widg, true, true, 2);
+
+                if (auto const tip = param->param_getTooltip()) {
                     widg->set_tooltip_markup(*tip);
                 } else {
                     widg->set_tooltip_text("");
@@ -1859,13 +1808,7 @@ Effect::newWidget()
 
         ++it;
     }
-    return dynamic_cast<Gtk::Widget *>(vbox);
-}
-
-bool sp_enter_tooltip(GdkEventCrossing *evt, Gtk::Widget *widg)
-{
-    widg->trigger_tooltip_query();
-    return true;
+    return vbox;
 }
 
 /**
@@ -2085,7 +2028,6 @@ Effect::providesKnotholder() const
 }
 
 } /* namespace LivePathEffect */
-
 } /* namespace Inkscape */
 
 /*

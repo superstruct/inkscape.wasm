@@ -8,30 +8,23 @@
 
 #include "live_effects/parameter/satellite.h"
 
+#include <glibmm/i18n.h>
+#include <gtkmm/box.h>
+#include <gtkmm/button.h>
+#include <gtkmm/label.h>
+
 #include "bad-uri-exception.h"
-#include "desktop.h"
-#include "enums.h"
 #include "inkscape.h"
+
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject.h"
-#include "message-stack.h"
-#include "selection-chemistry.h"
-#include "svg/svg.h"
-#include "ui/icon-loader.h"
-#include "ui/widget/point.h"
-#include "xml/repr.h"
-// clipboard support
-#include "ui/clipboard.h"
-// required for linking to other paths
-#include <glibmm/i18n.h>
-
-#include "bad-uri-exception.h"
 #include "object/sp-item.h"
 #include "object/uri.h"
-#include "ui/icon-names.h"
+#include "ui/clipboard.h"
+#include "ui/icon-loader.h"
+#include "ui/pack.h"
 
 namespace Inkscape {
-
 namespace LivePathEffect {
 
 SatelliteParam::SatelliteParam(const Glib::ustring &label, const Glib::ustring &tip, const Glib::ustring &key,
@@ -103,8 +96,7 @@ bool SatelliteParam::param_readSVGValue(const gchar *strvalue)
             param_write_to_repr("");
         }
         if (write) {
-            auto full = param_getSVGValue();
-            param_write_to_repr(full.c_str());
+            param_write_to_repr(param_getSVGValue().c_str());
         }
         return true;
     }
@@ -269,27 +261,26 @@ void SatelliteParam::on_link_button_click()
 
 Gtk::Widget *SatelliteParam::param_newWidget()
 {
-    Gtk::Box *_widget = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
+    auto const _widget = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
     Gtk::Image *pIcon = Gtk::manage(sp_get_icon_image("edit-clone", Gtk::ICON_SIZE_BUTTON));
-    Gtk::Button *pButton = Gtk::manage(new Gtk::Button());
-    Gtk::Label *pLabel = Gtk::manage(new Gtk::Label(param_label));
-    _widget->pack_start(*pLabel, true, true);
+    auto const pButton = Gtk::make_managed<Gtk::Button>();
+    auto const pLabel = Gtk::make_managed<Gtk::Label>(param_label);
+    UI::pack_start(*_widget, *pLabel, true, true);
     pLabel->set_tooltip_text(param_tooltip);
     pButton->set_relief(Gtk::RELIEF_NONE);
-    pIcon->show();
+    pIcon->set_visible(true);
     pButton->add(*pIcon);
-    pButton->show();
+    pButton->set_visible(true);
     pButton->signal_clicked().connect(sigc::mem_fun(*this, &SatelliteParam::on_link_button_click));
-    _widget->pack_start(*pButton, true, true);
+    UI::pack_start(*_widget, *pButton, true, true);
     pButton->set_tooltip_text(_("Link to item on clipboard"));
 
     _widget->show_all_children();
 
-    return dynamic_cast<Gtk::Widget *>(_widget);
+    return _widget;
 }
 
 } /* namespace LivePathEffect */
-
 } /* namespace Inkscape */
 
 /*

@@ -17,28 +17,30 @@
 
 #include "live_effects/lpe-mirror_symmetry.h"
 
-#include <gtkmm.h>
+#include <glibmm/i18n.h>
+#include <gtkmm/box.h>
+#include <gtkmm/button.h>
+
+#include "path-chemistry.h"
+#include "style.h"
 
 #include "2geom/affine.h"
 #include "2geom/path-intersection.h"
+
 #include "display/curve.h"
 #include "helper/geom.h"
 #include "live_effects/parameter/satellite-reference.h"
 #include "object/sp-defs.h"
+#include "object/sp-item-group.h"
 #include "object/sp-lpe-item.h"
 #include "object/sp-path.h"
 #include "object/sp-text.h"
-#include "path-chemistry.h"
-#include "style.h"
+#include "path/path-boolop.h"
 #include "svg/path-string.h"
 #include "svg/svg.h"
+#include "ui/pack.h"
 #include "xml/sp-css-attr.h"
-#include "path/path-boolop.h"
 
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
-
-typedef FillRule FillRuleFlatten;
 
 namespace Inkscape {
 namespace LivePathEffect {
@@ -154,20 +156,19 @@ LPEMirrorSymmetry::newWidget()
 {
     // use manage here, because after deletion of Effect object, others might
     // still be pointing to this widget.
-    Gtk::Box *vbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+    auto const vbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 2);
+    vbox->property_margin().set_value(5);
 
-    vbox->set_border_width(5);
-    vbox->set_homogeneous(false);
-    vbox->set_spacing(2);
     std::vector<Parameter *>::iterator it = param_vector.begin();
     while (it != param_vector.end()) {
         if ((*it)->widget_is_visible) {
             Parameter *param = *it;
-            Gtk::Widget *widg = dynamic_cast<Gtk::Widget *>(param->param_newWidget());
-            Glib::ustring *tip = param->param_getTooltip();
+            auto const widg = param->param_newWidget();
+
             if (widg && param->param_key != "split_open") {
-                vbox->pack_start(*widg, true, true, 2);
-                if (tip) {
+                UI::pack_start(*vbox, *widg, true, true, 2);
+
+                if (auto const tip = param->param_getTooltip()) {
                     widg->set_tooltip_markup(*tip);
                 } else {
                     widg->set_tooltip_text("");
@@ -178,30 +179,28 @@ LPEMirrorSymmetry::newWidget()
 
         ++it;
     }
-    Gtk::Box * hbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL,0));
-    Gtk::Button * center_vert_button = Gtk::manage(new Gtk::Button(Glib::ustring(_("Vertical center"))));
+    auto const hbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 0);
+    auto const center_vert_button = Gtk::make_managed<Gtk::Button>(Glib::ustring(_("Vertical center")));
     center_vert_button->signal_clicked().connect(sigc::mem_fun (*this,&LPEMirrorSymmetry::centerVert));
     center_vert_button->set_size_request(110,20);
-    Gtk::Button * center_horiz_button = Gtk::manage(new Gtk::Button(Glib::ustring(_("Horizontal center"))));
+    auto const center_horiz_button = Gtk::make_managed<Gtk::Button>(Glib::ustring(_("Horizontal center")));
     center_horiz_button->signal_clicked().connect(sigc::mem_fun (*this,&LPEMirrorSymmetry::centerHoriz));
     center_horiz_button->set_size_request(110,20);
-    vbox->pack_start(*hbox, true,true,2);
-    hbox->pack_start(*center_vert_button, false, false,2);
-    hbox->pack_start(*center_horiz_button, false, false,2);
-    return dynamic_cast<Gtk::Widget *>(vbox);
+    UI::pack_start(*vbox, *hbox, true,true,2);
+    UI::pack_start(*hbox, *center_vert_button, false, false,2);
+    UI::pack_start(*hbox, *center_horiz_button, false, false,2);
+    return vbox;
 }
 
 void
 LPEMirrorSymmetry::centerVert(){
     center_vert = true;
-    refresh_widgets = true;
     makeUndoDone(_("Center Vertical"));
 }
 
 void
 LPEMirrorSymmetry::centerHoriz(){
     center_horiz = true;
-    refresh_widgets = true;
     makeUndoDone(_("Center Horizontal"));
 }
 

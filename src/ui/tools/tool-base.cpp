@@ -15,11 +15,14 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <gdk/gdkkeysyms.h>
-#include <gdkmm/display.h>
-#include <glibmm/i18n.h>
+#include "ui/tools/tool-base.h"
 
 #include <set>
+
+#include <gdk/gdkkeysyms.h>
+#include <gdkmm/display.h>
+#include <giomm/simpleactiongroup.h>
+#include <glibmm/i18n.h>
 
 #include "desktop-events.h"
 #include "desktop-style.h"
@@ -31,46 +34,38 @@
 #include "selcue.h"
 #include "selection-chemistry.h"
 #include "selection.h"
-
 #include "actions/actions-tools.h"
-
 #include "display/control/canvas-item-catchall.h" // Grab/Ungrab
 #include "display/control/snap-indicator.h"
-
-#include "include/macros.h"
-
 #include "object/sp-guide.h"
 #include "object/sp-namedview.h"
-
 #include "ui/contextmenu.h"
+#include "ui/controller.h" // get_group(GtkEventControllerKey const *)
 #include "ui/cursor-utils.h"
 #include "ui/interface.h"
 #include "ui/knot/knot.h"
 #include "ui/knot/knot-holder.h"
 #include "ui/knot/knot-ptr.h"
 #include "ui/modifiers.h"
+#include "ui/popup-menu.h"
 #include "ui/shape-editor.h"
 #include "ui/shortcuts.h"
-
 #include "ui/tool/control-point.h"
-#include "ui/tool/event-utils.h"
 #include "ui/tools/calligraphic-tool.h"
 #include "ui/tools/dropper-tool.h"
 #include "ui/tools/node-tool.h"
 #include "ui/tools/select-tool.h"
-#include "ui/tools/tool-base.h"
 #include "ui/widget/canvas.h"
+#include "ui/widget/canvas-grid.h"
 #include "ui/widget/events/canvas-event.h"
 #include "ui/widget/events/debug.h"
 
-#include "widgets/desktop-widget.h"
-
 // globals for temporary switching to selector by space
-static bool selector_toggled = FALSE;
+static bool selector_toggled = false;
 static Glib::ustring switch_selector_to;
 
 // globals for temporary switching to dropper by 'D'
-static bool dropper_toggled = FALSE;
+static bool dropper_toggled = false;
 static Glib::ustring switch_dropper_to;
 
 // globals for keeping track of keyboard scroll events in order to accelerate
@@ -79,7 +74,7 @@ static double scroll_multiply = 1;
 static unsigned scroll_keyval = 0;
 
 // globals for key processing
-static bool latin_keys_group_valid = FALSE;
+static bool latin_keys_group_valid = false;
 static int latin_keys_group;
 static std::set<int> latin_keys_groups;
 
@@ -95,8 +90,9 @@ DelayedSnapEvent::DelayedSnapEvent(ToolBase *tool, gpointer item, gpointer item2
     , _item2(item2)
     , _origin(origin)
 {
-    _event = event.clone();
-    static_cast<MotionEvent &>(*_event).original()->time = GDK_CURRENT_TIME;
+    static_assert(std::is_final_v<MotionEvent>); // Or the next line will slice!
+    _event = std::make_unique<MotionEvent>(event);
+    _event->time = GDK_CURRENT_TIME;
 }
 
 ToolBase::ToolBase(SPDesktop *desktop, std::string &&prefs_path, std::string &&cursor_filename, bool uses_snap)
@@ -250,11 +246,11 @@ void gobble_motion_events(guint mask) {
  */
 static void sp_toggle_selector(SPDesktop *dt) {
 
-    if (!dt->event_context) {
+    if (!dt->getTool()) {
         return;
     }
 
-    if (dynamic_cast<Inkscape::UI::Tools::SelectTool *>(dt->event_context)) {
+    if (dynamic_cast<Inkscape::UI::Tools::SelectTool *>(dt->getTool())) {
         if (selector_toggled) {
             set_active_tool(dt, switch_selector_to);
             selector_toggled = false;
@@ -272,11 +268,11 @@ static void sp_toggle_selector(SPDesktop *dt) {
  */
 void sp_toggle_dropper(SPDesktop *dt)
 {
-    if (!dt->event_context) {
+    if (!dt->getTool()) {
         return;
     }
 
-    if (dynamic_cast<Inkscape::UI::Tools::DropperTool *>(dt->event_context)) {
+    if (dynamic_cast<Inkscape::UI::Tools::DropperTool *>(dt->getTool())) {
         if (dropper_toggled) {
             set_active_tool(dt, switch_dropper_to);
             dropper_toggled = FALSE;
@@ -294,17 +290,17 @@ void sp_toggle_dropper(SPDesktop *dt)
  */
 static double accelerate_scroll(KeyEvent const &event, double acceleration)
 {
-    auto time_diff = event.time() - scroll_event_time;
+    auto time_diff = event.time - scroll_event_time;
 
     /* key pressed within 500ms ? (1/2 second) */
-    if (time_diff > 500 || event.keyval() != scroll_keyval) {
+    if (time_diff > 500 || event.keyval != scroll_keyval) {
         scroll_multiply = 1; // abort acceleration
     } else {
         scroll_multiply += acceleration; // continue acceleration
     }
 
-    scroll_event_time = event.time();
-    scroll_keyval = event.keyval();
+    scroll_event_time = event.time;
+    scroll_keyval = event.keyval;
 
     return scroll_multiply;
 }
@@ -313,20 +309,27 @@ static double accelerate_scroll(KeyEvent const &event, double acceleration)
  * the modifier state of the supplied event. */
 bool ToolBase::_keyboardMove(KeyEvent const &event, Geom::Point const &dir)
 {
-    if (MOD__CTRL(event)) return false;
-    unsigned num = 1 + gobble_key_events(shortcut_key(*event.original()), 0);
+    if (mod_ctrl(event)) return false;
+    unsigned num = 1 + gobble_key_events(shortcut_key(event), 0);
+
+    auto prefs = Preferences::get();
+
     Geom::Point delta = dir * num;
 
-    if (MOD__SHIFT(event)) {
+    if (mod_shift(event)) {
         delta *= 10;
     }
 
-    if (MOD__ALT(event)) {
+    if (mod_alt(event)) {
         delta /= _desktop->current_zoom();
     } else {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
         double nudge = prefs->getDoubleLimited("/options/nudgedistance/value", 2, 0, 1000, "px");
         delta *= nudge;
+    }
+
+    bool const rotated = prefs->getBool("/options/moverotated/value", true);
+    if (rotated) {
+        delta *= Geom::Rotate(-_desktop->current_rotation());
     }
 
     bool moved = false;
@@ -337,7 +340,7 @@ bool ToolBase::_keyboardMove(KeyEvent const &event, Geom::Point const &dir)
             moved = true;
         }
     } else {
-        auto nt = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(_desktop->event_context);
+        auto nt = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(_desktop->getTool());
         if (nt) {
             for (auto &_shape_editor : nt->_shape_editors) {
                 ShapeEditor *shape_editor = _shape_editor.second.get();
@@ -376,27 +379,27 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     auto compute_angle = [&] (Geom::Point const &pt) {
         // Hack: Undo coordinate transformation applied by canvas to get events back to window coordinates.
         // Real solution: Move all this functionality out of this file to somewhere higher up in the chain.
-        auto cursor = pt * _desktop->canvas->get_geom_affine().inverse() * _desktop->canvas->get_affine() - _desktop->canvas->get_pos();
-        return Geom::deg_from_rad(Geom::atan2(cursor - Geom::Point(_desktop->canvas->get_dimensions()) / 2.0));
+        auto cursor = pt * _desktop->getCanvas()->get_geom_affine().inverse() * _desktop->getCanvas()->get_affine() - _desktop->getCanvas()->get_pos();
+        return Geom::deg_from_rad(Geom::atan2(cursor - Geom::Point(_desktop->getCanvas()->get_dimensions()) / 2.0));
     };
 
     inspect_event(event,
     [&] (ButtonPressEvent const &event) {
 
-        if (event.numPress() == 2) {
+        if (event.num_press == 2) {
             if (panning) {
                 panning = PANNING_NONE;
                 ungrabCanvasEvents();
                 ret = true;
             }
-        } else if (event.numPress() == 1) {
+        } else if (event.num_press == 1) {
             // save drag origin
-            xyp = event.eventPos().floor();
+            xyp = event.pos.floor();
             within_tolerance = true;
 
-            button_w = event.eventPos();
+            button_w = event.pos;
 
-            switch (event.button()) {
+            switch (event.button) {
             case 1:
                 // TODO Does this make sense? Panning starts on passive mouse motion while space
                 // bar is pressed, it's not necessary to press the mouse button.
@@ -416,18 +419,18 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 break;
 
             case 2:
-                if (event.modifiers() & GDK_CONTROL_MASK && !_desktop->get_rotation_lock()) {
+                if (event.modifiers & GDK_CONTROL_MASK && !_desktop->get_rotation_lock()) {
                     // Canvas ctrl + middle-click to rotate
                     rotating = true;
 
-                    start_angle = current_angle = compute_angle(event.eventPos());
+                    start_angle = current_angle = compute_angle(event.pos);
 
                     grabCanvasEvents(EventType::KEY_PRESS      |
                                      EventType::KEY_RELEASE    |
                                      EventType::BUTTON_RELEASE |
                                      EventType::MOTION);
 
-                } else if (event.modifiers() & GDK_SHIFT_MASK) {
+                } else if (event.modifiers & GDK_SHIFT_MASK) {
                     zoom_rb = 2;
                 } else {
                     // When starting panning, make sure there are no snap events pending because these might disable the panning again
@@ -443,7 +446,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 break;
 
             case 3:
-                if (event.modifiers() & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)) {
+                if (event.modifiers & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)) {
                     // When starting panning, make sure there are no snap events pending because these might disable the panning again
                     if (_uses_snap) {
                         discard_delayed_snap_event();
@@ -468,17 +471,17 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         if (panning) {
             if (panning == 4 && !xyp.x() && !xyp.y()) {
                 // <Space> + mouse panning started, save location and grab canvas
-                xyp = event.eventPos().floor();
-                button_w = event.eventPos();
+                xyp = event.pos.floor();
+                button_w = event.pos;
 
                 grabCanvasEvents(EventType::KEY_RELEASE    |
                                  EventType::BUTTON_RELEASE |
                                  EventType::MOTION);
             }
 
-            if ((panning == 2 && !(event.modifiers() & GDK_BUTTON2_MASK)) ||
-                (panning == 1 && !(event.modifiers() & GDK_BUTTON1_MASK)) ||
-                (panning == 3 && !(event.modifiers() & GDK_BUTTON3_MASK)))
+            if ((panning == 2 && !(event.modifiers & GDK_BUTTON2_MASK)) ||
+                (panning == 1 && !(event.modifiers & GDK_BUTTON1_MASK)) ||
+                (panning == 3 && !(event.modifiers & GDK_BUTTON3_MASK)))
             {
                 // Gdk seems to lose button release for us sometimes :-(
                 panning = PANNING_NONE;
@@ -487,10 +490,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             } else {
                 // To fix https://bugs.launchpad.net/inkscape/+bug/1458200
                 // we increase the tolerance because no sensible data for panning
-                if (within_tolerance &&
-                    std::abs((int)event.eventX() - xyp.x()) < tolerance * 3 &&
-                    std::abs((int)event.eventY() - xyp.y()) < tolerance * 3)
-                {
+                if (within_tolerance && Geom::LInfty(event.pos.floor() - xyp) < tolerance * 3) {
                     // do not drag if we're within tolerance from origin
                     return;
                 }
@@ -517,26 +517,18 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                     window->set_cursor(cursor);
                 }
 
-                auto const motion_w = event.eventPos();
+                auto const motion_w = event.pos;
                 auto const moved_w = motion_w - button_w;
                 _desktop->scroll_relative(moved_w);
                 ret = true;
             }
         } else if (zoom_rb) {
-            if (within_tolerance &&
-                std::abs((int)event.eventX() - xyp.x()) < tolerance &&
-                std::abs((int)event.eventY() - xyp.y()) < tolerance)
-            {
-                return; // do not drag if we're within tolerance from origin
+            if (!checkDragMoved(event.pos)) {
+                return;
             }
 
-            // Once the user has moved farther than tolerance from the original location
-            // (indicating they intend to move the object, not click), then always process the
-            // motion notify coordinates as given (no snapping back to origin)
-            within_tolerance = false;
-
             if (Inkscape::Rubberband::get(_desktop)->is_started()) {
-                auto const motion_w = event.eventPos();
+                auto const motion_w = event.pos;
                 auto const motion_dt = _desktop->w2d(motion_w);
 
                 Inkscape::Rubberband::get(_desktop)->move(motion_dt);
@@ -553,25 +545,25 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 gobble_motion_events(GDK_BUTTON2_MASK);
             }
         } else if (rotating) {
-            auto angle = compute_angle(event.eventPos());
+            auto angle = compute_angle(event.pos);
 
             double constexpr rotation_snap = 15.0;
             double delta_angle = angle - start_angle;
-            if (event.modifiers() & GDK_SHIFT_MASK &&
-                event.modifiers() & GDK_CONTROL_MASK) {
+            if (event.modifiers & GDK_SHIFT_MASK &&
+                event.modifiers & GDK_CONTROL_MASK) {
                 delta_angle = 0.0;
-            } else if (event.modifiers() & GDK_SHIFT_MASK) {
+            } else if (event.modifiers & GDK_SHIFT_MASK) {
                 delta_angle = std::round(delta_angle / rotation_snap) * rotation_snap;
-            } else if (event.modifiers() & GDK_CONTROL_MASK) {
+            } else if (event.modifiers & GDK_CONTROL_MASK) {
                 // ?
-            } else if (event.modifiers() & GDK_MOD1_MASK) {
+            } else if (event.modifiers & GDK_MOD1_MASK) {
                 // Decimal raw angle
             } else {
                 delta_angle = std::floor(delta_angle);
             }
             angle = start_angle + delta_angle;
 
-            _desktop->rotate_relative_keep_point(_desktop->w2d(Geom::Rect(_desktop->canvas->get_area_world()).midpoint()),
+            _desktop->rotate_relative_keep_point(_desktop->w2d(Geom::Rect(_desktop->getCanvas()->get_area_world()).midpoint()),
                                                  Geom::rad_from_deg(angle - current_angle));
             current_angle = angle;
             ret = true;
@@ -588,7 +580,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             _desktop->getCanvas()->get_window()->set_cursor(_cursor);
         }
 
-        if (event.button() == 2 && rotating) {
+        if (event.button == 2 && rotating) {
             rotating = false;
             ungrabCanvasEvents();
         }
@@ -601,14 +593,14 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 ungrabCanvasEvents();
             }
 
-            auto const event_w = event.eventPos();
+            auto const event_w = event.pos;
             auto const event_dt = _desktop->w2d(event_w);
 
             double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
 
-            _desktop->zoom_relative(event_dt, (event.modifiers() & GDK_SHIFT_MASK) ? 1 / zoom_inc : zoom_inc);
+            _desktop->zoom_relative(event_dt, (event.modifiers & GDK_SHIFT_MASK) ? 1 / zoom_inc : zoom_inc);
             ret = true;
-        } else if (panning == event.button()) {
+        } else if (panning == event.button) {
             panning = PANNING_NONE;
             ungrabCanvasEvents();
 
@@ -616,12 +608,12 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             // to make up for this, we scroll it once again to the button-up event coordinates
             // (i.e. canvas will always get scrolled all the way to the mouse release point,
             // even if few intermediate steps were visible)
-            auto const motion_w = event.eventPos();
+            auto const motion_w = event.pos;
             auto const moved_w = motion_w - button_w;
 
             _desktop->scroll_relative(moved_w);
             ret = true;
-        } else if (zoom_rb == event.button()) {
+        } else if (zoom_rb == event.button) {
             zoom_rb = 0;
 
             Geom::OptRect const b = Inkscape::Rubberband::get(_desktop)->getRectangle();
@@ -639,13 +631,13 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         double const acceleration = prefs->getDoubleLimited("/options/scrollingacceleration/value", 0, 0, 6);
         int const key_scroll = prefs->getIntLimited("/options/keyscroll/value", 10, 0, 1000);
 
-        switch (get_latin_keyval(event.original())) {
+        switch (get_latin_keyval(event)) {
         // GDK insists on stealing these keys (F1 for no idea what, tab for cycling widgets
         // in the editing window). So we resteal them back and run our regular shortcut
         // invoker on them. Tab is hardcoded. When actions are triggered by tab,
         // we end up stealing events from GTK widgets.
         case GDK_KEY_F1:
-            ret = Inkscape::Shortcuts::getInstance().invoke_action(event.original());
+            ret = Inkscape::Shortcuts::getInstance().invoke_action(event);
             break;
         case GDK_KEY_Tab:
             sp_selection_item_next(_desktop);
@@ -659,7 +651,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         // TODO: make these keys customizable
         case GDK_KEY_F:
         case GDK_KEY_f:
-            if (!MOD__SHIFT(event) && !MOD__CTRL(event) && !MOD__ALT(event)) {
+            if (!mod_shift(event) && !mod_ctrl(event) && !mod_alt(event)) {
                 _desktop->quick_preview(true);
                 ret = true;
             }
@@ -670,7 +662,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             if (_desktop->quick_zoomed()) {
                 ret = true;
             }
-            if (!MOD__SHIFT(event) && !MOD__CTRL(event) && !MOD__ALT(event)) {
+            if (!mod_shift(event) && !mod_ctrl(event) && !mod_alt(event)) {
                 _desktop->zoom_quick(true);
                 ret = true;
             }
@@ -679,9 +671,9 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         case GDK_KEY_W:
         case GDK_KEY_w:
         case GDK_KEY_F4:
-            /* Close view */
-            if (MOD__CTRL_ONLY(event)) {
-                sp_ui_close_view(nullptr);
+            // Close view
+            if (mod_ctrl_only(event)) {
+                sp_ui_close_view();
                 ret = true;
             }
             break;
@@ -689,13 +681,13 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         case GDK_KEY_Left: // Ctrl Left
         case GDK_KEY_KP_Left:
         case GDK_KEY_KP_4:
-            if (MOD__CTRL_ONLY(event)) {
+            if (mod_ctrl_only(event)) {
                 int i = std::floor(key_scroll * accelerate_scroll(event, acceleration));
 
-                gobble_key_events(get_latin_keyval(event.original()), GDK_CONTROL_MASK);
+                gobble_key_events(get_latin_keyval(event), GDK_CONTROL_MASK);
                 _desktop->scroll_relative(Geom::Point(i, 0));
             } else if (!_keyboardMove(event, Geom::Point(-1, 0))) {
-                Inkscape::Shortcuts::getInstance().invoke_action(event.original());
+                Inkscape::Shortcuts::getInstance().invoke_action(event);
             }
             ret = true;
             break;
@@ -703,13 +695,13 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         case GDK_KEY_Up: // Ctrl Up
         case GDK_KEY_KP_Up:
         case GDK_KEY_KP_8:
-            if (MOD__CTRL_ONLY(event)) {
+            if (mod_ctrl_only(event)) {
                 int i = std::floor(key_scroll * accelerate_scroll(event, acceleration));
 
-                gobble_key_events(get_latin_keyval(event.original()), GDK_CONTROL_MASK);
+                gobble_key_events(get_latin_keyval(event), GDK_CONTROL_MASK);
                 _desktop->scroll_relative(Geom::Point(0, i));
             } else if (!_keyboardMove(event, Geom::Point(0, -_desktop->yaxisdir()))) {
-                Inkscape::Shortcuts::getInstance().invoke_action(event.original());
+                Inkscape::Shortcuts::getInstance().invoke_action(event);
             }
             ret = true;
             break;
@@ -717,13 +709,13 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         case GDK_KEY_Right: // Ctrl Right
         case GDK_KEY_KP_Right:
         case GDK_KEY_KP_6:
-            if (MOD__CTRL_ONLY(event)) {
+            if (mod_ctrl_only(event)) {
                 int i = std::floor(key_scroll * accelerate_scroll(event, acceleration));
 
-                gobble_key_events(get_latin_keyval(event.original()), GDK_CONTROL_MASK);
+                gobble_key_events(get_latin_keyval(event), GDK_CONTROL_MASK);
                 _desktop->scroll_relative(Geom::Point(-i, 0));
             } else if (!_keyboardMove(event, Geom::Point(1, 0))) {
-                Inkscape::Shortcuts::getInstance().invoke_action(event.original());
+                Inkscape::Shortcuts::getInstance().invoke_action(event);
             }
             ret = true;
             break;
@@ -731,13 +723,13 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         case GDK_KEY_Down: // Ctrl Down
         case GDK_KEY_KP_Down:
         case GDK_KEY_KP_2:
-            if (MOD__CTRL_ONLY(event)) {
+            if (mod_ctrl_only(event)) {
                 int i = std::floor(key_scroll * accelerate_scroll(event, acceleration));
 
-                gobble_key_events(get_latin_keyval(event.original()), GDK_CONTROL_MASK);
+                gobble_key_events(get_latin_keyval(event), GDK_CONTROL_MASK);
                 _desktop->scroll_relative(Geom::Point(0, -i));
             } else if (!_keyboardMove(event, Geom::Point(0, _desktop->yaxisdir()))) {
-                Inkscape::Shortcuts::getInstance().invoke_action(event.original());
+                Inkscape::Shortcuts::getInstance().invoke_action(event);
             }
             ret = true;
             break;
@@ -748,7 +740,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             break;
 
         case GDK_KEY_F10:
-            if (MOD__SHIFT_ONLY(event)) {
+            if (mod_shift_only(event)) {
                 menu_popup(event);
                 ret = true;
             }
@@ -764,9 +756,17 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             ret = true;
             break;
 
+        case GDK_KEY_r:
+        case GDK_KEY_R:
+            if (mod_alt_only(event)) {
+                _desktop->rotate_grab_focus();
+                ret = true;
+            }
+            break;
+
         case GDK_KEY_z:
         case GDK_KEY_Z:
-            if (MOD__ALT_ONLY(event)) {
+            if (mod_alt_only(event)) {
                 _desktop->zoom_grab_focus();
                 ret = true;
             }
@@ -795,7 +795,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             _desktop->getCanvas()->get_window()->set_cursor(_cursor);
         }
 
-        switch (get_latin_keyval(event.original())) {
+        switch (get_latin_keyval(event)) {
         case GDK_KEY_space:
             if (within_tolerance) {
                 // Space was pressed, but not panned
@@ -835,18 +835,21 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         int const wheel_scroll = prefs->getIntLimited( "/options/wheelscroll/value", WHEEL_SCROLL_DEFAULT, 0, 1000) * 2;
 
         // Size of smooth-scrolls (only used in GTK+ 3)
-        double delta_x = 0;
-        double delta_y = 0;
+        Geom::Point delta;
 
         using Modifiers::Type;
         using Modifiers::Triggers;
-        Type action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL, event.modifiers());
+        Type action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL, event.modifiers);
 
-        if (action == Type::CANVAS_ROTATE && !_desktop->get_rotation_lock()) {
+        if (action == Type::CANVAS_ROTATE) {
+            if (_desktop->get_rotation_lock()) {
+                return; // Do nothing, Donʼt warn to console, as it is expected that we do nothing!
+            }
+
             double rotate_inc = prefs->getDoubleLimited("/options/rotateincrement/value", 15, 1, 90, "°");
             rotate_inc *= M_PI / 180.0;
 
-            switch (event.direction()) {
+            switch (event.direction) {
             case GDK_SCROLL_UP:
                 // Do nothing
                 break;
@@ -856,20 +859,18 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 break;
 
             case GDK_SCROLL_SMOOTH: {
-                delta_x = event.deltaX();
-                delta_y = event.deltaY();
+                delta = event.delta;
 #ifdef GDK_WINDOWING_QUARTZ
                 // MacBook trackpad scroll event gives pixel delta
-                delta_y /= WHEEL_SCROLL_DEFAULT;
+                delta.y() /= WHEEL_SCROLL_DEFAULT;
 #endif
-                double delta_y_clamped = std::clamp(delta_y, -1.0, 1.0); // values > 1 result in excessive rotating
+                double delta_y_clamped = std::clamp(delta.y(), -1.0, 1.0); // values > 1 result in excessive rotating
                 rotate_inc = rotate_inc * -delta_y_clamped;
                 break;
             }
 
             default:
                 rotate_inc = 0.0;
-                break;
             }
 
             if (rotate_inc != 0.0) {
@@ -881,7 +882,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         } else if (action == Type::CANVAS_PAN_X) {
            /* shift + wheel, pan left--right */
 
-            switch (event.direction()) {
+            switch (event.direction) {
             case GDK_SCROLL_UP:
             case GDK_SCROLL_LEFT:
                 _desktop->scroll_relative(Geom::Point(wheel_scroll, 0));
@@ -895,13 +896,12 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 break;
 
             case GDK_SCROLL_SMOOTH: {
-                delta_x = event.deltaX();
-                delta_y = event.deltaY();
+                delta = event.delta;
 #ifdef GDK_WINDOWING_QUARTZ
                 // MacBook trackpad scroll event gives pixel delta
-                delta_y /= WHEEL_SCROLL_DEFAULT;
+                delta.y() /= WHEEL_SCROLL_DEFAULT;
 #endif
-                _desktop->scroll_relative(Geom::Point(wheel_scroll * -delta_y, 0));
+                _desktop->scroll_relative(Geom::Point(wheel_scroll * -delta.y(), 0));
                 ret = true;
                 break;
             }
@@ -915,7 +915,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             double rel_zoom;
             double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
 
-            switch (event.direction()) {
+            switch (event.direction) {
             case GDK_SCROLL_UP:
                 rel_zoom = zoom_inc;
                 break;
@@ -925,15 +925,14 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 break;
 
             case GDK_SCROLL_SMOOTH: {
-                delta_x = event.deltaX();
-                delta_y = event.deltaY();
+                delta = event.delta;
 #ifdef GDK_WINDOWING_QUARTZ
                 // MacBook trackpad scroll event gives pixel delta
-                delta_y /= WHEEL_SCROLL_DEFAULT;
+                delta.y() /= WHEEL_SCROLL_DEFAULT;
 #endif
-                double delta_y_clamped = std::clamp(std::abs(delta_y), 0.0, 1.0); // values > 1 result in excessive zooming
+                double delta_y_clamped = std::clamp(std::abs(delta.y()), 0.0, 1.0); // values > 1 result in excessive zooming
                 double zoom_inc_scaled = (zoom_inc - 1) * delta_y_clamped + 1;
-                if (delta_y < 0) {
+                if (delta.y() < 0) {
                     rel_zoom = zoom_inc_scaled;
                 } else {
                     rel_zoom = 1 / zoom_inc_scaled;
@@ -954,7 +953,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
             /* no modifier, pan up--down (left--right on multiwheel mice?) */
         } else if (action == Type::CANVAS_PAN_Y) {
-            switch (event.direction()) {
+            switch (event.direction) {
             case GDK_SCROLL_UP:
                 _desktop->scroll_relative(Geom::Point(0, wheel_scroll));
                 break;
@@ -972,19 +971,17 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 break;
 
             case GDK_SCROLL_SMOOTH:
-                delta_x = event.deltaX();
-                delta_y = event.deltaY();
+                delta = event.delta;
 #ifdef GDK_WINDOWING_QUARTZ
                 // MacBook trackpad scroll event gives pixel delta
-                delta_x /= WHEEL_SCROLL_DEFAULT;
-                delta_y /= WHEEL_SCROLL_DEFAULT;
+                delta /= WHEEL_SCROLL_DEFAULT;
 #endif
-                _desktop->scroll_relative(Geom::Point(-wheel_scroll * delta_x, -wheel_scroll * delta_y));
+                _desktop->scroll_relative(delta * -wheel_scroll);
                 break;
             }
             ret = true;
         } else {
-            g_warning("unhandled scroll event with scroll.state=0x%x", event.modifiers());
+            g_warning("unhandled scroll event with scroll.state=0x%x", event.modifiers);
         }
     },
 
@@ -1001,10 +998,10 @@ void ToolBase::set_on_buttons(CanvasEvent const &event)
 {
     inspect_event(event,
         [&] (ButtonPressEvent const &event) {
-            if (event.numPress() != 1) {
+            if (event.num_press != 1) {
                 return;
             }
-            switch (event.button()) {
+            switch (event.button) {
                 case 1:
                     _button1on = true;
                     break;
@@ -1019,7 +1016,7 @@ void ToolBase::set_on_buttons(CanvasEvent const &event)
             }
         },
         [&] (ButtonReleaseEvent const &event) {
-            switch (event.button()) {
+            switch (event.button) {
                 case 1:
                     _button1on = false;
                     break;
@@ -1034,9 +1031,9 @@ void ToolBase::set_on_buttons(CanvasEvent const &event)
             }
         },
         [&] (MotionEvent const &event) {
-            _button1on = event.modifiers() & Gdk::ModifierType::BUTTON1_MASK;
-            _button2on = event.modifiers() & Gdk::ModifierType::BUTTON2_MASK;
-            _button3on = event.modifiers() & Gdk::ModifierType::BUTTON3_MASK;
+            _button1on = event.modifiers & Gdk::ModifierType::BUTTON1_MASK;
+            _button2on = event.modifiers & Gdk::ModifierType::BUTTON2_MASK;
+            _button3on = event.modifiers & Gdk::ModifierType::BUTTON3_MASK;
         },
         [&] (CanvasEvent const &event) {}
     );
@@ -1067,14 +1064,14 @@ bool ToolBase::item_handler(SPItem *item, CanvasEvent const &event)
 
     auto &button = static_cast<ButtonPressEvent const &>(event);
 
-    if (!are_buttons_1_and_3_on(event) && button.button() == 3 &&
-        !(button.modifiers() & (GDK_SHIFT_MASK | GDK_CONTROL_MASK))) {
+    if (!are_buttons_1_and_3_on(event) && button.button == 3 &&
+        !(button.modifiers & (GDK_SHIFT_MASK | GDK_CONTROL_MASK))) {
         menu_popup(event);
         return true;
-    } else if (button.button() == 1 && shape_editor && shape_editor->has_knotholder()) {
+    } else if (button.button == 1 && shape_editor && shape_editor->has_knotholder()) {
         // This allows users to select an arbitary position in a pattern to edit on canvas.
         auto knotholder = shape_editor->knotholder;
-        auto point = button.eventPos();
+        auto point = button.pos;
         if (_desktop->getItemAtPoint(point, true) == knotholder->getItem()) {
             return knotholder->set_item_clickpos(_desktop->w2d(point) * _desktop->dt2doc());
         }
@@ -1160,7 +1157,7 @@ void ToolBase::grabCanvasEvents(EventMask mask)
  */
 void ToolBase::ungrabCanvasEvents()
 {
-    _desktop->snapindicator->remove_snaptarget();
+    _desktop->getSnapIndicator()->remove_snaptarget();
     _desktop->getCanvasCatchall()->ungrab();
 }
 
@@ -1180,25 +1177,45 @@ void ToolBase::set_high_motion_precision(bool high_precision)
     }
 }
 
-Geom::Point ToolBase::setup_for_drag_start(GdkEvent *ev)
+void ToolBase::setup_for_drag_start(ButtonPressEvent const &ev)
 {
-    xyp = { (int)ev->button.x, (int)ev->button.y };
-    within_tolerance = true;
+    saveDragOrigin(ev.pos);
+    item_to_select = sp_event_context_find_item(_desktop, ev.pos, ev.modifiers & GDK_MOD1_MASK, true);
+}
 
-    auto const p = Geom::Point(ev->button.x, ev->button.y);
-    item_to_select = Inkscape::UI::Tools::sp_event_context_find_item(_desktop, p, ev->button.state & GDK_MOD1_MASK, true);
-    return _desktop->w2d(p);
+void ToolBase::saveDragOrigin(Geom::Point const &pos)
+{
+    xyp = pos.floor();
+    within_tolerance = true;
+}
+
+/**
+ * Analyse the current position and return true once it has moved farther than tolerance
+ * from the drag origin (indicating they intend to move the object, not click).
+ */
+bool ToolBase::checkDragMoved(Geom::Point const &pos)
+{
+    if (within_tolerance) {
+        if (Geom::LInfty(pos.floor() - xyp) < tolerance) {
+            // Do not drag if within tolerance from origin.
+            return false;
+        }
+        // Mark drag as started.
+        within_tolerance = false;
+    }
+    // Always return true once the drag has started.
+    return true;
 }
 
 /**
  * Calls virtual set() function of ToolBase.
  */
-void sp_event_context_read(ToolBase *ec, char const *key)
+void sp_event_context_read(ToolBase *tool, char const *key)
 {
-    if (!ec || !key) return;
+    if (!tool || !key) return;
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    Inkscape::Preferences::Entry val = prefs->getEntry(ec->getPrefsPath() + '/' + key);
-    ec->set(val);
+    Inkscape::Preferences::Entry val = prefs->getEntry(tool->getPrefsPath() + '/' + key);
+    tool->set(val);
 }
 
 /**
@@ -1217,7 +1234,7 @@ void ToolBase::_filterEventForSnapping(SPItem *item, CanvasEvent const &event, D
         [&] (ButtonPressEvent const &event) {
             // Snapping will be on hold if we're moving the mouse at high speeds. When starting
             // drawing a new shape we really should snap though.
-            _desktop->namedview->snap_manager.snapprefs.setSnapPostponedGlobally(false);
+            _desktop->getNamedView()->snap_manager.snapprefs.setSnapPostponedGlobally(false);
         },
         [&] (CanvasEvent const &event) {}
     );
@@ -1310,7 +1327,7 @@ static void set_event_location(SPDesktop *desktop, CanvasEvent const &event)
         return;
     }
 
-    auto const button_w = static_cast<MotionEvent const &>(event).eventPos();
+    auto const button_w = static_cast<MotionEvent const &>(event).pos;
     auto const button_dt = desktop->w2d(button_w);
     desktop->set_coordinate_status(button_dt);
 }
@@ -1327,37 +1344,42 @@ void ToolBase::menu_popup(CanvasEvent const &event, SPObject *obj)
         } else if (event.type() == EventType::BUTTON_PRESS) {
             // Using the same function call used on left click in sp_select_context_item_handler() to get top of z-order
             // fixme: sp_canvas_arena should set the top z-order object as arena->active
-            auto p = static_cast<ButtonPressEvent const &>(event).eventPos();
+            auto p = static_cast<ButtonPressEvent const &>(event).pos;
             obj = sp_event_context_find_item(_desktop, p, false, false);
         }
     }
 
-    auto menu = new ContextMenu(_desktop, obj);
-    menu->attach_to_widget(*_desktop->getCanvas()); // So actions work!
-    menu->show();
+    auto const popup = [&](auto const &event)
+    {
+        auto menu = std::make_shared<ContextMenu>(_desktop, obj);
+        UI::popup_at(*menu, *_desktop->getCanvas(), event.orig_pos);
+        UI::on_hide_reset(std::move(menu));
+    };
 
-    switch (event.type()) {
-    case EventType::BUTTON_PRESS:
-    case EventType::KEY_PRESS:
-        menu->popup_at_pointer(event.original());
-        break;
-    default:
-        break;
-    }
+    inspect_event(event,
+        [&] (ButtonPressEvent const &event) {
+            popup(event);
+        },
+        [&] (KeyPressEvent const &event) {
+            popup(event);
+        },
+        [&] (CanvasEvent const &event) {}
+    );
 }
 
 /**
  * Show tool context specific modifier tip.
  */
-void sp_event_show_modifier_tip(Inkscape::MessageContext *message_context,
-                                GdkEvent *event, char const *ctrl_tip, char const *shift_tip,
-                                char const *alt_tip) {
-    guint keyval = get_latin_keyval(&event->key);
+void sp_event_show_modifier_tip(MessageContext *message_context,
+                                KeyEvent const &event, char const *ctrl_tip, char const *shift_tip,
+                                char const *alt_tip)
+{
+    auto const keyval = get_latin_keyval(event);
 
-    bool ctrl =  ctrl_tip  && (MOD__CTRL(event)  || keyval == GDK_KEY_Control_L || keyval == GDK_KEY_Control_R);
-    bool shift = shift_tip && (MOD__SHIFT(event) || keyval == GDK_KEY_Shift_L   || keyval == GDK_KEY_Shift_R);
-    bool alt =   alt_tip   && (MOD__ALT(event)   || keyval == GDK_KEY_Alt_L     || keyval == GDK_KEY_Alt_R
-                                                 || keyval == GDK_KEY_Meta_L    || keyval == GDK_KEY_Meta_R);
+    bool ctrl =  ctrl_tip  && (mod_ctrl(event)  || keyval == GDK_KEY_Control_L || keyval == GDK_KEY_Control_R);
+    bool shift = shift_tip && (mod_shift(event) || keyval == GDK_KEY_Shift_L   || keyval == GDK_KEY_Shift_R);
+    bool alt =   alt_tip   && (mod_alt(event)   || keyval == GDK_KEY_Alt_L     || keyval == GDK_KEY_Alt_R
+                                                || keyval == GDK_KEY_Meta_L    || keyval == GDK_KEY_Meta_R);
 
     char *tip = g_strdup_printf("%s%s%s%s%s", ctrl ? ctrl_tip : "",
                                               ctrl && (shift || alt) ? "; " : "",
@@ -1366,7 +1388,7 @@ void sp_event_show_modifier_tip(Inkscape::MessageContext *message_context,
                                               alt ? alt_tip : "");
 
     if (std::strlen(tip) > 0) {
-        message_context->flash(Inkscape::INFORMATION_MESSAGE, tip);
+        message_context->flash(INFORMATION_MESSAGE, tip);
     }
 
     g_free(tip);
@@ -1406,41 +1428,70 @@ void init_latin_keys_group()
     update_latin_keys_group();
 }
 
-/**
- * Return the keyval corresponding to the key event in Latin group.
- *
- * Use this instead of simply event->keyval, so that your keyboard shortcuts
- * work regardless of layouts (e.g., in Cyrillic).
- */
-guint get_latin_keyval(GdkEventKey const *event, guint *consumed_modifiers /*= nullptr*/)
+unsigned get_latin_keyval_impl(unsigned const event_keyval, unsigned const event_keycode,
+                               GdkModifierType const event_state, unsigned const event_group,
+                               unsigned *consumed_modifiers)
 {
-    guint keyval = 0;
+    auto keyval = 0u;
     GdkModifierType modifiers;
-    gint group = latin_keys_group_valid ? latin_keys_group : event->group;
 
-    if (latin_keys_groups.count(event->group)) {
+    auto group = latin_keys_group_valid ? latin_keys_group : event_group;
+    if (latin_keys_groups.count(event_group)) {
         // Keyboard group is a latin layout, so just use it.
-        group = event->group;
+        group = event_group;
     }
 
-    gdk_keymap_translate_keyboard_state(
-            Gdk::Display::get_default()->get_keymap(),
-            event->hardware_keycode, (GdkModifierType) event->state, group,
-            &keyval, nullptr, nullptr, &modifiers);
+    gdk_keymap_translate_keyboard_state(Gdk::Display::get_default()->get_keymap(),
+                                        event_keycode, event_state, group,
+                                        &keyval, nullptr, nullptr, &modifiers);
 
     if (consumed_modifiers) {
         *consumed_modifiers = modifiers;
     }
 #ifndef __APPLE__
     // on macOS <option> key inserts special characters and below condition fires all the time
-    if (keyval != event->keyval) {
+    if (keyval != event_keyval) {
         std::cerr << "get_latin_keyval: OH OH OH keyval did change! "
                   << "  keyval: " << keyval << " (" << (char)keyval << ")"
-                  << "  event->keyval: " << event->keyval << "(" << (char)event->keyval << ")" << std::endl;
+                  << "  event_keyval: " << event_keyval << "(" << (char)event_keyval << ")" << std::endl;
     }
 #endif
 
     return keyval;
+}
+
+/**
+ * Return the keyval corresponding to the key event in Latin group.
+ *
+ * Use this instead of simply event->keyval, so that your keyboard shortcuts
+ * work regardless of layouts (e.g., in Cyrillic).
+ */
+unsigned get_latin_keyval(GdkEventKey const *event, unsigned *consumed_modifiers /*= nullptr*/)
+{
+    return get_latin_keyval_impl(event->keyval, event->hardware_keycode,
+                                 static_cast<GdkModifierType>(event->state), event->group,
+                                 consumed_modifiers);
+}
+
+/**
+ * Return the keyval corresponding to the event controller key in Latin group.
+ *
+ * Use this instead of simply a signal's keyval, so that your keyboard shortcuts
+ * work regardless of layouts (e.g., in Cyrillic).
+ */
+unsigned get_latin_keyval(GtkEventControllerKey const * const controller,
+                          unsigned const keyval, unsigned const keycode, GdkModifierType const state,
+                          unsigned *consumed_modifiers /*= nullptr*/)
+{
+    auto const group = Controller::get_group(controller);
+    return get_latin_keyval_impl(keyval, keycode, state, group, consumed_modifiers);
+}
+
+unsigned get_latin_keyval(KeyEvent const &event, unsigned *consumed_modifiers)
+{
+    return get_latin_keyval_impl(event.keyval, event.hardware_keycode,
+                                 static_cast<GdkModifierType>(event.modifiers),
+                                 event.group, consumed_modifiers);
 }
 
 /**
@@ -1482,9 +1533,9 @@ SPItem *sp_event_context_over_item(SPDesktop *desktop, SPItem *item, Geom::Point
     return item_at_point;
 }
 
-ShapeEditor *sp_event_context_get_shape_editor(ToolBase *ec)
+ShapeEditor *sp_event_context_get_shape_editor(ToolBase *tool)
 {
-    return ec->shape_editor;
+    return tool->shape_editor;
 }
 
 /**
@@ -1507,8 +1558,8 @@ void ToolBase::snap_delay_handler(gpointer item, gpointer item2, MotionEvent con
     }
 
     // Snapping occurs when dragging with the left mouse button down, or when hovering e.g. in the pen tool with left mouse button up
-    bool const c1 = event.modifiers() & GDK_BUTTON2_MASK; // We shouldn't hold back any events when other mouse buttons have been
-    bool const c2 = event.modifiers() & GDK_BUTTON3_MASK; // pressed, e.g. when scrolling with the middle mouse button; if we do then
+    bool const c1 = event.modifiers & GDK_BUTTON2_MASK; // We shouldn't hold back any events when other mouse buttons have been
+    bool const c2 = event.modifiers & GDK_BUTTON3_MASK; // pressed, e.g. when scrolling with the middle mouse button; if we do then
     // Inkscape will get stuck in an unresponsive state
     bool const c3 = dynamic_cast<CalligraphicTool*>(this);
     // The snap delay will repeat the last motion event, which will lead to
@@ -1521,14 +1572,14 @@ void ToolBase::snap_delay_handler(gpointer item, gpointer item2, MotionEvent con
         // that we're not going to snap any way (e.g. while scrolling with middle mouse button)
         // Any motion event might affect the state of the context, leading to unexpected behavior
         discard_delayed_snap_event();
-    } else if (getDesktop() && getDesktop()->namedview->snap_manager.snapprefs.getSnapEnabledGlobally()) {
+    } else if (getDesktop() && getDesktop()->getNamedView()->snap_manager.snapprefs.getSnapEnabledGlobally()) {
         // Snap when speed drops below e.g. 0.02 px/msec, or when no motion events have occurred for some period.
         // i.e. snap when we're at stand still. A speed threshold enforces snapping for tablets, which might never
         // be fully at stand still and might keep spitting out motion events.
-        getDesktop()->namedview->snap_manager.snapprefs.setSnapPostponedGlobally(true); // put snapping on hold
+        getDesktop()->getNamedView()->snap_manager.snapprefs.setSnapPostponedGlobally(true); // put snapping on hold
 
-        auto event_pos = event.eventPos();
-        uint32_t event_t = gdk_event_get_time(reinterpret_cast<GdkEvent*>(event.original()));
+        auto event_pos = event.pos;
+        uint32_t event_t = event.time;
 
         if (prev_pos) {
             auto dist = Geom::L2(event_pos - *prev_pos);
@@ -1592,7 +1643,7 @@ void ToolBase::process_delayed_snap_event()
     }
 
     _dse_callback_in_process = true;
-    dt->namedview->snap_manager.snapprefs.setSnapPostponedGlobally(false);
+    dt->getNamedView()->snap_manager.snapprefs.setSnapPostponedGlobally(false);
 
     // Depending on where the delayed snap event originated from, we will inject it back at its origin.
     // The switch below takes care of that and prepares the relevant parameters.
@@ -1613,7 +1664,7 @@ void ToolBase::process_delayed_snap_event()
         if (knot) {
             bool was_grabbed = knot->is_grabbed();
             knot->setFlag(SP_KNOT_GRABBED, true); // Must be grabbed for Inkscape::SelTrans::handleRequest() to pass
-            sp_knot_handler_request_position(_dse->getEvent().original(), knot);
+            knot->handler_request_position(_dse->getEvent());
             knot->setFlag(SP_KNOT_GRABBED, was_grabbed);
         }
         break;
@@ -1644,13 +1695,9 @@ void ToolBase::process_delayed_snap_event()
     }
     case DelayedSnapEvent::GUIDE_HRULER:
     case DelayedSnapEvent::GUIDE_VRULER: {
-        gpointer item = _dse->getItem();
-        auto widget = reinterpret_cast<Gtk::Widget*>(_dse->getItem2());
-        if (item && widget) {
-            g_assert(GTK_IS_WIDGET(item));
-            bool horiz = _dse->getOrigin() == DelayedSnapEvent::GUIDE_HRULER;
-            SPDesktopWidget::ruler_event(GTK_WIDGET(item), _dse->getEvent().original(), SP_DESKTOP_WIDGET(widget), horiz);
-        }
+        auto canvas_grid = reinterpret_cast<Widget::CanvasGrid*>(_dse->getItem());
+        bool horiz = _dse->getOrigin() == DelayedSnapEvent::GUIDE_HRULER;
+        canvas_grid->rulerMotion(_dse->getEvent(), horiz);
         break;
     }
     default:
@@ -1667,7 +1714,7 @@ void ToolBase::process_delayed_snap_event()
  */
 void ToolBase::discard_delayed_snap_event()
 {
-    _desktop->namedview->snap_manager.snapprefs.setSnapPostponedGlobally(false);
+    _desktop->getNamedView()->snap_manager.snapprefs.setSnapPostponedGlobally(false);
     _dse.reset();
 }
 

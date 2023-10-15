@@ -10,7 +10,10 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "inkscape.h"
+#include <cassert>
+#include <cstddef>                                         // for size_t
+#include <glib.h>                                          // for g_assert
+
 #include "snap-preferences.h"
 
 Inkscape::SnapPreferences::SnapPreferences() :

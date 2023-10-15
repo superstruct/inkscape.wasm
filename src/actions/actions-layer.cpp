@@ -13,18 +13,20 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "actions-layer.h"
+
 #include <giomm.h>
 #include <glibmm/i18n.h>
 
-#include "actions-layer.h"
 #include "actions-helper.h"
+#include "desktop.h"
+#include "document-undo.h"
 #include "inkscape-application.h"
 #include "inkscape-window.h"
-#include "desktop.h"
-#include "ui/dialog/layer-properties.h"
 #include "message-stack.h"
+#include "selection.h"
 #include "ui/icon-names.h"
-#include "document-undo.h"
+#include "ui/dialog/layer-properties.h"
 
 /*
  * A layer is a group <g> element with a special Inkscape attribute (Inkscape:groupMode) set to
@@ -42,7 +44,7 @@ layer_new(InkscapeWindow* win)
     SPDesktop* dt = win->get_desktop();
 
     // New Layer
-    Inkscape::UI::Dialogs::LayerPropertiesDialog::showCreate(dt, dt->layerManager().currentLayer());
+    Inkscape::UI::Dialog::LayerPropertiesDialog::showCreate(dt, dt->layerManager().currentLayer());
 }
 
 void
@@ -119,7 +121,7 @@ layer_rename (InkscapeWindow* win)
     SPDesktop* dt = win->get_desktop();
 
     // Rename Layer
-    Inkscape::UI::Dialogs::LayerPropertiesDialog::showRename(dt, dt->layerManager().currentLayer());
+    Inkscape::UI::Dialog::LayerPropertiesDialog::showRename(dt, dt->layerManager().currentLayer());
 }
 
 void
@@ -262,7 +264,7 @@ selection_move_to_layer (InkscapeWindow* win)
     SPDesktop* dt = win->get_desktop();
 
     // Selection move to layer
-    Inkscape::UI::Dialogs::LayerPropertiesDialog::showMove(dt, dt->layerManager().currentLayer());
+    Inkscape::UI::Dialog::LayerPropertiesDialog::showMove(dt, dt->layerManager().currentLayer());
 }
 
 void

@@ -9,15 +9,16 @@
 
 #include "parameter-string.h"
 
+#include <glibmm/regex.h>
 #include <gtkmm/box.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/textview.h>
-#include <glibmm/regex.h>
 
-#include "xml/node.h"
 #include "extension/extension.h"
 #include "preferences.h"
+#include "ui/pack.h"
+#include "xml/node.h"
 
 namespace Inkscape {
 namespace Extension {
@@ -195,36 +196,35 @@ Gtk::Widget *ParamString::get_widget(sigc::signal<void ()> *changeSignal)
         return nullptr;
     }
 
-    Gtk::Box *box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, GUI_PARAM_WIDGETS_SPACING));
+    auto const box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, GUI_PARAM_WIDGETS_SPACING);
 
-    Gtk::Label *label = Gtk::manage(new Gtk::Label(_text, Gtk::ALIGN_START));
-    label->show();
-    box->pack_start(*label, false, false);
+    auto const label = Gtk::make_managed<Gtk::Label>(_text, Gtk::ALIGN_START);
+    label->set_visible(true);
+    UI::pack_start(*box, *label, false, false);
 
     if (_mode == MULTILINE) {
         box->set_orientation(Gtk::ORIENTATION_VERTICAL);
 
-        Gtk::ScrolledWindow *textarea = Gtk::manage(new Gtk::ScrolledWindow());
+        auto const textarea = Gtk::make_managed<Gtk::ScrolledWindow>();
         textarea->set_vexpand();
         textarea->set_shadow_type(Gtk::SHADOW_IN);
 
-        ParamMultilineStringEntry *entry = Gtk::manage(new ParamMultilineStringEntry(this, changeSignal));
-        entry->show();
+        auto const entry = Gtk::make_managed<ParamMultilineStringEntry>(this, changeSignal);
+        entry->set_visible(true);
 
         textarea->add(*entry);
-        textarea->show();
+        textarea->set_visible(true);
 
-        box->pack_start(*textarea, true, true);
+        UI::pack_start(*box, *textarea, true, true);
     } else {
-        Gtk::Widget *entry = Gtk::manage(new ParamStringEntry(this, changeSignal));
-        entry->show();
+        Gtk::Widget *entry = Gtk::make_managed<ParamStringEntry>(this, changeSignal);
+        entry->set_visible(true);
 
-        box->pack_start(*entry, true, true);
+        UI::pack_start(*box, *entry, true, true);
     }
 
-    box->show();
-
-    return dynamic_cast<Gtk::Widget *>(box);
+    box->set_visible(true);
+    return box;
 }
 
 }  /* namespace Extension */

@@ -36,8 +36,7 @@
 #include "sp-object.h"
 #include "sp-item.h"
 #include "sp-item-group.h"
-#include "desktop.h"
-#include "document.h"
+#include "path/path-boolop.h" // Access to bool_op enum (via LivarotDefs).
 
 enum BoolOpErrors {
     DONE,
@@ -48,18 +47,6 @@ enum BoolOpErrors {
     ERR_NO_PATHS,
     ERR_Z_ORDER
 };
-
-// boolean operation
-enum bool_op
-{
-  bool_op_union,		// A OR B
-  bool_op_inters,		// A AND B
-  bool_op_diff,			// A \ B
-  bool_op_symdiff,  // A XOR B
-  bool_op_cut,      // coupure (pleines)
-  bool_op_slice     // coupure (contour)
-};
-typedef enum bool_op BooleanOp;
 
 /**
  * SiblingState enums are used to associate the current state
@@ -75,6 +62,9 @@ enum class SiblingState {
     SIBLING_TEXT_FLOW_FRAME,	// moving both a flowtext and its frame
     SIBLING_TEXT_SHAPE_INSIDE,	// moving object containing sub object
 };
+
+class SPDocument;
+class SPDesktop;
 
 class SPBox3D;
 class Persp3D;
@@ -145,10 +135,7 @@ public:
     typedef decltype(MultiIndexContainer().get<random_access>() | boost::adaptors::filtered(is_group()) | boost::adaptors::transformed(object_to_group())) SPGroupRange;
     typedef decltype(MultiIndexContainer().get<random_access>() | boost::adaptors::filtered(is_item()) | boost::adaptors::transformed(object_to_node())) XMLNodeRange;
 
-    ObjectSet(SPDesktop* desktop): _desktop(desktop) {
-        if (desktop)
-            _document = desktop->getDocument(); 
-    };
+    ObjectSet(SPDesktop* desktop);
     ObjectSet(SPDocument* doc): _desktop(nullptr), _document(doc) {};
     ObjectSet(): _desktop(nullptr), _document(nullptr) {}; // Used in spray-tool.h.
     virtual ~ObjectSet();
@@ -382,6 +369,12 @@ public:
     Geom::OptRect documentBounds(SPItem::BBoxType type) const;
 
     /**
+     * Returns either the visual or geometric bounding rectangle of selection in document
+     * coordinates based on preferences specified for the selector tool
+     */
+    Geom::OptRect documentPreferredBounds() const;
+
+    /**
      * Returns the rotation/skew center of the selection.
      */
     std::optional<Geom::Point> center() const;
@@ -516,6 +509,9 @@ public:
     void scale(double);
     void move(double dx, double dy);
     void moveScreen(double dx, double dy);
+    void move(double dx, double dy, bool rotated);
+    void move(double dx, double dy, bool rotated, bool screen);
+    void moveScreen(double dx, double dy, bool rotated);
     
     // various
     bool fitCanvas(bool with_margins, bool skip_undo = false);
@@ -548,7 +544,8 @@ protected:
     std::unordered_map<SPObject*, sigc::connection> _releaseConnections;
 
 private:
-    BoolOpErrors pathBoolOp(bool_op bop, const bool skip_undo, const bool checked = false,
+    // Member function to access desktop and document.
+    BoolOpErrors pathBoolOp(BooleanOp bop, const bool skip_undo, const bool checked = false,
                             const Glib::ustring icon_name = nullptr, const Glib::ustring description = "",
                             bool silent = false);
     void _disconnect(SPObject* object);

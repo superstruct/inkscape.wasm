@@ -10,19 +10,30 @@
 #ifndef INKSCAPE_UI_DIALOG_COLOR_ITEM_H
 #define INKSCAPE_UI_DIALOG_COLOR_ITEM_H
 
-#include <boost/variant.hpp> // TODO: Upgrade to boost::variant2 or std::variant when possible.
-#include <boost/noncopyable.hpp>
-#include <cairomm/cairomm.h>
+#include <array>
+#include <string>
+#include <variant>
+#include <cairomm/refptr.h>
+#include <glibmm/refptr.h>
+#include <glibmm/ustring.h>
+#include <gtk/gtk.h> // GtkEventControllerMotion
 #include <gtkmm/drawingarea.h>
+#include <gtkmm/gesture.h> // Gtk::EventSequenceState
 
-#include "inkscape-preferences.h"
 #include "widgets/paintdef.h"
+
+namespace Cairo {
+class Context;
+class ImageSurface;
+} // namespace Cairo
+
+namespace Gtk {
+class GestureMultiPress;
+} // namespace Gtk
 
 class SPGradient;
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 class DialogBase;
 
@@ -31,11 +42,21 @@ class DialogBase;
  *
  * Note: This widget must be outlived by its parent dialog, passed in the constructor.
  */
-class ColorItem final : public Gtk::DrawingArea, boost::noncopyable
+class ColorItem final : public Gtk::DrawingArea
 {
 public:
     /// Create a static color from a paintdef.
     ColorItem(PaintDef const&, DialogBase*);
+    /// Add new group or filler element.
+    ColorItem(Glib::ustring name);
+    ~ColorItem() final;
+
+    // Returns true if this is group heading rather than a color
+    bool is_group() const;
+    // Returns true if this is alignmet filler item, not a color
+    bool is_filler() const;
+    // Is paint "None"?
+    bool is_paint_none() const;
 
     /**
      * Create a dynamically-updating color from a gradient, to which it remains linked.
@@ -61,10 +82,6 @@ public:
 protected:
     bool on_draw(Cairo::RefPtr<Cairo::Context> const&) override;
     void on_size_allocate(Gtk::Allocation&) override;
-    bool on_enter_notify_event(GdkEventCrossing*) override;
-    bool on_leave_notify_event(GdkEventCrossing*) override;
-    bool on_button_press_event(GdkEventButton*) override;
-    bool on_button_release_event(GdkEventButton*) override;
     void on_drag_data_get(Glib::RefPtr<Gdk::DragContext> const &context, Gtk::SelectionData &selection_data, guint info, guint time) override;
     void on_drag_begin(Glib::RefPtr<Gdk::DragContext> const&) override;
 
@@ -72,11 +89,28 @@ private:
     // Common post-construction setup.
     void common_setup();
 
+    void on_motion_enter(GtkEventControllerMotion const *motion,
+                         double x, double y);
+    void on_motion_leave(GtkEventControllerMotion const *motion);
+
+    Gtk::EventSequenceState on_click_pressed (Gtk::GestureMultiPress const &click,
+                                              int n_press, double x, double y);
+    Gtk::EventSequenceState on_click_released(Gtk::GestureMultiPress const &click,
+                                              int n_press, double x, double y);
+
     // Perform the on-click action of setting the fill or stroke.
     void on_click(bool stroke);
 
     // Perform the right-click action of showing the context menu.
-    void on_rightclick(GdkEventButton *event);
+    void on_rightclick();
+
+    // Actions
+    void action_set_fill();
+    void action_set_stroke();
+    void action_delete();
+    void action_edit();
+    void action_toggle_pin();
+    void action_convert(Glib::ustring const &name);
 
     // Draw the color only (i.e. no indicators) to a Cairo context. Used for drawing both the widget and the drag/drop icon.
     void draw_color(Cairo::RefPtr<Cairo::Context> const &cr, int w, int h) const;
@@ -90,19 +124,21 @@ private:
     // Description of the color, shown in help text.
     Glib::ustring description;
     Glib::ustring color_id;
+    Glib::ustring tooltip;
 
     /// The pinned preference path
     Glib::ustring pinned_pref;
     bool pinned_default = false;
 
     // The color.
-    struct NoneData {};
     struct RGBData { std::array<unsigned, 3> rgb; };
     struct GradientData { SPGradient *gradient; };
-    boost::variant<NoneData, RGBData, GradientData> data;
+    enum Undefined {};
+    enum PaintNone {};
+    std::variant<Undefined, PaintNone, RGBData, GradientData> data;
 
     // The dialog this widget belongs to. Used for determining what desktop to take action on.
-    DialogBase *dialog;
+    DialogBase *dialog = nullptr;
 
     // Whether this color is in use as the fill or stroke of the current selection.
     bool is_fill = false;
@@ -120,8 +156,17 @@ private:
     sigc::signal<void ()> _signal_pinned;
 };
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 #endif // INKSCAPE_UI_DIALOG_COLOR_ITEM_H
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim: filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99 :

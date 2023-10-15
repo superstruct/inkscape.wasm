@@ -28,14 +28,13 @@
 
 #include "eraser-tool.h"
 
-#include <string>
+#include <cmath>
 #include <cstring>
+#include <string>
 #include <numeric>
-
 #include <gtk/gtk.h>
 #include <gdk/gdkkeysyms.h>
 #include <glibmm/i18n.h>
-
 #include <2geom/bezier-utils.h>
 #include <2geom/pathvector.h>
 
@@ -53,10 +52,9 @@
 #include "rubberband.h"
 #include "selection-chemistry.h"
 #include "selection.h"
-
+#include "style.h"
 #include "display/curve.h"
 #include "display/control/canvas-item-bpath.h"
-
 #include "object/sp-clippath.h"
 #include "object/sp-image.h"
 #include "object/sp-item-group.h"
@@ -64,18 +62,13 @@
 #include "object/sp-rect.h"
 #include "object/sp-shape.h"
 #include "object/sp-use.h"
-
 #include "ui/icon-names.h"
 #include "ui/widget/events/canvas-event.h"
-
 #include "svg/svg.h"
-
 
 using Inkscape::DocumentUndo;
 
-namespace Inkscape {
-namespace UI {
-namespace Tools {
+namespace Inkscape::UI::Tools {
 
 EraserTool::EraserTool(SPDesktop *desktop)
     : DynamicBase(desktop, "/tools/eraser", "eraser.svg")
@@ -132,12 +125,6 @@ void EraserTool::_updateMode()
     }
 }
 
-// TODO: After switch to C++20, replace this with std::lerp
-inline double flerp(double const f0, double const f1, double const p)
-{
-    return f0 + (f1 - f0) * p;
-}
-
 inline double square(double const x)
 {
     return x * x;
@@ -153,28 +140,28 @@ void EraserTool::_reset(Geom::Point p)
     del = Geom::Point(0, 0);
 }
 
-void EraserTool::_extinput(GdkEvent *event)
+void EraserTool::_extinput(ExtendedInput const &ext)
 {
-    if (gdk_event_get_axis(event, GDK_AXIS_PRESSURE, &pressure)) {
-        pressure = CLAMP(pressure, min_pressure, max_pressure);
+    if (ext.pressure) {
+        pressure = std::clamp(*ext.pressure, min_pressure, max_pressure);
     } else {
         pressure = default_pressure;
     }
 
-    if (gdk_event_get_axis(event, GDK_AXIS_XTILT, &xtilt)) {
-        xtilt = CLAMP(xtilt, min_tilt, max_tilt);
+    if (ext.xtilt) {
+        xtilt = std::clamp(*ext.xtilt, min_tilt, max_tilt);
     } else {
         xtilt = default_tilt;
     }
 
-    if (gdk_event_get_axis(event, GDK_AXIS_YTILT, &ytilt)) {
-        ytilt = CLAMP(ytilt, min_tilt, max_tilt);
+    if (ext.ytilt) {
+        ytilt = std::clamp(*ext.ytilt, min_tilt, max_tilt);
     } else {
         ytilt = default_tilt;
     }
 }
 
-bool EraserTool::_apply(Geom::Point p)
+bool EraserTool::_apply(Geom::Point const &p)
 {
     /* Calculate force and acceleration */
     Geom::Point n = getNormalizedPoint(p);
@@ -192,7 +179,7 @@ bool EraserTool::_apply(Geom::Point p)
     }
 
     // Calculate mass
-    double const m = flerp(1.0, 160.0, mass);
+    double const m = std::lerp(1.0, 160.0, mass);
     acc = force / m;
     vel += acc; // Calculate new velocity
     double const speed = Geom::L2(vel);
@@ -241,7 +228,7 @@ bool EraserTool::_apply(Geom::Point p)
     // find the flatness-weighted bisector angle, unflip if angle_dynamic was flipped
     // FIXME: when `vel` is oscillating around the fixed angle, the new_ang flips back and forth.
     // How to avoid this?
-    double new_ang = flerp(angle_dynamic, angle_fixed, fabs(flatness)) - (flipped ? M_PI : 0);
+    double new_ang = std::lerp(angle_dynamic, angle_fixed, fabs(flatness)) - (flipped ? M_PI : 0);
 
     // Try to detect a sudden flip when the new angle differs too much from the previous for the
     // current velocity; in that case discard this move
@@ -254,7 +241,7 @@ bool EraserTool::_apply(Geom::Point p)
     ang = Geom::Point(cos(new_ang), sin(new_ang));
 
     /* Apply drag */
-    double const d = flerp(0.0, 0.5, square(drag));
+    double const d = std::lerp(0.0, 0.5, square(drag));
     vel *= 1.0 - d;
 
     /* Update position */
@@ -269,7 +256,7 @@ void EraserTool::_brush()
     g_assert(npoints >= 0 && npoints < SAMPLING_SIZE);
 
     // How much velocity thins strokestyle
-    double const vel_thinning = flerp(0, 160, vel_thin);
+    double const vel_thinning = std::lerp(0, 160, vel_thin);
 
     // Influence of pressure on thickness
     double const pressure_thick = (usepressure ? pressure : 1.0);
@@ -352,22 +339,23 @@ void EraserTool::_cancel()
     repr = nullptr;
 }
 
-bool EraserTool::root_handler(CanvasEvent const &canvas_event)
+bool EraserTool::root_handler(CanvasEvent const &event)
 {
-    auto event = canvas_event.original();
     bool ret = false;
-    switch (event->type) {
-        case GDK_BUTTON_PRESS:
-            if (event->button.button == 1) {
-                if (!Inkscape::have_viable_layer(_desktop, defaultMessageContext())) {
-                    return true;
+
+    inspect_event(event,
+        [&] (ButtonPressEvent const &event) {
+            if (event.num_press == 1 && event.button == 1) {
+                if (!have_viable_layer(_desktop, defaultMessageContext())) {
+                    return;
+                    ret = true;
                 }
 
-                Geom::Point const button_w(event->button.x, event->button.y);
-                Geom::Point const button_dt(_desktop->w2d(button_w));
+                auto const button_w = event.pos;
+                auto const button_dt = _desktop->w2d(button_w);
 
                 _reset(button_dt);
-                _extinput(event);
+                _extinput(event.extinput);
                 _apply(button_dt);
                 accumulated.reset();
 
@@ -385,23 +373,23 @@ bool EraserTool::root_handler(CanvasEvent const &canvas_event)
                 is_drawing = true;
                 ret = true;
             }
-            break;
+        },
 
-        case GDK_MOTION_NOTIFY: {
-            Geom::Point const motion_w(event->motion.x, event->motion.y);
-            Geom::Point motion_dt(_desktop->w2d(motion_w));
-            _extinput(event);
+        [&] (MotionEvent const &event) {
+            auto const motion_w = event.pos;
+            auto const motion_dt = _desktop->w2d(motion_w);
+            _extinput(event.extinput);
 
             message_context->clear();
 
-            if (is_drawing && (event->motion.state & GDK_BUTTON1_MASK)) {
+            if (is_drawing && (event.modifiers & GDK_BUTTON1_MASK)) {
                 dragging = true;
 
                 message_context->set(Inkscape::NORMAL_MESSAGE, _("<b>Drawing</b> an eraser stroke"));
 
                 if (!_apply(motion_dt)) {
                     ret = true;
-                    break;
+                    return;
                 }
 
                 if (cur != last) {
@@ -416,15 +404,15 @@ bool EraserTool::root_handler(CanvasEvent const &canvas_event)
                 accumulated.reset();
                 Inkscape::Rubberband::get(_desktop)->move(motion_dt);
             }
-            break;
-        }
-        case GDK_BUTTON_RELEASE: {
-            if (event->button.button != 1) {
-                break;
+        },
+
+        [&] (ButtonReleaseEvent const &event) {
+            if (event.button != 1) {
+                return;
             }
 
-            Geom::Point const motion_w(event->button.x, event->button.y);
-            Geom::Point const motion_dt(_desktop->w2d(motion_w));
+            auto const motion_w = event.pos;
+            auto const motion_dt = _desktop->w2d(motion_w);
 
             ungrabCanvasEvents();
 
@@ -441,7 +429,7 @@ bool EraserTool::root_handler(CanvasEvent const &canvas_event)
                 _accumulate();
 
                 // Perform the actual erase operation
-                SPDocument *document = _desktop->getDocument();
+                auto document = _desktop->getDocument();
                 if (_doWork()) {
                     DocumentUndo::done(document, _("Draw eraser stroke"), INKSCAPE_ICON("draw-eraser"));
                 } else {
@@ -464,15 +452,14 @@ bool EraserTool::root_handler(CanvasEvent const &canvas_event)
                     r->stop();
                 }
             }
+        },
 
-            break;
-        }
-        case GDK_KEY_PRESS:
-            ret = _handleKeypress(&event->key);
-            break;
+        [&] (KeyPressEvent const &event) {
+            ret = _handleKeypress(event);
+        },
 
-        case GDK_KEY_RELEASE:
-            switch (get_latin_keyval(&event->key)) {
+        [&] (KeyReleaseEvent const &event) {
+            switch (get_latin_keyval(event)) {
                 case GDK_KEY_Control_L:
                 case GDK_KEY_Control_R:
                     message_context->clear();
@@ -481,28 +468,23 @@ bool EraserTool::root_handler(CanvasEvent const &canvas_event)
                 default:
                     break;
             }
-            break;
+        },
 
-        default:
-            break;
-    }
+        [&] (CanvasEvent const &event) {}
+    );
 
-    if (!ret) {
-        ret = DynamicBase::root_handler(canvas_event);
-    }
-
-    return ret;
+    return ret || DynamicBase::root_handler(event);
 }
 
 /** Analyses and handles a key press event, returns true if processed, false if not. */
-bool EraserTool::_handleKeypress(const GdkEventKey *key)
+bool EraserTool::_handleKeypress(KeyPressEvent const &key)
 {
     bool ret = false;
-    bool just_ctrl = (key->state & GDK_CONTROL_MASK)                      // Ctrl key is down
-                     && !(key->state & (GDK_MOD1_MASK | GDK_SHIFT_MASK)); // but not Alt or Shift
+    bool just_ctrl = (key.modifiers & GDK_CONTROL_MASK)                      // Ctrl key is down
+                     && !(key.modifiers & (GDK_MOD1_MASK | GDK_SHIFT_MASK)); // but not Alt or Shift
 
-    bool just_alt = (key->state & GDK_MOD1_MASK)                            // Alt is down
-                    && !(key->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)); // but not Ctrl or Shift
+    bool just_alt = (key.modifiers & GDK_MOD1_MASK)                            // Alt is down
+                    && !(key.modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)); // but not Ctrl or Shift
 
     switch (get_latin_keyval(key)) {
         case GDK_KEY_Right:
@@ -1367,8 +1349,8 @@ void EraserTool::_fitDrawLastPoint()
     segments.emplace_back(cbp);
 
     if (mode == EraserToolMode::DELETE) {
-        cbp->hide();
-        currentshape->hide();
+        cbp->set_visible(false);
+        currentshape->set_visible(false);
     }
 }
 
@@ -1396,9 +1378,7 @@ void EraserTool::_drawTemporaryBox()
     currentshape->set_bpath(&currentcurve, true);
 }
 
-} // namespace Tools
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Tools
 
 /*
   Local Variables:

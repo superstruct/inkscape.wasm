@@ -20,161 +20,111 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <glibmm/i18n.h>
+#include "interface.h"
 
-#include "desktop.h"
-#include "document.h"
-#include "enums.h"
-#include "file.h"
-#include "inkscape.h"
-#include "inkscape-window.h"
-#include "preferences.h"
-#include "shortcuts.h"
+#include <cassert>                 // for assert
+#include <cstring>                 // for strlen
 
-#include "io/sys.h"
+#include <glibmm/convert.h>        // for filename_to_utf8
+#include <glibmm/i18n.h>           // for _
+#include <glibmm/miscutils.h>      // for path_get_basename, path_get_dirname
+#include <gtk/gtk.h>               // for gtk_dialog_run, gtk_widget_destroy
+#include <gtkmm/messagedialog.h>   // for MessageDialog, ButtonsType
 
-#include "object/sp-namedview.h"
-#include "object/sp-root.h"
+#include "desktop.h"               // for SPDesktop
+#include "file.h"                  // for file_import
+#include "inkscape-application.h"  // for InkscapeApplication
+#include "inkscape.h"              // for Application, SP_ACTIVE_DOCUMENT
 
-#include "ui/dialog-events.h"
-#include "ui/dialog/inkscape-preferences.h"
-#include "ui/dialog/layer-properties.h"
-#include "ui/interface.h"
+#include "io/sys.h"                // for file_test, sanitizeString
+#include "ui/dialog-events.h"      // for sp_transientize
+#include "ui/dialog-run.h"         // for dialog_run
 
-#include "ui/view/svg-view-widget.h"
+class SPDocument;
 
-#include "widgets/desktop-widget.h"
-
-static void sp_ui_import_one_file(char const *filename);
-static void sp_ui_import_one_file_with_check(gpointer filename, gpointer unused);
-
-void
-sp_ui_new_view()
+void sp_ui_new_view()
 {
-    SPDocument *document;
+    auto app = InkscapeApplication::instance();
 
-    document = SP_ACTIVE_DOCUMENT;
-    if (!document) return;
+    auto doc = SP_ACTIVE_DOCUMENT;
+    if (!doc) {
+        return;
+    }
 
-    auto *app = InkscapeApplication::instance();
-
-    app->window_open(document);
+    app->window_open(doc);
 }
 
-void
-sp_ui_close_view(GtkWidget */*widget*/)
+void sp_ui_close_view()
 {
-    auto *app = InkscapeApplication::instance();
+    auto app = InkscapeApplication::instance();
 
     auto window = app->get_active_window();
     assert(window);
+
     app->destroy_window(window, true); // Keep inkscape alive!
 }
 
-
-Glib::ustring getLayoutPrefPath( Inkscape::UI::View::View *view )
+Glib::ustring getLayoutPrefPath(SPDesktop *desktop)
 {
-    Glib::ustring prefPath;
-
-    if (reinterpret_cast<SPDesktop*>(view)->is_focusMode()) {
-        prefPath = "/focus/";
-    } else if (reinterpret_cast<SPDesktop*>(view)->is_fullscreen()) {
-        prefPath = "/fullscreen/";
+    if (desktop->is_focusMode()) {
+        return "/focus/";
+    } else if (desktop->is_fullscreen()) {
+        return "/fullscreen/";
     } else {
-        prefPath = "/window/";
+        return "/window/";
     }
-
-    return prefPath;
 }
 
-
-void
-sp_ui_import_files(gchar *buffer)
+void sp_ui_import_files(char *buffer)
 {
-    gchar** l = g_uri_list_extract_uris(buffer);
-    for (unsigned int i=0; i < g_strv_length(l); i++) {
-        gchar *f = g_filename_from_uri (l[i], nullptr, nullptr);
-        sp_ui_import_one_file_with_check(f, nullptr);
-        g_free(f);
+    auto const doc = SP_ACTIVE_DOCUMENT;
+    if (!doc) {
+        return;
+    }
+
+    char **l = g_uri_list_extract_uris(buffer);
+    for (int i = 0; i < g_strv_length(l); i++) {
+        char *filename = g_filename_from_uri(l[i], nullptr, nullptr);
+        if (filename && std::strlen(filename) > 2) {
+            // Pass off to common implementation
+            // TODO might need to get the proper type of Inkscape::Extension::Extension
+            file_import(doc, filename, nullptr);
+        }
+        g_free(filename);
     }
     g_strfreev(l);
 }
 
-static void
-sp_ui_import_one_file_with_check(gpointer filename, gpointer /*unused*/)
+void sp_ui_error_dialog(char const *message)
 {
-    if (filename) {
-        if (strlen((char const *)filename) > 2)
-            sp_ui_import_one_file((char const *)filename);
-    }
+    auto const safeMsg = Inkscape::IO::sanitizeString(message);
+
+    auto dlg = Gtk::MessageDialog(safeMsg, true, Gtk::MESSAGE_ERROR, Gtk::BUTTONS_CLOSE);
+    sp_transientize(dlg.Gtk::Widget::gobj());
+
+    Inkscape::UI::dialog_run(dlg);
 }
 
-static void
-sp_ui_import_one_file(char const *filename)
+bool sp_ui_overwrite_file(std::string const &filename)
 {
-    SPDocument *doc = SP_ACTIVE_DOCUMENT;
-    if (!doc) return;
-
-    if (filename == nullptr) return;
-
-    // Pass off to common implementation
-    // TODO might need to get the proper type of Inkscape::Extension::Extension
-    file_import( doc, filename, nullptr );
-}
-
-void
-sp_ui_error_dialog(gchar const *message)
-{
-    GtkWidget *dlg;
-    gchar *safeMsg = Inkscape::IO::sanitizeString(message);
-
-    dlg = gtk_message_dialog_new(nullptr, GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_ERROR,
-                                 GTK_BUTTONS_CLOSE, "%s", safeMsg);
-    sp_transientize(dlg);
-    gtk_message_dialog_set_markup(GTK_MESSAGE_DIALOG(dlg),safeMsg);
-    gtk_window_set_resizable(GTK_WINDOW(dlg), FALSE);
-    gtk_dialog_run(GTK_DIALOG(dlg));
-    gtk_widget_destroy(dlg);
-    g_free(safeMsg);
-}
-
-bool
-sp_ui_overwrite_file(gchar const *filename)
-{
-    bool return_value = FALSE;
-
-    if (Inkscape::IO::file_test(filename, G_FILE_TEST_EXISTS)) {
-        Gtk::Window *window = SP_ACTIVE_DESKTOP->getToplevel();
-        gchar* baseName = g_path_get_basename( filename );
-        gchar* dirName = g_path_get_dirname( filename );
-        GtkWidget* dialog = gtk_message_dialog_new_with_markup( window->gobj(),
-                                                                (GtkDialogFlags)(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
-                                                                GTK_MESSAGE_QUESTION,
-                                                                GTK_BUTTONS_NONE,
-                                                                _( "<span weight=\"bold\" size=\"larger\">A file named \"%s\" already exists. Do you want to replace it?</span>\n\n"
-                                                                   "The file already exists in \"%s\". Replacing it will overwrite its contents." ),
-                                                                baseName,
-                                                                dirName
-            );
-        gtk_dialog_add_buttons( GTK_DIALOG(dialog),
-                                _("_Cancel"), GTK_RESPONSE_NO,
-                                _("Replace"), GTK_RESPONSE_YES,
-                                nullptr );
-        gtk_dialog_set_default_response( GTK_DIALOG(dialog), GTK_RESPONSE_YES );
-
-        if ( gtk_dialog_run( GTK_DIALOG(dialog) ) == GTK_RESPONSE_YES ) {
-            return_value = TRUE;
-        } else {
-            return_value = FALSE;
-        }
-        gtk_widget_destroy(dialog);
-        g_free( baseName );
-        g_free( dirName );
-    } else {
-        return_value = TRUE;
+    // Fixme: Passing a std::string filename to an argument expecting utf8.
+    if (!Inkscape::IO::file_test(filename.c_str(), G_FILE_TEST_EXISTS)) {
+        return true;
     }
 
-    return return_value;
+    auto const basename = Glib::filename_to_utf8(Glib::path_get_basename(filename));
+    auto const dirname = Glib::filename_to_utf8(Glib::path_get_dirname(filename));
+    auto const msg = Glib::ustring::compose(_("<span weight=\"bold\" size=\"larger\">A file named \"%1\" already exists. Do you want to replace it?</span>\n\n"
+                                              "The file already exists in \"%2\". Replacing it will overwrite its contents."),
+                                            basename, dirname);
+
+    auto window = SP_ACTIVE_DESKTOP->getToplevel();
+    auto dlg = Gtk::MessageDialog(*window, msg, true, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_NONE);
+    dlg.add_button(_("_Cancel"), Gtk::RESPONSE_NO);
+    dlg.add_button(_("Replace"), Gtk::RESPONSE_YES);
+    dlg.set_default_response(Gtk::RESPONSE_YES);
+
+    return Inkscape::UI::dialog_run(dlg) == Gtk::RESPONSE_YES;
 }
 
 /*

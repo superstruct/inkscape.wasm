@@ -418,6 +418,7 @@ std::map <std::string, PangoFontFamily*> FontFactory::GetUIFamilies()
         out.insert({displayName, families[currentFamily]});
     }
 
+    g_free(families);
     return out;
 }
 
@@ -656,10 +657,10 @@ std::shared_ptr<FontInstance> FontFactory::Face(PangoFontDescription *descr, boo
 # ifdef _WIN32
 void FontFactory::AddFontFilesWin32(char const *directory_path)
 {
-    std::vector<char const *> allowed_ext = {"ttf", "otf"};
-    std::vector<Glib::ustring> files = {};
-    Inkscape::IO::Resource::get_filenames_from_path(files,directory_path, allowed_ext, {});
-    for (auto file : files) {
+    static std::vector<char const *> const allowed_ext = {"ttf", "otf"};
+    std::vector<std::string> files;
+    Inkscape::IO::Resource::get_filenames_from_path(files, directory_path, allowed_ext, {});
+    for (auto const &file : files) {
         int result = AddFontResourceExA(file.c_str(), FR_PRIVATE, 0);
         if (result != 0) {
             g_info("Font File: %s added sucessfully.", file.c_str());
@@ -759,6 +760,38 @@ size_t FontFactory::Hash::operator()(PangoFontDescription const *x) const
     auto const variations = pango_font_description_get_variations(x);
     hash += variations ? g_str_hash(variations) : 0;
     return hash;
+}
+
+/**
+ * Use font config to parse the postscript name found in pdf/ps files and return
+ * font config family and style information.
+ */
+PangoFontDescription *FontFactory::parsePostscriptName(std::string const &name, bool substitute)
+{
+    PangoFontDescription *ret = nullptr;
+
+    // Use our local inkscape font-config setup, to include custom font dirs
+    FcConfig *conf = pango_fc_font_map_get_config(PANGO_FC_FONT_MAP(fontServer));
+    FcPattern *pat = FcNameParse(reinterpret_cast<const unsigned char *>((std::string(":postscriptname=") + name).c_str()));
+
+    // These must be called before FcFontMatch, see FontConfig docs.
+    FcConfigSubstitute(conf, pat, FcMatchPattern);
+    FcDefaultSubstitute(pat);
+
+    // We match the pattern and return the results
+    FcResult result;
+    FcPattern *match = FcFontMatch(conf, pat, &result);
+    if (match) {
+        // To block mis-matching we check the postscript name matches itself
+        FcChar8 *output;
+        FcPatternGetString(match, FC_POSTSCRIPT_NAME, 0, &output);
+        if (substitute || (output && name == (char *)output)) {
+            ret = pango_fc_font_description_from_pattern(match, false);
+        }
+        FcPatternDestroy(match);
+    }
+    FcPatternDestroy(pat);
+    return ret;
 }
 
 /*

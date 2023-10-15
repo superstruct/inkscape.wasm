@@ -19,106 +19,37 @@
  *
  */
 
-#include <iostream>
-
 #include "svg-view-widget.h"
 
+#include <iostream>
+#include <2geom/transforms.h>
+#include <gtkmm/window.h>
+
 #include "document.h"
-
-#include "2geom/transforms.h"
-
 #include "display/drawing.h"
-#include "display/control/canvas-item.h"
 #include "display/control/canvas-item-drawing.h"
 #include "display/control/canvas-item-group.h"
-
 #include "object/sp-item.h"
 #include "object/sp-root.h"
-
+#include "object/sp-anchor.h"
 #include "ui/widget/canvas.h"
 #include "ui/widget/events/canvas-event.h"
-
 #include "util/units.h"
 
-namespace Inkscape {
-namespace UI {
-namespace View {
+namespace Inkscape::UI::View {
 
-/**
- * Callback connected with drawing_event.
- */
-// This hasn't worked since at least 0.48. It should result in a cursor change over <a></a> links.
-// There should be a better way of doing this. See note in canvas-arena.cpp.
-static bool _drawing_handler(CanvasEvent const &canvas_event, Inkscape::DrawingItem *drawing_item, SVGViewWidget *svgview)
-{
-    auto event = canvas_event.original();
-
-    static gdouble x, y;
-    static gboolean active = FALSE;
-    SPEvent spev;
-
-    SPItem *spitem = (drawing_item) ? drawing_item->getItem() : nullptr;
-
-    switch (event->type) {
-        case GDK_BUTTON_PRESS:
-            if (event->button.button == 1) {
-                active = TRUE;
-                x = event->button.x;
-                y = event->button.y;
-            }
-            break;
-        case GDK_BUTTON_RELEASE:
-            if (event->button.button == 1) {
-                if (active && (event->button.x == x) &&
-                    (event->button.y == y)) {
-                    spev.type = SPEvent::ACTIVATE;
-                    if ( spitem != nullptr )
-                    {
-                        spitem->emitEvent (spev);
-                    }
-                }
-            }
-            active = FALSE;
-            break;
-        case GDK_MOTION_NOTIFY:
-            active = FALSE;
-            break;
-        case GDK_ENTER_NOTIFY:
-            spev.type = SPEvent::MOUSEOVER;
-            spev.view = svgview;
-            if ( spitem != nullptr )
-            {
-                spitem->emitEvent (spev);
-            }
-            break;
-        case GDK_LEAVE_NOTIFY:
-            spev.type = SPEvent::MOUSEOUT;
-            spev.view = svgview;
-            if ( spitem != nullptr )
-            {
-                spitem->emitEvent (spev);
-            }
-            break;
-        default:
-            break;
-    }
-
-    return true;
-}
-
-
-/**
- * A light-weight widget containing an SPCanvas for rendering an SVG.
- */
 SVGViewWidget::SVGViewWidget(SPDocument* document)
 {
     _canvas = Gtk::make_managed<Inkscape::UI::Widget::Canvas>();
+    _canvas->property_expand().set_value(true);
+    property_expand().set_value(false);
     add(*_canvas);
 
     _parent = new Inkscape::CanvasItemGroup(_canvas->get_canvas_item_root());
     _drawing = new Inkscape::CanvasItemDrawing(_parent);
     _canvas->set_drawing(_drawing->get_drawing());
-    _drawing->connect_drawing_event(sigc::bind(sigc::ptr_fun(_drawing_handler), this));
+    _drawing->connect_drawing_event(sigc::mem_fun(*this, &SVGViewWidget::event));
+    _drawing->get_drawing()->setCursorTolerance(0);
 
     setDocument(document);
 
@@ -130,8 +61,18 @@ SVGViewWidget::~SVGViewWidget()
     setDocument(nullptr);
 }
 
-void
-SVGViewWidget::setDocument(SPDocument* document)
+static void set_layer_modes(SPObject *obj, unsigned dkey)
+{
+    if (is<SPGroup>(obj) && !is<SPAnchor>(obj)) {
+        cast_unsafe<SPGroup>(obj)->setLayerDisplayMode(dkey, SPGroup::LAYER);
+    }
+
+    for (auto &c : obj->children) {
+        set_layer_modes(&c, dkey);
+    }
+}
+
+void SVGViewWidget::setDocument(SPDocument *document)
 {
     // Clear old document
     if (_document) {
@@ -142,7 +83,7 @@ SVGViewWidget::setDocument(SPDocument* document)
 
     // Add new document
     if (_document) {
-        Inkscape::DrawingItem *drawing_item = _document->getRoot()->invoke_show(
+        auto drawing_item = _document->getRoot()->invoke_show(
             *_drawing->get_drawing(),
             _dkey,
             SP_ITEM_SHOW_DISPLAY);
@@ -151,20 +92,20 @@ SVGViewWidget::setDocument(SPDocument* document)
             _drawing->get_drawing()->root()->prependChild(drawing_item);
         }
 
+        set_layer_modes(_document->getRoot(), _dkey);
+
         doRescale();
     }
 }
 
-void
-SVGViewWidget::setResize(int width, int height)
+void SVGViewWidget::setResize(int width, int height)
 {
     // Triggers size_allocation which calls SVGViewWidget::size_allocate.
     set_size_request(width, height);
     queue_resize();
 }
 
-void
-SVGViewWidget::on_size_allocate(Gtk::Allocation& allocation)
+void SVGViewWidget::on_size_allocate(Gtk::Allocation &allocation)
 {
     if (!(_allocation == allocation)) {
         _allocation = allocation;
@@ -174,7 +115,7 @@ SVGViewWidget::on_size_allocate(Gtk::Allocation& allocation)
 
         if (width < 0.0 || height < 0.0) {
             std::cerr << "SVGViewWidget::size_allocate: negative dimensions!" << std::endl;
-            Gtk::Bin::on_size_allocate(allocation);
+            Gtk::Box::on_size_allocate(allocation);
             return;
         }
 
@@ -183,14 +124,61 @@ SVGViewWidget::on_size_allocate(Gtk::Allocation& allocation)
         _width = width;
         _height = height;
 
-        doRescale ();
+        doRescale();
     }
 
-    Gtk::Bin::on_size_allocate(allocation);
+    Gtk::Box::on_size_allocate(allocation);
 }
 
-void
-SVGViewWidget::doRescale()
+/**
+ * Callback connected with drawing_event.
+ * Results in a cursor change over <a></a> links, and allows clicking them.
+ */
+bool SVGViewWidget::event(CanvasEvent const &event, DrawingItem *drawing_item)
+{
+    auto const spanchor = drawing_item ? cast<SPAnchor>(drawing_item->getItem()) : nullptr;
+    auto const href = spanchor ? spanchor->href : nullptr;
+
+    inspect_event(event,
+        [&] (ButtonPressEvent const &event) {
+            if (event.num_press == 1 && event.button == 1) {
+                _clicking = true;
+            }
+        },
+        [&] (MotionEvent const &event) {
+            _clicking = false;
+        },
+        [&] (ButtonReleaseEvent const &event) {
+            if (event.button == 1 && _clicking && href) {
+                if (auto window = dynamic_cast<Gtk::Window*>(_canvas->get_toplevel())) {
+                    window->show_uri(href, event.time);
+                }
+            }
+            _clicking = false;
+        },
+        [&] (EnterEvent const &event) {
+            if (href) {
+                auto display = Gdk::Display::get_default();
+                auto cursor = Gdk::Cursor::create(display, "pointer");
+                auto window = _canvas->get_window(); // GDK Window
+                window->set_cursor(cursor);
+                set_tooltip_text(href);
+            }
+        },
+        [&] (LeaveEvent const &event) {
+            if (href) {
+                auto window = _canvas->get_window(); // GDK Window
+                window->set_cursor();
+                set_tooltip_text("");
+            }
+        },
+        [&] (CanvasEvent const &event) {}
+    );
+
+    return true;
+}
+
+void SVGViewWidget::doRescale()
 {
     if (!_document) {
         std::cerr << "SVGViewWidget::doRescale: No document!" << std::endl;
@@ -229,26 +217,7 @@ SVGViewWidget::doRescale()
     }
 }
 
-void
-SVGViewWidget::mouseover()
-{
-    GdkDisplay *display = gdk_display_get_default();
-    GdkCursor  *cursor  = gdk_cursor_new_for_display(display, GDK_HAND2);
-    GdkWindow *window = gtk_widget_get_window (GTK_WIDGET(_canvas->gobj()));
-    gdk_window_set_cursor(window, cursor);
-    g_object_unref(cursor);
-}
-
-void
-SVGViewWidget::mouseout()
-{
-    GdkWindow *window = gtk_widget_get_window (GTK_WIDGET(_canvas->gobj()));
-    gdk_window_set_cursor(window, nullptr);
-}
-
-} // Namespace View
-} // Namespace UI
-} // Namespace Inkscape
+} // namespace Inkscape::UI::View
 
 /*
   Local Variables:

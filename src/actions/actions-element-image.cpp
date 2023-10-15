@@ -17,16 +17,19 @@
 #include <gtkmm.h>  // OK, we lied. We pop-up an message dialog if external editor not found and if we have a GUI.
 #include <glibmm/i18n.h>
 
+#include "desktop.h"
+#include "document.h"
+#include "document-undo.h"
 #include "inkscape-application.h"
 #include "inkscape-window.h"
 #include "message-stack.h"
 #include "preferences.h"
-#include "ui/dialog-run.h"
-
 #include "selection.h"            // Selection
+
 #include "object/sp-image.h"
 #include "object/sp-clippath.h"
 #include "object/sp-rect.h"
+#include "ui/dialog-run.h"
 #include "ui/tools/select-tool.h"
 #include "util/format_size.h"
 #include "xml/href-attribute-helper.h"
@@ -138,7 +141,7 @@ void image_crop(InkscapeApplication *app)
     auto win = app->get_active_window();
     auto doc = app->get_active_document();
     auto msg = win->get_desktop()->messageStack();
-    auto tool = win->get_desktop()->getEventContext();
+    auto const tool = win->get_desktop()->getTool();
     int done = 0;
     int bytes = 0;
 

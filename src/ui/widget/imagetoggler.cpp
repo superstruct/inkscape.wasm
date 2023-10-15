@@ -9,130 +9,91 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <gtkmm/iconinfo.h>
-
 #include "ui/widget/imagetoggler.h"
 
-#include "ui/icon-loader.h"
-#include "ui/icon-names.h"
+#include <sigc++/functors/mem_fun.h>
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
-ImageToggler::ImageToggler( char const* on, char const* off) :
+ImageToggler::ImageToggler(char const *on, char const *off) :
     Glib::ObjectBase(typeid(ImageToggler)),
-    Gtk::CellRenderer(),
+    Gtk::CellRendererPixbuf{},
     _pixOnName(on),
     _pixOffName(off),
     _property_active(*this, "active", false),
     _property_activatable(*this, "activatable", true),
     _property_gossamer(*this, "gossamer", false),
-    _property_active_icon(*this, "active_icon", ""),
-    _property_pixbuf_on(*this, "pixbuf_on", Glib::RefPtr<Gdk::Pixbuf>(nullptr)),
-    _property_pixbuf_off(*this, "pixbuf_off", Glib::RefPtr<Gdk::Pixbuf>(nullptr))
+    _property_active_icon(*this, "active_icon", "")
 {
     property_mode() = Gtk::CELL_RENDERER_MODE_ACTIVATABLE;
-    Gtk::IconSize::lookup(Gtk::ICON_SIZE_MENU, _size, _size);
+    property_stock_size().set_value(Gtk::ICON_SIZE_MENU);
+    set_padding(6, 3);
+
+    auto const set_icon = sigc::mem_fun(*this, &ImageToggler::set_icon_name);
+    property_active     ().signal_changed().connect(set_icon);
+    property_active_icon().signal_changed().connect(set_icon);
 }
 
-void ImageToggler::get_preferred_height_vfunc(Gtk::Widget& widget, int& min_h, int& nat_h) const
+void ImageToggler::set_force_visible(bool const force_visible)
 {
-    min_h = _size + 6;
-    nat_h = _size + 8;
+    _force_visible = force_visible;
 }
 
-void ImageToggler::get_preferred_width_vfunc(Gtk::Widget& widget, int& min_w, int& nat_w) const
+void ImageToggler::set_icon_name()
 {
-    min_w = _size + 12;
-    nat_w = _size + 16;
-}
-
-void ImageToggler::set_active(bool active) {
-    _active = active;
-}
-
-void ImageToggler::render_vfunc( const Cairo::RefPtr<Cairo::Context>& cr,
-                                 Gtk::Widget& widget,
-                                 const Gdk::Rectangle& background_area,
-                                 const Gdk::Rectangle& cell_area,
-                                 Gtk::CellRendererState flags )
-{
-    // Lazy/late pixbuf rendering to get access to scale factor from widget.
-    if(!_property_pixbuf_on.get_value()) {
-        int scale = widget.get_scale_factor();
-        _property_pixbuf_on = sp_get_icon_pixbuf(_pixOnName, _size * scale);
-        _property_pixbuf_off = sp_get_icon_pixbuf(_pixOffName, _size * scale);
+    Glib::ustring icon_name;
+    if (_property_active.get_value()) {
+        icon_name = _property_active_icon.get_value();
+        if (icon_name.empty()) icon_name = _pixOnName;
+    } else {
+        icon_name = _pixOffName;
     }
+    property_icon_name().set_value(icon_name);
+}
 
-    std::string icon_name = _property_active_icon.get_value();
-    // if the icon isn't cached, render it to a pixbuf
-    if (!icon_name.empty() && !_icon_cache[icon_name]) { 
-        int scale = widget.get_scale_factor();
-        _icon_cache[icon_name] = sp_get_icon_pixbuf(icon_name, _size * scale);
-    }
-
+void ImageToggler::render_vfunc(const Cairo::RefPtr<Cairo::Context> &cr,
+                                Gtk::Widget &widget,
+                                const Gdk::Rectangle &background_area,
+                                const Gdk::Rectangle &cell_area,
+                                Gtk::CellRendererState flags)
+{
     // Hide when not being used.
     double alpha = 1.0;
     bool visible = _property_activatable.get_value()
                 || _property_active.get_value()
-                || _active;
+                || _force_visible;
     if (!visible) {
         // XXX There is conflict about this value, some users want 0.2, others want 0.0
         alpha = 0.0;
     }
-    if (_property_gossamer.get_value()) {
+    if (!visible && _property_gossamer.get_value()) {
         alpha += 0.2;
     }
     if (alpha <= 0.0) {
         return;
     }
 
-    Glib::RefPtr<Gdk::Pixbuf> pixbuf;
-    if (_property_active.get_value()) {
-        pixbuf = icon_name.empty() ? _property_pixbuf_on.get_value() : _icon_cache[icon_name];
-    } else {
-        pixbuf = _property_pixbuf_off.get_value();
-    }
-
-    cairo_surface_t *surface = gdk_cairo_surface_create_from_pixbuf(
-            pixbuf->gobj(), 0, widget.get_window()->gobj());
-    g_return_if_fail(surface);
-
-    // Center the icon in the cell area
-    int x = cell_area.get_x() + int((cell_area.get_width() - _size) * 0.5);
-    int y = cell_area.get_y() + int((cell_area.get_height() - _size) * 0.5);
-
-    cairo_set_source_surface(cr->cobj(), surface, x, y);
-    cr->set_operator(Cairo::OPERATOR_ATOP);
-    cr->rectangle(x, y, _size, _size);
-    if (alpha < 1.0) {
-        cr->clip();
-        cr->paint_with_alpha(alpha);
-    } else {
-        cr->fill();
-    }
-    cairo_surface_destroy(surface); // free!
+    // Apply alpha to output of Gtk::CellRendererPixbuf, plus x offset to replicate prev behaviour.
+    cr->push_group();
+    cr->translate(-0.5 * property_xpad().get_value(), 0.0);
+    Gtk::CellRendererPixbuf::render_vfunc(cr, widget, background_area, cell_area, flags);
+    cr->pop_group_to_source();
+    cr->paint_with_alpha(alpha);
 }
 
 bool
-ImageToggler::activate_vfunc(GdkEvent* event,
-                            Gtk::Widget& /*widget*/,
-                            const Glib::ustring& path,
-                            const Gdk::Rectangle& /*background_area*/,
-                            const Gdk::Rectangle& /*cell_area*/,
-                            Gtk::CellRendererState /*flags*/)
+ImageToggler::activate_vfunc(GdkEvent * /*event*/,
+                             Gtk::Widget &/*widget*/,
+                             const Glib::ustring &path,
+                             const Gdk::Rectangle &/*background_area*/,
+                             const Gdk::Rectangle &/*cell_area*/,
+                             Gtk::CellRendererState /*flags*/)
 {
-    _signal_pre_toggle.emit(event);
     _signal_toggled.emit(path);
-
     return false;
 }
 
-
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
 
 /*
   Local Variables:
@@ -144,5 +105,3 @@ ImageToggler::activate_vfunc(GdkEvent* event,
   End:
 */
 // vim: filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99 :
-
-

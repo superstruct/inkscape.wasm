@@ -89,7 +89,6 @@
   <object class="GtkPopover" id="popover1">
     <property name="width-request">300</property>
     <property name="height-request">400</property>
-    <property name="can-focus">False</property>
     <property name="constrain-to">none</property>
     <child>
       <object class="GtkScrolledWindow">
@@ -111,11 +110,6 @@
       </object>
     </child>
   </object>
-  <object class="GtkImage" id="image1">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="icon-name">off-outline-symbolic</property>
-  </object>
   <object class="GtkAdjustment" id="optimize">
     <property name="upper">5</property>
     <property name="value">0.20</property>
@@ -136,12 +130,10 @@
   </object>
   <object class="GtkBox" id="mainBox">
     <property name="visible">True</property>
-    <property name="can-focus">False</property>
     <property name="orientation">vertical</property>
     <child>
       <object class="GtkBox" id="orient_box">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <property name="orientation">vertical</property>
         <property name="baseline-position">top</property>
         <child>
@@ -151,18 +143,15 @@
             <property name="no-show-all">True</property>
             <property name="valign">start</property>
             <property name="hexpand">True</property>
-            <property name="vexpand">False</property>
             <child>
               <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="valign">start</property>
                 <property name="orientation">vertical</property>
+                <!-- n-columns=4 n-rows=14 -->
                 <child>
-                  <!-- n-columns=4 n-rows=14 -->
                   <object class="GtkGrid" id="_param_grid">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="no-show-all">True</property>
                     <property name="valign">start</property>
                     <property name="margin-start">8</property>
@@ -175,7 +164,6 @@
                         <property name="label" translatable="yes">Speckles</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Ignore small spots (speckles) in the bitmap</property>
                         <property name="halign">start</property>
                         <property name="active">True</property>
@@ -191,7 +179,6 @@
                         <property name="label" translatable="yes">Smooth corners</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Smooth out sharp corners of the trace</property>
                         <property name="halign">start</property>
                         <property name="active">True</property>
@@ -237,7 +224,6 @@
                         <property name="label" translatable="yes">Optimize</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Try to optimize paths by joining adjacent Bezier curve segments</property>
                         <property name="halign">start</property>
                         <property name="active">True</property>
@@ -265,7 +251,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Threshold</property>
                       </object>
@@ -277,7 +262,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Edge threshold</property>
                       </object>
@@ -289,7 +273,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Colors</property>
                       </object>
@@ -301,7 +284,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Filter iterations</property>
                       </object>
@@ -313,7 +295,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Error threshold</property>
                       </object>
@@ -327,7 +308,6 @@
                         <property name="label" translatable="yes">Invert image</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Invert black and white regions</property>
                         <property name="halign">start</property>
                         <property name="valign">start</property>
@@ -342,7 +322,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Details:</property>
                         <attributes>
@@ -423,7 +402,6 @@
                     <child>
                       <object class="GtkComboBoxText" id="CBT_SS">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="active">0</property>
                         <items>
                           <item id="SS_BC" translatable="yes">Brightness cutoff</item>
@@ -442,7 +420,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Detection mode:</property>
                         <attributes>
@@ -557,7 +534,6 @@
                         <property name="label" translatable="yes">User-assisted trace</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Cover the area you want to select as the foreground then select both objects</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
@@ -568,23 +544,9 @@
                         <property name="width">4</property>
                       </packing>
                     </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
                   </object>
                   <packing>
-                    <property name="expand">False</property>
                     <property name="fill">False</property>
-                    <property name="position">0</property>
                   </packing>
                 </child>
               </object>
@@ -592,7 +554,6 @@
             <child type="tab">
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="label" translatable="yes">Single scan</property>
               </object>
               <packing>
@@ -602,14 +563,12 @@
             <child>
               <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="valign">start</property>
                 <property name="orientation">vertical</property>
+                <!-- n-columns=4 n-rows=14 -->
                 <child>
-                  <!-- n-columns=4 n-rows=14 -->
                   <object class="GtkGrid">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="no-show-all">True</property>
                     <property name="valign">start</property>
                     <property name="margin-start">8</property>
@@ -620,7 +579,6 @@
                     <child>
                       <object class="GtkComboBoxText" id="CBT_MS">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="active">0</property>
                         <items>
                           <item id="MS_BS" translatable="yes">Brightness steps</item>
@@ -638,7 +596,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Scans</property>
                       </object>
@@ -650,7 +607,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Detection mode:</property>
                         <attributes>
@@ -668,7 +624,6 @@
                         <property name="label" translatable="yes">Smooth</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Apply Gaussian blur to the bitmap before tracing</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
@@ -683,7 +638,6 @@
                         <property name="label" translatable="yes">Remove background</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Remove bottom (background) layer when done</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
@@ -710,7 +664,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Details:</property>
                         <attributes>
@@ -756,7 +709,6 @@
                         <property name="label" translatable="yes">Speckles</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Ignore small spots (speckles) in the bitmap</property>
                         <property name="halign">start</property>
                         <property name="active">True</property>
@@ -772,7 +724,6 @@
                         <property name="label" translatable="yes">Optimize</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Try to optimize paths by joining adjacent Bezier curve segments</property>
                         <property name="halign">start</property>
                         <property name="active">True</property>
@@ -830,7 +781,6 @@
                         <property name="label" translatable="yes">Smooth corners</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Smooth out sharp corners of the trace</property>
                         <property name="halign">start</property>
                         <property name="active">True</property>
@@ -860,7 +810,6 @@
                         <property name="label" translatable="yes">User-assisted trace</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Cover the area you want to select as the foreground then select both objects</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
@@ -891,7 +840,6 @@
                         <property name="label" translatable="yes">Stack</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Stack scans on top of one another (no gaps) instead of tiling (usually with gaps)</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
@@ -902,71 +850,9 @@
                         <property name="width">3</property>
                       </packing>
                     </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
                   </object>
                   <packing>
-                    <property name="expand">False</property>
                     <property name="fill">False</property>
-                    <property name="position">0</property>
                   </packing>
                 </child>
               </object>
@@ -977,7 +863,6 @@
             <child type="tab">
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="label" translatable="yes">Multicolor</property>
               </object>
               <packing>
@@ -988,14 +873,12 @@
             <child>
               <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="valign">start</property>
                 <property name="orientation">vertical</property>
+                <!-- n-columns=3 n-rows=10 -->
                 <child>
-                  <!-- n-columns=3 n-rows=10 -->
                   <object class="GtkGrid">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="valign">start</property>
                     <property name="margin-start">8</property>
                     <property name="margin-end">8</property>
@@ -1006,7 +889,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="tooltip-text" translatable="yes">Favors connections that are part of a long curve (multiplier)</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Curves</property>
@@ -1019,7 +901,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="tooltip-text" translatable="yes">Avoid single disconnected pixels (weight)</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Islands</property>
@@ -1032,7 +913,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="tooltip-text" translatable="yes">Favors connections that are part of foreground color</property>
                         <property name="halign">start</property>
                         <property name="margin-top">8</property>
@@ -1105,7 +985,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes"> Heuristics:</property>
                         <attributes>
@@ -1177,7 +1056,6 @@
                         <property name="label" translatable="yes">B-splines</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Preserve staircasing artifacts</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
@@ -1194,7 +1072,6 @@
                         <property name="label" translatable="yes">Voronoi</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Output composed of straight lines</property>
                         <property name="halign">start</property>
                         <property name="active">True</property>
@@ -1209,7 +1086,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes"> Output:</property>
                         <attributes>
@@ -1227,7 +1103,6 @@
                         <property name="label" translatable="yes">Optimize</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="tooltip-text" translatable="yes">Try to optimize paths by joining adjacent Bezier curve segments</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
@@ -1241,7 +1116,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="tooltip-text" translatable="yes">Favors connections that are part of foreground color</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Multiplier</property>
@@ -1254,7 +1128,6 @@
                     <child>
                       <object class="GtkLabel">
                         <property name="visible">True</property>
-                        <property name="can-focus">False</property>
                         <property name="tooltip-text" translatable="yes">Favors connections that are part of foreground color</property>
                         <property name="halign">start</property>
                         <property name="label" translatable="yes">Window radius</property>
@@ -1264,30 +1137,7 @@
                         <property name="top-attach">4</property>
                       </packing>
                     </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
-                    <child>
-                      <placeholder/>
-                    </child>
                   </object>
-                  <packing>
-                    <property name="expand">False</property>
-                    <property name="fill">True</property>
-                    <property name="position">0</property>
-                  </packing>
                 </child>
               </object>
               <packing>
@@ -1297,7 +1147,6 @@
             <child type="tab">
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="halign">start</property>
                 <property name="label" translatable="yes">Pixel art</property>
               </object>
@@ -1306,33 +1155,20 @@
                 <property name="tab-fill">False</property>
               </packing>
             </child>
-            <child>
-              <placeholder/>
-            </child>
-            <child type="tab">
-              <placeholder/>
-            </child>
+            <child type="tab"/>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="position">0</property>
-          </packing>
         </child>
         <child>
           <object class="GtkFrame" id="_preview_frame">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="margin-start">4</property>
             <property name="margin-end">4</property>
             <property name="hexpand">True</property>
             <property name="vexpand">True</property>
-            <property name="label-xalign">0</property>
             <property name="shadow-type">none</property>
             <child>
               <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="margin-left">5</property>
                 <property name="margin-right">5</property>
                 <property name="margin-top">5</property>
@@ -1345,32 +1181,22 @@
                     <property name="width-request">100</property>
                     <property name="height-request">100</property>
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="margin-bottom">4</property>
                   </object>
                   <packing>
                     <property name="expand">True</property>
-                    <property name="fill">True</property>
-                    <property name="position">0</property>
                   </packing>
                 </child>
                 <child>
                   <object class="GtkBox">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <child>
                       <object class="GtkCheckButton" id="_live_preview">
                         <property name="label" translatable="yes">Live updates</property>
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
-                        <property name="receives-default">False</property>
                         <property name="draw-indicator">True</property>
                       </object>
-                      <packing>
-                        <property name="expand">False</property>
-                        <property name="fill">True</property>
-                        <property name="position">0</property>
-                      </packing>
                     </child>
                     <child>
                       <object class="GtkButton" id="B_Update">
@@ -1381,16 +1207,12 @@
                         <property name="halign">center</property>
                       </object>
                       <packing>
-                        <property name="expand">False</property>
-                        <property name="fill">True</property>
                         <property name="pack-type">end</property>
                         <property name="position">1</property>
                       </packing>
                     </child>
                   </object>
                   <packing>
-                    <property name="expand">False</property>
-                    <property name="fill">True</property>
                     <property name="position">1</property>
                   </packing>
                 </child>
@@ -1399,7 +1221,6 @@
             <child type="label">
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="margin-top">4</property>
                 <property name="label" translatable="yes">Preview:</property>
               </object>
@@ -1407,21 +1228,17 @@
           </object>
           <packing>
             <property name="expand">True</property>
-            <property name="fill">True</property>
             <property name="position">1</property>
           </packing>
         </child>
       </object>
       <packing>
         <property name="expand">True</property>
-        <property name="fill">True</property>
-        <property name="position">0</property>
       </packing>
     </child>
     <child>
       <object class="GtkBox">
         <property name="visible">True</property>
-        <property name="can-focus">False</property>
         <property name="margin-start">4</property>
         <property name="margin-top">5</property>
         <property name="margin-bottom">5</property>
@@ -1438,30 +1255,21 @@
             <child>
               <object class="GtkImage">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <property name="icon-name">info-outline-symbolic</property>
               </object>
             </child>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="position">0</property>
-          </packing>
         </child>
         <child>
           <object class="GtkStack" id="stack">
             <property name="visible">True</property>
-            <property name="can-focus">False</property>
             <property name="transition-type">crossfade</property>
             <child>
               <object class="GtkBox" id="boxchild1">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <child>
                   <object class="GtkBox">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="no-show-all">True</property>
                     <property name="spacing">3</property>
                     <property name="halign">center</property>
@@ -1474,8 +1282,6 @@
                       </object>
                       <packing>
                         <property name="expand">True</property>
-                        <property name="fill">True</property>
-                        <property name="position">0</property>
                       </packing>
                     </child>
                     <child>
@@ -1488,14 +1294,12 @@
                       </object>
                       <packing>
                         <property name="expand">True</property>
-                        <property name="fill">True</property>
                         <property name="position">1</property>
                       </packing>
                     </child>
                   </object>
                   <packing>
                     <property name="expand">True</property>
-                    <property name="fill">True</property>
                     <property name="position">1</property>
                   </packing>
                 </child>
@@ -1504,29 +1308,26 @@
             <child>
               <object class="GtkBox" id="boxchild2">
                 <property name="visible">True</property>
-                <property name="can-focus">False</property>
                 <child>
                   <object class="GtkButton" id="B_STOP">
                     <property name="can-focus">True</property>
                     <property name="receives-default">True</property>
                     <property name="tooltip-text" translatable="yes">Abort trace operation</property>
-                    <property name="image">image1</property>
+                    <child>
+                      <object class="GtkImage" id="image1">
+                        <property name="visible">True</property>
+                        <property name="icon-name">off-outline-symbolic</property>
+                      </object>
+                    </child>
                   </object>
-                  <packing>
-                    <property name="expand">False</property>
-                    <property name="fill">True</property>
-                    <property name="position">0</property>
-                  </packing>
                 </child>
                 <child>
                   <object class="GtkProgressBar" id="progressbar">
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
                     <property name="valign">center</property>
                   </object>
                   <packing>
                     <property name="expand">True</property>
-                    <property name="fill">True</property>
                     <property name="padding">5</property>
                     <property name="position">1</property>
                   </packing>
@@ -1540,14 +1341,11 @@
           </object>
           <packing>
             <property name="expand">True</property>
-            <property name="fill">True</property>
             <property name="position">2</property>
           </packing>
         </child>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="fill">True</property>
         <property name="position">1</property>
       </packing>
     </child>

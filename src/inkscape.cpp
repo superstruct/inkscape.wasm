@@ -17,21 +17,20 @@
 
 #include <unistd.h>
 
-#include <boost/stacktrace.hpp>
-
+#include <fstream>
 #include <map>
-
+#include <boost/stacktrace.hpp>
 #include <glibmm/regex.h>
-
-#include <gtkmm/icontheme.h>
-#include <gtkmm/messagedialog.h>
-
 #include <glibmm/i18n.h>
 #include <glibmm/miscutils.h>
 #include <glibmm/convert.h>
+#include <gtkmm/icontheme.h>
+#include <gtkmm/label.h>
+#include <gtkmm/messagedialog.h>
+#include <gtkmm/recentmanager.h>
+#include <gtkmm/textbuffer.h>
 
 #include "desktop.h"
-#include "device-manager.h"
 #include "document.h"
 #include "inkscape.h"
 #include "inkscape-application.h"
@@ -39,34 +38,27 @@
 #include "inkscape-window.h"
 #include "message-stack.h"
 #include "path-prefix.h"
+#include "selection.h"
 
 #include "color/cms-system.h"
-
 #include "debug/simple-event.h"
 #include "debug/event-tracker.h"
-
 #include "io/resource.h"
 #include "io/sys.h"
-
 #include "libnrtype/font-factory.h"
-
 #include "object/sp-item-group.h"
 #include "object/sp-root.h"
-
 #include "io/resource.h"
 #include "ui/builder-utils.h"
 #include "ui/themes.h"
 #include "ui/dialog-events.h"
-#include "ui/dialog/debug.h"
 #include "ui/dialog-run.h"
 #include "ui/dialog/dialog-manager.h"
 #include "ui/dialog/dialog-window.h"
+#include "ui/themes.h"
 #include "ui/tools/tool-base.h"
 #include "ui/util.h"
-
 #include "util/units.h"
-
-#include <fstream>
 
 // Inkscape::Application static members
 Inkscape::Application * Inkscape::Application::_S_inst = nullptr;
@@ -82,7 +74,7 @@ static void (* ill_handler)  (int) = SIG_DFL;
 static void (* bus_handler)  (int) = SIG_DFL;
 #endif
 
-#define SP_INDENT 8
+static constexpr int SP_INDENT = 8;
 
 /**  C++ification TODO list
  * - _S_inst should NOT need to be assigned inside the constructor, but if it isn't the Filters+Extensions menus break.
@@ -242,15 +234,14 @@ Application::Application(bool use_gui) :
     if (use_gui) {
         using namespace Inkscape::IO::Resource;
         auto icon_theme = Gtk::IconTheme::get_default();
-        icon_theme->prepend_search_path(get_path_ustring(SYSTEM, ICONS));
-        icon_theme->prepend_search_path(get_path_ustring(SHARED, ICONS));
-        icon_theme->prepend_search_path(get_path_ustring(USER, ICONS));
+        icon_theme->prepend_search_path(get_path_string(SYSTEM, ICONS));
+        icon_theme->prepend_search_path(get_path_string(SHARED, ICONS));
+        icon_theme->prepend_search_path(get_path_string(USER, ICONS));
         themecontext = new Inkscape::UI::ThemeContext();
         themecontext->add_gtk_css(false);
         auto scale = prefs->getDoubleLimited(UI::ThemeContext::get_font_scale_pref_path(), 100, 50, 150);
         themecontext->adjustGlobalFontScale(scale / 100.0);
         Inkscape::UI::ThemeContext::initialize_source_syntax_styles();
-        Inkscape::DeviceManager::getManager().loadConfig();
     }
 
     /* set language for user interface according setting in preferences */
@@ -265,20 +256,6 @@ Application::Application(bool use_gui) :
         // and :gl_locale_name_from_win32_LANGID:gettext-runtime/gnulib-lib/localename.c
         setenv("LANG", ui_language, true);
 #endif
-    }
-
-    /* DebugDialog redirection.  On Linux, default to OFF, on Win32, default to ON.
-     * Use only if use_gui is enabled
-     */
-#ifdef _WIN32
-#define DEFAULT_LOG_REDIRECT true
-#else
-#define DEFAULT_LOG_REDIRECT false
-#endif
-
-    if (use_gui && prefs->getBool("/dialogs/debug/redirect", DEFAULT_LOG_REDIRECT))
-    {
-        Inkscape::UI::Dialog::DebugDialog::getInstance()->captureLogMessages();
     }
 
     if (use_gui)
@@ -555,7 +532,7 @@ Application::crash_handler (int /*signum*/)
             UI::get_widget<Gtk::Label>(builder, "message").set_label(b);
             UI::get_object<Gtk::TextBuffer>(builder, "stacktrace")->set_text("<pre>\n" + boost::stacktrace::to_string(boost::stacktrace::stacktrace()) + "</pre>\n<details><summary>System info</summary>\n" + debug_info() + "\n</details>");
             Gtk::MessageDialog &m = UI::get_widget<Gtk::MessageDialog>(builder, "crash_dialog");
-            sp_transientize(GTK_WIDGET(m.gobj()));
+            sp_transientize(m.Gtk::Widget::gobj());
             UI::dialog_run(m);
         } catch (const Glib::Error &ex) {
             g_message("Glade file loading failed for crash handler... Anyway, error was: %s", b);

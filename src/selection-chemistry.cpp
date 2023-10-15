@@ -138,7 +138,7 @@ namespace Inkscape {
 
 void SelectionHelper::selectAll(SPDesktop *dt)
 {
-    NodeTool *nt = dynamic_cast<NodeTool*>(dt->event_context);
+    NodeTool *nt = dynamic_cast<NodeTool*>(dt->getTool());
     if (nt) {
         if (!nt->_multipath->empty()) {
             nt->_multipath->selectSubpaths();
@@ -150,7 +150,7 @@ void SelectionHelper::selectAll(SPDesktop *dt)
 
 void SelectionHelper::selectAllInAll(SPDesktop *dt)
 {
-    NodeTool *nt = dynamic_cast<NodeTool*>(dt->event_context);
+    NodeTool *nt = dynamic_cast<NodeTool*>(dt->getTool());
     if (nt) {
         nt->_selected_nodes->selectAll();
     } else {
@@ -160,7 +160,7 @@ void SelectionHelper::selectAllInAll(SPDesktop *dt)
 
 void SelectionHelper::selectNone(SPDesktop *dt)
 {
-    NodeTool *nt = dynamic_cast<NodeTool*>(dt->event_context);
+    NodeTool *nt = dynamic_cast<NodeTool*>(dt->getTool());
     if (nt && !nt->_selected_nodes->empty()) {
         nt->_selected_nodes->clear();
     } else if (!dt->getSelection()->isEmpty()) {
@@ -198,7 +198,7 @@ void SelectionHelper::selectSameObjectType(SPDesktop *dt)
 
 void SelectionHelper::invert(SPDesktop *dt)
 {
-    NodeTool *nt = dynamic_cast<NodeTool*>(dt->event_context);
+    NodeTool *nt = dynamic_cast<NodeTool*>(dt->getTool());
     if (nt) {
         nt->_multipath->invertSelectionInSubpaths();
     } else {
@@ -208,7 +208,7 @@ void SelectionHelper::invert(SPDesktop *dt)
 
 void SelectionHelper::invertAllInAll(SPDesktop *dt)
 {
-    NodeTool *nt = dynamic_cast<NodeTool*>(dt->event_context);
+    NodeTool *nt = dynamic_cast<NodeTool*>(dt->getTool());
     if (nt) {
         nt->_selected_nodes->invertSelection();
     } else {
@@ -219,7 +219,7 @@ void SelectionHelper::invertAllInAll(SPDesktop *dt)
 void SelectionHelper::reverse(SPDesktop *dt)
 {
     // TODO make this a virtual method of event context!
-    NodeTool *nt = dynamic_cast<NodeTool*>(dt->event_context);
+    NodeTool *nt = dynamic_cast<NodeTool*>(dt->getTool());
     if (nt) {
         nt->_multipath->reverseSubpaths();
     } else {
@@ -365,13 +365,14 @@ void ObjectSet::deleteItems(bool skip_undo)
     if (SPDesktop *dt = desktop()) {
         dt->layerManager().currentLayer()->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 
-        /* A tool may have set up private information in it's selection context
+        /* A tool may have set up private information in its selection context
          * that depends on desktop items.  I think the only sane way to deal with
-         * this currently is to reset the event context which will reset it's
+         * this currently is to reset the tool which will reset its
          * associated selection context.  For example: deleting an object
          * while moving it around the canvas.
+         * We copy the string so we donʼt pass reference to member of the tool that is being reset.
          */
-        dt->setEventContext(std::string(dt->getEventContext()->getPrefsPath()));
+        dt->setTool(std::string{dt->getTool()->getPrefsPath()});
     }
 
     if(document()) {
@@ -577,6 +578,7 @@ void ObjectSet::duplicate(bool suppressDone, bool duplicateLayer)
             if (newLPEObj) {
                 // force always fork
                 newLPEObj->forkPathEffectsIfNecessary(1, true, true);
+                sp_lpe_item_update_patheffect(newLPEObj, false, true, true);
             }
         }
     }
@@ -590,8 +592,6 @@ void ObjectSet::duplicate(bool suppressDone, bool duplicateLayer)
     
     if (!duplicateLayer) {
         setReprList(newsel);
-        // we update clip and mask LPE
-        document()->fix_lpe_data();
         if ( !suppressDone ) {
             DocumentUndo::done(document(), _("Duplicate"), INKSCAPE_ICON("edit-duplicate"));
         }
@@ -1251,16 +1251,16 @@ void ObjectSet::cut()
     copy();
 
     // Text and Node tools have their own CUT responses instead of deleteItems
-    if(dynamic_cast<TextTool*>(desktop()->event_context)) {
-        if (Inkscape::UI::Tools::sp_text_delete_selection(desktop()->event_context)) {
+    if (auto text_tool = dynamic_cast<TextTool*>(_desktop->getTool())) {
+        if (text_tool->deleteSelection()) {
             DocumentUndo::done(desktop()->getDocument(), _("Cut text"), INKSCAPE_ICON("draw-text"));
             return;
         }
     }
 
-    auto node_tool = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(desktop()->event_context);
+    auto node_tool = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(desktop()->getTool());
     if (node_tool && node_tool->_selected_nodes) {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+        auto prefs = Preferences::get();
         // This takes care of undo internally
         node_tool->_multipath->deleteNodes(prefs->getBool("/tools/nodes/delete_preserves_shape", true));
         return;
@@ -2108,13 +2108,18 @@ std::vector<SPItem*> sp_get_same_fill_or_stroke_color(SPItem *sel, std::vector<S
                 SPPaintServer *iter_server =
                     (type == SP_FILL_COLOR) ? iter->style->getFillPaintServer() : iter->style->getStrokePaintServer();
 
+                auto check_gradient = [] (SPGradient const *g) {
+                    return is<SPLinearGradient>(g) || is<SPRadialGradient>(g) || g->getVector()->isSwatch();
+                };
+
                 SPGradient *sel_gradient, *iter_gradient;
                 SPPattern *sel_pattern, *iter_pattern;
 
                 if ((sel_gradient = cast<SPGradient>(sel_server)) &&
                     (iter_gradient = cast<SPGradient>(iter_server)) &&
-                    sel_gradient->getVector()->isSwatch() && //
-                    iter_gradient->getVector()->isSwatch()) {
+                    check_gradient(sel_gradient) &&
+                    check_gradient(iter_gradient))
+                {
                     SPGradient *sel_vector = sel_gradient->getVector();
                     SPGradient *iter_vector = iter_gradient->getVector();
                     if (sel_vector == iter_vector) {
@@ -2395,13 +2400,35 @@ void ObjectSet::move(double dx, double dy)
     }
 }
 
+void ObjectSet::move(double dx, double dy, bool rotated)
+{
+    if (rotated) {
+        double const rotation = desktop()->current_rotation();
+        double const rdx = std::cos(rotation) * dx + std::sin(rotation) * dy;
+        double const rdy = -std::sin(rotation) * dx + std::cos(rotation) * dy;
+
+        move(rdx, rdy);
+    } else {
+        move(dx, dy);
+    }
+}
+
+void ObjectSet::move(double dx, double dy, bool rotated, bool screen)
+{
+    if (screen) {
+        moveScreen(dx, dy, rotated);
+    } else {
+        move(dx, dy, rotated);
+    }
+}
+
 void ObjectSet::moveScreen(double dx, double dy)
 {
     if (isEmpty() || !desktop()) {
         return;
     }
 
-    // same as sp_selection_move but divide deltas by zoom factor
+    // same as ObjectSet::move but divide deltas by zoom factor
     gdouble const zoom = desktop()->current_zoom();
     gdouble const zdx = dx / zoom;
     gdouble const zdy = dy / zoom;
@@ -2417,7 +2444,18 @@ void ObjectSet::moveScreen(double dx, double dy)
     }
 }
 
+void ObjectSet::moveScreen(double dx, double dy, bool rotated)
+{
+    if (rotated) {
+        double const rotation = desktop()->current_rotation();
+        double const rdx = std::cos(rotation) * dx + std::sin(rotation) * dy;
+        double const rdy = -std::sin(rotation) * dx + std::cos(rotation) * dy;
 
+        moveScreen(rdx, rdy);
+    } else {
+        moveScreen(dx, dy);
+    }
+}
 
 struct Forward {
     typedef SPObject *Iterator;
@@ -3018,7 +3056,7 @@ void ObjectSet::cloneOriginal()
                 auto canvas_item_bpath = new Inkscape::CanvasItemBpath(desktop()->getCanvasTemp(), curve.get_pathvector());
                 canvas_item_bpath->set_stroke(0x0000ddff);
                 canvas_item_bpath->set_dashes({5.0, 3.0});
-                canvas_item_bpath->show();
+                canvas_item_bpath->set_visible(true);
                 desktop()->add_temporary_canvasitem(canvas_item_bpath, 1000);
             }
         }
@@ -3328,7 +3366,6 @@ void ObjectSet::toSymbol()
     // Create new <symbol>
     Inkscape::XML::Node *defsrepr = doc->getDefs()->getRepr();
     Inkscape::XML::Node *symbol_repr = xml_doc->createElement("svg:symbol");
-    Inkscape::XML::Node *title_repr = xml_doc->createElement("svg:title");
 
     defsrepr->appendChild(symbol_repr);
     bool settitle = false;
@@ -3336,24 +3373,6 @@ void ObjectSet::toSymbol()
     if( single_group ) {
         Glib::ustring id = the_group->getAttribute("id");
         symbol_repr->setAttribute("style",  the_group->getAttribute("style"));
-
-        gchar * title = the_group->title();
-        if (title) {
-            symbol_repr->addChildAtPos(title_repr, 0);
-            title_repr->appendChild(xml_doc->createTextNode(title));
-            Inkscape::GC::release(title_repr);
-        }
-        g_free(title);
-
-        gchar * desc = the_group->desc();
-        if (desc) {
-            Inkscape::XML::Node *desc_repr = xml_doc->createElement("svg:desc");
-            desc_repr->setContent(desc);
-            desc_repr->appendChild(xml_doc->createTextNode(desc));
-            symbol_repr->addChildAtPos(desc_repr, 1);
-            Inkscape::GC::release(desc_repr);
-        }
-        g_free(desc);
         symbol_repr->setAttribute("class",  the_group->getAttribute("class"));
         the_group->setAttribute("id", id + "_transform");
         symbol_repr->setAttribute("id", id);
@@ -3373,6 +3392,7 @@ void ObjectSet::toSymbol()
     for (std::vector<SPObject*>::const_reverse_iterator i=items_.rbegin();i!=items_.rend();++i){
         gchar* title = (*i)->title();
         if (!single_group && !settitle && title) {
+            Inkscape::XML::Node *title_repr = xml_doc->createElement("svg:title");
             symbol_repr->addChildAtPos(title_repr, 0);
             title_repr->appendChild(xml_doc->createTextNode(title));
             Inkscape::GC::release(title_repr);

@@ -15,30 +15,37 @@
 
 #include "selectorsdialog.h"
 
-#include <map>
-#include <regex>
+#include <algorithm>
+#include <string>
 #include <utility>
-
 #include <glibmm/i18n.h>
 #include <glibmm/regex.h>
+#include <gtkmm/adjustment.h>
+#include <gtkmm/dialog.h>
+#include <gtkmm/gesturemultipress.h>
+#include <gtkmm/radiobutton.h>
+#include <gtkmm/selectiondata.h>
+#include <gtkmm/treemodelfilter.h>
 
 #include "attribute-rel-svg.h"
+#include "desktop.h"
+#include "document.h"
 #include "document-undo.h"
 #include "inkscape.h"
+#include "preferences.h"
 #include "selection.h"
 #include "style.h"
 
+#include "ui/controller.h"
 #include "ui/dialog-run.h"
+#include "ui/dialog/styledialog.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/widget/iconrenderer.h"
-
 #include "util/trim.h"
-
 #include "xml/attribute-record.h"
-#include "xml/node-observer.h"
 #include "xml/sp-css-attr.h"
-
 
 // G_MESSAGES_DEBUG=DEBUG_SELECTORSDIALOG  gdb ./inkscape
 // #define DEBUG_SELECTORSDIALOG
@@ -46,9 +53,7 @@
 
 using Inkscape::DocumentUndo;
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 // Keeps a watch on style element
 class SelectorsDialog::NodeObserver : public Inkscape::XML::NodeObserver
@@ -177,7 +182,6 @@ bool SelectorsDialog::TreeStore::row_drop_possible_vfunc(const Gtk::TreeModel::P
     return dest_parent.empty();
 }
 
-
 // This is only here to handle updating style element after a drag and drop.
 void SelectorsDialog::TreeStore::on_row_deleted(const TreeModel::Path &path)
 {
@@ -188,7 +192,6 @@ void SelectorsDialog::TreeStore::on_row_deleted(const TreeModel::Path &path)
     _selectorsdialog->_writeStyleElement();
     _selectorsdialog->_readStyleElement();
 }
-
 
 Glib::RefPtr<SelectorsDialog::TreeStore> SelectorsDialog::TreeStore::create(SelectorsDialog *selectorsdialog)
 {
@@ -215,8 +218,7 @@ SelectorsDialog::SelectorsDialog()
     m_styletextwatcher = std::make_unique<NodeObserver>(this);
 
     // Tree
-    Inkscape::UI::Widget::IconRenderer * addRenderer = manage(
-                new Inkscape::UI::Widget::IconRenderer() );
+    auto const addRenderer = Gtk::make_managed<UI::Widget::IconRenderer>();
     addRenderer->add_icon("edit-delete");
     addRenderer->add_icon("list-add");
     addRenderer->add_icon("empty-icon");
@@ -235,7 +237,7 @@ SelectorsDialog::SelectorsDialog()
         col->add_attribute(addRenderer->property_icon(), _mColumns._colType);
     }
 
-    Gtk::CellRendererText *label = Gtk::manage(new Gtk::CellRendererText());
+    auto const label = Gtk::make_managed<Gtk::CellRendererText>();
     addCol = _treeView.append_column("CSS Selector", *label) - 1;
     col = _treeView.get_column(addCol);
     if (col) {
@@ -244,23 +246,15 @@ SelectorsDialog::SelectorsDialog()
     }
     _treeView.set_expander_column(*(_treeView.get_column(1)));
 
-
-    // Signal handlers
-    _treeView.signal_button_release_event().connect( // Needs to be release, not press.
-        sigc::mem_fun(*this, &SelectorsDialog::_handleButtonEvent), false);
-
-    _treeView.signal_button_release_event().connect_notify(
-        sigc::mem_fun(*this, &SelectorsDialog::_buttonEventsSelectObjs), false);
-
+    Controller::add_click(_treeView, {}, // Needs to be release, not press.
+                          sigc::mem_fun(*this, &SelectorsDialog::onTreeViewClickReleased),
+                          Controller::Button::left);
     _treeView.signal_row_expanded().connect(sigc::mem_fun(*this, &SelectorsDialog::_rowExpand));
-
     _treeView.signal_row_collapsed().connect(sigc::mem_fun(*this, &SelectorsDialog::_rowCollapse));
 
     _showWidgets();
-
     show_all();
 }
-
 
 void SelectorsDialog::_vscroll()
 {
@@ -279,28 +273,36 @@ void SelectorsDialog::_showWidgets()
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     bool dir = prefs->getBool("/dialogs/selectors/vertical", true);
+
     _paned.set_orientation(dir ? Gtk::ORIENTATION_VERTICAL : Gtk::ORIENTATION_HORIZONTAL);
+
     _selectors_box.set_orientation(Gtk::ORIENTATION_VERTICAL);
     _selectors_box.set_name("SelectorsDialog");
+
     _scrolled_window_selectors.add(_treeView);
     _scrolled_window_selectors.set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
     _scrolled_window_selectors.set_overlay_scrolling(false);
+
     _vadj = _scrolled_window_selectors.get_vadjustment();
     _vadj->signal_value_changed().connect(sigc::mem_fun(*this, &SelectorsDialog::_vscroll));
-    _selectors_box.pack_start(_scrolled_window_selectors, Gtk::PACK_EXPAND_WIDGET);
-    /* Gtk::Label *dirtogglerlabel = Gtk::manage(new Gtk::Label(_("Paned vertical")));
+    UI::pack_start(_selectors_box, _scrolled_window_selectors, UI::PackOptions::expand_widget);
+
+    /* auto const dirtogglerlabel = Gtk::make_managed<Gtk::Label>(_("Paned vertical"));
     dirtogglerlabel->get_style_context()->add_class("inksmall");
     _direction.property_active() = dir;
     _direction.property_active().signal_changed().connect(sigc::mem_fun(*this, &SelectorsDialog::_toggleDirection));
     _direction.get_style_context()->add_class("inkswitch"); */
+
     _styleButton(_create, "list-add", "Add a new CSS Selector");
     _create.signal_clicked().connect(sigc::mem_fun(*this, &SelectorsDialog::_addSelector));
     _styleButton(_del, "list-remove", "Remove a CSS Selector");
-    _button_box.pack_start(_create, Gtk::PACK_SHRINK);
-    _button_box.pack_start(_del, Gtk::PACK_SHRINK);
+
+    UI::pack_start(_button_box, _create, UI::PackOptions::shrink);
+    UI::pack_start(_button_box, _del, UI::PackOptions::shrink);
+
     Gtk::RadioButton::Group group;
-    Gtk::RadioButton *_horizontal = Gtk::manage(new Gtk::RadioButton());
-    Gtk::RadioButton *_vertical = Gtk::manage(new Gtk::RadioButton());
+    auto const _horizontal = Gtk::make_managed<Gtk::RadioButton>();
+    auto const _vertical = Gtk::make_managed<Gtk::RadioButton>();
     _horizontal->set_image_from_icon_name(INKSCAPE_ICON("horizontal"));
     _vertical->set_image_from_icon_name(INKSCAPE_ICON("vertical"));
     _horizontal->set_group(group);
@@ -310,25 +312,31 @@ void SelectorsDialog::_showWidgets()
         sigc::bind(sigc::mem_fun(*this, &SelectorsDialog::_toggleDirection), _vertical));
     _horizontal->property_draw_indicator() = false;
     _vertical->property_draw_indicator() = false;
-    _button_box.pack_end(*_horizontal, false, false, 0);
-    _button_box.pack_end(*_vertical, false, false, 0);
+    UI::pack_end(_button_box, *_horizontal, false, false);
+    UI::pack_end(_button_box, *_vertical, false, false);
+
     _del.signal_clicked().connect(sigc::mem_fun(*this, &SelectorsDialog::_delSelector));
-    _del.hide();
+    _del.set_visible(false);
+
     _style_dialog = Gtk::make_managed<StyleDialog>();
     _style_dialog->set_name("StyleDialog");
+
     _paned.pack1(*_style_dialog, Gtk::SHRINK);
     _paned.pack2(_selectors_box, true, true);
     _paned.set_wide_handle(true);
-    Gtk::Box *contents = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    contents->pack_start(_paned, Gtk::PACK_EXPAND_WIDGET);
-    contents->pack_start(_button_box, false, false, 0);
+
+    auto const contents = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
+    UI::pack_start(*contents, _paned, UI::PackOptions::expand_widget);
+    UI::pack_start(*contents, _button_box, false, false);
     contents->set_valign(Gtk::ALIGN_FILL);
-    contents->child_property_fill(_paned);
-    pack_start(*contents, Gtk::PACK_EXPAND_WIDGET);
+    UI::pack_start(*this, *contents, UI::PackOptions::expand_widget);
+
     show_all();
+
     _updating = true;
     _paned.property_position() = 200;
     _updating = false;
+
     set_size_request(320, -1);
     set_name("SelectorsAndStyleDialog");
 }
@@ -355,7 +363,7 @@ Inkscape::XML::Node *SelectorsDialog::_getStyleTextNode(bool create_if_missing)
 {
     g_debug("SelectorsDialog::_getStyleTextNode");
 
-    auto textNode = Inkscape::get_first_style_text_node(m_root, create_if_missing);
+    auto const textNode = get_first_style_text_node(m_root, create_if_missing);
 
     if (_textNode != textNode) {
         if (_textNode) {
@@ -438,7 +446,6 @@ void SelectorsDialog::_readStyleElement()
     _store->clear();
     bool rewrite = false;
 
-
     for (unsigned i = 0; i < tokens.size()-1; i += 2) {
         Glib::ustring selector = tokens[i];
         Util::trim(selector, ","); // Remove leading/trailing spaces and commas
@@ -509,7 +516,6 @@ void SelectorsDialog::_readStyleElement()
             childrow[_mColumns._colSelected] = 400;
         }
     }
-
 
     _updating = false;
     if (rewrite) {
@@ -768,7 +774,6 @@ void SelectorsDialog::_removeFromSelector(Gtk::TreeModel::Row row)
     }
 }
 
-
 /**
  * @param sel
  * @return This function returns a comma separated list of ids for objects in input vector.
@@ -805,7 +810,6 @@ std::vector<SPObject *> SelectorsDialog::_getObjVec(Glib::ustring selector)
 
     return getDesktop()->getDocument()->getObjectsBySelector(selector);
 }
-
 
 /**
  * @param objs: list of objects to insert class
@@ -900,7 +904,6 @@ void SelectorsDialog::_removeClass(SPObject *obj, const Glib::ustring &className
     }
 }
 
-
 /**
  * @param eventX
  * @param eventY
@@ -929,7 +932,7 @@ void SelectorsDialog::_selectObjects(int eventX, int eventY)
                 }
                 Gtk::TreeModel::Children children = row.children();
                 if (children.empty() || children.size() == 1) {
-                    _del.show();
+                    _del.set_visible(true);
                 }
                 for (auto child : row.children()) {
                     Gtk::TreeModel::Row child_row = *child;
@@ -965,13 +968,13 @@ void SelectorsDialog::_addSelector()
     textDialogPtr->add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
     textDialogPtr->add_button(_("Add"),    Gtk::RESPONSE_OK);
 
-    Gtk::Entry *textEditPtr = manage ( new Gtk::Entry() );
+    auto const textEditPtr = Gtk::make_managed<Gtk::Entry>();
     textEditPtr->signal_activate().connect(
         sigc::bind(sigc::mem_fun(*this, &SelectorsDialog::_closeDialog), textDialogPtr));
-    textDialogPtr->get_content_area()->pack_start(*textEditPtr, Gtk::PACK_SHRINK);
+    UI::pack_start(*textDialogPtr->get_content_area(), *textEditPtr, UI::PackOptions::shrink);
 
-    Gtk::Label *textLabelPtr = manage(new Gtk::Label(_("Invalid CSS selector.")));
-    textDialogPtr->get_content_area()->pack_start(*textLabelPtr, Gtk::PACK_SHRINK);
+    auto const textLabelPtr = Gtk::make_managed<Gtk::Label>(_("Invalid CSS selector."));
+    UI::pack_start(*textDialogPtr->get_content_area(), *textLabelPtr, UI::PackOptions::shrink);
 
     /**
      * By default, the entrybox contains 'Class1' as text. However, if object(s)
@@ -991,10 +994,9 @@ void SelectorsDialog::_addSelector()
     minWidth  = (sreq2.width  > minWidth  ? sreq2.width  : minWidth );
     minHeight = (sreq2.height > minHeight ? sreq2.height : minHeight);
     textDialogPtr->set_size_request(minWidth, minHeight);
-    textEditPtr->show();
-    textLabelPtr->hide();
-    textDialogPtr->show();
-
+    textEditPtr->set_visible(true);
+    textLabelPtr->set_visible(false);
+    textDialogPtr->set_visible(true);
 
     // ==== Get response ====
     int result = -1;
@@ -1015,9 +1017,9 @@ void SelectorsDialog::_addSelector()
          */
         originalValue = Glib::ustring(textEditPtr->get_text());
         selectorValue = _style_dialog->fixCSSSelectors(originalValue);
-        _del.show();
+        _del.set_visible(true);
         if (originalValue.find("@import ") == std::string::npos && selectorValue.empty()) {
-            textLabelPtr->show();
+            textLabelPtr->set_visible(true);
         } else {
             invalid = false;
         }
@@ -1097,57 +1099,68 @@ void SelectorsDialog::_delSelector()
     _scrollock = true;
     Glib::RefPtr<Gtk::TreeSelection> refTreeSelection = _treeView.get_selection();
     Gtk::TreeModel::iterator iter = refTreeSelection->get_selected();
-    if (iter) {
-        _vscroll();
-        Gtk::TreeModel::Row row = *iter;
-        if (row.children().size() > 2) {
-            return;
-        }
-        _updating = true;
-        _store->erase(iter);
-        _updating = false;
-        _writeStyleElement();
-        _del.hide();
-        _scrollock = false;
-        _vadj->set_value(std::min(_scrollpos, _vadj->get_upper()));
+    if (!iter) return;
+
+    _vscroll();
+
+    Gtk::TreeModel::Row row = *iter;
+    if (row.children().size() > 2) {
+        return;
     }
+
+    _updating = true;
+    _store->erase(iter);
+    _updating = false;
+    _writeStyleElement();
+    _del.set_visible(false);
+    _scrollock = false;
+    _vadj->set_value(std::min(_scrollpos, _vadj->get_upper()));
 }
 
 /**
- * @param event
- * @return
  * Handles the event when '+' button in front of a selector name is clicked or when a '-' button in
  * front of a child object is clicked. In the first case, the selected objects on the desktop (if
  * any) are added as children of the selector in the treeview. In the latter case, the object
  * corresponding to the row is removed from the selector.
+ *
+ * This function also detects single or double click on a selector in any row. Clicking
+ * on a selector selects the matching objects on the desktop. A double click will
+ * in addition open the CSS dialog.
  */
-bool SelectorsDialog::_handleButtonEvent(GdkEventButton *event)
+Gtk::EventSequenceState SelectorsDialog::onTreeViewClickReleased(Gtk::GestureMultiPress const &click,
+                                                                 int /*n_press*/,
+                                                                 double const x, double const y)
 {
-    g_debug("SelectorsDialog::_handleButtonEvent: Entrance");
-    if (event->type == GDK_BUTTON_RELEASE && event->button == 1) {
-        _scrollock = true;
-        Gtk::TreeViewColumn *col = nullptr;
-        Gtk::TreeModel::Path path;
-        int x = static_cast<int>(event->x);
-        int y = static_cast<int>(event->y);
-        int x2 = 0;
-        int y2 = 0;
+    g_debug("SelectorsDialog::onTreeViewClickReleased: Entrance");
 
-        if (_treeView.get_path_at_pos(x, y, path, col, x2, y2)) {
-            if (col == _treeView.get_column(0)) {
-                _vscroll();
-                Gtk::TreeModel::iterator iter = _store->get_iter(path);
-                Gtk::TreeModel::Row row = *iter;
-                if (!row.parent()) {
-                    _addToSelector(row);
-                } else {
-                    _removeFromSelector(row);
-                }
-                _vadj->set_value(std::min(_scrollpos, _vadj->get_upper()));
-            }
+    // was separate function _handleButtonEvent()
+    _scrollock = true;
+    Gtk::TreeViewColumn *col = nullptr;
+    Gtk::TreeModel::Path path;
+    int x2 = 0;
+    int y2 = 0;
+    if (_treeView.get_path_at_pos(x, y, path, col, x2, y2) &&
+        col == _treeView.get_column(0))
+    {
+        _vscroll();
+        Gtk::TreeModel::iterator iter = _store->get_iter(path);
+        Gtk::TreeModel::Row row = *iter;
+        if (!row.parent()) {
+            _addToSelector(row);
+        } else {
+            _removeFromSelector(row);
         }
+        _vadj->set_value(std::min(_scrollpos, _vadj->get_upper()));
     }
-    return false;
+
+    // was separate function _buttonEventsSelectObjs()
+    _updating = true;
+    _del.set_visible(true);
+    _selectObjects(x, y);
+    _updating = false;
+    _selectRow();
+
+    return Gtk::EVENT_SEQUENCE_NONE;
 }
 
 // -------------------------------------------------------------------
@@ -1218,27 +1231,6 @@ void SelectorsDialog::selectionChanged(Selection *selection)
 }
 
 /**
- * @param event
- * This function detects single or double click on a selector in any row. Clicking
- * on a selector selects the matching objects on the desktop. A double click will
- * in addition open the CSS dialog.
- */
-void SelectorsDialog::_buttonEventsSelectObjs(GdkEventButton *event)
-{
-    g_debug("SelectorsDialog::_buttonEventsSelectObjs");
-    if (event->type == GDK_BUTTON_RELEASE && event->button == 1) {
-        _updating = true;
-        _del.show();
-        int x = static_cast<int>(event->x);
-        int y = static_cast<int>(event->y);
-        _selectObjects(x, y);
-        _updating = false;
-        _selectRow();
-    }
-}
-
-
-/**
  * This function selects the row in treeview corresponding to an object selected
  * in the drawing. If more than one row matches, the first is chosen.
  */
@@ -1246,18 +1238,18 @@ void SelectorsDialog::_selectRow()
 {
     _scrollock = true;
     g_debug("SelectorsDialog::_selectRow: updating: %s", (_updating ? "true" : "false"));
-    _del.hide();
+    _del.set_visible(false);
     std::vector<Gtk::TreeModel::Path> selectedrows = _treeView.get_selection()->get_selected_rows();
     if (selectedrows.size() == 1) {
         Gtk::TreeModel::Row row = *_store->get_iter(selectedrows[0]);
         if (!row->parent() && row->children().size() < 2) {
-            _del.show();
+            _del.set_visible(true);
         }
         if (row) {
             _style_dialog->setCurrentSelector(row[_mColumns._colSelector]);
         }
     } else if (selectedrows.size() == 0) {
-        _del.show();
+        _del.set_visible(true);
     }
     if (_updating || !getDesktop()) return; // Avoid updating if we have set row via dialog.
 
@@ -1317,16 +1309,13 @@ void SelectorsDialog::_styleButton(Gtk::Button &btn, char const *iconName, char 
     g_debug("SelectorsDialog::_styleButton");
 
     GtkWidget *child = sp_get_icon_image(iconName, GTK_ICON_SIZE_SMALL_TOOLBAR);
-    gtk_widget_show(child);
+    gtk_widget_set_visible(child, true);
     btn.add(*manage(Glib::wrap(child)));
     btn.set_relief(Gtk::RELIEF_NONE);
     btn.set_tooltip_text (tooltip);
 }
 
-
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

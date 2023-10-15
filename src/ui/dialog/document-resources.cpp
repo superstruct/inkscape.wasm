@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+/** @file
+ * @brief A simple dialog for previewing document resources
+ *
+ * Copyright (C) 2023 Michael Kowalski
+ */
 
 #include "document-resources.h"
+
+#include <cstddef>
+#include <map>
+#include <memory>
+
 #include <cairo.h>
 #include <cairomm/enums.h>
 #include <cairomm/refptr.h>
 #include <cairomm/surface.h>
-#include <cassert>
-#include <cstddef>
+
 #include <gdkmm/pixbuf.h>
 #include <gdkmm/rgba.h>
 #include <glib/gi18n.h>
@@ -15,38 +24,34 @@
 #include <glibmm/main.h>
 #include <glibmm/markup.h>
 #include <glibmm/miscutils.h>
-#include <glibmm/refptr.h>
+#include <glibmm/uriutils.h>
 #include <glibmm/ustring.h>
+#include <gtkmm/builder.h>
 #include <gtkmm/button.h>
+#include <gtkmm/celleditable.h>
 #include <gtkmm/cellrendererpixbuf.h>
 #include <gtkmm/cellrenderertext.h>
 #include <gtkmm/dialog.h>
 #include <gtkmm/drawingarea.h>
 #include <gtkmm/enums.h>
-#include <gtkmm/filechooser.h>
-#include <gtkmm/filechooserdialog.h>
-#include <gtkmm/filefilter.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/iconview.h>
+#include <gtkmm/label.h>
 #include <gtkmm/liststore.h>
-#include <gtkmm/object.h>
 #include <gtkmm/paned.h>
 #include <gtkmm/searchentry.h>
 #include <gtkmm/stack.h>
 #include <gtkmm/treemodelfilter.h>
 #include <gtkmm/treemodelsort.h>
+#include <gtkmm/treeselection.h>
 #include <gtkmm/treeview.h>
 #include <gtkmm/window.h>
-#include <memory>
-#include <optional>
-#include <sstream>
-#include <string>
-#include <typeindex>
-#include <unordered_map>
-#include <vector>
+
 #include "color.h"
+#include "desktop.h"
 #include "display/cairo-utils.h"
 #include "document.h"
+#include "document-undo.h"
 #include "extension/system.h"
 #include "helper/choose-file.h"
 #include "helper/save-image.h"
@@ -65,16 +70,14 @@
 #include "object/sp-path.h"
 #include "object/sp-pattern.h"
 #include "object/tags.h"
-#include "pattern-manipulation.h"
 #include "rdf.h"
 #include "selection.h"
-#include "ui/builder-utils.h"
 #include "object/sp-defs.h"
 #include "object/sp-root.h"
 #include "object/sp-symbol.h"
 #include "object/sp-use.h"
 #include "style.h"
-#include "ui/dialog/filedialog.h"
+#include "ui/builder-utils.h"
 #include "ui/icon-names.h"
 #include "ui/themes.h"
 #include "ui/util.h"
@@ -83,11 +86,9 @@
 #include "util/trim.h"
 #include "xml/href-attribute-helper.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
-struct ItemColumns : public Gtk::TreeModel::ColumnRecord {
+struct ItemColumns final : public Gtk::TreeModel::ColumnRecord {
     Gtk::TreeModelColumn<Glib::ustring> id;
     Gtk::TreeModelColumn<Glib::ustring> label;
     Gtk::TreeModelColumn<Cairo::RefPtr<Cairo::Surface>> image;
@@ -105,7 +106,7 @@ struct ItemColumns : public Gtk::TreeModel::ColumnRecord {
     }
 } g_item_columns;
 
-struct InfoColumns : public Gtk::TreeModel::ColumnRecord {
+struct InfoColumns final : public Gtk::TreeModel::ColumnRecord {
     Gtk::TreeModelColumn<Glib::ustring> item;
     Gtk::TreeModelColumn<Glib::ustring> value;
     Gtk::TreeModelColumn<uint32_t> count;
@@ -141,7 +142,8 @@ const std::unordered_map<std::string, Resources> g_id_to_resource = {
     // other resources
 };
 
-size_t get_resource_count(const details::Statistics& stats, Resources rsrc) {
+std::size_t get_resource_count(details::Statistics const &stats, Resources const rsrc)
+{
     switch (rsrc) {
         case Colors:    return stats.colors;
         case Swatches:  return stats.swatches;
@@ -171,14 +173,16 @@ Resources id_to_resource(const std::string& id) {
     return it->second;
 }
 
-size_t get_resource_count(const std::string& id, const details::Statistics& stats) {
+std::size_t get_resource_count(std::string const &id, details::Statistics const &stats)
+{
     auto it = g_id_to_resource.find(id);
     if (it == end(g_id_to_resource)) return 0;
 
     return get_resource_count(stats, it->second);
 }
 
-bool is_resource_present(const std::string& id, const details::Statistics& stats) {
+bool is_resource_present(std::string const &id, details::Statistics const &stats)
+{
     return get_resource_count(id, stats) > 0;
 }
 
@@ -243,26 +247,28 @@ void delete_object(SPObject* object, Inkscape::Selection* selection) {
 }
 
 namespace details {
-    // editing "inkscape:label"
-    Glib::ustring get_inkscape_label(const SPObject& object) {
-        auto label = object.getAttribute("inkscape:label");
-        return Glib::ustring(label ? label : "");
-    }
-    void set_inkscape_label(SPObject& object, const Glib::ustring& label) {
-        object.setAttribute("inkscape:label", label.c_str());
-    }
 
-    // editing title element
-    Glib::ustring get_title(const SPObject& object) {
-        auto title = object.title();
-        Glib::ustring str(title ? title : "");
-        g_free(title);
-        return str;
-    }
-    void set_title(SPObject& object, const Glib::ustring& title) {
-        object.setTitle(title.c_str());
-    }
+// editing "inkscape:label"
+Glib::ustring get_inkscape_label(const SPObject& object) {
+    auto label = object.getAttribute("inkscape:label");
+    return Glib::ustring(label ? label : "");
 }
+void set_inkscape_label(SPObject& object, const Glib::ustring& label) {
+    object.setAttribute("inkscape:label", label.c_str());
+}
+
+// editing title element
+Glib::ustring get_title(const SPObject& object) {
+    auto title = object.title();
+    Glib::ustring str(title ? title : "");
+    g_free(title);
+    return str;
+}
+void set_title(SPObject& object, const Glib::ustring& title) {
+    object.setTitle(title.c_str());
+}
+
+} // namespace details
 
 // label editing: get/set functions for various object types;
 // by default "inkscape:label" will be used (expressed as SPObject);
@@ -318,10 +324,10 @@ DocumentResources::DocumentResources()
     _label_renderer = dynamic_cast<Gtk::CellRendererText*>(_iconview.get_first_cell());
     assert(_label_renderer);
     _label_renderer->property_editable() = true;
-    _label_renderer->signal_editing_started().connect([=](Gtk::CellEditable* cell, const Glib::ustring& path){
+    _label_renderer->signal_editing_started().connect([this](Gtk::CellEditable * const cell, Glib::ustring const &path){
         start_editing(cell, path);
     });
-    _label_renderer->signal_edited().connect([=](const Glib::ustring& path, const Glib::ustring& new_text){
+    _label_renderer->signal_edited().connect([this](Glib::ustring const &path, Glib::ustring const &new_text){
         end_editing(path, new_text);
     });
 
@@ -331,27 +337,31 @@ DocumentResources::DocumentResources()
     _treeview.set_model(filtered_info);
 
     auto treestore = get_object<Gtk::ListStore>(_builder, "liststore");
-    _selector.set_row_separator_func([=](const Glib::RefPtr<Gtk::TreeModel>&, const Gtk::TreeModel::iterator& it){
+    _selector.set_row_separator_func([=](Glib::RefPtr<Gtk::TreeModel> const &/*model*/,
+                                         Gtk::TreeModel::const_iterator const &it)
+    {
         Glib::ustring id;
         it->get_value(COL_ID, id);
         return id == "-";
     });
     _categories = Gtk::TreeModelFilter::create(treestore);
-    _categories->set_visible_func([=](const Gtk::TreeModel::const_iterator& it){
+    _categories->set_visible_func([this](Gtk::TreeModel::const_iterator const &it){
         Glib::ustring id;
         it->get_value(COL_ID, id);
         return id == "-" || is_resource_present(id, _stats);
     });
     _selector.set_model(_categories);
-    auto icon_renderer = manage(new Inkscape::UI::Widget::CellRendererItemIcon());
+    auto const icon_renderer = Gtk::make_managed<UI::Widget::CellRendererItemIcon>();
     _selector.insert_column("", *icon_renderer, 0);
     auto column = _selector.get_column(0);
     column->add_attribute(*icon_renderer, icon_renderer->property_shape_type().get_name(), COL_ICON);
-    auto count_renderer = Gtk::make_managed<Gtk::CellRendererText>();
+    auto const count_renderer = Gtk::make_managed<Gtk::CellRendererText>();
     auto count_column = _selector.get_column(_selector.append_column("", *count_renderer) - 1);
     count_column->add_attribute(*count_renderer, "text", COL_COUNT);
-    count_column->set_cell_data_func(*count_renderer, [=](Gtk::CellRenderer* r, const Gtk::TreeModel::iterator& it){
-        uint64_t count;
+    count_column->set_cell_data_func(*count_renderer, [=](Gtk::CellRenderer * const r,
+                                                          Gtk::TreeModel::const_iterator const &it)
+    {
+        std::uint64_t count;
         it->get_value(COL_COUNT, count);
         count_renderer->property_text().set_value(count > 0 ? std::to_string(count) : "");
     });
@@ -367,7 +377,7 @@ DocumentResources::DocumentResources()
     }
 
     _page_selection = _selector.get_selection();
-    _selection_change = _page_selection->signal_changed().connect([=](){
+    _selection_change = _page_selection->signal_changed().connect([this]{
         if (auto it = _page_selection->get_selected()) {
             Glib::ustring id;
             it->get_value(COL_ID, id);
@@ -376,27 +386,25 @@ DocumentResources::DocumentResources()
     });
 
     auto paned = &get_widget<Gtk::Paned>(_builder, "paned");
-    auto move = [=](){
+    auto const move = [=, this](){
         auto pos = paned->get_position();
         get_widget<Gtk::Label>(_builder, "spacer").set_size_request(pos);
     };
     paned->property_position().signal_changed().connect([=](){ move(); });
     move();
 
-    _edit.signal_clicked().connect([=](){
+    _edit.signal_clicked().connect([this]{
         auto sel = _iconview.get_selected_items();
         if (sel.size() == 1) {
             // todo: investigate why this doesn't work initially:
             _iconview.set_cursor(sel.front(), true);
         }
-        else {
-            // treeview todo if needed
-        }
+        // treeview todo if needed
     });
 
     // selectable elements can be selected on the canvas;
     // even elements in <defs> can be selected (same as in XML dialog)
-    _select.signal_clicked().connect([=](){
+    _select.signal_clicked().connect([this]{
         auto document = getDocument();
         auto desktop = getDesktop();
         if (!document || !desktop) return;
@@ -424,7 +432,7 @@ DocumentResources::DocumentResources()
     });
 
     // filter gridview
-    filtered_items->set_visible_func([=](const Gtk::TreeModel::const_iterator& it){
+    filtered_items->set_visible_func([this](Gtk::TreeModel::const_iterator const &it){
         if (_search.get_text_length() == 0) return true;
     
         auto str = _search.get_text().lowercase();
@@ -432,7 +440,7 @@ DocumentResources::DocumentResources()
         return label.lowercase().find(str) != Glib::ustring::npos;
     });
     // filter treeview too
-    filtered_info->set_visible_func([=](const Gtk::TreeModel::const_iterator& it){
+    filtered_info->set_visible_func([this](Gtk::TreeModel::const_iterator const &it){
         if (_search.get_text_length() == 0) return true;
     
         auto str = _search.get_text().lowercase();
@@ -440,7 +448,7 @@ DocumentResources::DocumentResources()
         return value.lowercase().find(str) != Glib::ustring::npos;
     });
 
-    _delete.signal_clicked().connect([=](){
+    _delete.signal_clicked().connect([this]{
         // delete selected object
         if (auto row = selected_item()) {
             SPObject* object = row[g_item_columns.object];
@@ -448,7 +456,7 @@ DocumentResources::DocumentResources()
         }
     });
 
-    _extract.signal_clicked().connect([=](){
+    _extract.signal_clicked().connect([this]{
         auto window = dynamic_cast<Gtk::Window*>(get_toplevel());
 
         switch (_showing_resource) {
@@ -463,7 +471,8 @@ DocumentResources::DocumentResources()
             // export colors into a GIMP palette
             if (_document) {
                 std::vector<int> colors;
-                _item_store->foreach_iter([&](const Gtk::TreeModel::iterator& it){
+                _item_store->foreach_iter([&](Gtk::TreeModel::const_iterator const &it)
+                {
                     int c;
                     it->get_value(g_item_columns.color.index(), c);
                     colors.push_back(c);
@@ -478,7 +487,7 @@ DocumentResources::DocumentResources()
         }
     });
 
-    _iconview.signal_selection_changed().connect([=](){
+    _iconview.signal_selection_changed().connect([this]{
         update_buttons();
     });
 
@@ -723,8 +732,8 @@ details::Statistics collect_statistics(SPObject* root) {
     return stats;
 }
 
-details::Statistics DocumentResources::collect_statistics() {
-
+details::Statistics DocumentResources::collect_statistics()
+{
     auto root = _document ? _document->getRoot() : nullptr;
     auto stats = ::Inkscape::UI::Dialog::collect_statistics(root);
 
@@ -747,7 +756,7 @@ void DocumentResources::rebuild_stats() {
     }
 
     _categories->refilter();
-    _categories->foreach_iter([=](const Gtk::TreeModel::iterator& it){
+    _categories->foreach_iter([this](Gtk::TreeModel::iterator const &it){
         Glib::ustring id;
         it->get_value(COL_ID, id);
         auto count = get_resource_count(id, _stats);
@@ -761,9 +770,9 @@ void DocumentResources::rebuild_stats() {
 void DocumentResources::documentReplaced() {
     _document = getDocument();
     if (_document) {
-        _document_modified = _document->connectModified([=](unsigned){
+        _document_modified = _document->connectModified([this](unsigned){
             // brute force refresh, but throttled
-            _idle_refresh = Glib::signal_timeout().connect([=](){
+            _idle_refresh = Glib::signal_timeout().connect([this]{
                 rebuild_stats();
                 refresh_current_page();
                 return false;
@@ -785,11 +794,13 @@ void DocumentResources::refresh_current_page() {
     }
     auto model = _selector.get_model();
 
-    model->foreach([=](const Gtk::TreeModel::Path& path, const Gtk::TreeModel::iterator& it) {
+    model->foreach([&](Gtk::TreeModel::Path const &path,
+                       Gtk::TreeModel::const_iterator const &it)
+    {
         Glib::ustring id;
         it->get_value(COL_ID, id);
 
-        if (id == page) {
+        if (id.raw() == page) {
             _page_selection->select(path);
             refresh_page(id);
             return true;
@@ -798,7 +809,8 @@ void DocumentResources::refresh_current_page() {
     });
 }
 
-void DocumentResources::selectionModified(Inkscape::Selection* selection, guint flags) {
+void DocumentResources::selectionModified(Inkscape::Selection* selection, unsigned flags)
+{
     // no op so far
 }
 
@@ -978,7 +990,7 @@ void add_refs(Glib::RefPtr<Gtk::ListStore> info_store, const std::vector<SPObjec
 }
 
 void DocumentResources::select_page(const Glib::ustring& id) {
-    if (_cur_page_id == id) return;
+    if (_cur_page_id == id.raw()) return;
 
     _cur_page_id = id;
     refresh_page(id);
@@ -1012,8 +1024,7 @@ void DocumentResources::refresh_page(const Glib::ustring& id) {
     auto tab = "iconview";
     auto has_count = false;
     auto item_width = 90;
-    auto context = get_style_context();
-    Gdk::RGBA color = context->get_color(get_state_flags());
+    auto const color = get_foreground_color(get_style_context());
     auto label_editable = false;
     auto items_selectable = true;
     auto can_delete = false; // enable where supported
@@ -1030,7 +1041,9 @@ void DocumentResources::refresh_page(const Glib::ustring& id) {
     case Symbols:
         {
             auto opt = object_renderer::options();
-            if (INKSCAPE.themecontext->isCurrentThemeDark(dynamic_cast<Gtk::Container*>(this))) {
+            if (auto const window = dynamic_cast<Gtk::Window *>(get_toplevel());
+                INKSCAPE.themecontext->isCurrentThemeDark(window))
+            {
                 // white background for typically black symbols, so they don't disappear in a dark theme
                 opt.solid_background(0xf0f0f0ff, 3, 3);
             }
@@ -1120,10 +1133,10 @@ void DocumentResources::refresh_page(const Glib::ustring& id) {
 
     _treeview.get_column(1)->set_visible(has_count);
     _label_renderer->property_editable() = label_editable;
-    widget_show(_edit, label_editable);
-    widget_show(_select, items_selectable);
-    widget_show(_delete, can_delete);
-    widget_show(_extract, can_extract);
+    _edit   .set_visible(label_editable);
+    _select .set_visible(items_selectable);
+    _delete .set_visible(can_delete);
+    _extract.set_visible(can_extract);
 
     _iconview.set_item_width(item_width);
     get_widget<Gtk::Stack>(_builder, "stack").set_visible_child(tab);
@@ -1167,4 +1180,15 @@ void DocumentResources::end_editing(const Glib::ustring& path, const Glib::ustri
     }
 }
 
-} } } // namespaces
+} // namespace Inkscape::UI::Dialog
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

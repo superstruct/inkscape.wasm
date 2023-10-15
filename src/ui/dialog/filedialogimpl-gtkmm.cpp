@@ -24,27 +24,22 @@
 #include <glibmm/fileutils.h>
 #include <glibmm/i18n.h>
 #include <glibmm/miscutils.h>
-#include <glibmm/regex.h>
+#include <glibmm/stringutils.h>
 #include <gtkmm/expander.h>
-#include <iostream>
+#include <gtkmm/liststore.h>
 
-#include "document.h"
 #include "extension/db.h"
 #include "extension/input.h"
 #include "extension/output.h"
-#include "inkscape.h"
 #include "io/resource.h"
 #include "io/sys.h"
-#include "path-prefix.h"
 #include "preferences.h"
 #include "ui/dialog-events.h"
 #include "ui/dialog-run.h"
 #include "ui/util.h"
-#include "ui/view/svg-view-widget.h"
 
 // Routines from file.cpp
 #undef INK_DUMP_FILENAME_CONV
-
 #ifdef INK_DUMP_FILENAME_CONV
 void dump_str(const gchar *str, const gchar *prefix);
 void dump_ustr(const Glib::ustring &ustr);
@@ -53,7 +48,7 @@ void dump_ustr(const Glib::ustring &ustr);
 /**
  * Information stored about all save and open filters applied to the dialog.
  */
-struct FilterListClass : public Gtk::TreeModelColumnRecord
+struct FilterListClass final : public Gtk::TreeModelColumnRecord
 {
     Gtk::TreeModelColumn<Glib::ustring> label;
     Gtk::TreeModelColumn<Inkscape::Extension::Extension *> extension;
@@ -66,36 +61,39 @@ struct FilterListClass : public Gtk::TreeModelColumnRecord
         add(enabled);
     }
 };
-FilterListClass FilterList;
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+static FilterListClass FilterList;
+
+namespace Inkscape::UI::Dialog {
 
 /*#########################################################################
 ### F I L E     D I A L O G    B A S E    C L A S S
 #########################################################################*/
 
-void FileDialogBaseGtk::internalSetup()
+FileDialogBaseGtk::FileDialogBaseGtk(Gtk::Window &parentWindow, Glib::ustring const &title,
+                                     Gtk::FileChooserAction const dialogType,
+                                     FileDialogType const type,
+                                     char const * const preferenceBase)
+    : Gtk::FileChooserDialog{parentWindow, title, dialogType}
+    , _preferenceBase{preferenceBase ? preferenceBase : "unknown"}
+    , _dialogType(type)
 {
-    filterComboBox = dynamic_cast<Gtk::ComboBoxText *>(get_widget_by_name(this, "GtkComboBoxText"));
+    filterComboBox = dynamic_cast<Gtk::ComboBoxText *>(find_widget_by_name(*this, "GtkComboBoxText"));
     g_assert(filterComboBox);
 
     filterStore = Gtk::ListStore::create(FilterList);
     filterComboBox->set_model(filterStore);
     filterComboBox->signal_changed().connect(sigc::mem_fun(*this, &FileDialogBaseGtk::filterChangedCallback));
 
-    auto cell_renderer = filterComboBox->get_first_cell();
-    if (cell_renderer) {
-        // Add enabled column to cell_renderer property
+    if (auto const cell_renderer = filterComboBox->get_first_cell()) {
         filterComboBox->add_attribute(cell_renderer->property_sensitive(), FilterList.enabled);
     }
 
     // Open executable file dialogs don't need the preview panel
     if (_dialogType != EXE_TYPES) {
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        bool enablePreview   = prefs->getBool(preferenceBase + "/enable_preview", true);
-        bool enableSVGExport = prefs->getBool(preferenceBase + "/enable_svgexport", false);
+        bool enablePreview   = prefs->getBool(_preferenceBase + "/enable_preview", true);
+        bool enableSVGExport = prefs->getBool(_preferenceBase + "/enable_svgexport", false);
 
         previewCheckbox.set_label(Glib::ustring(_("Enable preview")));
         previewCheckbox.set_active(enablePreview);
@@ -117,13 +115,14 @@ void FileDialogBaseGtk::internalSetup()
     }
 }
 
+FileDialogBaseGtk::~FileDialogBaseGtk() = default;
 
 void FileDialogBaseGtk::cleanup(bool showConfirmed)
 {
     if (_dialogType != EXE_TYPES) {
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
         if (showConfirmed) {
-            prefs->setBool(preferenceBase + "/enable_preview", previewCheckbox.get_active());
+            prefs->setBool(_preferenceBase + "/enable_preview", previewCheckbox.get_active());
         }
     }
 }
@@ -132,7 +131,7 @@ void FileDialogBaseGtk::_svgexportEnabledCB()
 {
     bool enabled = svgexportCheckbox.get_active();
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    prefs->setBool(preferenceBase + "/enable_svgexport", enabled);
+    prefs->setBool(_preferenceBase + "/enable_svgexport", enabled);
 }
 
 /**
@@ -210,8 +209,6 @@ FileOpenDialogImplGtk::FileOpenDialogImplGtk(Gtk::Window &parentWindow, const Gl
                                              FileDialogType fileTypes, const Glib::ustring &title)
     : FileDialogBaseGtk(parentWindow, title, Gtk::FILE_CHOOSER_ACTION_OPEN, fileTypes, "/dialogs/open")
 {
-
-
     if (_dialogType == EXE_TYPES) {
         /* One file at a time */
         set_select_multiple(false);
@@ -337,7 +334,6 @@ bool FileOpenDialogImplGtk::show()
     }
 }
 
-
 /**
  * To Get Multiple filenames selected at-once.
  */
@@ -362,8 +358,6 @@ Glib::ustring FileOpenDialogImplGtk::getCurrentDirectory()
 {
     return get_current_folder();
 }
-
-
 
 //########################################################################
 //# F I L E    S A V E
@@ -418,24 +412,11 @@ FileSaveDialogImplGtk::FileSaveDialogImplGtk(Gtk::Window &parentWindow, const Gl
     if (_dialogType != CUSTOM_TYPE)
         createFilterMenu();
 
-    childBox.pack_start(checksBox);
-    checksBox.pack_start(fileTypeCheckbox);
-    checksBox.pack_start(previewCheckbox);
-    checksBox.pack_start(svgexportCheckbox);
-
+    childBox.add(checksBox);
+    checksBox.add(fileTypeCheckbox);
+    checksBox.add(previewCheckbox);
+    checksBox.add(svgexportCheckbox);
     set_extra_widget(childBox);
-
-    // Let's do some customization
-    fileNameEntry = dynamic_cast<Gtk::Entry *>(get_widget_by_name(this, "GtkEntry"));
-    if (fileNameEntry) {
-        // Catch when user hits [return] on the text field
-        fileNameEntry->signal_activate().connect(
-            sigc::mem_fun(*this, &FileSaveDialogImplGtk::fileNameEntryChangedCallback));
-    }
-    if (auto expander = dynamic_cast<Gtk::Expander *>(get_widget_by_name(this, "GtkExpander"))) {
-        // Always show the file list
-        expander->set_expanded(true);
-    }
 
     signal_selection_changed().connect(sigc::mem_fun(*this, &FileSaveDialogImplGtk::fileNameChanged));
 
@@ -452,43 +433,6 @@ FileSaveDialogImplGtk::FileSaveDialogImplGtk(Gtk::Window &parentWindow, const Gl
 
     show_all_children();
 }
-
-/**
- * Callback for fileNameEntry widget
- */
-void FileSaveDialogImplGtk::fileNameEntryChangedCallback()
-{
-    if (!fileNameEntry)
-        return;
-
-    Glib::ustring fileName = fileNameEntry->get_text();
-    if (!Glib::get_charset()) // If we are not utf8
-        fileName = Glib::filename_to_utf8(fileName);
-
-    // g_message("User hit return.  Text is '%s'\n", fileName.c_str());
-
-    if (!Glib::path_is_absolute(fileName)) {
-        // try appending to the current path
-        // not this way: fileName = get_current_folder() + "/" + fileName;
-        std::vector<Glib::ustring> pathSegments;
-        pathSegments.emplace_back(get_current_folder());
-        pathSegments.push_back(fileName);
-        fileName = Glib::build_filename(pathSegments);
-    }
-
-    // g_message("path:'%s'\n", fileName.c_str());
-
-    if (Glib::file_test(fileName, Glib::FILE_TEST_IS_DIR)) {
-        set_current_folder(fileName);
-    } else if (/*Glib::file_test(fileName, Glib::FILE_TEST_IS_REGULAR)*/ true) {
-        // dialog with either (1) select a regular file or (2) cd to dir
-        // simulate an 'OK'
-        set_filename(fileName);
-        response(Gtk::RESPONSE_OK);
-    }
-}
-
-
 
 /**
  * Callback for fileNameEntry widget
@@ -601,7 +545,6 @@ Glib::ustring FileSaveDialogImplGtk::getCurrentDirectory()
     return get_current_folder();
 }
 
-
 /**
   * Change the default save path location.
   */
@@ -658,10 +601,7 @@ void FileSaveDialogImplGtk::updateNameAndExtension()
     }
 }
 
-
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

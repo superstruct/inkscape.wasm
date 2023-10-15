@@ -10,15 +10,19 @@
  * Jamison; none of whom bothered to add their names to the copyright of main.cc.
  *
  * The contents of this file may be used under the GNU General Public License Version 2 or later.
- *
  */
 
 #include "file-export-cmd.h"
 
-#include <boost/algorithm/string.hpp>
 #include <iostream>
-#include <png.h> // PNG export
 #include <string>
+#include <boost/algorithm/string.hpp>
+#include <giomm/file.h>
+#include <glibmm/convert.h>
+#include <glibmm/fileutils.h>
+#include <glibmm/miscutils.h>
+#include <glibmm/regex.h>
+#include <png.h> // PNG export
 
 #include "document.h"
 #include "extension/db.h"
@@ -40,13 +44,13 @@
 #include "selection-chemistry.h" // fit_canvas_to_drawing
 #include "svg/svg-color.h"       // Background color
 #include "text-editing.h"        // te_update_layout_now_recursive
+#include "util/units.h"
 #include "util/parse-int-range.h"
 #include "io/sys.h"
 
 // Temporary dependency : once all compilers we want to support have support for
 // C++17 std::filesystem (with #include <filesystem> ) then we drop this dep
 // (Dev meeting, 2020-09-25)
-
 #ifdef G_OS_WIN32
 #include <filesystem>
 namespace filesystem = std::filesystem;
@@ -71,6 +75,8 @@ InkFileExportCmd::InkFileExportCmd()
     , export_id_only(false)
     , export_background_opacity(-1) // default is unset != actively set to 0
     , export_plain_svg(false)
+    ,export_png_compression(6)
+    ,export_png_antialias(2)
 {
 }
 
@@ -151,10 +157,6 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
             export_type_list.emplace_back("svg"); // fall-back to SVG by default
         }
     }
-    // Export filename should be used when specified as the output file
-    if (export_filename.empty()) {
-        export_filename = filename_in;
-    }
     // check if multiple export files are requested, but --export_extension was supplied
     if (!export_extension.empty() && export_type_list.size() != 1) {
         std::cerr
@@ -164,6 +166,9 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
     Inkscape::Extension::DB::OutputList extension_list;
     Inkscape::Extension::db.get_output_list(extension_list);
 
+    // Export filename should be used when specified as the output file
+    auto const filename_out = !export_filename.empty() ? export_filename : filename_in;
+
     for (auto const &Type : export_type_list) {
         // use lowercase type for following comparisons
         auto type = Type.lowercase();
@@ -172,7 +177,7 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
         export_type_current = type;
 
         // Check for consistency between extension of --export-filename and --export-type if both are given
-        if (!export_type_filename.empty() && (type != export_type_filename)) {
+        if (!export_type_filename.empty() && type.raw() != export_type_filename) {
             std::cerr << "InkFileExportCmd::do_export: "
                       << "Ignoring extension of export filename (" << export_type_filename << ") "
                       << "as it does not match the current export type (" << type.raw() << ")." << std::endl;
@@ -181,7 +186,7 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
         // For PNG export, there is no extension, so the method below can not be used.
         if (type == "png") {
             if (!export_extension_forced) {
-                do_export_png(doc, export_filename);
+                do_export_png(doc, filename_out);
             } else {
                 std::cerr << "InkFileExportCmd::do_export: "
                           << "The parameter --export-extension is invalid for PNG export" << std::endl;
@@ -192,7 +197,7 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
         // an extension ID was explicitly given. This makes handling of --export-plain-svg easier (which
         // should also work when multiple file types are given, unlike --export-extension)
         if (type == "svg" && !export_extension_forced) {
-            do_export_svg(doc, export_filename);
+            do_export_svg(doc, filename_out);
             continue;
         }
 
@@ -202,7 +207,7 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
         // so we can use the same loop to construct the list of available formats for the error message
         std::list<std::string> filetypes({".svg", ".png", ".ps", ".eps", ".pdf"});
         std::list<std::string> exts_for_fn;
-        for (auto oext : extension_list) {
+        for (auto const &oext : extension_list) {
             if (oext->deactivated()) {
                 continue;
             }
@@ -214,15 +219,15 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
                 if (!export_extension_forced ||
                     (export_extension == Glib::ustring(oext->get_id()).lowercase())) {
                     if (type == "svg") {
-                        do_export_vector(doc, export_filename, *oext);
+                        do_export_vector(doc, filename_out, *oext);
                     } else if (type == "ps") {
-                        do_export_ps_pdf(doc, export_filename, "image/x-postscript", *oext);
+                        do_export_ps_pdf(doc, filename_out, "image/x-postscript", *oext);
                     } else if (type == "eps") {
-                        do_export_ps_pdf(doc, export_filename, "image/x-e-postscript", *oext);
+                        do_export_ps_pdf(doc, filename_out, "image/x-e-postscript", *oext);
                     } else if (type == "pdf") {
-                        do_export_ps_pdf(doc, export_filename, "application/pdf", *oext);
+                        do_export_ps_pdf(doc, filename_out, "application/pdf", *oext);
                     } else {
-                        do_export_extension(doc, export_filename, oext);
+                        do_export_extension(doc, filename_out, oext);
                     }
                     exported = true;
                     break;
@@ -265,7 +270,7 @@ InkFileExportCmd::get_filename_out(std::string filename_in, std::string object_i
     if (!export_filename.empty()) {
         auto ext = Inkscape::IO::get_file_extension(export_filename);
         auto cmp = "." + export_type_current_native;
-        return export_filename + (ext == cmp ? "" : cmp);
+        return export_filename + (ext.raw() == cmp ? "" : cmp);
     }
 
     // Check for pipe
@@ -391,7 +396,7 @@ int InkFileExportCmd::do_export_vector(SPDocument *doc, std::string const &expor
         objects.emplace_back(); // So we do loop at least once for root.
     }
 
-    for (auto object : objects) {
+    for (auto const &object : objects) {
         auto copy_doc = doc->copy();
 
         std::string filename_out = get_filename_out(export_filename, Glib::filename_from_utf8(object));
@@ -489,7 +494,7 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &export_filen
 
     std::vector<SPItem*> items;
     std::vector<Glib::ustring> objects_found;
-    for (auto object_id : objects) {
+    for (auto const &object_id : objects) {
         // Find export object. (Either root or object with specified id.)
         auto object = doc->getObjectById(object_id);
 
@@ -536,7 +541,7 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &export_filen
         objects_found.emplace_back(); // So we do loop at least once for root.
     }
 
-    for (auto object_id : objects_found) {
+    for (auto const &object_id : objects_found) {
         SPObject *object = doc->getRoot();
         if (!object_id.empty()) {
             object = doc->getObjectById(object_id);
@@ -774,9 +779,27 @@ InkFileExportCmd::do_export_png_now(SPDocument *doc, std::string const &filename
                   << width << " x " << height << " pixels (" << dpi << " dpi)" << std::endl;
 #endif
 
+        // -------------------------- Compression level ---------------------------
+
+        if (export_png_compression < 0 || export_png_compression > 9) {
+            std::cerr << "InkFileExport::do_export_png: "
+                      << "Compression level " << export_png_compression
+                      << " out of range [0 - 9]. Skipping.";
+            return;
+        }
+
+        // ---------------------------- Antialias level ---------------------------
+
+        if (export_png_antialias < 0 || export_png_antialias > 3) {
+            std::cerr << "InkFileExport::do_export_png: "
+                      << "Antialias level " << export_png_antialias
+                      << " out of range [0 - 3]. Skipping.";
+            return;
+        }
+
         if( sp_export_png_file(doc, filename_out.c_str(), area, width, height, xdpi, ydpi,
                                bgcolor, nullptr, nullptr, true, export_id_only ? items : std::vector<SPItem*>(),
-                               false, color_type, bit_depth) == 1 ) {
+                               false, color_type, bit_depth, export_png_compression, export_png_antialias) == 1 ) {
         } else {
             std::cerr << "InkFileExport::do_export_png: Failed to export to " << filename_out << std::endl;
         }

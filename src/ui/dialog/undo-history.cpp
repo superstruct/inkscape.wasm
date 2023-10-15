@@ -14,120 +14,77 @@
 
 #include "undo-history.h"
 
+#include <string>
+#include <gtkmm/cellrendererpixbuf.h>
+
 #include "actions/actions-tools.h"
 #include "document-undo.h"
 #include "document.h"
 #include "inkscape.h"
-#include "ui/icon-loader.h"
+#include "ui/pack.h"
 #include "util/signal-blocker.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 /* Rendering functions for custom cell renderers */
-void CellRendererSPIcon::render_vfunc(const Cairo::RefPtr<Cairo::Context>& cr,
-                                      Gtk::Widget& widget,
-                                      const Gdk::Rectangle& background_area,
-                                      const Gdk::Rectangle& cell_area,
-                                      Gtk::CellRendererState flags)
-{
-    // if there is no icon name.
-    if ( _property_icon_name == "") return;
-
-    // if the icon isn't cached, render it to a pixbuf
-    if ( !_icon_cache[_property_icon_name] ) {
-
-        Gtk::Image* icon = Gtk::manage(new Gtk::Image());
-        icon = sp_get_icon_image(_property_icon_name, Gtk::ICON_SIZE_MENU);
-
-        if (icon) {
-
-            // check icon type (inkscape, gtk, none)
-            if ( GTK_IS_IMAGE(icon->gobj()) ) {
-                _property_icon = sp_get_icon_pixbuf(_property_icon_name, 16);
-            } else {
-                delete icon;
-                return;
-            }
-
-            delete icon;
-            property_pixbuf() = _icon_cache[_property_icon_name] = _property_icon.get_value();
-        }
-
-    } else {
-        property_pixbuf() = _icon_cache[_property_icon_name];
-    }
-
-    Gtk::CellRendererPixbuf::render_vfunc(cr, widget, background_area,
-                                          cell_area, flags);
-}
-
-
 void CellRendererInt::render_vfunc(const Cairo::RefPtr<Cairo::Context>& cr,
-                                   Gtk::Widget& widget,
-                                   const Gdk::Rectangle& background_area,
-                                   const Gdk::Rectangle& cell_area,
+                                   Gtk::Widget &widget,
+                                   const Gdk::Rectangle &background_area,
+                                   const Gdk::Rectangle &cell_area,
                                    Gtk::CellRendererState flags)
 {
     if( _filter(_property_number) ) {
-        std::ostringstream s;
-        s << _property_number << std::flush;
-        property_text() = s.str();
+        property_text().set_value(std::to_string(_property_number.get_value()));
         Gtk::CellRendererText::render_vfunc(cr, widget, background_area,
                                             cell_area, flags);
     }
 }
 
-const CellRendererInt::Filter& CellRendererInt::no_filter = CellRendererInt::NoFilter();
+const CellRendererInt::Filter &CellRendererInt::no_filter = CellRendererInt::NoFilter();
 
 UndoHistory::UndoHistory()
     : DialogBase("/dialogs/undo-history", "UndoHistory"),
-      _event_log(nullptr),
-      _scrolled_window(),
-      _event_list_store(),
-      _event_list_selection(_event_list_view.get_selection()),
-      _callback_connections()
+      _event_list_selection(_event_list_view.get_selection())
 {
-    auto *_columns = &EventLog::getColumns();
+    auto const columns = &EventLog::getColumns();
 
     set_size_request(-1, -1);
 
-    pack_start(_scrolled_window);
+    UI::pack_start(*this, _scrolled_window);
     _scrolled_window.set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
 
     _event_list_view.set_enable_search(false);
     _event_list_view.set_headers_visible(false);
 
-    CellRendererSPIcon* icon_renderer = Gtk::manage(new CellRendererSPIcon());
+    auto const icon_renderer = Gtk::make_managed<Gtk::CellRendererPixbuf>();
     icon_renderer->property_xpad() = 2;
     icon_renderer->property_width() = 24;
     int cols_count = _event_list_view.append_column("Icon", *icon_renderer);
 
-    Gtk::TreeView::Column* icon_column = _event_list_view.get_column(cols_count-1);
-    icon_column->add_attribute(icon_renderer->property_icon_name(), _columns->icon_name);
+    auto const icon_column = _event_list_view.get_column(cols_count - 1);
+    icon_column->add_attribute(icon_renderer->property_icon_name(), columns->icon_name);
 
-    CellRendererInt* children_renderer = Gtk::manage(new CellRendererInt(greater_than_1));
+    auto const children_renderer = Gtk::make_managed<CellRendererInt>(greater_than_1);
     children_renderer->property_weight() = 600; // =Pango::WEIGHT_SEMIBOLD (not defined in old versions of pangomm)
     children_renderer->property_xalign() = 1.0;
     children_renderer->property_xpad() = 2;
     children_renderer->property_width() = 24;
 
     cols_count = _event_list_view.append_column("Children", *children_renderer);
-    Gtk::TreeView::Column* children_column = _event_list_view.get_column(cols_count-1);
-    children_column->add_attribute(children_renderer->property_number(), _columns->child_count);
+    auto const children_column = _event_list_view.get_column(cols_count - 1);
+    children_column->add_attribute(children_renderer->property_number(), columns->child_count);
 
-    Gtk::CellRendererText* description_renderer = Gtk::manage(new Gtk::CellRendererText());
+    auto const description_renderer = Gtk::make_managed<Gtk::CellRendererText>();
     description_renderer->property_ellipsize() = Pango::ELLIPSIZE_END;
 
     cols_count = _event_list_view.append_column("Description", *description_renderer);
-    Gtk::TreeView::Column* description_column = _event_list_view.get_column(cols_count-1);
-    description_column->add_attribute(description_renderer->property_text(), _columns->description);
+    auto const description_column = _event_list_view.get_column(cols_count - 1);
+    description_column->add_attribute(description_renderer->property_text(), columns->description);
     description_column->set_resizable();
     description_column->set_sizing(Gtk::TREE_VIEW_COLUMN_AUTOSIZE);
     description_column->set_min_width (150);
 
-    _event_list_view.set_expander_column( *_event_list_view.get_column(cols_count-1) );
+    _event_list_view.set_expander_column( *_event_list_view.get_column(cols_count - 1) );
 
     _scrolled_window.add(_event_list_view);
     _scrolled_window.set_overlay_scrolling(false);
@@ -338,11 +295,9 @@ UndoHistory::_onCollapseEvent(const Gtk::TreeModel::iterator &iter, const Gtk::T
     }
 }
 
-const CellRendererInt::Filter& UndoHistory::greater_than_1 = UndoHistory::GreaterThan(1);
+const CellRendererInt::Filter &UndoHistory::greater_than_1 = UndoHistory::GreaterThan(1);
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

@@ -11,32 +11,31 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "path-boolop.h"
+
 #include <vector>
 
 #include <glibmm/i18n.h>
+
 #include <2geom/intersection-graph.h>
 #include <2geom/svg-path-parser.h> // to get from SVG on boolean to Geom::Path
 #include <2geom/utils.h>
 
-#include "path-boolop.h"
-#include "path-util.h"
-
+#include "document-undo.h"
+#include "document.h"
 #include "message-stack.h"
 #include "path-chemistry.h"     // copy_object_properties()
+#include "path-util.h"
 
+#include "display/curve.h"
 #include "helper/geom.h"        // pathv_to_linear_and_cubic_beziers()
-
 #include "livarot/Path.h"
 #include "livarot/Shape.h"
-
+#include "object/object-set.h"  // This file defines some member functions of ObjectSet.
 #include "object/sp-flowtext.h"
 #include "object/sp-shape.h"
 #include "object/sp-text.h"
-
-#include "display/curve.h"
-
 #include "ui/icon-names.h"
-
 #include "xml/repr-sorting.h"
 
 using Inkscape::DocumentUndo;
@@ -44,7 +43,6 @@ using Inkscape::DocumentUndo;
 /*
  * ObjectSet functions
  */
-
 bool Inkscape::ObjectSet::pathUnion(bool skip_undo, bool silent)
 {
     return pathBoolOp(bool_op_union, skip_undo, false, INKSCAPE_ICON("path-union"), _("Union"), silent) == DONE;
@@ -178,7 +176,7 @@ std::vector<Geom::PathVector> pathvector_cut(Geom::PathVector const &pathv, Geom
     int num_nesting = 0;
     int *nesting = nullptr;
     int *conts = nullptr;
-    shape.ConvertToFormeNested(&path, 2, std::begin({ &patha, &pathb }), num_nesting, nesting, conts);
+    shape.ConvertToFormeNested(&path, 2, std::begin({ &patha, &pathb }), num_nesting, nesting, conts, true);
 
     int num_paths;
     auto paths = path.SubPathsWithNesting(num_paths, false, num_nesting, nesting, conts);
@@ -283,7 +281,7 @@ Geom::PathVector sp_pathvector_boolop(Geom::PathVector const &pathva, Geom::Path
         Shape shape;
         shape.Booleen(&shapea, &shapeb, bool_op_cut, 1);
 
-        shape.ConvertToForme(&result, 2, std::begin({ &pathb, &patha }));
+        shape.ConvertToForme(&result, 2, std::begin({ &pathb, &patha }), true);
 
     } else if (bop == bool_op_slice) {
         // slice is not really a boolean operation
@@ -352,16 +350,6 @@ Geom::PathVector sp_pathvector_boolop(Geom::PathVector const &pathva, Geom::Path
     return result.MakePathVector();
 }
 
-/**
- * Workaround for buggy Path::Transform() which incorrectly transforms arc commands.
- *
- * TODO: Fix PathDescrArcTo::transform() and then remove this workaround.
- */
-static void transformLivarotPath(Path *res, Geom::Affine const &affine)
-{
-    res->LoadPathVector(res->MakePathVector() * affine);
-}
-
 // helper for printing error messages, regardless of whether we have a GUI or not
 // If desktop == NULL, errors will be shown on stderr
 static void boolop_display_error_message(SPDesktop *desktop, Glib::ustring const &msg)
@@ -375,7 +363,7 @@ static void boolop_display_error_message(SPDesktop *desktop, Glib::ustring const
 
 // boolean operations on the desktop
 // take the source paths from the file, do the operation, delete the originals and add the results
-BoolOpErrors Inkscape::ObjectSet::pathBoolOp(bool_op bop, const bool skip_undo, const bool checked,
+BoolOpErrors Inkscape::ObjectSet::pathBoolOp(BooleanOp bop, const bool skip_undo, const bool checked,
                                              const Glib::ustring icon_name, const Glib::ustring description,
                                              bool const silent)
 {
@@ -751,7 +739,7 @@ BoolOpErrors Inkscape::ObjectSet::pathBoolOp(bool_op bop, const bool skip_undo, 
         // function needs it.
         // this function uses the point_data to get the winding number of each path (ie: is a hole or not)
         // for later reconstruction in objects, you also need to extract which path is parent of holes (nesting info)
-        theShape->ConvertToFormeNested(res, nbOriginaux, &originaux[0], nbNest, nesting, conts);
+        theShape->ConvertToFormeNested(res, nbOriginaux, &originaux[0], nbNest, nesting, conts, true);
     } else {
         theShape->ConvertToForme(res, nbOriginaux, &originaux[0]);
     }
@@ -837,8 +825,7 @@ BoolOpErrors Inkscape::ObjectSet::pathBoolOp(bool_op bop, const bool skip_undo, 
         // add all the pieces resulting from cut or slice
         std::vector <Inkscape::XML::Node*> selection;
         for (int i=0;i<nbRP;i++) {
-            transformLivarotPath(resPath[i], source2doc_inverse);
-            gchar *d = resPath[i]->svg_dump_path();
+            resPath[i]->Transform(source2doc_inverse);
 
             Inkscape::XML::Document *xml_doc = doc->getReprDoc();
             Inkscape::XML::Node *repr = xml_doc->createElement("svg:path");
@@ -851,8 +838,7 @@ BoolOpErrors Inkscape::ObjectSet::pathBoolOp(bool_op bop, const bool skip_undo, 
                 item_source->deleteObject(false);
             }
 
-            repr->setAttribute("d", d);
-            g_free(d);
+            repr->setAttribute("d", resPath[i]->svg_dump_path().c_str());
 
             // for slice, remove fill
             if (bop == bool_op_slice) {
@@ -881,8 +867,7 @@ BoolOpErrors Inkscape::ObjectSet::pathBoolOp(bool_op bop, const bool skip_undo, 
         if ( resPath ) free(resPath);
 
     } else {
-        transformLivarotPath(res, source2doc_inverse);
-        gchar *d = res->svg_dump_path();
+        res->Transform(source2doc_inverse);
 
         Inkscape::XML::Document *xml_doc = doc->getReprDoc();
         Inkscape::XML::Node *repr = xml_doc->createElement("svg:path");
@@ -892,8 +877,7 @@ BoolOpErrors Inkscape::ObjectSet::pathBoolOp(bool_op bop, const bool skip_undo, 
         // delete it so that its clones don't get alerted; this object will be restored shortly, with the same id
         item_source->deleteObject(false);
 
-        repr->setAttribute("d", d);
-        g_free(d);
+        repr->setAttribute("d", res->svg_dump_path().c_str());
 
         repr->setAttributeOrRemoveIfEmpty("transform", old_transform_attibute);
 

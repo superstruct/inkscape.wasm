@@ -14,14 +14,19 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "live_effects/lpe-roughen.h"
+#include "lpe-roughen.h"
+
+#include <boost/functional/hash.hpp>
+
+#include <glibmm/i18n.h>
+#include <gtkmm/box.h>
+#include <gtkmm/label.h>
+#include <gtkmm/separator.h>
+
 #include "display/curve.h"
 #include "helper/geom.h"
-#include <boost/functional/hash.hpp>
-#include <gtkmm.h>
-
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
+#include "object/sp-lpe-item.h"
+#include "ui/pack.h"
 
 namespace Inkscape {
 namespace LivePathEffect {
@@ -87,32 +92,27 @@ void LPERoughen::doOnApply(SPLPEItem const *lpeitem)
 {
     Geom::OptRect bbox = lpeitem->bounds(SPItem::GEOMETRIC_BBOX);
     if (bbox) {
-        
-        std::vector<Parameter *>::iterator it = param_vector.begin();
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        while (it != param_vector.end()) {
-            Parameter *param = *it;
-            const gchar *key = param->param_key.c_str();
-            Glib::ustring pref_path = (Glib::ustring) "/live_effects/" +
-                                      (Glib::ustring)LPETypeConverter.get_key(effectType()).c_str() +
-                                      (Glib::ustring) "/" + (Glib::ustring)key;
 
+        for (auto const param: param_vector) {
+            auto const pref_path = Glib::ustring::compose("/live_effects/%1/%2",
+                                                          LPETypeConverter.get_key(effectType()),
+                                                          param->param_key);
+            if (prefs->getEntry(pref_path).isValid()) continue;
 
-            bool valid = prefs->getEntry(pref_path).isValid();
-            Glib::ustring displace_x_str = Glib::ustring::format((*bbox).width() / 150.0);
-            Glib::ustring displace_y_str = Glib::ustring::format((*bbox).height() / 150.0);
-            Glib::ustring max_segment_size_str = Glib::ustring::format(std::min((*bbox).height(), (*bbox).width()) / 50.0);
-            if (!valid) {
-                if (strcmp(key, "max_segment_size") == 0) {
-                    param->param_readSVGValue(max_segment_size_str.c_str());
-                } else if (strcmp(key, "displace_x") == 0) {
-                    param->param_readSVGValue(displace_x_str.c_str());
-                } else if (strcmp(key, "displace_y") == 0) {
-                    param->param_readSVGValue(displace_y_str.c_str());
-                }
+            if (param->param_key == "max_segment_size") {
+                auto const minor = std::min(bbox->width(), bbox->height());
+                auto const max_segment_size_str = Glib::ustring::format(minor / 50.0);
+                param->param_readSVGValue(max_segment_size_str.c_str());
+            } else if (param->param_key == "displace_x") {
+                auto const displace_x_str = Glib::ustring::format(bbox->width() / 150.0);
+                param->param_readSVGValue(displace_x_str.c_str());
+            } else if (param->param_key == "displace_y") {
+                auto const displace_y_str = Glib::ustring::format(bbox->height() / 150.0);
+                param->param_readSVGValue(displace_y_str.c_str());
             }
-            ++it;
         }
+        writeParamsToSVG();
     }
     lpeversion.param_setValue("1.2", true);
 }
@@ -137,35 +137,35 @@ void LPERoughen::doBeforeEffect(SPLPEItem const *lpeitem)
 
 Gtk::Widget *LPERoughen::newWidget()
 {
-    Gtk::Box *vbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    vbox->set_border_width(5);
-    vbox->set_homogeneous(false);
-    vbox->set_spacing(2);
+    auto const vbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 2);
+    vbox->property_margin().set_value(5);
+
     std::vector<Parameter *>::iterator it = param_vector.begin();
     while (it != param_vector.end()) {
         if ((*it)->widget_is_visible) {
             Parameter *param = *it;
-            Gtk::Widget *widg = dynamic_cast<Gtk::Widget *>(param->param_newWidget());
+            auto widg = param->param_newWidget();
             if (param->param_key == "method") {
-                Gtk::Label *method_label = Gtk::manage(
-                    new Gtk::Label(Glib::ustring(_("<b>Resolution</b>")), Gtk::ALIGN_START));
+                auto const method_label = Gtk::make_managed<Gtk::Label>(
+                    Glib::ustring(_("<b>Resolution</b>")), Gtk::ALIGN_START);
                 method_label->set_use_markup(true);
-                vbox->pack_start(*method_label, false, false, 2);
-                vbox->pack_start(*Gtk::manage(new Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL)),
-                                 Gtk::PACK_EXPAND_WIDGET);
+                UI::pack_start(*vbox, *method_label, false, false, 2);
+                UI::pack_start(*vbox, *Gtk::make_managed<Gtk::Separator>(Gtk::ORIENTATION_HORIZONTAL),
+                               UI::PackOptions::expand_widget);
             }
             if (param->param_key == "handles") {
-                Gtk::Label *options = Gtk::manage(
-                    new Gtk::Label(Glib::ustring(_("<b>Options</b>")), Gtk::ALIGN_START));
+                auto const options = Gtk::make_managed<Gtk::Label>(
+                    Glib::ustring(_("<b>Options</b>")), Gtk::ALIGN_START);
                 options->set_use_markup(true);
-                vbox->pack_start(*options, false, false, 2);
-                vbox->pack_start(*Gtk::manage(new Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL)),
-                                 Gtk::PACK_EXPAND_WIDGET);
+                UI::pack_start(*vbox, *options, false, false, 2);
+                UI::pack_start(*vbox, *Gtk::make_managed<Gtk::Separator>(Gtk::ORIENTATION_HORIZONTAL),
+                               UI::PackOptions::expand_widget);
             }
-            Glib::ustring *tip = param->param_getTooltip();
+
             if (widg) {
-                vbox->pack_start(*widg, true, true, 2);
-                if (tip) {
+                UI::pack_start(*vbox, *widg, true, true, 2);
+
+                if (auto const tip = param->param_getTooltip()) {
                     widg->set_tooltip_markup(*tip);
                 } else {
                     widg->set_tooltip_text("");
@@ -175,7 +175,8 @@ Gtk::Widget *LPERoughen::newWidget()
         }
         ++it;
     }
-    return dynamic_cast<Gtk::Widget *>(vbox);
+
+    return vbox;
 }
 
 double LPERoughen::sign(double random_number)

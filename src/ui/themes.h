@@ -11,55 +11,60 @@
  *
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
+
 #ifndef UI_THEMES_H_SEEN
 #define UI_THEMES_H_SEEN
 
-#include <cstring>
-#include <glibmm.h>
-#include <glibmm/ustring.h>
-#include <gtkmm.h>
 #include <map>
-#include <pangomm/fontdescription.h>
-#include <utility>
+#include <memory>
 #include <vector>
 #include <sigc++/signal.h>
+#include <glibmm/refptr.h>
+#include <glibmm/ustring.h>
+#include <pangomm/fontdescription.h>
+
 #include "preferences.h"
 
-namespace Inkscape {
-namespace UI {
+namespace Gtk {
+class CssProvider;
+class Window;
+} // namespace Gtk
 
-/**
- * A simple mediator class that sets the state of a Gtk::ToggleToolButton when
- * a preference is changed.  Unlike the PrefPusher class, this does not provide
- * the reverse process, so you still need to write your own handler for the
- * "toggled" signal on the ToggleToolButton.
- */
-typedef std::map<Glib::ustring, bool> gtkThemeList;
-class ThemeContext
+namespace Inkscape::UI {
+
+class ThemeContext final
 {
 public:
     ThemeContext();
-    ~ThemeContext() = default;
+    ~ThemeContext();
+
     // Name of theme -> has dark theme
     typedef std::map<Glib::ustring, bool> gtkThemeList;
     void inkscape_fill_gtk(const gchar *path, gtkThemeList &themes);
+
     std::map<Glib::ustring, bool> get_available_themes();
     void add_gtk_css(bool only_providers, bool cached = false);
     void add_icon_theme();
     Glib::ustring get_symbolic_colors();
-    Glib::RefPtr<Gtk::CssProvider> getColorizeProvider() { return _colorizeprovider;}
-    Glib::RefPtr<Gtk::CssProvider> getContrastThemeProvider() { return _contrastthemeprovider;}
-    Glib::RefPtr<Gtk::CssProvider> getThemeProvider() { return _themeprovider;}
-    Glib::RefPtr<Gtk::CssProvider> getStyleProvider() { return _styleprovider;}
-    Glib::RefPtr<Gtk::CssProvider> getUserProvider() { return _userprovider;}
+
+    Glib::RefPtr<Gtk::CssProvider> const &getColorizeProvider     () const { return _colorizeprovider     ; }
+    Glib::RefPtr<Gtk::CssProvider> const &getContrastThemeProvider() const { return _contrastthemeprovider; }
+    Glib::RefPtr<Gtk::CssProvider> const &getThemeProvider        () const { return _themeprovider        ; }
+    Glib::RefPtr<Gtk::CssProvider> const &getStyleProvider        () const { return _styleprovider        ; }
+    Glib::RefPtr<Gtk::CssProvider> const &getUserProvider         () const { return _userprovider         ; }
+
     sigc::signal<void ()> getChangeThemeSignal() { return _signal_change_theme;}
     void themechangecallback();
+
     /// Set application-wide font size adjustment by a factor, where 1 is 100% (no change)
     void adjustGlobalFontScale(double factor);
+
     /// Get current font scaling factor (50 - 150, percent of "normal" size)
     double getFontScale() const;
+
     /// Save font scaling factor in preferences
     void saveFontScale(double scale);
+
     static Glib::ustring get_font_scale_pref_path() { return "/theme/fontscale"; }
 
     /// User-selected monospaced font used by XML dialog and attribute editor
@@ -68,9 +73,10 @@ public:
     static Glib::ustring get_monospaced_font_pref_path() { return "/ui/mono-font/desc"; }
 
     // True if current theme (applied one) is dark
-    bool isCurrentThemeDark(Gtk::Container *window);
+    bool isCurrentThemeDark(Gtk::Window *window);
 
-static std::vector<guint32> getHighlightColors(Gtk::Window *window);
+    // Get CSS foreground colors resulting from classes ".highlight-color-[1-8]"
+    static std::vector<guint32> getHighlightColors(Gtk::Window *window);
 
     static void initialize_source_syntax_styles();
     static void select_default_syntax_style(bool dark_theme);
@@ -88,11 +94,11 @@ private:
     Glib::RefPtr<Gtk::CssProvider> _macstyleprovider;
 #endif
     std::unique_ptr<Preferences::Observer> _spinbutton_observer;
-    Glib::RefPtr<Gtk::CssProvider> _fontsizeprovider = Gtk::CssProvider::create();
+    Glib::RefPtr<Gtk::CssProvider> _fontsizeprovider;
 };
 
-}
-}
+} // namespace Inkscape::UI
+
 #endif /* !UI_THEMES_H_SEEN */
 
 /*

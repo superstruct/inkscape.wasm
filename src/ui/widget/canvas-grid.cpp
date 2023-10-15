@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-
+/** @file
+ * Rewrite of code originally in desktop-widget.cpp.
+ */
 /*
  * Author:
  *   Tavmjong Bah
- *
- * Rewrite of code originally in desktop-widget.cpp.
  *
  * Copyright (C) 2020 Tavmjong Bah
  *
@@ -16,32 +16,43 @@
 // how to add the buttons easily via a .ui file (which would allow the user to put any
 // buttons they want in their place).
 
+#include <utility>
 #include <glibmm/i18n.h>
+#include <gtkmm/adjustment.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/checkbutton.h>
 #include <gtkmm/enums.h>
+#include <gtkmm/gesturemultipress.h>
+#include <gtkmm/image.h>
 #include <gtkmm/label.h>
+#include <gtkmm/popover.h>
+#include <sigc++/adaptors/bind.h>
+#include <sigc++/functors/mem_fun.h>
 
 #include "canvas-grid.h"
-
 #include "desktop.h"        // Hopefully temp.
 #include "desktop-events.h" // Hopefully temp.
-
-#include "display/control/canvas-item-drawing.h" // sticky
-
+#include "document-undo.h"
+#include "selection.h"
+#include "display/control/canvas-item-guideline.h"
 #include "page-manager.h"
 
+#include "io/resource.h"
+#include "object/sp-grid.h"
+#include "object/sp-root.h"
+#include "ui/builder-utils.h"
+#include "ui/controller.h"
 #include "ui/dialog/command-palette.h"
-#include "ui/icon-loader.h"
+#include "ui/tools/tool-base.h"
 #include "ui/widget/canvas.h"
+#include "ui/widget/desktop-widget.h"  // Hopefully temp.
 #include "ui/widget/events/canvas-event.h"
 #include "ui/widget/canvas-notice.h"
 #include "ui/widget/ink-ruler.h"
-#include "io/resource.h"
+#include "util/units.h"
 
-#include "widgets/desktop-widget.h"  // Hopefully temp.
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 CanvasGrid::CanvasGrid(SPDesktopWidget *dtw)
 {
@@ -62,29 +73,31 @@ CanvasGrid::CanvasGrid(SPDesktopWidget *dtw)
 
     // Canvas overlay
     _canvas_overlay.add(*_canvas);
-    _canvas_overlay.add_overlay(*_command_palette->get_base_widget());
+    _canvas_overlay.add_overlay(_command_palette->get_base_widget());
     _canvas_overlay.add_overlay(*_notice);
 
     // Horizontal Ruler
     _hruler = std::make_unique<Inkscape::UI::Widget::Ruler>(Gtk::ORIENTATION_HORIZONTAL);
     _hruler->add_track_widget(*_canvas);
     _hruler->set_hexpand(true);
-    _hruler->show();
+    _hruler->set_visible(true);
     // Tooltip/Unit set elsewhere
 
     // Vertical Ruler
     _vruler = std::make_unique<Inkscape::UI::Widget::Ruler>(Gtk::ORIENTATION_VERTICAL);
     _vruler->add_track_widget(*_canvas);
     _vruler->set_vexpand(true);
-    _vruler->show();
+    _vruler->set_visible(true);
     // Tooltip/Unit set elsewhere.
 
     // Guide Lock
     _guide_lock.set_name("LockGuides");
     _guide_lock.add(*Gtk::make_managed<Gtk::Image>("object-locked", Gtk::ICON_SIZE_MENU));
+    _guide_lock.show_all_children();
     // To be replaced by Gio::Action:
     _guide_lock.signal_toggled().connect(sigc::mem_fun(*_dtw, &SPDesktopWidget::update_guides_lock));
     _guide_lock.set_tooltip_text(_("Toggle lock of all guides in the document"));
+
     // Subgrid
     _subgrid.attach(_guide_lock,     0, 0, 1, 1);
     _subgrid.attach(*_vruler,        0, 1, 1, 1);
@@ -93,14 +106,14 @@ CanvasGrid::CanvasGrid(SPDesktopWidget *dtw)
 
     // Horizontal Scrollbar
     _hadj = Gtk::Adjustment::create(0.0, -4000.0, 4000.0, 10.0, 100.0, 4.0);
-    _hadj->signal_value_changed().connect(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_adjustment_value_changed));
+    _hadj->signal_value_changed().connect(sigc::mem_fun(*this, &CanvasGrid::_adjustmentChanged));
     _hscrollbar = Gtk::Scrollbar(_hadj, Gtk::ORIENTATION_HORIZONTAL);
     _hscrollbar.set_name("CanvasScrollbar");
     _hscrollbar.set_hexpand(true);
 
     // Vertical Scrollbar
     _vadj = Gtk::Adjustment::create(0.0, -4000.0, 4000.0, 10.0, 100.0, 4.0);
-    _vadj->signal_value_changed().connect(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_adjustment_value_changed));
+    _vadj->signal_value_changed().connect(sigc::mem_fun(*this, &CanvasGrid::_adjustmentChanged));
     _vscrollbar = Gtk::Scrollbar(_vadj, Gtk::ORIENTATION_VERTICAL);
     _vscrollbar.set_name("CanvasScrollbar");
     _vscrollbar.set_vexpand(true);
@@ -113,14 +126,12 @@ CanvasGrid::CanvasGrid(SPDesktopWidget *dtw)
     _cms_adjust.set_tooltip_text(_("Toggle color-managed display for this document window"));
 
     // popover with some common display mode related options
-    auto builder = Gtk::Builder::create_from_file(Inkscape::IO::Resource::get_filename(Inkscape::IO::Resource::UIS, "display-popup.glade"));
-    _display_popup = builder;
-    Gtk::Popover* popover;
-    _display_popup->get_widget("popover", popover);
-    Gtk::CheckButton* sticky_zoom;
-    _display_popup->get_widget("zoom-resize", sticky_zoom);
+    _builder_display_popup = create_builder("display-popup.glade");
+    auto popover     = &get_widget<Gtk::Popover>    (_builder_display_popup, "popover");
+    auto sticky_zoom = &get_widget<Gtk::CheckButton>(_builder_display_popup, "zoom-resize");
+
     // To be replaced by Gio::Action:
-    sticky_zoom->signal_toggled().connect([=](){ _dtw->sticky_zoom_toggled(); });
+    sticky_zoom->signal_toggled().connect([this](){ _dtw->sticky_zoom_toggled(); });
     _quick_actions.set_name("QuickActions");
     _quick_actions.set_popover(*popover);
     _quick_actions.set_image_from_icon_name("display-symbolic");
@@ -135,39 +146,25 @@ CanvasGrid::CanvasGrid(SPDesktopWidget *dtw)
     attach(_vscrollbar,    1, 1, 1, 1);
 
     // For creating guides, etc.
-    _hruler->signal_button_press_event().connect(
-        sigc::bind(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_ruler_box_button_press_event),   _hruler.get(), true));
-    _hruler->signal_button_release_event().connect(
-        sigc::bind(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_ruler_box_button_release_event), _hruler.get(), true));
-    _hruler->signal_motion_notify_event().connect(
-        sigc::bind(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_ruler_box_motion_notify_event),  _hruler.get(), true));
-
-    // For creating guides, etc.
-    _vruler->signal_button_press_event().connect(
-        sigc::bind(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_ruler_box_button_press_event),   _vruler.get(), false));
-    _vruler->signal_button_release_event().connect(
-        sigc::bind(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_ruler_box_button_release_event), _vruler.get(), false));
-    _vruler->signal_motion_notify_event().connect(
-        sigc::bind(sigc::mem_fun(*_dtw, &SPDesktopWidget::on_ruler_box_motion_notify_event),  _vruler.get(), false));
+    Controller::add_click(*_hruler,            sigc::mem_fun(*this, &CanvasGrid::_rulerButtonPress  ),
+                                    sigc::bind(sigc::mem_fun(*this, &CanvasGrid::_rulerButtonRelease), true ),
+                          Controller::Button::left);
+    Controller::add_motion<nullptr, &CanvasGrid::_rulerMotion<true>, nullptr>(*_hruler, *this);
+    Controller::add_click(*_vruler,            sigc::mem_fun(*this, &CanvasGrid::_rulerButtonPress  ),
+                                    sigc::bind(sigc::mem_fun(*this, &CanvasGrid::_rulerButtonRelease), false),
+                          Controller::Button::left);
+    Controller::add_motion<nullptr, &CanvasGrid::_rulerMotion<false>, nullptr>(*_vruler, *this);
 
     show_all();
 }
 
-CanvasGrid::~CanvasGrid()
-{
-    _page_modified_connection.disconnect();
-    _page_selected_connection.disconnect();
-    _sel_modified_connection.disconnect();
-    _sel_changed_connection.disconnect();
-    _document = nullptr;
-    _notice = nullptr;
-}
+CanvasGrid::~CanvasGrid() = default;
 
 void CanvasGrid::on_realize() {
     // actions should be available now
 
     if (auto map = _dtw->get_action_map()) {
-        auto set_display_icon = [=]() {
+        auto set_display_icon = [this]() {
             Glib::ustring id;
             auto mode = _canvas->get_render_mode();
             switch (mode) {
@@ -218,18 +215,15 @@ void CanvasGrid::on_realize() {
 
 // TODO: remove when sticky zoom gets replaced by Gio::Action:
 Gtk::ToggleButton* CanvasGrid::GetStickyZoom() {
-    Gtk::CheckButton* sticky_zoom;
-    _display_popup->get_widget("zoom-resize", sticky_zoom);
-    return sticky_zoom;
+    return &get_widget<Gtk::ToggleButton>(_builder_display_popup, "zoom-resize");
 }
 
 // _dt2r should be a member of _canvas.
 // get_display_area should be a member of _canvas.
-void
-CanvasGrid::UpdateRulers()
+void CanvasGrid::updateRulers()
 {
     auto prefs = Inkscape::Preferences::get();
-    auto desktop = _dtw->desktop;
+    auto const desktop = _dtw->get_desktop();
     auto document = desktop->getDocument();
     auto &pm = document->getPageManager();
     auto sel = desktop->getSelection();
@@ -239,10 +233,16 @@ CanvasGrid::UpdateRulers()
     // called in all situations when documents are loaded and replaced.
     if (document != _document) {
         _document = document;
-        _page_selected_connection = pm.connectPageSelected([=](SPPage *) { UpdateRulers(); });
-        _page_modified_connection = pm.connectPageModified([=](SPPage *) { UpdateRulers(); });
-        _sel_modified_connection = sel->connectModified([=](Inkscape::Selection *, int) { UpdateRulers(); });
-        _sel_changed_connection = sel->connectChanged([=](Inkscape::Selection *) { UpdateRulers(); });
+
+        _page_selected_connection = pm.connectPageSelected([this](SPPage const *) { updateRulers(); });
+        _page_modified_connection = pm.connectPageModified([this](SPPage const *) { updateRulers(); });
+
+        _sel_modified_connection.disconnect();
+        _sel_changed_connection .disconnect();
+        if (sel) {
+            _sel_modified_connection = sel->connectModified([this](Inkscape::Selection const *, int) { updateRulers(); });
+            _sel_changed_connection  = sel->connectChanged ([this](Inkscape::Selection const *     ) { updateRulers(); });
+        }
     }
 
     Geom::Rect viewbox = desktop->get_display_area().bounds();
@@ -254,9 +254,9 @@ CanvasGrid::UpdateRulers()
 
     // Scale and offset the ruler coordinates
     // Use an integer box to align the ruler to the grid and page.
-    auto rulerbox = (startbox * Geom::Scale(_dtw->_dt2r));
+    auto const rulerbox = startbox * Geom::Scale{_dtw->get_dt2r()};
     _hruler->set_range(rulerbox.left(), rulerbox.right());
-    if (_dtw->desktop->is_yaxisdown()) {
+    if (desktop->is_yaxisdown()) {
         _vruler->set_range(rulerbox.top(), rulerbox.bottom());
     } else {
         _vruler->set_range(rulerbox.bottom(), rulerbox.top());
@@ -270,8 +270,11 @@ CanvasGrid::UpdateRulers()
     _vruler->set_page(pagebox.top(), pagebox.bottom());
 
     Geom::Rect selbox = Geom::IntRect(0, 0, 0, 0);
-    if (auto bbox = sel->preferredBounds())
-        selbox = (*bbox * d2c).roundOutwards();
+    if (sel) {
+        if (auto const bbox = sel->preferredBounds()) {
+            selbox = (*bbox * d2c).roundOutwards();
+        }
+    }
     _hruler->set_selection(selbox.left(), selbox.right());
     _vruler->set_selection(selbox.top(), selbox.bottom());
 }
@@ -284,17 +287,17 @@ CanvasGrid::ShowScrollbars(bool state)
 
     if (_show_scrollbars) {
         // Show scrollbars
-        _hscrollbar.show();
-        _vscrollbar.show();
-        _cms_adjust.show();
+        _hscrollbar.set_visible(true);
+        _vscrollbar.set_visible(true);
+        _cms_adjust.set_visible(true);
         _cms_adjust.show_all_children();
-        _quick_actions.show();
+        _quick_actions.set_visible(true);
     } else {
         // Hide scrollbars
-        _hscrollbar.hide();
-        _vscrollbar.hide();
-        _cms_adjust.hide();
-        _quick_actions.hide();
+        _hscrollbar.set_visible(false);
+        _vscrollbar.set_visible(false);
+        _cms_adjust.set_visible(false);
+        _quick_actions.set_visible(false);
     }
 }
 
@@ -314,20 +317,12 @@ void
 CanvasGrid::ShowRulers(bool state)
 {
     if (_show_rulers == state) return;
+
     _show_rulers = state;
 
-    if (_show_rulers) {
-        // Show rulers
-        _hruler->show();
-        _vruler->show();
-        _guide_lock.show();
-        _guide_lock.show_all_children();
-    } else {
-        // Hide rulers
-        _hruler->hide();
-        _vruler->hide();
-        _guide_lock.hide();
-    }
+    _hruler   ->set_visible(_show_rulers);
+    _vruler   ->set_visible(_show_rulers);
+    _guide_lock.set_visible(_show_rulers);
 }
 
 void
@@ -359,8 +354,9 @@ CanvasGrid::ShowCommandPalette(bool state)
 {
     if (state) {
         _command_palette->open();
+    } else {
+        _command_palette->close();
     }
-    _command_palette->close();
 }
 
 // Update rulers on change of widget size, but only if allocation really changed.
@@ -370,8 +366,332 @@ CanvasGrid::on_size_allocate(Gtk::Allocation& allocation)
     Gtk::Grid::on_size_allocate(allocation);
     if (!(_allocation == allocation)) { // No != function defined!
         _allocation = allocation;
-        UpdateRulers();
+        updateRulers();
     }
+}
+
+Geom::IntPoint CanvasGrid::_rulerToCanvas(bool horiz) const
+{
+    Geom::IntPoint result;
+    (horiz ? _hruler : _vruler)->translate_coordinates(*_canvas, 0, 0, result.x(), result.y());
+    return result;
+}
+
+// Start guide creation by dragging from ruler.
+Gtk::EventSequenceState CanvasGrid::_rulerButtonPress(Gtk::GestureMultiPress const &gesture,
+                                                      int /*n_press*/, double x, double y)
+{
+    if (_ruler_clicked) {
+        return Gtk::EVENT_SEQUENCE_NONE;
+    }
+
+    auto const state = Controller::get_current_event_state(gesture);
+
+    _ruler_clicked = true;
+    _ruler_dragged = false;
+    _ruler_ctrl_clicked = Controller::has_flag(state, Gdk::CONTROL_MASK);
+    _ruler_drag_origin = Geom::Point(x, y).floor();
+
+    return Gtk::EVENT_SEQUENCE_CLAIMED;
+}
+
+void CanvasGrid::_createGuideItem(Geom::Point const &pos, bool horiz)
+{
+    auto const desktop = _dtw->get_desktop();
+
+    // Calculate the normal of the guidelines when dragged from the edges of rulers.
+    auto const y_dir = desktop->yaxisdir();
+    auto normal_bl_to_tr = Geom::Point( 1, y_dir).normalized(); // Bottom-left to top-right
+    auto normal_tr_to_bl = Geom::Point(-1, y_dir).normalized(); // Top-right to bottom-left
+
+    if (auto const grid = desktop->getNamedView()->getFirstEnabledGrid();
+        grid && grid->getType() == GridType::AXONOMETRIC)
+    {
+        auto const angle_x = Geom::rad_from_deg(grid->getAngleX());
+        auto const angle_z = Geom::rad_from_deg(grid->getAngleZ());
+        if (_ruler_ctrl_clicked) {
+            // guidelines normal to gridlines
+            normal_bl_to_tr = Geom::Point::polar(angle_x * y_dir, 1.0);
+            normal_tr_to_bl = Geom::Point::polar(-angle_z * y_dir, 1.0);
+        } else {
+            normal_bl_to_tr = Geom::Point::polar(-angle_z * y_dir, 1.0).cw();
+            normal_tr_to_bl = Geom::Point::polar(angle_x * y_dir, 1.0).cw();
+        }
+    }
+
+    if (horiz) {
+        if (pos.x() < 50) {
+            _normal = normal_bl_to_tr;
+        } else if (pos.x() > _canvas->get_width() - 50) {
+            _normal = normal_tr_to_bl;
+        } else {
+            _normal = Geom::Point(0, 1);
+        }
+    } else {
+        if (pos.y() < 50) {
+            _normal = normal_bl_to_tr;
+        } else if (pos.y() > _canvas->get_height() - 50) {
+            _normal = normal_tr_to_bl;
+        } else {
+            _normal = Geom::Point(1, 0);
+        }
+    }
+
+    _active_guide = make_canvasitem<CanvasItemGuideLine>(desktop->getCanvasGuides(), Glib::ustring(), Geom::Point(), Geom::Point());
+    _active_guide->set_stroke(desktop->getNamedView()->guidehicolor);
+}
+
+void CanvasGrid::_rulerMotion(GtkEventControllerMotion const *controller, double x, double y, bool horiz)
+{
+    if (!_ruler_clicked) {
+        return;
+    }
+
+    // Get the position in canvas coordinates.
+    auto const pos = Geom::Point(x, y) + _rulerToCanvas(horiz);
+
+    if (!_ruler_dragged) {
+        // Discard small movements without starting a drag.
+        auto prefs = Preferences::get();
+        int tolerance = prefs->getIntLimited("/options/dragtolerance/value", 0, 0, 100);
+        if (Geom::LInfty(Geom::Point(x, y).floor() - _ruler_drag_origin) < tolerance) {
+            return;
+        }
+        // Once the drag has started, create a guide.
+        _createGuideItem(pos, horiz);
+        _ruler_dragged = true;
+    }
+
+    // Synthesize the CanvasEvent.
+    auto gdkevent = GdkEventUniqPtr(gtk_get_current_event());
+    assert(gdkevent->type == GDK_MOTION_NOTIFY);
+
+    auto event = MotionEvent();
+    event.modifiers = gdkevent->motion.state;
+    event.source_device = Util::GObjectPtr(gdk_event_get_source_device(gdkevent.get()), true);
+    event.pos = pos;
+    event.time = gdkevent->motion.time;
+    event.extinput = extinput_from_gdkevent(gdkevent.get());
+
+    rulerMotion(event, horiz);
+}
+
+static void ruler_snap_new_guide(SPDesktop *desktop, Geom::Point &event_dt, Geom::Point &normal)
+{
+    desktop->getCanvas()->grab_focus();
+
+    auto &m = desktop->getNamedView()->snap_manager;
+    m.setup(desktop);
+
+    // We're dragging a brand new guide, just pulled out of the rulers seconds ago. When snapping to a
+    // path this guide will change it slope to become either tangential or perpendicular to that path. It's
+    // therefore not useful to try tangential or perpendicular snapping, so this will be disabled temporarily
+    bool pref_perp = m.snapprefs.isTargetSnappable(SNAPTARGET_PATH_PERPENDICULAR);
+    bool pref_tang = m.snapprefs.isTargetSnappable(SNAPTARGET_PATH_TANGENTIAL);
+    m.snapprefs.setTargetSnappable(SNAPTARGET_PATH_PERPENDICULAR, false);
+    m.snapprefs.setTargetSnappable(SNAPTARGET_PATH_TANGENTIAL, false);
+
+    // We only have a temporary guide which is not stored in our document yet.
+    // Because the guide snapper only looks in the document for guides to snap to,
+    // we don't have to worry about a guide snapping to itself here
+    auto const normal_orig = normal;
+    m.guideFreeSnap(event_dt, normal, false, false);
+
+    // After snapping, both event_dt and normal have been modified accordingly; we'll take the normal (of the
+    // curve we snapped to) to set the normal the guide. And rotate it by 90 deg. if needed
+    if (pref_perp) { // Perpendicular snapping to paths is requested by the user, so let's do that
+        if (normal != normal_orig) {
+            normal = Geom::rot90(normal);
+        }
+    }
+
+    if (!(pref_tang || pref_perp)) { // if we don't want to snap either perpendicularly or tangentially, then
+        normal = normal_orig; // we must restore the normal to its original state
+    }
+
+    // Restore the preferences
+    m.snapprefs.setTargetSnappable(SNAPTARGET_PATH_PERPENDICULAR, pref_perp);
+    m.snapprefs.setTargetSnappable(SNAPTARGET_PATH_TANGENTIAL, pref_tang);
+    m.unSetup();
+}
+
+void CanvasGrid::rulerMotion(MotionEvent const &event, bool horiz)
+{
+    auto const desktop = _dtw->get_desktop();
+
+    auto const origin = horiz ? Tools::DelayedSnapEvent::GUIDE_HRULER
+                              : Tools::DelayedSnapEvent::GUIDE_VRULER;
+    desktop->getTool()->snap_delay_handler(this, nullptr, event, origin);
+
+    // Explicitly show guidelines; if I draw a guide, I want them on.
+    if (event.pos[horiz ? Geom::Y : Geom::X] >= 0) {
+        desktop->getNamedView()->setShowGuides(true);
+    }
+
+    // Get the snapped position and normal.
+    auto const event_w = _canvas->canvas_to_world(event.pos);
+    auto event_dt = _dtw->get_desktop()->w2d(event_w);
+    auto normal = _normal;
+    if (!(event.modifiers & GDK_SHIFT_MASK)) {
+        ruler_snap_new_guide(desktop, event_dt, normal);
+    }
+
+    // Apply the position and normal to the guide.
+    _active_guide->set_normal(normal);
+    _active_guide->set_origin(event_dt);
+
+    // Update the displayed coordinates.
+    desktop->set_coordinate_status(event_dt);
+}
+
+void CanvasGrid::_createGuide(Geom::Point origin, Geom::Point normal)
+{
+    auto const desktop = _dtw->get_desktop();
+    auto const xml_doc = desktop->doc()->getReprDoc();
+    auto const repr = xml_doc->createElement("sodipodi:guide");
+
+    // <sodipodi:guide> stores inverted y-axis coordinates
+    if (desktop->is_yaxisdown()) {
+        origin.y() = desktop->doc()->getHeight().value("px") - origin.y();
+        normal.y() *= -1.0;
+    }
+
+    // If root viewBox set, interpret guides in terms of viewBox (90/96)
+    auto root = desktop->doc()->getRoot();
+    if (root->viewBox_set) {
+        origin.x() *= root->viewBox.width() / root->width.computed;
+        origin.y() *= root->viewBox.height() / root->height.computed;
+    }
+
+    repr->setAttributePoint("position", origin);
+    repr->setAttributePoint("orientation", normal);
+    desktop->getNamedView()->appendChild(repr);
+    GC::release(repr);
+    DocumentUndo::done(desktop->getDocument(), _("Create guide"), "");
+}
+
+// End guide creation or toggle guides on/off.
+Gtk::EventSequenceState CanvasGrid::_rulerButtonRelease(Gtk::GestureMultiPress const &gesture,
+                                                        int /*n_press*/, double x, double y, bool horiz)
+{
+    if (!_ruler_clicked) {
+        return Gtk::EVENT_SEQUENCE_NONE;
+    }
+
+    auto const desktop = _dtw->get_desktop();
+
+    if (_ruler_dragged) {
+        desktop->getTool()->discard_delayed_snap_event();
+
+        auto const pos = Geom::Point(x, y) + _rulerToCanvas(horiz);
+        auto const state = Controller::get_current_event_state(gesture);
+
+        // Get the snapped position and normal.
+        auto const event_w = _canvas->canvas_to_world(pos);
+        auto event_dt = desktop->w2d(event_w);
+        auto normal = _normal;
+        if (!(state & GDK_SHIFT_MASK)) {
+            ruler_snap_new_guide(desktop, event_dt, normal);
+        }
+
+        // Clear the guide on-canvas.
+        _active_guide.reset();
+
+        // FIXME: If possible, clear the snap indicator here too.
+
+        // If the guide is on-screen, create the actual guide in the document.
+        if (pos[horiz ? Geom::Y : Geom::X] >= 0) {
+            _createGuide(event_dt, normal);
+        }
+
+        // Update the coordinate display.
+        desktop->set_coordinate_status(event_dt);
+    } else {
+        // Ruler click (without drag) toggles the guide visibility on and off.
+        desktop->getNamedView()->toggleShowGuides();
+    }
+
+    _ruler_clicked = false;
+    _ruler_dragged = false;
+
+    return Gtk::EVENT_SEQUENCE_CLAIMED;
+}
+
+static void set_adjustment(Gtk::Adjustment *adj, double l, double u, double ps, double si, double pi)
+{
+    if (l != adj->get_lower() ||
+        u != adj->get_upper() ||
+        ps != adj->get_page_size() ||
+        si != adj->get_step_increment() ||
+        pi != adj->get_page_increment())
+    {
+        adj->set_lower(l);
+        adj->set_upper(u);
+        adj->set_page_size(ps);
+        adj->set_step_increment(si);
+        adj->set_page_increment(pi);
+    }
+}
+
+void CanvasGrid::updateScrollbars(double scale)
+{
+    if (_updating) {
+        return;
+    }
+    _updating = true;
+
+    // The desktop region we always show unconditionally.
+    auto const desktop = _dtw->get_desktop();
+    auto const doc = desktop->doc();
+
+    auto deskarea = *doc->preferredBounds();
+    deskarea.expandBy(doc->getDimensions()); // Double size
+
+    // The total size of pages should be added unconditionally.
+    deskarea |= doc->getPageManager().getDesktopRect();
+
+    if (Preferences::get()->getInt("/tools/bounding_box") == 0) {
+        deskarea |= doc->getRoot()->desktopVisualBounds();
+    } else {
+        deskarea |= doc->getRoot()->desktopGeometricBounds();
+    }
+
+    // Canvas region we always show unconditionally.
+    double const y_dir = desktop->yaxisdir();
+    auto carea = deskarea * Geom::Scale(scale, scale * y_dir);
+    carea.expandBy(64);
+
+    auto const viewbox = Geom::Rect(_canvas->get_area_world());
+
+    // Viewbox is always included into scrollable region.
+    carea |= viewbox;
+
+    set_adjustment(_hadj.get(), carea.left(), carea.right(),
+                   viewbox.width(),
+                   0.1 * viewbox.width(),
+                   viewbox.width());
+    _hadj->set_value(viewbox.left());
+
+    set_adjustment(_vadj.get(), carea.top(), carea.bottom(),
+                   viewbox.height(),
+                   0.1 * viewbox.height(),
+                   viewbox.height());
+    _vadj->set_value(viewbox.top());
+
+    _updating = false;
+}
+
+void CanvasGrid::_adjustmentChanged()
+{
+    if (_updating) {
+        return;
+    }
+    _updating = true;
+
+    // Do not call canvas->scrollTo directly... messes up 'offset'.
+    _dtw->get_desktop()->scroll_absolute({_hadj->get_value(), _vadj->get_value()});
+
+    _updating = false;
 }
 
 // TODO Add actions so we can set shortcuts.
@@ -379,10 +699,7 @@ CanvasGrid::on_size_allocate(Gtk::Allocation& allocation)
 // * CMS Adjust
 // * Guide Lock
 
-
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
 
 /*
   Local Variables:

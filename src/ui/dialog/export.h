@@ -14,26 +14,36 @@
 #ifndef SP_EXPORT_H
 #define SP_EXPORT_H
 
-#include <gtkmm.h>
+#include <map>
+#include <string>
+#include <vector>
 
+#include <glibmm/refptr.h>
+
+#include "helper/auto-connection.h"
 #include "ui/dialog/dialog-base.h"
-#include "ui/widget/scrollprotected.h"
 
+namespace Gtk {
+class Box;
+class Builder;
+class Notebook;
+} // namespace Gtk
+
+class SPObject;
 class SPPage;
 
 namespace Inkscape {
-    class Preferences;
-    namespace Util {
-        class Unit;
-    }
-    namespace Extension {
-        class Output;
-    }
 
-namespace UI {
-namespace Dialog {
-    class SingleExport;
-    class BatchExport;
+class Preferences;
+
+namespace Extension {
+class Output;
+} // namespace Extension
+
+namespace UI::Dialog {
+
+class SingleExport;
+class BatchExport;
 
 enum notebook_page
 {
@@ -44,19 +54,18 @@ enum notebook_page
 void set_export_bg_color(SPObject* object, guint32 color);
 guint32 get_export_bg_color(SPObject* object, guint32 default_color);
 
-class Export : public DialogBase
+class Export final : public DialogBase
 {
 public:
     Export();
-    ~Export() override = default;
+    ~Export() final;
 
 private:
     Glib::RefPtr<Gtk::Builder> builder;
-    Gtk::Box *container = nullptr;            // Main Container
-    Gtk::Notebook *export_notebook = nullptr; // Notebook Container for single and batch export
-
-    SingleExport *single_image = nullptr;
-    BatchExport *batch_export = nullptr;
+    Gtk::Box      &container;       // Main Container
+    Gtk::Notebook &export_notebook; // Notebook Container for single and batch export
+    SingleExport  &single_image;
+    BatchExport   &batch_export;
 
     Inkscape::Preferences *prefs = nullptr;
 
@@ -64,14 +73,14 @@ private:
     void setDefaultNotebookPage();
     std::map<notebook_page, int> pages;
 
-    sigc::connection notebook_signal;
+    auto_connection notebook_signal;
 
     // signals callback
-    void onNotebookPageSwitch(Widget *page, guint page_number);
+    void onNotebookPageSwitch(Widget *page, unsigned page_number);
     void documentReplaced() override;
     void desktopReplaced() override;
     void selectionChanged(Inkscape::Selection *selection) override;
-    void selectionModified(Inkscape::Selection *selection, guint flags) override;
+    void selectionModified(Inkscape::Selection *selection, unsigned flags) override;
 
 public:
     static std::string absolutizePath(SPDocument *doc, const std::string &filename);
@@ -79,6 +88,7 @@ public:
     static std::string filePathFromObject(SPDocument *doc, SPObject *obj, const Glib::ustring &file_entry_text);
     static std::string filePathFromId(SPDocument *doc, Glib::ustring id, const Glib::ustring &file_entry_text);
     static Glib::ustring defaultFilename(SPDocument *doc, Glib::ustring &filename_entry_text, Glib::ustring extension);
+    static bool checkOrCreateDirectory(Glib::ustring const &filename);
 
     static bool exportRaster(
         Geom::Rect const &area, unsigned long int const &width, unsigned long int const &height,
@@ -89,16 +99,17 @@ public:
     static bool exportVector(
         Inkscape::Extension::Output *extension, SPDocument *doc, Glib::ustring const &filename,
         bool overwrite, const std::vector<SPItem *> &items, SPPage *page);
+
     static bool exportVector(
         Inkscape::Extension::Output *extension, SPDocument *doc, Glib::ustring const &filename,
         bool overwrite, const std::vector<SPItem *> &items, const std::vector<SPPage *> &pages);
-
 };
 
-} // namespace Dialog
-} // namespace UI
+} // namespace UI::Dialog
+
 } // namespace Inkscape
-#endif
+
+#endif // SP_EXPORT_H
 
 /*
   Local Variables:

@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef SEEN_SP_KNOT_H
-#define SEEN_SP_KNOT_H
-
 /** \file
  * Declarations for SPKnot: Desktop-bound visual control object.
  */
@@ -15,6 +12,10 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#ifndef SEEN_SP_KNOT_H
+#define SEEN_SP_KNOT_H
+
+#include <cstdint>
 #include <2geom/point.h>
 #include <sigc++/sigc++.h>
 #include <glibmm/ustring.h>
@@ -29,16 +30,11 @@
 class SPDesktop;
 class SPItem;
 
-typedef union _GdkEvent GdkEvent;
-typedef unsigned int guint32;
-
-#define SP_KNOT(obj) (dynamic_cast<SPKnot*>(static_cast<SPKnot*>(obj)))
-#define SP_IS_KNOT(obj) (dynamic_cast<const SPKnot*>(static_cast<const SPKnot*>(obj)) != NULL)
-
 namespace Inkscape {
 class CanvasItemCtrl;
-class CanvasEvent;
-}
+struct CanvasEvent;
+struct MotionEvent;
+} // namespace Inkscape
 
 /**
  * Desktop-bound visual control object.
@@ -49,15 +45,14 @@ class CanvasEvent;
  * See also KnotHolderEntity.
  * See also ControlPoint (which does the same kind of things).
  */
-class SPKnot {
+class SPKnot
+{
 public:
-    SPKnot(SPDesktop *desktop, char const *tip, Inkscape::CanvasItemCtrlType type, Glib::ustring const & name = Glib::ustring("unknown"));
+    SPKnot(SPDesktop *desktop, char const *tip, Inkscape::CanvasItemCtrlType type, Glib::ustring const &name = "unknown");
     virtual ~SPKnot();
 
-    SPKnot(SPKnot const&) = delete;
-    SPKnot& operator=(SPKnot const&) = delete;
-
-    int ref_count; // FIXME encapsulation
+    SPKnot(SPKnot const &) = delete;
+    SPKnot &operator=(SPKnot const &) = delete;
 
     SPDesktop *desktop  = nullptr;                  /**< Desktop we are on. */
     CanvasItemPtr<Inkscape::CanvasItemCtrl> ctrl;   /**< Our CanvasItemCtrl. */
@@ -76,8 +71,7 @@ public:
 
     bool grabbed        = false;
     bool moved          = false;
-    int  xp             = 0.0;                      /**< Where drag started */
-    int  yp             = 0.0;                      /**< Where drag started */
+    Geom::IntPoint xyp;                             /**< Where drag started */
     int  tolerance      = 0;
     bool within_tolerance = false;
     bool transform_escaped = false; // true iff resize or rotate was cancelled by esc.
@@ -86,12 +80,10 @@ public:
     bool shape_set      = false;                    /**< Use default shape unless explicitly set. */
     Inkscape::CanvasItemCtrlMode mode = Inkscape::CANVAS_ITEM_CTRL_MODE_XOR;
 
-    guint32 fill[SP_KNOT_VISIBLE_STATES];
-    guint32 stroke[SP_KNOT_VISIBLE_STATES];
+    uint32_t fill[SP_KNOT_VISIBLE_STATES];
+    uint32_t stroke[SP_KNOT_VISIBLE_STATES];
     unsigned char *image[SP_KNOT_VISIBLE_STATES];
     Glib::RefPtr<Gdk::Cursor> _cursors[SP_KNOT_VISIBLE_STATES];
-
-    char *tip               = nullptr;
 
     sigc::connection _event_connection;
 
@@ -105,23 +97,23 @@ public:
     sigc::signal<void (SPKnot*, unsigned int)> grabbed_signal;
     sigc::signal<void (SPKnot *, unsigned int)> ungrabbed_signal;
     sigc::signal<void (SPKnot *, Geom::Point const &, unsigned int)> moved_signal;
-    sigc::signal<bool (SPKnot*, GdkEvent*)> event_signal;
+    sigc::signal<bool (SPKnot*, Inkscape::CanvasEvent const &)> event_signal;
 
     sigc::signal<bool (SPKnot*, Geom::Point*, unsigned int)> request_signal;
 
-
-    //TODO: all the members above should eventualle become private, accessible via setters/getters
+    // TODO: all the members above should eventually become private, accessible via setters/getters
     void setSize(unsigned int i);
     void setShape(Inkscape::CanvasItemCtrlShape s);
     void setAnchor(unsigned int i);
     void setMode(Inkscape::CanvasItemCtrlMode m);
     void setAngle(double i);
 
-    void setFill(guint32 normal, guint32 mouseover, guint32 dragging, guint32 selected);
-    void setStroke(guint32 normal, guint32 mouseover, guint32 dragging, guint32 selected);
+    void setFill(uint32_t normal, uint32_t mouseover, uint32_t dragging, uint32_t selected);
+    void setStroke(uint32_t normal, uint32_t mouseover, uint32_t dragging, uint32_t selected);
     void setImage(unsigned char* normal, unsigned char* mouseover, unsigned char* dragging, unsigned char* selected);
 
     void setCursor(SPKnotStateType type, Glib::RefPtr<Gdk::Cursor> cursor);
+    void setTip(Glib::ustring &&tip);
 
     /**
      * Show knot on its canvas.
@@ -151,7 +143,7 @@ public:
     /**
      * Update knot for dragging and tell canvas an item was grabbed.
      */
-    void startDragging(Geom::Point const &p, int x, int y, guint32 etime);
+    void startDragging(Geom::Point const &p, Geom::IntPoint const &xy, uint32_t etime);
 
     /**
      * Move knot to new position and emits "moved" signal.
@@ -170,10 +162,10 @@ public:
     /**
      * Returns position of knot.
      */
-    Geom::Point position() const;
+    Geom::Point position() const { return pos; }
 
     /**
-     * Event handler (from CanvasItem's).
+     * Event handler (from CanvasItems).
      */
     bool eventHandler(Inkscape::CanvasEvent const &event);
 
@@ -183,17 +175,21 @@ public:
     bool is_dragging()  const { return (flags & SP_KNOT_DRAGGING)  != 0; }
     bool is_grabbed()   const { return (flags & SP_KNOT_GRABBED)   != 0; }
 
+    void handler_request_position(Inkscape::MotionEvent const &event);
+
+    static void ref(SPKnot *knot) { knot->ref_count++; }
+    static void unref(SPKnot *knot);
+
 private:
+    Glib::ustring _tip;
+
+    int ref_count = 1;
+
     /**
      * Set knot control state (dragging/mouseover/normal).
      */
     void _setCtrlState();
 };
-
-void knot_ref(SPKnot* knot);
-void knot_unref(SPKnot* knot);
-
-void sp_knot_handler_request_position(GdkEvent *event, SPKnot *knot);
 
 #endif // SEEN_SP_KNOT_H
 

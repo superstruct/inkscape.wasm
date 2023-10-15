@@ -12,44 +12,46 @@
 
 #include "gradient-editor.h"
 
-#include <gtkmm/builder.h>
-#include <gtkmm/grid.h>
-#include <gtkmm/spinbutton.h>
-#include <gtkmm/togglebutton.h>
-#include <gtkmm/button.h>
-#include <gtkmm/menubutton.h>
-#include <gtkmm/treeview.h>
-#include <gtkmm/treemodelcolumn.h>
-#include <glibmm/i18n.h>
-#include <cairo.h>
+#include <initializer_list>
+#include <utility>
 #include <2geom/point.h>
 #include <2geom/line.h>
+#include <2geom/transforms.h>
+#include <cairo.h>
+#include <glibmm/i18n.h>
+#include <gtkmm/adjustment.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/button.h>
+#include <gtkmm/expander.h>
+#include <gtkmm/grid.h>
+#include <gtkmm/grid.h>
+#include <gtkmm/image.h>
+#include <gtkmm/liststore.h>
+#include <gtkmm/menubutton.h>
+#include <gtkmm/spinbutton.h>
+#include <gtkmm/togglebutton.h>
+#include <gtkmm/treeview.h>
+#include <sigc++/adaptors/bind.h>
+#include <sigc++/functors/mem_fun.h>
 
 #include "document-undo.h"
 #include "gradient-chemistry.h"
 #include "gradient-selector.h"
 #include "preferences.h"
-
 #include "display/cairo-utils.h"
-
 #include "io/resource.h"
-
 #include "object/sp-gradient-vector.h"
 #include "object/sp-linear-gradient.h"
-
 #include "svg/css-ostringstream.h"
-
-#include "transforms.h"
 #include "ui/builder-utils.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/widget/color-notebook.h"
 #include "ui/widget/color-preview.h"
+#include "ui/widget/popover-menu.h"
+#include "ui/widget/popover-menu-item.h"
 
-
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 using namespace Inkscape::IO;
 using Inkscape::UI::Widget::ColorNotebook;
@@ -156,9 +158,9 @@ Glib::ustring get_repeat_icon(SPGradientSpread mode) {
 
 GradientEditor::GradientEditor(const char* prefs) :
     _builder(Inkscape::UI::create_builder("gradient-edit.glade")),
-    _selector(Gtk::manage(new GradientSelector())),
+    _selector(Gtk::make_managed<GradientSelector>()),
+    _repeat_popover{std::make_unique<UI::Widget::PopoverMenu>(*this, Gtk::POS_BOTTOM)},
     _repeat_icon(get_widget<Gtk::Image>(_builder, "repeatIco")),
-    _popover(get_widget<Gtk::Popover>(_builder, "libraryPopover")),
     _stop_tree(get_widget<Gtk::TreeView>(_builder, "stopList")),
     _offset_btn(get_widget<Gtk::SpinButton>(_builder, "offsetSpin")),
     _show_stops_list(get_widget<Gtk::Expander>(_builder, "stopsBtn")),
@@ -189,7 +191,7 @@ GradientEditor::GradientEditor(const char* prefs) :
 
     auto& gradBox = get_widget<Gtk::Box>(_builder, "gradientBox");
     const int dot_size = 8;
-    _gradient_image.show();
+    _gradient_image.set_visible(true);
     _gradient_image.set_margin_start(dot_size / 2);
     _gradient_image.set_margin_end(dot_size / 2);
     // gradient stop selected in a gradient widget; sync list selection
@@ -206,24 +208,23 @@ GradientEditor::GradientEditor(const char* prefs) :
     _gradient_image.signal_delete_stop().connect([=](size_t index) {
         delete_stop(index);
     });
-
-    gradBox.pack_start(_gradient_image, true, true, 0);
+    gradBox.add(_gradient_image);
 
     // add color selector
-    auto color_selector = Gtk::manage(new ColorNotebook(_selected_color));
+    auto const color_selector = Gtk::make_managed<ColorNotebook>(_selected_color);
     color_selector->set_label(_("Stop color"));
-    color_selector->show();
-    _colors_box.pack_start(*color_selector, true, true, 0);
+    color_selector->set_visible(true);
+    _colors_box.add(*color_selector);
 
     // gradient library in a popup
-    _popover.add(*_selector);
+    get_widget<Gtk::Popover>(_builder, "libraryPopover").add(*_selector);
     const int h = 5;
     const int v = 3;
     _selector->set_margin_start(h);
     _selector->set_margin_end(h);
     _selector->set_margin_top(v);
     _selector->set_margin_bottom(v);
-    _selector->show();
+    _selector->set_visible(true);
     _selector->show_edit_button(false);
     _selector->set_gradient_size(160, 20);
     _selector->set_name_col_size(120);
@@ -273,28 +274,20 @@ GradientEditor::GradientEditor(const char* prefs) :
     });
 
     // connect gradient repeat modes menu
-    std::tuple<const char*, SPGradientSpread> repeats[3] = {
-        {"repeatNone", SP_GRADIENT_SPREAD_PAD},
-        {"repeatDirect", SP_GRADIENT_SPREAD_REPEAT},
-        {"repeatReflected", SP_GRADIENT_SPREAD_REFLECT}
+    static auto const repeats = {std::pair
+        {SP_GRADIENT_SPREAD_PAD    , _("None"     )},
+        {SP_GRADIENT_SPREAD_REPEAT , _("Direct"   )},
+        {SP_GRADIENT_SPREAD_REFLECT, _("Reflected")}
     };
-    for (auto& el : repeats) {
-        auto& item = get_widget<Gtk::MenuItem>(_builder, std::get<0>(el));
-        auto mode = std::get<1>(el);
-        item.signal_activate().connect([=](){ set_repeat_mode(mode); });
-        // pack icon and text into MenuItem, since MenuImageItem is deprecated
-        auto text = item.get_label();
-        auto hbox = Gtk::manage(new Gtk::Box);
-        Gtk::Image* img = sp_get_icon_image(get_repeat_icon(mode), Gtk::ICON_SIZE_BUTTON);
-        hbox->pack_start(*img, false, true, 8);
-        auto label = Gtk::manage(new Gtk::Label);
-        label->set_label(text);
-        hbox->pack_start(*label, false, true, 8);
-        hbox->show_all();
-        item.remove();
-        item.add(*hbox);
+    for (auto const &[mode, text] : repeats) {
+        auto const icon = get_repeat_icon(mode);
+        auto const item = Gtk::make_managed<UI::Widget::PopoverMenuItem>(text, false, icon);
+        item->signal_activate().connect(sigc::bind(sigc::mem_fun(
+                                            *this, &GradientEditor::set_repeat_mode), mode));
+        _repeat_popover->append(*item);
     }
-
+    _repeat_popover->show_all_children();
+    get_widget<Gtk::MenuButton>(_builder, "repeatMode").set_popover(*_repeat_popover);
     set_repeat_icon(SP_GRADIENT_SPREAD_PAD);
     
     _selected_color.signal_changed.connect([=]() {
@@ -312,7 +305,7 @@ GradientEditor::GradientEditor(const char* prefs) :
         }
     });
 
-    pack_start(_main_grid);
+    add(_main_grid);
 
     // restore visibility of the stop list view
     _stops_list_visible = Inkscape::Preferences::get()->getBool(_prefs + "/stoplist", true);
@@ -442,10 +435,10 @@ void GradientEditor::show_stops(bool visible) {
 
 void GradientEditor::update_stops_layout() {
     if (_stops_list_visible) {
-        _stops_gallery.show();
+        _stops_gallery.set_visible(true);
     }
     else {
-        _stops_gallery.hide();
+        _stops_gallery.set_visible(false);
     }
 }
 
@@ -689,6 +682,15 @@ void GradientEditor::fire_stop_selected(SPStop* stop) {
     }
 }
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

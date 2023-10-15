@@ -15,15 +15,17 @@
  * contains lots of stitched pieces of path-chemistry.c
  */
 
+#include "path-offset.h"
+
 #include <vector>
 
 #include <glibmm/i18n.h>
 
-#include "path-offset.h"
-#include "path-util.h"
-
+#include "document.h"
+#include "document-undo.h"
 #include "message-stack.h"
 #include "path-chemistry.h"     // copy_object_properties()
+#include "path-util.h"
 #include "selection.h"
 
 #include "display/curve.h"
@@ -113,6 +115,7 @@ void sp_selected_path_create_offset_object(SPDesktop *desktop, int expand, bool 
     if (auto shape = cast<SPShape>(item)) {
         if (!shape->curve())
             return;
+    } else if (is<SPText>(item)) {
     } else {
         desktop->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Selected object is <b>not a path</b>, cannot inset/outset."));
         return;
@@ -209,10 +212,7 @@ void sp_selected_path_create_offset_object(SPDesktop *desktop, int expand, bool 
                                                           ? -o_width
                                                           : 0 ));
 
-        gchar *str = res->svg_dump_path();
-        repr->setAttribute("inkscape:original", str);
-        g_free(str);
-        str = nullptr;
+        repr->setAttribute("inkscape:original", res->svg_dump_path().c_str());
 
         if ( updating ) {
 
@@ -279,6 +279,7 @@ sp_selected_path_do_offset(SPDesktop *desktop, bool expand, double prefOffset)
         if (auto shape = cast<SPShape>(item)) {
             if (!shape->curve())
                 continue;
+        } else if (is<SPText>(item) || is<SPFlowtext>(item)) {
         } else {
             continue;
         }
@@ -418,15 +419,13 @@ sp_selected_path_do_offset(SPDesktop *desktop, bool expand, double prefOffset)
         item->deleteObject(false);
 
         if (repr) {
-            gchar *str = res->svg_dump_path();
-            repr->setAttribute("d", str);
-            g_free(str);
+            repr->setAttribute("d", res->svg_dump_path().c_str());
 
             // add the new repr to the parent
             // move to the saved position
             parent->addChildAtPos(repr, pos);
 
-            SPItem *newitem = (SPItem *) desktop->getDocument()->getObjectByRepr(repr);
+            auto newitem = cast_unsafe<SPItem>(desktop->getDocument()->getObjectByRepr(repr));
 
             // reapply the transform
             newitem->doWriteTransform(transform);

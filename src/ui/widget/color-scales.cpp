@@ -3,7 +3,7 @@
  * Color selector using sliders for each components, for multiple color modes
  *//*
  * Authors:
- * see git history
+ *   see git history
  *   bulia byak <buliabyak@users.sf.net>
  *   Massinissa Derriche <massinissa.derriche@gmail.com>
  *
@@ -11,51 +11,51 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "ui/widget/color-scales.h"
+
+#include <functional>
+#include <stdexcept>
+
+#include <glibmm/i18n.h>
 #include <glibmm/ustring.h>
 #include <gtkmm/adjustment.h>
-#include <gtkmm/spinbutton.h>
+#include <gtkmm/expander.h>
 #include <gtkmm/grid.h>
-#include <glibmm/i18n.h>
-#include <functional>
-#include <memory>
-#include <stdexcept>
-#include <vector>
+#include <gtkmm/image.h>
+#include <gtkmm/label.h>
+#include <gtkmm/spinbutton.h>
 
-#include "ui/dialog-events.h"
-#include "ui/selected-color.h"
-#include "ui/widget/color-scales.h"
-#include "ui/widget/color-slider.h"
-#include "ui/widget/color-icc-selector.h"
-#include "ui/widget/scrollprotected.h"
-#include "ui/icon-loader.h"
 #include "oklab.h"
 #include "preferences.h"
-
+#include "ui/dialog-events.h"
+#include "ui/icon-loader.h"
+#include "ui/pack.h"
+#include "ui/selected-color.h"
+#include "ui/widget/color-icc-selector.h"
+#include "ui/widget/color-slider.h"
 #include "ui/widget/ink-color-wheel.h"
 #include "ui/widget/oklab-color-wheel.h"
+#include "ui/widget/scrollprotected.h"
 
-static int const CSC_CHANNEL_R     = (1 << 0);
-static int const CSC_CHANNEL_G     = (1 << 1);
-static int const CSC_CHANNEL_B     = (1 << 2);
-static int const CSC_CHANNEL_A     = (1 << 3);
-static int const CSC_CHANNEL_H     = (1 << 0);
-static int const CSC_CHANNEL_S     = (1 << 1);
-static int const CSC_CHANNEL_V     = (1 << 2);
-static int const CSC_CHANNEL_C     = (1 << 0);
-static int const CSC_CHANNEL_M     = (1 << 1);
-static int const CSC_CHANNEL_Y     = (1 << 2);
-static int const CSC_CHANNEL_K     = (1 << 3);
-static int const CSC_CHANNEL_CMYKA = (1 << 4);
+constexpr static int CSC_CHANNEL_R     = (1 << 0);
+constexpr static int CSC_CHANNEL_G     = (1 << 1);
+constexpr static int CSC_CHANNEL_B     = (1 << 2);
+constexpr static int CSC_CHANNEL_A     = (1 << 3);
+constexpr static int CSC_CHANNEL_H     = (1 << 0);
+constexpr static int CSC_CHANNEL_S     = (1 << 1);
+constexpr static int CSC_CHANNEL_V     = (1 << 2);
+constexpr static int CSC_CHANNEL_C     = (1 << 0);
+constexpr static int CSC_CHANNEL_M     = (1 << 1);
+constexpr static int CSC_CHANNEL_Y     = (1 << 2);
+constexpr static int CSC_CHANNEL_K     = (1 << 3);
+constexpr static int CSC_CHANNEL_CMYKA = (1 << 4);
 
-static int const CSC_CHANNELS_ALL  = 0;
+constexpr static int CSC_CHANNELS_ALL  = 0;
 
-static int const XPAD = 2;
-static int const YPAD = 2;
+constexpr static int XPAD = 2;
+constexpr static int YPAD = 2;
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
-
+namespace Inkscape::UI::Widget {
 
 static guchar const *sp_color_scales_hue_map();
 static guchar const *sp_color_scales_hsluv_map(guchar *map,
@@ -173,19 +173,6 @@ ColorScales<MODE>::ColorScales(SelectedColor &color, bool no_alpha)
 }
 
 template <SPColorScalesMode MODE>
-ColorScales<MODE>::~ColorScales()
-{
-    _color_changed.disconnect();
-    _color_dragged.disconnect();
-
-    for (gint i = 0; i < 5; i++) {
-        _l[i] = nullptr;
-        _s[i] = nullptr;
-        _b[i] = nullptr;
-    }
-}
-
-template <SPColorScalesMode MODE>
 void ColorScales<MODE>::_initUI(bool no_alpha)
 {
     set_orientation(Gtk::ORIENTATION_VERTICAL);
@@ -200,14 +187,14 @@ void ColorScales<MODE>::_initUI(bool no_alpha)
     {
         /* Create wheel */
         if constexpr (MODE == SPColorScalesMode::HSLUV) {
-            _wheel = Gtk::manage(new Inkscape::UI::Widget::ColorWheelHSLuv());
+            _wheel = Gtk::make_managed<Inkscape::UI::Widget::ColorWheelHSLuv>();
         } else if constexpr (MODE == SPColorScalesMode::OKLAB) {
             _wheel = Gtk::make_managed<OKWheel>();
         } else {
-            _wheel = Gtk::manage(new Inkscape::UI::Widget::ColorWheelHSL());
+            _wheel = Gtk::make_managed<Inkscape::UI::Widget::ColorWheelHSL>();
         }
 
-        _wheel->show();
+        _wheel->set_visible(true);
         _wheel->set_halign(Gtk::ALIGN_FILL);
         _wheel->set_valign(Gtk::ALIGN_FILL);
         _wheel->set_hexpand(true);
@@ -216,28 +203,28 @@ void ColorScales<MODE>::_initUI(bool no_alpha)
         _wheel->set_size_request(-1, 130); // minimal size
 
         /* Signal */
-        _wheel->signal_color_changed().connect([this](){ _wheelChanged(); });
+        _wheel->connect_color_changed([this](){ _wheelChanged(); });
 
         /* Expander */
         // Label icon
-        Gtk::Image *expander_icon = Gtk::manage(
+        auto const expander_icon = Gtk::manage(
                 sp_get_icon_image("color-wheel", Gtk::ICON_SIZE_BUTTON)
         );
-        expander_icon->show();
+        expander_icon->set_visible(true);
         expander_icon->set_margin_start(2 * XPAD);
         expander_icon->set_margin_end(3 * XPAD);
         // Label
-        Gtk::Label *expander_label = Gtk::manage(new Gtk::Label(_("Color Wheel")));
-        expander_label->show();
+        auto const expander_label = Gtk::make_managed<Gtk::Label>(_("Color Wheel"));
+        expander_label->set_visible(true);
         // Content
-        Gtk::Box *expander_box = Gtk::manage(new Gtk::Box());
-        expander_box->show();
-        expander_box->pack_start(*expander_icon);
-        expander_box->pack_start(*expander_label);
+        auto const expander_box = Gtk::make_managed<Gtk::Box>();
+        expander_box->set_visible(true);
+        UI::pack_start(*expander_box, *expander_icon);
+        UI::pack_start(*expander_box, *expander_label);
         expander_box->set_orientation(Gtk::ORIENTATION_HORIZONTAL);
         // Expander
-        wheel_frame = Gtk::manage(new Gtk::Expander());
-        wheel_frame->show();
+        wheel_frame = Gtk::make_managed<Gtk::Expander>();
+        wheel_frame->set_visible(true);
         wheel_frame->set_margin_start(2 * XPAD);
         wheel_frame->set_margin_end(XPAD);
         wheel_frame->set_margin_top(2 * YPAD);
@@ -262,16 +249,16 @@ void ColorScales<MODE>::_initUI(bool no_alpha)
     }
 
     /* Create sliders */
-    Gtk::Grid *grid = Gtk::manage(new Gtk::Grid());
-    grid->show();
+    auto const grid = Gtk::make_managed<Gtk::Grid>();
+    grid->set_visible(true);
     add(*grid);
 
     for (gint i = 0; i < 5; i++) {
         /* Label */
-        _l[i] = Gtk::manage(new Gtk::Label("", true));
+        _l[i] = Gtk::make_managed<Gtk::Label>("", true);
 
         _l[i]->set_halign(Gtk::ALIGN_START);
-        _l[i]->show();
+        _l[i]->set_visible(true);
 
         _l[i]->set_margin_start(2 * XPAD);
         _l[i]->set_margin_end(XPAD);
@@ -282,8 +269,8 @@ void ColorScales<MODE>::_initUI(bool no_alpha)
         /* Adjustment */
         _a.push_back(Gtk::Adjustment::create(0.0, 0.0, _range_limit, 1.0, 10.0, 10.0));
         /* Slider */
-        _s[i] = Gtk::manage(new Inkscape::UI::Widget::ColorSlider(_a[i]));
-        _s[i]->show();
+        _s[i] = Gtk::make_managed<Inkscape::UI::Widget::ColorSlider>(_a[i]);
+        _s[i]->set_visible(true);
 
         _s[i]->set_margin_start(XPAD);
         _s[i]->set_margin_end(XPAD);
@@ -293,10 +280,10 @@ void ColorScales<MODE>::_initUI(bool no_alpha)
         grid->attach(*_s[i], 1, i, 1, 1);
 
         /* Spinbutton */
-        _b[i] = Gtk::manage(new ScrollProtected<Gtk::SpinButton>(_a[i], 1.0));
+        _b[i] = Gtk::make_managed<ScrollProtected<Gtk::SpinButton>>(_a[i], 1.0);
         sp_dialog_defocus_on_enter(_b[i]->gobj());
         _l[i]->set_mnemonic_widget(*_b[i]);
-        _b[i]->show();
+        _b[i]->set_visible(true);
 
         _b[i]->set_margin_start(XPAD);
         _b[i]->set_margin_end(XPAD);
@@ -388,13 +375,14 @@ void ColorScales<MODE>::_updateDisplay(bool update_wheel)
         SPColor::rgb_to_hsl_floatv(c, tmp[0], tmp[1], tmp[2]);
         c[3] = _color.alpha();
         c[4] = 0.0;
-        if (update_wheel) { _wheel->setRgb(tmp[0], tmp[1], tmp[2]); }
+        // N.B. We setRgb() with emit = false, to avoid a warning from PaintSelector.
+        if (update_wheel) { _wheel->setRgb(tmp[0], tmp[1], tmp[2], true, false); }
     } else if constexpr (MODE == SPColorScalesMode::HSV) {
         color.get_rgb_floatv(tmp);
         SPColor::rgb_to_hsv_floatv(c, tmp[0], tmp[1], tmp[2]);
         c[3] = _color.alpha();
         c[4] = 0.0;
-        if (update_wheel) { _wheel->setRgb(tmp[0], tmp[1], tmp[2]); }
+        if (update_wheel) { _wheel->setRgb(tmp[0], tmp[1], tmp[2], true, false); }
     } else if constexpr (MODE == SPColorScalesMode::CMYK) {
         color.get_cmyk_floatv(c);
         c[4] = _color.alpha();
@@ -403,7 +391,7 @@ void ColorScales<MODE>::_updateDisplay(bool update_wheel)
         SPColor::rgb_to_hsluv_floatv(c, tmp[0], tmp[1], tmp[2]);
         c[3] = _color.alpha();
         c[4] = 0.0;
-        if (update_wheel) { _wheel->setRgb(tmp[0], tmp[1], tmp[2]); }
+        if (update_wheel) { _wheel->setRgb(tmp[0], tmp[1], tmp[2], true, false); }
     } else if constexpr (MODE == SPColorScalesMode::OKLAB) {
         color.get_rgb_floatv(tmp);
         // OKLab color space is more sensitive to numerical errors; use doubles.
@@ -417,7 +405,7 @@ void ColorScales<MODE>::_updateDisplay(bool update_wheel)
         _updateSliders(CSC_CHANNELS_ALL);
         _updating = false;
         if (update_wheel) {
-            _wheel->setRgb(tmp[0], tmp[1], tmp[2]);
+            _wheel->setRgb(tmp[0], tmp[1], tmp[2], true, false);
         }
         return;
     } else {
@@ -602,9 +590,9 @@ void ColorScales<MODE>::setupMode(bool no_alpha)
         _s[3]->set_tooltip_text(_("Alpha (opacity)"));
         _b[3]->set_tooltip_text(_("Alpha (opacity)"));
         _s[0]->setMap(nullptr);
-        _l[4]->hide();
-        _s[4]->hide();
-        _b[4]->hide();
+        _l[4]->set_visible(false);
+        _s[4]->set_visible(false);
+        _b[4]->set_visible(false);
         _updating = true;
         setScaled(_a[0], rgba[0]);
         setScaled(_a[1], rgba[1]);
@@ -633,9 +621,9 @@ void ColorScales<MODE>::setupMode(bool no_alpha)
         _s[3]->set_tooltip_text(_("Alpha (opacity)"));
         _b[3]->set_tooltip_text(_("Alpha (opacity)"));
         _s[0]->setMap(sp_color_scales_hue_map());
-        _l[4]->hide();
-        _s[4]->hide();
-        _b[4]->hide();
+        _l[4]->set_visible(false);
+        _s[4]->set_visible(false);
+        _b[4]->set_visible(false);
         _updating = true;
         c[0] = 0.0;
 
@@ -669,9 +657,9 @@ void ColorScales<MODE>::setupMode(bool no_alpha)
         _s[3]->set_tooltip_text(_("Alpha (opacity)"));
         _b[3]->set_tooltip_text(_("Alpha (opacity)"));
         _s[0]->setMap(sp_color_scales_hue_map());
-        _l[4]->hide();
-        _s[4]->hide();
-        _b[4]->hide();
+        _l[4]->set_visible(false);
+        _s[4]->set_visible(false);
+        _b[4]->set_visible(false);
         _updating = true;
         c[0] = 0.0;
 
@@ -708,9 +696,9 @@ void ColorScales<MODE>::setupMode(bool no_alpha)
         _b[4]->set_tooltip_text(_("Alpha (opacity)"));
 
         _s[0]->setMap(nullptr);
-        _l[4]->show();
-        _s[4]->show();
-        _b[4]->show();
+        _l[4]->set_visible(true);
+        _s[4]->set_visible(true);
+        _b[4]->set_visible(true);
         _updating = true;
 
         SPColor::rgb_to_cmyk_floatv(c, rgba[0], rgba[1], rgba[2]);
@@ -747,9 +735,9 @@ void ColorScales<MODE>::setupMode(bool no_alpha)
         _s[1]->setMap(hsluvSaturationMap(0.0f, 0.0f, &_sliders_maps[1]));
         _s[2]->setMap(hsluvLightnessMap(0.0f, 0.0f, &_sliders_maps[2]));
 
-        _l[4]->hide();
-        _s[4]->hide();
-        _b[4]->hide();
+        _l[4]->set_visible(false);
+        _s[4]->set_visible(false);
+        _b[4]->set_visible(false);
         _updating = true;
         c[0] = 0.0;
 
@@ -783,9 +771,9 @@ void ColorScales<MODE>::setupMode(bool no_alpha)
         _s[3]->set_tooltip_text(_("Alpha (opacity)"));
         _b[3]->set_tooltip_text(_("Alpha (opacity)"));
 
-        _l[4]->hide();
-        _s[4]->hide();
-        _b[4]->hide();
+        _l[4]->set_visible(false);
+        _s[4]->set_visible(false);
+        _b[4]->set_visible(false);
         _updating = true;
 
         auto const tmp = Oklab::oklab_to_okhsl(Oklab::rgb_to_oklab({rgba[0], rgba[1], rgba[2]}));
@@ -801,9 +789,9 @@ void ColorScales<MODE>::setupMode(bool no_alpha)
     }
 
     if (no_alpha && alpha_index > 0) {
-        _l[alpha_index]->hide();
-        _s[alpha_index]->hide();
-        _b[alpha_index]->hide();
+        _l[alpha_index]->set_visible(false);
+        _s[alpha_index]->set_visible(false);
+        _b[alpha_index]->set_visible(false);
         _l[alpha_index]->set_no_show_all(true);
         _s[alpha_index]->set_no_show_all(true);
         _b[alpha_index]->set_no_show_all(true);
@@ -1136,10 +1124,9 @@ static guchar const *sp_color_scales_hsluv_map(guchar *map,
         std::function<void(float*, float)> callback)
 {
     // Only generate 21 colors and interpolate between them to get 1024
-    static int const STEPS = 21;
-    static int const COLORS = (STEPS+1) * 3;
-
-    std::vector<float> steps = range<float>(STEPS+1, 0.f, 1.f);
+    constexpr static int STEPS = 21;
+    constexpr static int COLORS = (STEPS+1) * 3;
+    static auto const steps = range<float>(STEPS+1, 0.f, 1.f);
 
     // Generate color steps
     gfloat colors[COLORS];
@@ -1190,7 +1177,7 @@ ColorScalesFactory<MODE>::ColorScalesFactory()
 template <SPColorScalesMode MODE>
 Gtk::Widget *ColorScalesFactory<MODE>::createWidget(Inkscape::UI::SelectedColor &color, bool no_alpha) const
 {
-    Gtk::Widget *w = Gtk::manage(new ColorScales<MODE>(color, no_alpha));
+    Gtk::Widget *w = Gtk::make_managed<ColorScales<MODE>>(color, no_alpha);
     return w;
 }
 
@@ -1231,15 +1218,13 @@ template class ColorScalesFactory<SPColorScalesMode::HSV>;
 template class ColorScalesFactory<SPColorScalesMode::HSLUV>;
 template class ColorScalesFactory<SPColorScalesMode::OKLAB>;
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
 
 /*
   Local Variables:
   mode:c++
   c-file-style:"stroustrup"
-  c-file-offsets:((innamespace .0)(inline-open . 0)(case-label . +))
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
   indent-tabs-mode:nil
   fill-column:99
   End:

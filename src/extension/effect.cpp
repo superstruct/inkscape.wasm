@@ -10,26 +10,25 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-
 #include "effect.h"
-#include <glibmm/fileutils.h>
-#include <glibmm/miscutils.h>
-#include <iostream>
+
 #include <string>
 
-#include "actions/actions-effect-data.h"
+#include <glibmm/fileutils.h>
+#include <glibmm/miscutils.h>
+
 #include "execution-env.h"
+#include "inkscape-application.h"
 #include "inkscape.h"
 #include "streq.h"
 #include "timer.h"
 
+#include "actions/actions-effect.h"
+#include "extension/internal/filter/filter.h"  // for Filter
 #include "implementation/implementation.h"
 #include "io/sys.h"
-#include "internal/filter/filter.h"
 #include "prefdialog/prefdialog.h"
-#include "ui/view/view.h"
-#include "inkscape-application.h"
-#include "actions/actions-effect.h"
+#include "xml/node.h"
 
 /* Inkscape::Extension::Effect */
 
@@ -190,7 +189,7 @@ Effect::~Effect ()
 }
 
 bool
-Effect::prefs (Inkscape::UI::View::View * doc)
+Effect::prefs (SPDesktop * desktop)
 {
     if (_prefDialog != nullptr) {
         _prefDialog->raise();
@@ -198,7 +197,7 @@ Effect::prefs (Inkscape::UI::View::View * doc)
     }
 
     if (!widget_visible_count()) {
-        effect(doc);
+        effect(desktop);
         return true;
     }
 
@@ -208,14 +207,14 @@ Effect::prefs (Inkscape::UI::View::View * doc)
 
     Glib::ustring name = this->get_name();
     _prefDialog = new PrefDialog(name, nullptr, this);
-    _prefDialog->show();
+    _prefDialog->set_visible(true);
 
     return true;
 }
 
 /**
     \brief  The function that 'does' the effect itself
-    \param  doc  The Inkscape::UI::View::View to do the effect on
+    \param  desktop  The desktop containing the document to do the effect on
 
     This function first insures that the extension is loaded, and if not,
     loads it.  It then calls the implementation to do the actual work.  It
@@ -224,13 +223,13 @@ Effect::prefs (Inkscape::UI::View::View * doc)
     stack.
 */
 void
-Effect::effect (Inkscape::UI::View::View * doc)
+Effect::effect (SPDesktop * desktop)
 {
     //printf("Execute effect\n");
     if (!loaded())
         set_state(Extension::STATE_LOADED);
     if (!loaded()) return;
-    ExecutionEnv executionEnv(this, doc, nullptr, _workingDialog, true);
+    ExecutionEnv executionEnv(this, desktop, nullptr, _workingDialog, true);
     execution_env = &executionEnv;
     timer->lock();
     executionEnv.run();
@@ -305,11 +304,13 @@ Effect::set_pref_dialog (PrefDialog * prefdialog)
 // <icon> path
 // or extension's file name
 // or extension's ID
-std::string Effect::find_icon_file() const {
-    if (!_base_directory.empty()) {
+std::string Effect::find_icon_file(const std::string& default_dir) const {
+    auto& dir = _base_directory.empty() ? default_dir : _base_directory;
+
+    if (!dir.empty()) {
         // icon path provided?
         if (!_icon_path.empty()) {
-            auto path = Glib::build_filename(_base_directory, _icon_path);
+            auto path = Glib::build_filename(dir, _icon_path);
             if (Glib::file_test(path, Glib::FILE_TEST_IS_REGULAR)) {
                 return path;
             }
@@ -319,19 +320,20 @@ std::string Effect::find_icon_file() const {
             if (!_file_name.empty()) {
                 auto ext = Inkscape::IO::get_file_extension(_file_name);
                 auto filename = _file_name.substr(0, _file_name.size() - ext.size());
-                auto path = Glib::build_filename(_base_directory, filename + ".svg");
+                auto path = Glib::build_filename(dir, filename + ".svg");
                 if (Glib::file_test(path, Glib::FILE_TEST_IS_REGULAR)) {
                     return path;
                 }
             }
             // fallback 2: look for icon in extension's folder, inside "icons", this time using extension ID as a name
             std::string id = get_id();
-            auto path = Glib::build_filename(_base_directory, "icons", id + ".svg");
+            auto path = Glib::build_filename(dir, "icons", id + ".svg");
             if (Glib::file_test(path, Glib::FILE_TEST_IS_REGULAR)) {
                 return path;
             }
         }
     }
+
     return std::string();
 }
 
@@ -361,8 +363,15 @@ std::list<Glib::ustring> Effect::get_menu_list() const {
     std::list<Glib::ustring> menu;
     if (_local_effects_menu) {
         get_menu(_local_effects_menu, menu);
+
+        // remove "Filters" from sub menu hierarchy to keep it the same as extension effects
+        if (_filter_effect) menu.pop_front();
     }
     return menu;
+}
+
+bool Effect::apply_filter(SPItem* item) {
+    return get_imp()->apply_filter(this, item);
 }
 
 } }  /* namespace Inkscape, Extension */

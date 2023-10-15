@@ -16,7 +16,9 @@
 #include <vector>
 #include <map>
 #include <set>
-#include <sigc++/sigc++.h>
+#include <glibmm/ustring.h>
+#include <sigc++/connection.h>
+#include <sigc++/signal.h>
 
 #include "io/resource.h"
 #include "io/dir-util.h"
@@ -24,7 +26,6 @@
 namespace Inkscape {
 
 class DocumentFonts {
-
 public:
     enum What {
         All,
@@ -38,7 +39,7 @@ public:
     void clear();
     // void print_document_fonts();
     void update_document_fonts(const std::map<Glib::ustring, std::set<Glib::ustring>>& font_data);
-    const std::set <Glib::ustring> get_fonts();
+    std::set<Glib::ustring> const &get_fonts() const;
 
     // Signals
     sigc::connection connectUpdate(sigc::slot <void ()> slot) {

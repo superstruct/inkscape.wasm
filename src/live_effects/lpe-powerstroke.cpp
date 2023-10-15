@@ -11,31 +11,24 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "lpe-powerstroke.h"
+
+#include <glibmm/i18n.h>
+
 #include <2geom/elliptical-arc.h>
 #include <2geom/path-sink.h>
 #include <2geom/path-intersection.h>
 #include <2geom/circle.h>
 
-#include "helper/geom.h"
-
-#include "live_effects/lpe-powerstroke.h"
-#include "live_effects/lpe-powerstroke-interpolators.h"
-#include "live_effects/lpe-simplify.h"
-#include "live_effects/lpeobject.h"
-#include "live_effects/fill-conversion.h"
-
-#include "desktop-style.h"
 #include "style.h"
 
 #include "display/curve.h"
-#include "display/control/canvas-item-enums.h"
 #include "helper/geom.h"
+#include "live_effects/fill-conversion.h"
+#include "live_effects/lpe-powerstroke-interpolators.h"
+#include "live_effects/lpe-simplify.h"
+#include "live_effects/lpeobject.h"
 #include "object/sp-shape.h"
-#include "svg/css-ostringstream.h"
-#include "svg/svg-color.h"
-
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
 
 namespace Geom {
 // should all be moved to 2geom at some point
@@ -345,6 +338,12 @@ static Geom::Path path_from_piecewise_fix_cusps( Geom::Piecewise<Geom::D2<Geom::
                         ellipse = find_ellipse(B[prev_i].at1(), B[i].at0(), *O);
                     }
                     catch (Geom::LogicalError &e) {
+                        // 2geom did not find a fitting ellipse, this happens for weird thick paths :)
+                        // do bevel, and break
+                         pb.lineTo(B[i].at0());
+                         break;
+                    }
+                    catch (Geom::RangeError &e) {
                         // 2geom did not find a fitting ellipse, this happens for weird thick paths :)
                         // do bevel, and break
                          pb.lineTo(B[i].at0());

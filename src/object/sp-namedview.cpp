@@ -26,7 +26,6 @@
 
 #include "attributes.h"
 #include "conn-avoid-ref.h" // for defaultConnSpacing.
-#include "desktop-events.h"
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
@@ -47,9 +46,8 @@
 #include "ui/monitor.h"
 #include "ui/widget/canvas.h"
 #include "ui/widget/canvas-grid.h"
+#include "ui/widget/desktop-widget.h"
 #include "util/units.h"
-#include "widgets/desktop-widget.h"
-#include "xml/repr.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::Util::unit_table;
@@ -563,7 +561,7 @@ void SPNamedView::show(SPDesktop *desktop)
  */
 void sp_namedview_window_from_document(SPDesktop *desktop)
 {
-    SPNamedView *nv = desktop->namedview;
+    SPNamedView *nv = desktop->getNamedView();
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     int window_geometry = prefs->getInt("/options/savewindowgeometry/value", PREFS_WINDOW_GEOMETRY_NONE);
     int default_size = prefs->getInt("/options/defaultwindowsize/value", PREFS_WINDOW_SIZE_NATURAL);
@@ -621,8 +619,8 @@ void sp_namedview_window_from_document(SPDesktop *desktop)
             Gdk::Rectangle monitor_geometry = Inkscape::UI::get_monitor_geometry_at_window(win->get_window());
             int monitor_width =  monitor_geometry.get_width();
             int monitor_height = monitor_geometry.get_height();
-            int window_width, window_height;
-            win->get_size(window_width, window_height);
+            int window_width = win->get_width();
+            int window_height = win->get_height();
             if (window_width > monitor_width || window_height > monitor_height) {
                 w = std::min(monitor_width, window_width);
                 h = std::min(monitor_height, window_height);
@@ -645,7 +643,7 @@ void sp_namedview_window_from_document(SPDesktop *desktop)
  */
 void sp_namedview_zoom_and_view_from_document(SPDesktop *desktop)
 {
-    SPNamedView *nv = desktop->namedview;
+    SPNamedView *nv = desktop->getNamedView();
     if (nv->zoom != 0 && nv->zoom != HUGE_VAL && !std::isnan(nv->zoom)
         && nv->cx != HUGE_VAL && !std::isnan(nv->cx)
         && nv->cy != HUGE_VAL && !std::isnan(nv->cy)) {
@@ -669,7 +667,7 @@ void sp_namedview_update_layers_from_document (SPDesktop *desktop)
 {
     SPObject *layer = nullptr;
     SPDocument *document = desktop->doc();
-    SPNamedView *nv = desktop->namedview;
+    SPNamedView *nv = desktop->getNamedView();
     if ( nv->default_layer_id != 0 ) {
         layer = document->getObjectById(g_quark_to_string(nv->default_layer_id));
     }
@@ -699,7 +697,7 @@ void sp_namedview_document_from_window(SPDesktop *desktop)
     int window_geometry = prefs->getInt("/options/savewindowgeometry/value", PREFS_WINDOW_GEOMETRY_NONE);
     bool save_geometry_in_file = window_geometry == PREFS_WINDOW_GEOMETRY_FILE;
     bool save_viewport_in_file = prefs->getBool("/options/savedocviewport/value", true);
-    Inkscape::XML::Node *view = desktop->namedview->getRepr();
+    Inkscape::XML::Node *view = desktop->getNamedView()->getRepr();
 
     // saving window geometry is not undoable
     DocumentUndo::ScopedInsensitive _no_undo(desktop->getDocument());
@@ -967,8 +965,9 @@ void SPNamedView::translateGuides(Geom::Translate const &tr) {
 }
 
 void SPNamedView::translateGrids(Geom::Translate const &tr) {
+    auto scale = document->getDocumentScale();
     for (auto grid : grids) {
-        grid->setOrigin( grid->getOrigin() * tr );
+        grid->setOrigin( grid->getOrigin() * scale * tr * scale.inverse());
     }
 }
 

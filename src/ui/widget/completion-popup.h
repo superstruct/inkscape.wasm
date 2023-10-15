@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-
 #ifndef INKSCAPE_UI_WIDGET_COMPLETION_POPUP_H
 #define INKSCAPE_UI_WIDGET_COMPLETION_POPUP_H
 
+#include <sigc++/signal.h>
 #include <glibmm/refptr.h>
 #include <glibmm/ustring.h>
+#include <gtkmm/box.h>
 #include <gtkmm/builder.h>
-#include <gtkmm/entrycompletion.h>
-#include <gtkmm/liststore.h>
-#include <gtkmm/menu.h>
-#include <gtkmm/menubutton.h>
-#include <gtkmm/searchentry.h>
-#include <sigc++/connection.h>
-#include "labelled.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+#include "ui/widget/popover-menu.h"
 
-class CompletionPopup : public Gtk::Box {
+namespace Gtk {
+class EntryCompletion;
+class ListStore;
+class MenuButton;
+class SearchEntry;
+} // namespace Gtk
+
+namespace Inkscape::UI::Widget {
+
+class CompletionPopup final : public Gtk::Box {
 public:
     CompletionPopup();
+    ~CompletionPopup() final;
 
-    Gtk::Menu& get_menu();
+    PopoverMenu& get_menu();
     Gtk::SearchEntry& get_entry();
     Glib::RefPtr<Gtk::ListStore> get_list();
 
@@ -39,13 +41,26 @@ private:
     Glib::RefPtr<Gtk::ListStore> _list;
     Gtk::SearchEntry& _search;
     Gtk::MenuButton& _button;
-    Gtk::Menu& _popup;
+    PopoverMenu _popover_menu;
     Glib::RefPtr<Gtk::EntryCompletion> _completion;
     sigc::signal<void (int)> _match_selected;
     sigc::signal<void ()> _button_press;
     sigc::signal<bool ()> _on_focus;
+
+    void clear();
 };
 
-}}} // namespaces
+} // namespace Inkscape::UI::Widget
 
 #endif // INKSCAPE_UI_WIDGET_COMPLETION_POPUP_H
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

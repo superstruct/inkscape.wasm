@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+
 #include <optional>
 
 #include <glibmm/main.h>
+#include <gtkmm/dialog.h>
+#include <gtkmm/window.h>
 
 #include "dialog-run.h"
 
@@ -20,7 +23,7 @@ int dialog_run(Gtk::Dialog &dialog)
     });
 
     dialog.set_modal();
-    dialog.show();
+    dialog.set_visible(true);
 
     auto main_context = Glib::MainContext::get_default();
     while (!result) {
@@ -30,19 +33,19 @@ int dialog_run(Gtk::Dialog &dialog)
     response_conn.disconnect();
     hide_conn.disconnect();
 
-    dialog.hide();
+    dialog.set_visible(false);
 
     return *result;
 }
 
-void dialog_show_modal_and_selfdestruct(std::unique_ptr<Gtk::Dialog> dialog, Gtk::Container *toplevel)
+void dialog_show_modal_and_selfdestruct(std::unique_ptr<Gtk::Dialog> dialog, Gtk::Widget * const toplevel)
 {
     if (auto window = dynamic_cast<Gtk::Window*>(toplevel)) {
         dialog->set_transient_for(*window);
     }
     dialog->set_modal();
     dialog->signal_response().connect([d = dialog.get()] (auto) { delete d; });
-    dialog->show();
+    dialog->set_visible(true);
     dialog.release(); // deleted by signal_response handler
 }
 

@@ -12,44 +12,40 @@
  *
  */
 
+#include "svg-builder.h"
+
 #ifdef HAVE_CONFIG_H
 # include "config.h"  // only include where actually required!
 #endif
 
-#include <string> 
+#include <string>
 #include <locale>
 #include <codecvt>
 
 #ifdef HAVE_POPPLER
-#define USE_CMS
 
 #include "Function.h"
 #include "GfxFont.h"
 #include "GfxState.h"
-#include "GlobalParams.h"
 #include "Page.h"
 #include "Stream.h"
-#include "UnicodeMap.h"
-#include "color/cms-util.h"
 #include "color.h"
-#include "display/cairo-utils.h"
-#include "display/nr-filter-utils.h"
 #include "document.h"
 #include "extract-uri.h"
-#include "libnrtype/font-factory.h"
-#include "libnrtype/font-instance.h"
-#include "object/sp-defs.h"
-#include "object/sp-item-group.h"
-#include "object/sp-namedview.h"
 #include "pdf-parser.h"
 #include "pdf-utils.h"
 #include "png.h"
 #include "poppler-cairo-font-engine.h"
 #include "profile-manager.h"
-#include "svg-builder.h"
+
+#include "color/cms-util.h"
+#include "display/cairo-utils.h"
+#include "display/nr-filter-utils.h"
+#include "object/sp-defs.h"
+#include "object/sp-item-group.h"
+#include "object/sp-namedview.h"
 #include "svg/css-ostringstream.h"
 #include "svg/path-string.h"
-#include "svg/svg-color.h"
 #include "svg/svg.h"
 #include "util/units.h"
 #include "xml/document.h"
@@ -69,7 +65,7 @@ namespace Internal {
 
 /**
  * \class SvgBuilder
- * 
+ *
  */
 
 SvgBuilder::SvgBuilder(SPDocument *document, gchar *docname, XRef *xref)
@@ -580,7 +576,7 @@ void SvgBuilder::_setFillStyle(SPCSSAttr *css, GfxState *state, bool even_odd) {
     Inkscape::CSSOStringStream os_opacity;
     os_opacity << state->getFillOpacity();
     sp_repr_css_set_property(css, "fill-opacity", os_opacity.str().c_str());
-    
+
     // Fill rule
     sp_repr_css_set_property(css, "fill-rule", even_odd ? "evenodd" : "nonzero");
 }
@@ -618,7 +614,7 @@ SPCSSAttr *SvgBuilder::_setStyle(GfxState *state, bool fill, bool stroke, bool e
     } else {
         sp_repr_css_set_property(css, "fill", "none");
     }
-    
+
     if (stroke) {
         _setStrokeStyle(css, state);
     } else {
@@ -1268,12 +1264,13 @@ void SvgBuilder::updateFont(GfxState *state, std::shared_ptr<CairoFont> cairo_fo
     // Font family
     _cairo_font = nullptr;
     _css_font = sp_repr_css_attr_new();
-    if (font->getFamily()) { // if font family is explicitly given use it.
-        sp_repr_css_set_property(_css_font, "font-family", font->getFamily()->getCString());
-    } else if (font_strategy == FontFallback::AS_SUB && !font_data.found) {
+    if (font_data.found) {
+        sp_repr_css_set_property(_css_font, "font-family", font_data.family.c_str());
+    } else if (font_strategy == FontFallback::AS_SUB) {
         sp_repr_css_set_property(_css_font, "font-family", font_data.getSubstitute().c_str());
     } else {
-        sp_repr_css_set_property(_css_font, "font-family", font_data.family.c_str());
+        auto keep_name = font_data.family.size() ? font_data.family : font_data.name;
+        sp_repr_css_set_property(_css_font, "font-family", keep_name.c_str());
     }
 
     // Set the font data
@@ -1320,6 +1317,17 @@ void SvgBuilder::updateTextMatrix(GfxState *state, bool flip) {
     if (new_matrix != _text_matrix) {
         _flushText(state);
         _text_matrix = new_matrix;
+    }
+}
+
+/**
+ * \brief Notifies the svg builder the state will change
+ *
+ * Used to flushText if we are in text object
+*/
+void SvgBuilder::beforeStateChange(GfxState *old_state) {
+    if (_in_text_object) {
+        _flushText(old_state);
     }
 }
 
@@ -1441,7 +1449,7 @@ void SvgBuilder::_flushText(GfxState *state)
                 break;
             } else {
                 tspan_node = _xml_doc->createElement("svg:tspan");
-                
+
                 // Set style and unref SPCSSAttr if it won't be needed anymore
                 // assume all <tspan> nodes in a <text> node share the same style
                 double text_size = text_scale * glyph.text_size;
@@ -1658,14 +1666,15 @@ void SvgBuilder::endString(GfxState *state)
 void SvgBuilder::addChar(GfxState *state, double x, double y, double dx, double dy, double originX, double originY,
                          CharCode code, int /*nBytes*/, Unicode const *u, int uLen)
 {
-    if (_aria_space) {
+    if (_aria_space && !_glyphs.empty()) {
         const SvgGlyph& prev_glyph = _glyphs.back();
         // This helps reconstruct the aria text, though it could be made better
         if (prev_glyph.position[Geom::Y] != (y - originY)) {
             _aria_label += "\n";
         }
-        _aria_space = false;
     }
+    _aria_space = false;
+
     static std::wstring_convert<std::codecvt_utf8<char32_t>, char32_t> conv1;
     if (u) {
         _aria_label += conv1.to_bytes(*u);

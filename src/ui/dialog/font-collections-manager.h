@@ -19,9 +19,14 @@
 #include "ui/widget/font-selector.h"
 #include "ui/widget/font-collection-selector.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Gtk {
+class Box;
+class Label;
+class Paned;
+class SearchEntry;
+} // namespace Gtk
+
+namespace Inkscape::UI::Dialog {
 
 /**
  * The font collections manager dialog allows the user to:
@@ -34,7 +39,7 @@ namespace Dialog {
  * User can add new fonts in font collections by dragging the fonts from the
  * font list and dropping them a user font collection.
  */
-class FontCollectionsManager : public DialogBase
+class FontCollectionsManager final : public DialogBase
 {
 public:
     enum SelectionStates {SYSTEM_COLLECTION = -1, USER_COLLECTION, USER_COLLECTION_FONT};
@@ -53,18 +58,19 @@ private:
     /*
      * All the dialogs widgets
      */
-    Gtk::Box *_contents;
-    Gtk::Paned *_paned;
-    Gtk::Box *_collections_box;
-    Gtk::Box *_buttons_box;
-    Gtk::Box *_font_list_box;
-    Gtk::Label *_font_count_label;
-    Gtk::Box *_font_list_filter_box;
-    Gtk::SearchEntry *_search_entry;
-    Gtk::Button *_reset_button;
-    Gtk::Button *_create_button;
-    Gtk::Button *_edit_button;
-    Gtk::Button *_delete_button;
+    Glib::RefPtr<Gtk::Builder> builder;
+    Gtk::Box &_contents;
+    Gtk::Paned &_paned;
+    Gtk::Box &_collections_box;
+    Gtk::Box &_buttons_box;
+    Gtk::Box &_font_list_box;
+    Gtk::Label &_font_count_label;
+    Gtk::Box &_font_list_filter_box;
+    Gtk::SearchEntry &_search_entry;
+    Gtk::Button &_reset_button;
+    Gtk::Button &_create_button;
+    Gtk::Button &_edit_button;
+    Gtk::Button &_delete_button;
     Inkscape::UI::Widget::FontSelector _font_selector;
     Inkscape::UI::Widget::FontCollectionSelector _user_font_collections;
 
@@ -72,9 +78,7 @@ private:
     auto_connection _font_count_changed_connection;
 };
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 #endif // INKSCAPE_UI_DIALOG_FONT_COLLECTIONS_MANAGER_H
 

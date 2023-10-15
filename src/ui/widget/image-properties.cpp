@@ -32,6 +32,7 @@
 #include "object/sp-image.h"
 #include "ui/builder-utils.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/util.h"
 #include "util/format_size.h"
 #include "util/object-renderer.h"
@@ -116,7 +117,7 @@ ImageProperties::ImageProperties() :
 {
 
     auto& main = get_widget<Gtk::Grid>(_builder, "main");
-    pack_start(main, true, true);
+    UI::pack_start(*this, main, true, true);
 
     // arbitrarily selected max preview size for image content:
     _preview_max_width = 120;
@@ -267,8 +268,7 @@ void ImageProperties::update(SPImage* image) {
 
     // prepare preview
     auto device_scale = get_scale_factor();
-    auto context = get_style_context();
-    Gdk::RGBA fg = context->get_color(Gtk::STATE_FLAG_NORMAL);
+    auto const fg = get_foreground_color(get_style_context());
     auto foreground = conv_gdk_color_to_rgba(fg, 0.30);
     if (!_background_color) {
         update_bg_color();
@@ -279,7 +279,7 @@ void ImageProperties::update(SPImage* image) {
 void ImageProperties::update_bg_color() {
     if (auto wnd = dynamic_cast<Gtk::Window*>(get_toplevel())) {
         auto sc = wnd->get_style_context();
-        auto color = get_background_color(sc);
+        auto const color = get_color_with_class(sc, "theme_bg_color");
         _background_color = conv_gdk_color_to_rgba(color);
     }
     else {

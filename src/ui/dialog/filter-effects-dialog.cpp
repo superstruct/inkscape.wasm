@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/**
- * @file
+/**@file
  * Filter Effects dialog.
  */
 /* Authors:
@@ -16,91 +15,86 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <cmath>
-#include <gdkmm/pixbufanimation.h>
-#include <gdkmm/rgba.h>
-#include <glibmm/refptr.h>
-#include <glibmm/ustring.h>
-#include <gtkmm/box.h>
-#include <gtkmm/button.h>
-#include <gtkmm/enums.h>
-#include <gtkmm/grid.h>
-#include <gtkmm/image.h>
-#include <gtkmm/imagemenuitem.h>
+#include "filter-effects-dialog.h"
 
+#include <cmath>
+#include <map>
+#include <set>
+#include <string>
+#include <sstream>
+#include <utility>
+#include <vector>
+#include <glibmm/convert.h>
+#include <glibmm/i18n.h>
+#include <glibmm/main.h>
+#include <glibmm/refptr.h>
+#include <glibmm/stringutils.h>
+#include <glibmm/ustring.h>
 #include <gdkmm/display.h>
 #include <gdkmm/general.h>
+#include <gdkmm/rgba.h>
 #include <gdkmm/seat.h>
-
+#include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
-#include <gtkmm/colorbutton.h>
-#include <gtkmm/eventbox.h>
+#include <gtkmm/enums.h>
+#include <gtkmm/gesturemultipress.h>
+#include <gtkmm/grid.h>
+#include <gtkmm/image.h>
 #include <gtkmm/label.h>
-#include <gtkmm/menuitem.h>
 #include <gtkmm/paned.h>
 #include <gtkmm/popover.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/sizegroup.h>
-
-#include <glibmm/i18n.h>
-#include <glibmm/stringutils.h>
-#include <glibmm/main.h>
-#include <glibmm/convert.h>
-
 #include <gtkmm/textview.h>
-#include <gtkmm/treeview.h>
 #include <gtkmm/treeviewcolumn.h>
+#include <gtkmm/treeview.h>
 #include <gtkmm/widget.h>
 #include <pangomm/layout.h>
-#include <utility>
-#include <vector>
+#include <sigc++/functors/mem_fun.h>
 
 #include "desktop.h"
-#include "display/nr-filter-types.h"
 #include "document-undo.h"
 #include "document.h"
 #include "filter-chemistry.h"
-#include "filter-effects-dialog.h"
 #include "filter-enums.h"
 #include "inkscape.h"
 #include "layer-manager.h"
-#include "selection-chemistry.h"
+#include "selection.h"
 #include "style.h"
-
+#include "display/nr-filter-types.h"
 #include "include/gtkmm_version.h"
-
+#include "io/sys.h"
 #include "object/filters/blend.h"
 #include "object/filters/colormatrix.h"
-#include "object/filters/componenttransfer.h"
 #include "object/filters/componenttransfer-funcnode.h"
+#include "object/filters/componenttransfer.h"
 #include "object/filters/convolvematrix.h"
 #include "object/filters/distantlight.h"
 #include "object/filters/merge.h"
 #include "object/filters/mergenode.h"
 #include "object/filters/pointlight.h"
 #include "object/filters/spotlight.h"
-
+#include "selection-chemistry.h"
 #include "svg/svg-color.h"
-
 #include "ui/builder-utils.h"
 #include "ui/column-menu-builder.h"
+#include "ui/controller.h"
 #include "ui/dialog/filedialog.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/util.h"
 #include "ui/widget/color-picker.h"
 #include "ui/widget/completion-popup.h"
 #include "ui/widget/custom-tooltip.h"
 #include "ui/widget/filter-effect-chooser.h"
+#include "ui/widget/popover-menu-item.h"
+#include "ui/widget/popover-menu.h"
+#include "ui/widget/spin-scale.h"
 #include "ui/widget/spinbutton.h"
-
-#include "io/sys.h"
-
 
 using namespace Inkscape::Filters;
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 using Inkscape::UI::Widget::AttrWidget;
 using Inkscape::UI::Widget::ComboBoxEnum;
@@ -199,30 +193,17 @@ public:
     }
 };
 
-template< typename T> class ComboWithTooltip : public Gtk::EventBox
+template <typename T> class ComboWithTooltip
+    : public ComboBoxEnum<T>
 {
 public:
-    ComboWithTooltip<T>(T default_value, const Util::EnumDataConverter<T>& c, const SPAttr a = SPAttr::INVALID, char* tip_text = nullptr)
+    ComboWithTooltip(T const default_value, Util::EnumDataConverter<T> const &c,
+                     SPAttr const a = SPAttr::INVALID,
+                     Glib::ustring const &tip_text = {})
+        : ComboBoxEnum<T>(default_value, c, a, false)
     {
-        if (tip_text) {
-            set_tooltip_text(tip_text);
-        }
-        combo = new ComboBoxEnum<T>(default_value, c, a, false);
-        add(*combo);
-        show_all();
+        this->set_tooltip_text(tip_text);
     }
-
-    ~ComboWithTooltip() override
-    {
-        delete combo;
-    }
-
-    ComboBoxEnum<T>* get_attrwidget()
-    {
-        return combo;
-    }
-private:
-    ComboBoxEnum<T>* combo;
 };
 
 // Contains an arbitrary number of spin buttons that use separate attributes
@@ -230,7 +211,10 @@ class MultiSpinButton : public Gtk::Box
 {
 public:
     MultiSpinButton(double lower, double upper, double step_inc,
-                    double climb_rate, int digits, std::vector<SPAttr> attrs, std::vector<double> default_values, std::vector<char*> tip_text)
+                    double climb_rate, int digits,
+                    std::vector<SPAttr> const &attrs,
+                    std::vector<double> const &default_values,
+                    std::vector<char *> const &tip_text)
     : Gtk::Box(Gtk::ORIENTATION_HORIZONTAL)
     {
         g_assert(attrs.size()==default_values.size());
@@ -238,22 +222,18 @@ public:
         set_spacing(4);
         for(unsigned i = 0; i < attrs.size(); ++i) {
             unsigned index = attrs.size() - 1 - i;
-            _spins.push_back(new SpinButtonAttr(lower, upper, step_inc, climb_rate, digits, attrs[index], default_values[index], tip_text[index]));
-            pack_end(*_spins.back(), true, true);
+            _spins.push_back(Gtk::make_managed<SpinButtonAttr>(lower, upper, step_inc, climb_rate, digits,
+                                                               attrs[index], default_values[index], tip_text[index]));
+            UI::pack_end(*this, *_spins.back(), true, true);
             _spins.back()->set_width_chars(3); // allow spin buttons to shrink to save space
         }
     }
 
-    ~MultiSpinButton() override
-    {
-        for(auto & _spin : _spins)
-            delete _spin;
-    }
-
-    std::vector<SpinButtonAttr*>& get_spinbuttons()
+    std::vector<SpinButtonAttr *> const &get_spinbuttons() const
     {
         return _spins;
     }
+
 private:
     std::vector<SpinButtonAttr*> _spins;
 };
@@ -283,8 +263,8 @@ public:
         _s2.signal_value_changed().connect(signal_attr_changed().make_slot());
 
         set_spacing(4);
-        pack_end(_s2, true, true);
-        pack_end(_s1, true, true);
+        UI::pack_end(*this, _s2, true, true);
+        UI::pack_end(*this, _s1, true, true);
     }
 
     Inkscape::UI::Widget::SpinButton& get_spinbutton1()
@@ -335,7 +315,7 @@ public:
           AttrWidget(a, def)
     {
         use_transparency(false);
-        connectChanged([=](guint rgba){ signal_attr_changed().emit(); });
+        connectChanged([this](unsigned const rgba){ signal_attr_changed().emit(); });
         if (tip_text) {
             set_tooltip_text(tip_text);
         }
@@ -411,7 +391,7 @@ public:
         _model = Gtk::ListStore::create(_columns);
         _tree.set_model(_model);
         _tree.set_headers_visible(false);
-        _tree.show();
+        _tree.set_visible(true);
         add(_tree);
         set_shadow_type(Gtk::SHADOW_IN);
         if (tip_text) {
@@ -503,15 +483,14 @@ private:
             return;
 
         if(o) {
-            int ndx = 0;
-
             for(int i = 0; i < cols; ++i) {
                 _tree.append_column_numeric_editable("", _columns.cols[i], "%.2f");
-                static_cast<Gtk::CellRendererText*>(
-                    _tree.get_column_cell_renderer(i))->signal_edited().connect(
+                dynamic_cast<Gtk::CellRendererText &>(*_tree.get_column_cell_renderer(i))
+                    .signal_edited().connect(
                         sigc::mem_fun(*this, &MatrixAttr::rebind));
             }
 
+            int ndx = 0;
             for(int r = 0; r < rows; ++r) {
                 Gtk::TreeRow row = *(_model->append());
                 // Default to identity matrix
@@ -554,10 +533,10 @@ public:
         _angle.signal_attr_changed().connect(signal_attr_changed().make_slot());
         signal_attr_changed().connect(sigc::mem_fun(*this, &ColorMatrixValues::update_store));
 
-        _matrix.show();
-        _saturation.show();
-        _angle.show();
-        _label.show();
+        _matrix.set_visible(true);
+        _saturation.set_visible(true);
+        _angle.set_visible(true);
+        _label.set_visible(true);
         _label.set_sensitive(false);
 
         set_shadow_type(Gtk::SHADOW_NONE);
@@ -670,9 +649,9 @@ public:
         , Gtk::Box(Gtk::ORIENTATION_HORIZONTAL)
     {
         set_spacing(3);
-        pack_start(_entry, true, true);
-        pack_start(_fromFile, false, false);
-        pack_start(_fromSVGElement, false, false);
+        UI::pack_start(*this, _entry, true, true);
+        UI::pack_start(*this, _fromFile, false, false);
+        UI::pack_start(*this, _fromSVGElement, false, false);
 
         _fromFile.set_image_from_icon_name("document-open");
         _fromFile.set_tooltip_text(_("Choose image file"));
@@ -718,7 +697,6 @@ private:
     }
 
     void select_file(){
-
         //# Get the current directory for finding files
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
         Glib::ustring open_path;
@@ -755,23 +733,19 @@ private:
 
         //# User selected something.  Get name and type
         Glib::ustring fileName = selectFeImageFileInstance->getFilename();
+        if (fileName.empty()) return;
 
-        if (fileName.size() > 0) {
-
-            Glib::ustring newFileName = Glib::filename_to_utf8(fileName);
-
-            if ( newFileName.size() > 0)
-                fileName = newFileName;
-            else
-                g_warning( "ERROR CONVERTING OPEN FILENAME TO UTF-8" );
-
-            open_path = fileName;
-            open_path.append(G_DIR_SEPARATOR_S);
-            prefs->setString("/dialogs/open/path", open_path);
-
-            _entry.set_text(fileName);
+        fileName = Glib::filename_to_utf8(fileName);
+        if (fileName.empty()) {
+            g_warning( "ERROR CONVERTING OPEN FILENAME TO UTF-8" );
+            return;
         }
-        return;
+
+        open_path = fileName;
+        open_path.append(G_DIR_SEPARATOR_S);
+        prefs->setString("/dialogs/open/path", open_path);
+
+        _entry.set_text(fileName);
     }
 
     Gtk::Entry _entry;
@@ -793,29 +767,20 @@ public:
         _size_group = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
 
         for(int i = 0; i < _max_types; ++i) {
-            _groups[i] = new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 3);
+            _groups[i] = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 3);
             b.set_spacing(4);
-            b.pack_start(*_groups[i], Gtk::PACK_SHRINK);
+            UI::pack_start(b, *_groups[i], UI::PackOptions::shrink);
         }
         //_current_type = 0;  If set to 0 then update_and_show() fails to update properly.
     }
 
-    ~Settings()
-    {
-        for(int i = 0; i < _max_types; ++i) {
-            delete _groups[i];
-            for(auto & j : _attrwidgets[i])
-                delete j;
-        }
-    }
-
     void show_current_only() {
         for (auto& group : _groups) {
-            group->hide();
+            group->set_visible(false);
         }
         auto t = get_current_type();
         if (t >= 0) {
-            _groups[t]->show();
+            _groups[t]->set_visible(true);
         }
     }
 
@@ -826,12 +791,12 @@ public:
             type(t);
 
             for (auto& group : _groups) {
-                group->hide();
+                group->set_visible(false);
             }
         }
 
         if (t >= 0) {
-            _groups[t]->show(); // Do not use show_all(), it shows children than should be hidden
+            _groups[t]->set_visible(true); // Do not use show_all(), it shows children than should be hidden
         }
 
         _dialog.set_attrs_locked(true);
@@ -852,7 +817,7 @@ public:
 
     void add_no_params()
     {
-        Gtk::Label* lbl = Gtk::manage(new Gtk::Label(_("This SVG filter effect does not require any parameters.")));
+        auto const lbl = Gtk::make_managed<Gtk::Label>(_("This SVG filter effect does not require any parameters."));
         lbl->set_line_wrap();
         lbl->set_line_wrap_mode(Pango::WRAP_WORD);
         add_widget(lbl, "");
@@ -868,7 +833,7 @@ public:
     CheckButtonAttr* add_checkbutton(bool def, const SPAttr attr, const Glib::ustring& label,
                                      const Glib::ustring& tv, const Glib::ustring& fv, char* tip_text = nullptr)
     {
-        CheckButtonAttr* cb = new CheckButtonAttr(def, label, tv, fv, attr, tip_text);
+        auto const cb = Gtk::make_managed<CheckButtonAttr>(def, label, tv, fv, attr, tip_text);
         add_widget(cb, "");
         add_attr_widget(cb);
         return cb;
@@ -877,7 +842,7 @@ public:
     // ColorButton
     ColorButton* add_color(unsigned int def, const SPAttr attr, const Glib::ustring& label, char* tip_text = nullptr)
     {
-        ColorButton* col = new ColorButton(def, attr, tip_text);
+        auto const col = Gtk::make_managed<ColorButton>(def, attr, tip_text);
         add_widget(col, label);
         add_attr_widget(col);
         return col;
@@ -886,7 +851,7 @@ public:
     // Matrix
     MatrixAttr* add_matrix(const SPAttr attr, const Glib::ustring& label, char* tip_text)
     {
-        MatrixAttr* conv = new MatrixAttr(attr, tip_text);
+        auto const conv = Gtk::make_managed<MatrixAttr>(attr, tip_text);
         add_widget(conv, label);
         add_attr_widget(conv);
         return conv;
@@ -895,7 +860,7 @@ public:
     // ColorMatrixValues
     ColorMatrixValues* add_colormatrixvalues(const Glib::ustring& label)
     {
-        ColorMatrixValues* cmv = new ColorMatrixValues();
+        auto const cmv = Gtk::make_managed<ColorMatrixValues>();
         add_widget(cmv, label);
         add_attr_widget(cmv);
         return cmv;
@@ -908,7 +873,7 @@ public:
         Glib::ustring tip_text2;
         if (tip_text)
             tip_text2 = tip_text;
-        SpinScale* spinslider = new SpinScale("", def, lo, hi, step_inc, page_inc, digits, attr, tip_text2);
+        auto const spinslider = Gtk::make_managed<SpinScale>("", def, lo, hi, step_inc, page_inc, digits, attr, tip_text2);
         add_widget(spinslider, label);
         add_attr_widget(spinslider);
         return spinslider;
@@ -921,7 +886,7 @@ public:
                                      const Glib::ustring tip_text1 = "",
                                      const Glib::ustring tip_text2 = "")
     {
-        DualSpinScale* dss = new DualSpinScale("", "", lo, lo, hi, step_inc, climb, digits, attr, tip_text1, tip_text2);
+        auto const dss = Gtk::make_managed<DualSpinScale>("", "", lo, lo, hi, step_inc, climb, digits, attr, tip_text1, tip_text2);
         add_widget(dss, label);
         add_attr_widget(dss);
         return dss;
@@ -932,7 +897,7 @@ public:
                                        const double lo, const double hi, const double step_inc,
                                        const double climb, const int digits, char* tip = nullptr)
     {
-        SpinButtonAttr* sb = new SpinButtonAttr(lo, hi, step_inc, climb, digits, attr, defalt_value, tip);
+        auto const sb = Gtk::make_managed<SpinButtonAttr>(lo, hi, step_inc, climb, digits, attr, defalt_value, tip);
         add_widget(sb, label);
         add_attr_widget(sb);
         return sb;
@@ -943,7 +908,7 @@ public:
                                        const double lo, const double hi, const double step_inc,
                                        const double climb, const int digits, char* tip1 = nullptr, char* tip2 = nullptr)
     {
-        DualSpinButton* dsb = new DualSpinButton(defalt_value, lo, hi, step_inc, climb, digits, attr, tip1, tip2);
+        auto const dsb = Gtk::make_managed<DualSpinButton>(defalt_value, lo, hi, step_inc, climb, digits, attr, tip1, tip2);
         add_widget(dsb, label);
         add_attr_widget(dsb);
         return dsb;
@@ -954,46 +919,26 @@ public:
                                          const Glib::ustring& label, const double lo, const double hi,
                                          const double step_inc, const double climb, const int digits, char* tip1 = nullptr, char* tip2 = nullptr)
     {
-        std::vector<SPAttr> attrs;
-        attrs.push_back(attr1);
-        attrs.push_back(attr2);
-
-        std::vector<double> default_values;
-        default_values.push_back(def1);
-        default_values.push_back(def2);
-
-        std::vector<char*> tips;
-        tips.push_back(tip1);
-        tips.push_back(tip2);
-
-        MultiSpinButton* msb = new MultiSpinButton(lo, hi, step_inc, climb, digits, attrs, default_values, tips);
+        auto const attrs          = std::vector{attr1, attr2};
+        auto const default_values = std::vector{ def1,  def2};
+        auto const tips           = std::vector{ tip1,  tip2};
+        auto const msb = Gtk::make_managed<MultiSpinButton>(lo, hi, step_inc, climb, digits, attrs, default_values, tips);
         add_widget(msb, label);
-        for(auto & i : msb->get_spinbuttons())
+        for (auto const i : msb->get_spinbuttons())
             add_attr_widget(i);
         return msb;
     }
+
     MultiSpinButton* add_multispinbutton(double def1, double def2, double def3, const SPAttr attr1, const SPAttr attr2,
                                          const SPAttr attr3, const Glib::ustring& label, const double lo,
                                          const double hi, const double step_inc, const double climb, const int digits, char* tip1 = nullptr, char* tip2 = nullptr, char* tip3 = nullptr)
     {
-        std::vector<SPAttr> attrs;
-        attrs.push_back(attr1);
-        attrs.push_back(attr2);
-        attrs.push_back(attr3);
-
-        std::vector<double> default_values;
-        default_values.push_back(def1);
-        default_values.push_back(def2);
-        default_values.push_back(def3);
-
-        std::vector<char*> tips;
-        tips.push_back(tip1);
-        tips.push_back(tip2);
-        tips.push_back(tip3);
-
-        MultiSpinButton* msb = new MultiSpinButton(lo, hi, step_inc, climb, digits, attrs, default_values, tips);
+        auto const attrs          = std::vector{attr1, attr2, attr3};
+        auto const default_values = std::vector{ def1,  def2,  def3};
+        auto const tips           = std::vector{ tip1,  tip2,  tip3};
+        auto const msb = Gtk::make_managed<MultiSpinButton>(lo, hi, step_inc, climb, digits, attrs, default_values, tips);
         add_widget(msb, label);
-        for(auto & i : msb->get_spinbuttons())
+        for (auto const i : msb->get_spinbuttons())
             add_attr_widget(i);
         return msb;
     }
@@ -1001,21 +946,22 @@ public:
     // FileOrElementChooser
     FileOrElementChooser* add_fileorelement(const SPAttr attr, const Glib::ustring& label)
     {
-        FileOrElementChooser* foech = new FileOrElementChooser(_dialog, attr);
+        auto const foech = Gtk::make_managed<FileOrElementChooser>(_dialog, attr);
         add_widget(foech, label);
         add_attr_widget(foech);
         return foech;
     }
 
     // ComboBoxEnum
-    template<typename T> ComboBoxEnum<T>* add_combo(T default_value, const SPAttr attr,
-                                  const Glib::ustring& label,
-                                  const Util::EnumDataConverter<T>& conv, char* tip_text = nullptr)
+    template <typename T> ComboWithTooltip<T>* add_combo(T default_value, const SPAttr attr,
+                                                         const Glib::ustring& label,
+                                                         const Util::EnumDataConverter<T>& conv,
+                                                         const Glib::ustring& tip_text = {})
     {
-        ComboWithTooltip<T>* combo = new ComboWithTooltip<T>(default_value, conv, attr, tip_text);
+        auto const combo = Gtk::make_managed<ComboWithTooltip<T>>(default_value, conv, attr, tip_text);
         add_widget(combo, label);
-        add_attr_widget(combo->get_attrwidget());
-        return combo->get_attrwidget();
+        add_attr_widget(combo);
+        return combo;
     }
 
     // Entry
@@ -1023,36 +969,40 @@ public:
                          const Glib::ustring& label,
                          char* tip_text = nullptr)
     {
-        EntryAttr* entry = new EntryAttr(attr, tip_text);
+        auto const entry = Gtk::make_managed<EntryAttr>(attr, tip_text);
         add_widget(entry, label);
         add_attr_widget(entry);
         return entry;
     }
 
     Glib::RefPtr<Gtk::SizeGroup> _size_group;
+
 private:
     void add_attr_widget(AttrWidget* a)
     {
         _attrwidgets[_current_type].push_back(a);
         a->signal_attr_changed().connect(sigc::bind(_set_attr_slot, a));
+        // add_widget() takes a managed widget, so dtor will delete & disconnect
     }
 
     /* Adds a new settings widget using the specified label. The label will be formatted with a colon
        and all widgets within the setting group are aligned automatically. */
     void add_widget(Gtk::Widget* w, const Glib::ustring& label)
     {
-        Gtk::Box *hb = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
+        g_assert(w->is_managed_());
+
+        auto const hb = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
         hb->set_spacing(6);
 
         if (label != "") {
-            Gtk::Label *lbl = Gtk::manage(new Gtk::Label(label));
+            auto const lbl = Gtk::make_managed<Gtk::Label>(label);
             lbl->set_xalign(0.0);
-            hb->pack_start(*lbl, Gtk::PACK_SHRINK);
+            UI::pack_start(*hb, *lbl, UI::PackOptions::shrink);
             _size_group->add_widget(*lbl);
         }
 
-        hb->pack_start(*w, Gtk::PACK_EXPAND_WIDGET);
-        _groups[_current_type]->pack_start(*hb, Gtk::PACK_EXPAND_WIDGET);
+        UI::pack_start(*hb, *w, UI::PackOptions::expand_widget);
+        UI::pack_start(*_groups[_current_type], *hb, UI::PackOptions::expand_widget);
         hb->show_all();
     }
 
@@ -1178,10 +1128,10 @@ private:
     {
         SPFilterPrimitive* prim = _dialog._primitive_list.get_selected();
         if(prim) {
-
             _funcNode->setAttributeOrRemoveIfEmpty("type", _type.get_as_attribute());
 
             SPFilter* filter = _dialog._filter_modifier.get_selected_filter();
+            g_assert(filter);
             filter->requestModified(SP_OBJECT_MODIFIED_FLAG);
 
             DocumentUndo::done(prim->document, _("New transfer function type"), INKSCAPE_ICON("dialog-filters"));
@@ -1212,28 +1162,30 @@ public:
 };
 
 // Settings for the three light source objects
-class FilterEffectsDialog::LightSourceControl : public AttrWidget
+class FilterEffectsDialog::LightSourceControl
+    : public AttrWidget
+    , public Gtk::Box
 {
 public:
     LightSourceControl(FilterEffectsDialog& d)
         : AttrWidget(SPAttr::INVALID),
+          Gtk::Box(Gtk::ORIENTATION_VERTICAL),
           _dialog(d),
-          _settings(d, _box, sigc::mem_fun(_dialog, &FilterEffectsDialog::set_child_attr_direct), LIGHT_ENDSOURCE),
+          _settings(d, *this, sigc::mem_fun(_dialog, &FilterEffectsDialog::set_child_attr_direct), LIGHT_ENDSOURCE),
           _light_label(_("Light Source:")),
           _light_source(LightSourceConverter),
           _locked(false),
-          _box(Gtk::ORIENTATION_VERTICAL),
           _light_box(Gtk::ORIENTATION_HORIZONTAL)
     {
         _light_label.set_xalign(0.0);
         _settings._size_group->add_widget(_light_label);
-        _light_box.pack_start(_light_label, Gtk::PACK_SHRINK);
-        _light_box.pack_start(_light_source, Gtk::PACK_EXPAND_WIDGET);
+        UI::pack_start(_light_box, _light_label, UI::PackOptions::shrink);
+        UI::pack_start(_light_box, _light_source, UI::PackOptions::expand_widget);
         _light_box.show_all();
         _light_box.set_spacing(6);
 
-        _box.add(_light_box);
-        _box.reorder_child(_light_box, 0);
+        add(_light_box);
+        reorder_child(_light_box, 0);
         _light_source.signal_changed().connect(sigc::mem_fun(*this, &LightSourceControl::on_source_changed));
 
         // FIXME: these range values are complete crap
@@ -1257,15 +1209,12 @@ public:
         _settings.type(-1); // Force update_and_show() to show/hide windows correctly
     }
 
-    Gtk::Box& get_box()
-    {
-        return _box;
-    }
-protected:
+private:
     Glib::ustring get_as_attribute() const override
     {
         return "";
     }
+
     void set_from_attribute(SPObject* o) override
     {
         if(_locked)
@@ -1288,7 +1237,7 @@ protected:
 
         _locked = false;
     }
-private:
+
     void on_source_changed()
     {
         if(_locked)
@@ -1327,7 +1276,7 @@ private:
 
     void update()
     {
-        _box.show();
+        set_visible(true);
 
         SPFilterPrimitive* prim = _dialog._primitive_list.get_selected();
         if (prim && prim->firstChild()) {
@@ -1339,7 +1288,6 @@ private:
     }
 
     FilterEffectsDialog& _dialog;
-    Gtk::Box _box;
     Settings _settings;
     Gtk::Box _light_box;
     Gtk::Label _light_label;
@@ -1347,42 +1295,37 @@ private:
     bool _locked;
 };
 
-    // ComponentTransferValues
 FilterEffectsDialog::ComponentTransferValues* FilterEffectsDialog::Settings::add_componenttransfervalues(const Glib::ustring& label, SPFeFuncNode::Channel channel)
-    {
-        ComponentTransferValues* ct = new ComponentTransferValues(_dialog, channel);
-        add_widget(ct, label);
-        add_attr_widget(ct);
-        ct->set_margin_top(4);
-        ct->set_margin_bottom(4);
-        return ct;
-    }
-
+{
+    auto const ct = Gtk::make_managed<ComponentTransferValues>(_dialog, channel);
+    add_widget(ct, label);
+    add_attr_widget(ct);
+    ct->set_margin_top(4);
+    ct->set_margin_bottom(4);
+    return ct;
+}
 
 FilterEffectsDialog::LightSourceControl* FilterEffectsDialog::Settings::add_lightsource()
 {
-    LightSourceControl* ls = new LightSourceControl(_dialog);
+    auto const ls = Gtk::make_managed<LightSourceControl>(_dialog);
     add_attr_widget(ls);
-    add_widget(&ls->get_box(), "");
+    add_widget(ls, "");
     return ls;
 }
 
-static Gtk::Menu * create_popup_menu(Gtk::Widget& parent,
-                                     sigc::slot<void ()> dup,
-                                     sigc::slot<void ()> rem)
+static std::unique_ptr<UI::Widget::PopoverMenu> create_popup_menu(Gtk::Widget &parent,
+                                                                  sigc::slot<void ()> dup,
+                                                                  sigc::slot<void ()> rem)
 {
-    auto menu = Gtk::manage(new Gtk::Menu);
+    auto menu = std::make_unique<UI::Widget::PopoverMenu>(parent, Gtk::POS_RIGHT);
 
-    Gtk::MenuItem* mi = Gtk::manage(new Gtk::MenuItem(_("_Duplicate"),true));
-    mi->signal_activate().connect(dup);
-    mi->show();
+    auto mi = Gtk::make_managed<UI::Widget::PopoverMenuItem>(_("_Duplicate"), true);
+    mi->signal_activate().connect(std::move(dup));
     menu->append(*mi);
 
-    mi = Gtk::manage(new Gtk::MenuItem(_("_Remove"), true));
+    mi = Gtk::make_managed<UI::Widget::PopoverMenuItem>(_("_Remove"), true);
+    mi->signal_activate().connect(std::move(rem));
     menu->append(*mi);
-    mi->signal_activate().connect(rem);
-    mi->show();
-    menu->accelerate(parent);
 
     return menu;
 }
@@ -1397,8 +1340,8 @@ FilterEffectsDialog::FilterModifier::FilterModifier(FilterEffectsDialog& d, Glib
          _dup(get_widget<Gtk::Button>(_builder, "btn-dup")),
          _del(get_widget<Gtk::Button>(_builder, "btn-del")),
          _select(get_widget<Gtk::Button>(_builder, "btn-select")),
-         _menu(get_widget<Gtk::Menu>(_builder, "filters-ctx-menu")),
-         _observer(new Inkscape::XML::SignalObserver)
+         _menu(create_menu()),
+         _observer(std::make_unique<Inkscape::XML::SignalObserver>())
 {
     _filters_model = Gtk::ListStore::create(_columns);
     _list.set_model(_filters_model);
@@ -1409,7 +1352,7 @@ FilterEffectsDialog::FilterModifier::FilterModifier(FilterEffectsDialog& d, Glib
     if(col)
        col->add_attribute(_cell_toggle.property_active(), _columns.sel);
     _list.append_column_editable(_("_Filter"), _columns.label);
-    static_cast<Gtk::CellRendererText*>(_list.get_column(1)->get_first_cell())->
+    dynamic_cast<Gtk::CellRendererText &>(*_list.get_column(1)->get_first_cell()).
         signal_edited().connect(sigc::mem_fun(*this, &FilterEffectsDialog::FilterModifier::on_name_edited));
 
     _list.append_column(_("Used"), _columns.count);
@@ -1424,26 +1367,19 @@ FilterEffectsDialog::FilterModifier::FilterModifier(FilterEffectsDialog& d, Glib
     _list.set_reorderable(false);
     _list.enable_model_drag_dest(Gdk::ACTION_MOVE);
 
+#if 0 // on_filter_move() was commented-out in GTK3, so itʼs removed for GTK4. FIXME if you can...!
     _list.signal_drag_drop().connect( sigc::mem_fun(*this, &FilterModifier::on_filter_move), false );
+#endif
 
-    _add.signal_clicked().connect([=]() { add_filter(); });
-    _del.signal_clicked().connect([=]() { remove_filter(); });
-    _dup.signal_clicked().connect([=]() { duplicate_filter(); });
-    _select.signal_clicked().connect([=]() { select_filter_elements(); });
+    _add.signal_clicked().connect([this]{ add_filter(); });
+    _del.signal_clicked().connect([this]{ remove_filter(); });
+    _dup.signal_clicked().connect([this]{ duplicate_filter(); });
+    _select.signal_clicked().connect([this]{ select_filter_elements(); });
 
     _cell_toggle.signal_toggled().connect(sigc::mem_fun(*this, &FilterModifier::on_selection_toggled));
-    _list.signal_button_release_event().connect_notify(
-        sigc::mem_fun(*this, &FilterModifier::filter_list_button_release));
 
-    // connect handlers to context menu items
-    auto&& items = _menu.get_children();
-    auto funcs = { &FilterModifier::duplicate_filter, &FilterModifier::remove_filter, &FilterModifier::rename_filter, &FilterModifier::select_filter_elements };
-    int index = 0;
-    for (auto fn : funcs) {
-        static_cast<Gtk::MenuItem*>(items.at(index++))->signal_activate().connect([=](){
-            (this->*fn)();
-        });
-    }
+    Controller::add_click(_list, {}, // no pressed handler,
+        sigc::mem_fun(*this, &FilterModifier::filter_list_click_released), Controller::Button::right);
 
     _list.get_selection()->signal_changed().connect(sigc::mem_fun(*this, &FilterModifier::on_filter_selection_changed));
     _observer->signal_changed().connect(signal_filter_changed().make_slot());
@@ -1491,6 +1427,22 @@ void FilterEffectsDialog::FilterModifier::update_selection(Selection *sel)
     _signal_filters_updated.emit();
 }
 
+std::unique_ptr<UI::Widget::PopoverMenu> FilterEffectsDialog::FilterModifier::create_menu()
+{
+    auto menu = std::make_unique<UI::Widget::PopoverMenu>(*this, Gtk::POS_BOTTOM);
+    auto append = [&](Glib::ustring const &text, auto const mem_fun)
+    {
+        auto &item = *Gtk::make_managed<UI::Widget::PopoverMenuItem>(text, true);
+        item.signal_activate().connect(sigc::mem_fun(*this, mem_fun));
+        menu->append(item);
+    };
+    append(_("_Duplicate"            ), &FilterModifier::duplicate_filter      );
+    append(_("_Remove"               ), &FilterModifier::remove_filter         );
+    append(_("R_ename"               ), &FilterModifier::rename_filter         );
+    append(_("Select Filter Elements"), &FilterModifier::select_filter_elements);
+    return menu;
+}
+
 void FilterEffectsDialog::FilterModifier::on_filter_selection_changed()
 {
     _observer->set(get_selected_filter());
@@ -1509,6 +1461,7 @@ void FilterEffectsDialog::FilterModifier::on_name_edited(const Glib::ustring& pa
     }
 }
 
+#if 0 // on_filter_move() was commented-out in GTK3, so itʼs removed for GTK4. FIXME if you can...!
 bool FilterEffectsDialog::FilterModifier::on_filter_move(const Glib::RefPtr<Gdk::DragContext>& /*context*/, int /*x*/, int /*y*/, guint /*time*/) {
 
 //const Gtk::TreeModel::Path& /*path*/) {
@@ -1516,7 +1469,7 @@ bool FilterEffectsDialog::FilterModifier::on_filter_move(const Glib::RefPtr<Gdk:
    Writing back the reordered list to XML (reordering XML nodes) should be implemented differently.
    Note that the dialog does also not update its list of filters when the order is manually changed
    using the XML dialog
-  for(Gtk::TreeModel::iterator i = _model->children().begin(); i != _model->children().end(); ++i) {
+  for (auto i = _model->children().begin(); i != _model->children().end(); ++i) {
       SPObject* object = (*i)[_columns.filter];
       if(object && object->getRepr()) ;
         object->getRepr()->setPosition(0);
@@ -1524,14 +1477,15 @@ bool FilterEffectsDialog::FilterModifier::on_filter_move(const Glib::RefPtr<Gdk:
 */
   return false;
 }
+#endif
 
 void FilterEffectsDialog::FilterModifier::on_selection_toggled(const Glib::ustring& path)
 {
-    Gtk::TreeIter iter = _filters_model->get_iter(path);
+    Gtk::TreeModel::iterator iter = _filters_model->get_iter(path);
     selection_toggled(iter, false);
 }
 
-void FilterEffectsDialog::FilterModifier::selection_toggled(Gtk::TreeIter iter, bool toggle) {
+void FilterEffectsDialog::FilterModifier::selection_toggled(Gtk::TreeModel::iterator iter, bool toggle) {
     if (!iter) return;
 
     SPDesktop *desktop = _dialog.getDesktop();
@@ -1637,7 +1591,6 @@ SPFilter* FilterEffectsDialog::FilterModifier::get_selected_filter()
 {
     if(_list.get_selection()) {
         Gtk::TreeModel::iterator i = _list.get_selection()->get_selected();
-
         if(i)
             return (*i)[_columns.filter];
     }
@@ -1657,17 +1610,18 @@ void FilterEffectsDialog::FilterModifier::select_filter(const SPFilter* filter)
     }
 }
 
-void FilterEffectsDialog::FilterModifier::filter_list_button_release(GdkEventButton* event)
+Gtk::EventSequenceState
+FilterEffectsDialog::FilterModifier::filter_list_click_released(Gtk::GestureMultiPress const & /*click*/,
+                                                                int /*n_press*/,
+                                                                double const x, double const y)
 {
-    if((event->type == GDK_BUTTON_RELEASE) && (event->button == 3)) {
-        const bool sensitive = get_selected_filter() != nullptr;
-        auto items = _menu.get_children();
-        items[0]->set_sensitive(sensitive);
-        items[1]->set_sensitive(sensitive);
-        items[3]->set_sensitive(sensitive);
-
-        _menu.popup_at_pointer(reinterpret_cast<GdkEvent*>(event));
-    }
+    const bool sensitive = get_selected_filter() != nullptr;
+    auto const &items = _menu->get_items();
+    items.at(0)->set_sensitive(sensitive);
+    items.at(1)->set_sensitive(sensitive);
+    items.at(3)->set_sensitive(sensitive);
+    _menu->popup_at(_list, x, y);
+    return Gtk::EVENT_SEQUENCE_CLAIMED;
 }
 
 void FilterEffectsDialog::FilterModifier::add_filter()
@@ -1825,13 +1779,22 @@ void FilterEffectsDialog::CellRendererConnection::get_preferred_height_for_width
 FilterEffectsDialog::PrimitiveList::PrimitiveList(FilterEffectsDialog& d)
     : _dialog(d),
       _in_drag(0),
-      _observer(new Inkscape::XML::SignalObserver)
+      _observer(std::make_unique<Inkscape::XML::SignalObserver>())
 {
     _inputs_count = FPInputConverter._length;
 
     signal_draw().connect(sigc::mem_fun(*this, &PrimitiveList::on_draw_signal));
 
-    add_events(Gdk::POINTER_MOTION_MASK | Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK);
+    Controller::add_click(*this,
+        sigc::mem_fun(*this, &PrimitiveList::on_click_pressed ),
+        sigc::mem_fun(*this, &PrimitiveList::on_click_released),
+        Controller::Button::any,
+        Gtk::PHASE_TARGET);
+
+    Controller::add_motion<nullptr,
+                           &PrimitiveList::on_motion_motion,
+                           nullptr>
+                          (*this, *this, Gtk::PHASE_TARGET);
 
     _model = Gtk::ListStore::create(_columns);
 
@@ -1936,24 +1899,23 @@ void FilterEffectsDialog::PrimitiveList::update()
                // column headers.  Input type text height determined in init_text() by measuring longest
                // string. Column header height determined by mapping y coordinate of visible
                // rectangle to widget coordinates.
-                       Gdk::Rectangle vis;
-                       int vis_x, vis_y;
+               Gdk::Rectangle vis;
+               int vis_x, vis_y;
                get_visible_rect(vis);
                convert_tree_to_widget_coords(vis.get_x(), vis.get_y(), vis_x, vis_y);
-                       set_size_request(width, _input_type_height + 2 + vis_y);
+               set_size_request(width, _input_type_height + 2 + vis_y);
         }
-    }
-    else {
+    } else {
         _dialog._primitive_box->set_sensitive(false);
         set_size_request(-1, -1);
     }
 }
 
-void FilterEffectsDialog::PrimitiveList::set_menu(Gtk::Widget& parent,
+void FilterEffectsDialog::PrimitiveList::set_menu(Gtk::Widget &parent,
                                                   sigc::slot<void ()> dup,
                                                   sigc::slot<void ()> rem)
 {
-    _primitive_menu = create_popup_menu(parent, dup, rem);
+    _primitive_menu = create_popup_menu(parent, std::move(dup), std::move(rem));
 }
 
 SPFilterPrimitive* FilterEffectsDialog::PrimitiveList::get_selected()
@@ -2006,23 +1968,19 @@ bool FilterEffectsDialog::PrimitiveList::on_draw_signal(const Cairo::RefPtr<Cair
     convert_bin_window_to_widget_coords(0,0,x_origin,y_origin);
     cr->translate(x_origin, y_origin);
 
-    auto sc = get_style_context();
-
-    // TODO: In Gtk+ 4, the state is not used in get_color
-    auto state = sc->get_state();
-    auto bg_color = get_background_color(sc, state);
-    auto orig_color = sc->get_color(state);
-    Gdk::RGBA fg_color = orig_color;
-    auto bar_color = mix_colors(bg_color, orig_color, 0.06);
-    // color of connector arrow heads and effect separator lines
+    auto const style_context = get_style_context();
+    auto const fg_color = get_foreground_color(style_context);
+    auto const bg_color = get_color_with_class(style_context, "theme_bg_color");
+    auto bar_color = mix_colors(bg_color, fg_color, 0.06);
+     // color of connector arrow heads and effect separator lines
     auto mid_color = mix_colors(bg_color, fg_color, 0.16);
 
     SPFilterPrimitive* prim = get_selected();
     int row_count = get_model()->children().size();
 
-    int fwidth = CellRendererConnection::size_w;
+    static constexpr int fwidth = CellRendererConnection::size_w;
     Gdk::Rectangle rct, vis;
-    Gtk::TreeIter row = get_model()->children().begin();
+    Gtk::TreeModel::iterator row = get_model()->children().begin();
     int text_start_x = 0;
     if(row) {
         get_cell_area(get_model()->get_path(row), *get_column(1), rct);
@@ -2036,8 +1994,7 @@ bool FilterEffectsDialog::PrimitiveList::on_draw_signal(const Cairo::RefPtr<Cair
         Gdk::Cairo::set_source_rgba(cr, bg_color);
         cr->rectangle(text_start_x + 1, 0, w * _inputs_count, h);
         cr->fill();
-        auto text_color = fg_color;
-        text_color.set_alpha(0.7);
+        auto const text_color = change_alpha(fg_color, 0.7);
 
         // draw vertical bars corresponding to possible filter inputs
         for(unsigned int i = 0; i < _inputs_count; ++i) {
@@ -2147,7 +2104,7 @@ bool FilterEffectsDialog::PrimitiveList::on_draw_signal(const Cairo::RefPtr<Cair
         // Draw drag connection
         if(row_prim == prim && _in_drag) {
             cr->save();
-            Gdk::Cairo::set_source_rgba(cr, orig_color);
+            Gdk::Cairo::set_source_rgba(cr, fg_color);
             cr->move_to(con_drag_x, con_drag_y);
             cr->line_to(mx, con_drag_y);
             cr->line_to(mx, my);
@@ -2160,7 +2117,7 @@ bool FilterEffectsDialog::PrimitiveList::on_draw_signal(const Cairo::RefPtr<Cair
 }
 
 void FilterEffectsDialog::PrimitiveList::draw_connection(const Cairo::RefPtr<Cairo::Context>& cr,
-                                                         const Gtk::TreeIter& input, const SPAttr attr,
+                                                         const Gtk::TreeModel::iterator& input, const SPAttr attr,
                                                          const int text_start_x, const int x1, const int y1,
                                                          const int row_count, const int pos,
                                                          const Gdk::RGBA fg_color, const Gdk::RGBA mid_color)
@@ -2168,7 +2125,7 @@ void FilterEffectsDialog::PrimitiveList::draw_connection(const Cairo::RefPtr<Cai
     cr->save();
 
     int src_id = 0;
-    Gtk::TreeIter res = find_result(input, attr, src_id, pos);
+    Gtk::TreeModel::iterator res = find_result(input, attr, src_id, pos);
 
     const bool is_first = input == get_model()->children().begin();
     const bool is_merge = is<SPFeMerge>((SPFilterPrimitive*)(*input)[_columns.primitive]);
@@ -2206,8 +2163,8 @@ void FilterEffectsDialog::PrimitiveList::draw_connection(const Cairo::RefPtr<Cai
             Gdk::Rectangle rct;
 
             get_cell_area(get_model()->get_path(_model->children().begin()), *get_column(1), rct);
-            const int fheight = CellRendererConnection::size_h;
-            const int fwidth = CellRendererConnection::size_w;
+            static constexpr int fheight = CellRendererConnection::size_h;
+            static constexpr int fwidth  = CellRendererConnection::size_w;
 
             get_cell_area(get_model()->get_path(res), *get_column(1), rct);
             const int row_index = find_index(res);
@@ -2249,7 +2206,7 @@ void draw_connection_node(const Cairo::RefPtr<Cairo::Context>& cr,
 }
 
 // Creates a triangle outline of the connection node and returns true if (x,y) is inside the node
-bool FilterEffectsDialog::PrimitiveList::do_connection_node(const Gtk::TreeIter& row, const int input,
+bool FilterEffectsDialog::PrimitiveList::do_connection_node(const Gtk::TreeModel::iterator& row, const int input,
                                                             std::vector<Gdk::Point>& points,
                                                             const int ix, const int iy)
 {
@@ -2257,8 +2214,8 @@ bool FilterEffectsDialog::PrimitiveList::do_connection_node(const Gtk::TreeIter&
     const int icnt = input_count((*row)[_columns.primitive]);
 
     get_cell_area(get_model()->get_path(_model->children().begin()), *get_column(1), rct);
-    const int fheight = CellRendererConnection::size_h;
-    const int fwidth = CellRendererConnection::size_w;
+    static constexpr int fheight = CellRendererConnection::size_h;
+    static constexpr int fwidth  = CellRendererConnection::size_w;
 
     get_cell_area(_model->get_path(row), *get_column(1), rct);
     const float h = rct.get_height() / icnt;
@@ -2276,12 +2233,12 @@ bool FilterEffectsDialog::PrimitiveList::do_connection_node(const Gtk::TreeIter&
     return ix >= x - h && iy >= con_y && ix <= x && iy <= points[1].get_y();
 }
 
-const Gtk::TreeIter FilterEffectsDialog::PrimitiveList::find_result(const Gtk::TreeIter& start,
+const Gtk::TreeModel::iterator FilterEffectsDialog::PrimitiveList::find_result(const Gtk::TreeModel::iterator& start,
                                                                     const SPAttr attr, int& src_id,
                                                                     const int pos)
 {
     SPFilterPrimitive* prim = (*start)[_columns.primitive];
-    Gtk::TreeIter target = _model->children().end();
+    Gtk::TreeModel::iterator target = _model->children().end();
     int image = 0;
 
     if(is<SPFeMerge>(prim)) {
@@ -2315,7 +2272,7 @@ const Gtk::TreeIter FilterEffectsDialog::PrimitiveList::find_result(const Gtk::T
     }
 
     if(image >= 0) {
-        for(Gtk::TreeIter i = _model->children().begin();
+        for(Gtk::TreeModel::iterator i = _model->children().begin();
             i != start; ++i) {
             if(((SPFilterPrimitive*)(*i)[_columns.primitive])->get_out() == image)
                 target = i;
@@ -2330,25 +2287,34 @@ const Gtk::TreeIter FilterEffectsDialog::PrimitiveList::find_result(const Gtk::T
     return target;
 }
 
-int FilterEffectsDialog::PrimitiveList::find_index(const Gtk::TreeIter& target)
+int FilterEffectsDialog::PrimitiveList::find_index(const Gtk::TreeModel::iterator& target)
 {
     int i = 0;
-    for (Gtk::TreeIter iter = _model->children().begin();
-        iter != target; ++iter, ++i){};
+    for (auto iter = _model->children().begin(); iter != target; ++iter, ++i) {}
     return i;
 }
 
-bool FilterEffectsDialog::PrimitiveList::on_button_press_event(GdkEventButton* e)
+static std::pair<int, int> widget_to_bin_window(Gtk::TreeView const &tree_view, int const wx, int const wy)
+{
+    int bx, by;
+    tree_view.convert_widget_to_bin_window_coords(wx, wy, bx, by);
+    return {bx, by};
+}
+
+Gtk::EventSequenceState
+FilterEffectsDialog::PrimitiveList::on_click_pressed(Gtk::GestureMultiPress const & /*click*/,
+                                                     int /*n_press*/,
+                                                     double const wx, double const wy)
 {
     Gtk::TreePath path;
     Gtk::TreeViewColumn* col;
-    const int x = (int)e->x, y = (int)e->y;
+    auto const [x, y] = widget_to_bin_window(*this, wx, wy);
     int cx, cy;
 
     _drag_prim = nullptr;
 
     if(get_path_at_pos(x, y, path, col, cx, cy)) {
-        Gtk::TreeIter iter = _model->get_iter(path);
+        Gtk::TreeModel::iterator iter = _model->get_iter(path);
         std::vector<Gdk::Point> points;
 
         _drag_prim = (*iter)[_columns.primitive];
@@ -2369,42 +2335,43 @@ bool FilterEffectsDialog::PrimitiveList::on_button_press_event(GdkEventButton* e
         _autoscroll_x = 0;
         _autoscroll_y = 0;
         get_selection()->select(path);
-        return true;
+        return Gtk::EVENT_SEQUENCE_CLAIMED;
     }
-    else
-        return Gtk::TreeView::on_button_press_event(e);
+
+    return Gtk::EVENT_SEQUENCE_NONE;
 }
 
-bool FilterEffectsDialog::PrimitiveList::on_motion_notify_event(GdkEventMotion* e)
+void FilterEffectsDialog::PrimitiveList::on_motion_motion(GtkEventControllerMotion const * /*motion*/,
+                                                          double const wx, double const wy)
 {
     const int speed = 10;
     const int limit = 15;
 
+    auto const [x, y] = widget_to_bin_window(*this, wx, wy);
+
     Gdk::Rectangle vis;
     get_visible_rect(vis);
     int vis_x, vis_y;
-
     int vis_x2, vis_y2;
     convert_widget_to_tree_coords(vis.get_x(), vis.get_y(), vis_x2, vis_y2);
-
     convert_tree_to_widget_coords(vis.get_x(), vis.get_y(), vis_x, vis_y);
     const int top = vis_y + vis.get_height();
     const int right_edge = vis_x + vis.get_width();
 
     // When autoscrolling during a connection drag, set the speed based on
     // where the mouse is in relation to the edges.
-    if(e->y < vis_y)
-        _autoscroll_y = -(int)(speed + (vis_y - e->y) / 5);
-    else if(e->y < vis_y + limit)
+    if (y < vis_y)
+        _autoscroll_y = -(int)(speed + (vis_y - y) / 5);
+    else if (y < vis_y + limit)
         _autoscroll_y = -speed;
-    else if(e->y > top)
-        _autoscroll_y = (int)(speed + (e->y - top) / 5);
-    else if(e->y > top - limit)
+    else if (y > top)
+        _autoscroll_y = (int)(speed + (y - top) / 5);
+    else if (y > top - limit)
         _autoscroll_y = speed;
     else
         _autoscroll_y = 0;
 
-    double e2 = ( e->x - vis_x2/2);
+    double const e2 = x - vis_x2 / 2;
     // horizontal scrolling
     if(e2 < vis_x)
         _autoscroll_x = -(int)(speed + (vis_x - e2) / 5);
@@ -2417,30 +2384,37 @@ bool FilterEffectsDialog::PrimitiveList::on_motion_notify_event(GdkEventMotion* 
     else
         _autoscroll_x = 0;
 
-
-
     queue_draw();
-
-    return Gtk::TreeView::on_motion_notify_event(e);
 }
 
-bool FilterEffectsDialog::PrimitiveList::on_button_release_event(GdkEventButton* e)
+Gtk::EventSequenceState
+FilterEffectsDialog::PrimitiveList::on_click_released(Gtk::GestureMultiPress const &click,
+                                                      int /*n_press*/,
+                                                      double const wx, double const wy)
 {
-    SPFilterPrimitive *prim = get_selected(), *target;
-
     _scroll_connection.disconnect();
 
+    auto const prim = get_selected();
     if(_in_drag && prim) {
+        auto const [x, y] = widget_to_bin_window(*this, wx, wy);
         Gtk::TreePath path;
         Gtk::TreeViewColumn* col;
         int cx, cy;
+        if (get_path_at_pos(x, y, path, col, cx, cy)) {
+            auto const selected_iter = get_selection()->get_selected();
+            g_assert(selected_iter);
 
-        if(get_path_at_pos((int)e->x, (int)e->y, path, col, cx, cy)) {
-            const gchar *in_val = nullptr;
-            Glib::ustring result;
-            Gtk::TreeIter target_iter = _model->get_iter(path);
-            target = (*target_iter)[_columns.primitive];
+            auto const target_iter = _model->get_iter(path);
+            g_assert(target_iter);
+
+            auto const target = target_iter->get_value(_columns.primitive);
+            g_assert(target);
+
             col = get_column(1);
+            g_assert(col);
+
+            char const *in_val = nullptr;
+            Glib::ustring result;
 
             Gdk::Rectangle rct;
             get_cell_area(path, *col, rct);
@@ -2455,11 +2429,9 @@ bool FilterEffectsDialog::PrimitiveList::on_button_release_event(GdkEventButton*
                 }
                 result = FPInputConverter.get_key((FilterPrimitiveInput)src);
                 in_val = result.c_str();
-            }
-            else {
+            } else {
                 // Ensure that the target comes before the selected primitive
-                for(Gtk::TreeIter iter = _model->children().begin();
-                    iter != get_selection()->get_selected(); ++iter) {
+                for (auto iter = _model->children().begin(); iter != selected_iter; ++iter) {
                     if(iter == target_iter) {
                         Inkscape::XML::Node *repr = target->getRepr();
                         // Make sure the target has a result
@@ -2483,11 +2455,10 @@ bool FilterEffectsDialog::PrimitiveList::on_button_release_event(GdkEventButton*
                     if(c == _in_drag && is<SPFeMergeNode>(&o)) {
                         // If input is null, delete it
                         if(!in_val) {
-
                             //XML Tree being used directly here while it shouldn't be.
                             sp_repr_unparent(o.getRepr());
                             DocumentUndo::done(prim->document, _("Remove merge node"), INKSCAPE_ICON("dialog-filters"));
-                            (*get_selection()->get_selected())[_columns.primitive] = prim;
+                            selected_iter->set_value(_columns.primitive, prim);
                         } else {
                             _dialog.set_attr(&o, SPAttr::IN_, in_val);
                         }
@@ -2496,6 +2467,7 @@ bool FilterEffectsDialog::PrimitiveList::on_button_release_event(GdkEventButton*
                     }
                     ++c;
                 }
+
                 // Add new input?
                 if(!handled && c == _in_drag && in_val) {
                     Inkscape::XML::Document *xml_doc = prim->document->getReprDoc();
@@ -2507,7 +2479,7 @@ bool FilterEffectsDialog::PrimitiveList::on_button_release_event(GdkEventButton*
                     auto node = cast<SPFeMergeNode>(prim->document->getObjectByRepr(repr));
                     Inkscape::GC::release(repr);
                     _dialog.set_attr(node, SPAttr::IN_, in_val);
-                    (*get_selection()->get_selected())[_columns.primitive] = prim;
+                    selected_iter->set_value(_columns.primitive, prim);
                 }
             }
             else {
@@ -2524,18 +2496,14 @@ bool FilterEffectsDialog::PrimitiveList::on_button_release_event(GdkEventButton*
         _dialog.update_settings_view();
     }
 
-    if((e->type == GDK_BUTTON_RELEASE) && (e->button == 3)) {
-        const bool sensitive = get_selected() != nullptr;
-        auto items = _primitive_menu->get_children();
-        items[0]->set_sensitive(sensitive);
-        items[1]->set_sensitive(sensitive);
-
-        _primitive_menu->popup_at_pointer(reinterpret_cast<GdkEvent *>(e));
-
-        return true;
+    if (click.get_current_button() == 3) {
+        bool const sensitive = prim != nullptr;
+        _primitive_menu->set_sensitive(sensitive);
+        _primitive_menu->popup_at(*this, wx + 4, wy);
+        return Gtk::EVENT_SEQUENCE_CLAIMED;
     }
-    else
-        return Gtk::TreeView::on_button_release_event(e);
+
+    return Gtk::EVENT_SEQUENCE_NONE;
 }
 
 // Checks all of prim's inputs, removes any that use result
@@ -2563,13 +2531,12 @@ static void check_single_connection(SPFilterPrimitive* prim, const int result)
 }
 
 // Remove any connections going to/from prim_iter that forward-reference other primitives
-void FilterEffectsDialog::PrimitiveList::sanitize_connections(const Gtk::TreeIter& prim_iter)
+void FilterEffectsDialog::PrimitiveList::sanitize_connections(const Gtk::TreeModel::iterator& prim_iter)
 {
     SPFilterPrimitive *prim = (*prim_iter)[_columns.primitive];
     bool before = true;
 
-    for(Gtk::TreeIter iter = _model->children().begin();
-        iter != _model->children().end(); ++iter) {
+    for (auto iter = _model->children().begin(); iter != _model->children().end(); ++iter) {
         if(iter == prim_iter)
             before = false;
         else {
@@ -2586,10 +2553,10 @@ void FilterEffectsDialog::PrimitiveList::sanitize_connections(const Gtk::TreeIte
 void FilterEffectsDialog::PrimitiveList::on_drag_end(const Glib::RefPtr<Gdk::DragContext>& /*dc*/)
 {
     SPFilter* filter = _dialog._filter_modifier.get_selected_filter();
-    int ndx = 0;
+    g_assert(filter);
 
-    for (Gtk::TreeModel::iterator iter = _model->children().begin();
-        iter != _model->children().end(); ++iter, ++ndx) {
+    int ndx = 0;
+    for (auto iter = _model->children().begin(); iter != _model->children().end(); ++iter, ++ndx) {
         SPFilterPrimitive* prim = (*iter)[_columns.primitive];
         if (prim && prim == _drag_prim) {
             prim->getRepr()->setPosition(ndx);
@@ -2597,8 +2564,7 @@ void FilterEffectsDialog::PrimitiveList::on_drag_end(const Glib::RefPtr<Gdk::Dra
         }
     }
 
-    for (Gtk::TreeModel::iterator iter = _model->children().begin();
-        iter != _model->children().end(); ++iter, ++ndx) {
+    for (auto iter = _model->children().begin(); iter != _model->children().end(); ++iter) {
         SPFilterPrimitive* prim = (*iter)[_columns.primitive];
         if (prim && prim == _drag_prim) {
             sanitize_connections(iter);
@@ -2608,42 +2574,32 @@ void FilterEffectsDialog::PrimitiveList::on_drag_end(const Glib::RefPtr<Gdk::Dra
     }
 
     filter->requestModified(SP_OBJECT_MODIFIED_FLAG);
-
     DocumentUndo::done(filter->document, _("Reorder filter primitive"), INKSCAPE_ICON("dialog-filters"));
+}
+
+static void autoscroll(Glib::RefPtr<Gtk::Adjustment> const &a, double const delta)
+{
+    auto v = a->get_value() + delta;
+    v = std::clamp(v, 0.0, a->get_upper() - a->get_page_size());
+    a->set_value(v);
 }
 
 // If a connection is dragged towards the top or bottom of the list, the list should scroll to follow.
 bool FilterEffectsDialog::PrimitiveList::on_scroll_timeout()
 {
+    if (!(_autoscroll_y || _autoscroll_x)) return true;
+
+    auto &scrolled_window = dynamic_cast<Gtk::ScrolledWindow &>(*get_parent());
+
     if(_autoscroll_y) {
-        auto a = static_cast<Gtk::ScrolledWindow*>(get_parent())->get_vadjustment();
-        double v = a->get_value() + _autoscroll_y;
-
-        if(v < 0)
-            v = 0;
-        if(v > a->get_upper() - a->get_page_size())
-            v = a->get_upper() - a->get_page_size();
-
-        a->set_value(v);
-
-        queue_draw();
+        autoscroll(scrolled_window.get_vadjustment(), _autoscroll_y);
     }
-
 
     if(_autoscroll_x) {
-        auto a_h = static_cast<Gtk::ScrolledWindow*>(get_parent())->get_hadjustment();
-        double h = a_h->get_value() + _autoscroll_x;
-
-        if(h < 0)
-            h = 0;
-        if(h > a_h->get_upper() - a_h->get_page_size())
-            h = a_h->get_upper() - a_h->get_page_size();
-
-        a_h->set_value(h);
-
-        queue_draw();
+        autoscroll(scrolled_window.get_hadjustment(), _autoscroll_x);
     }
 
+    queue_draw();
     return true;
 }
 
@@ -2654,8 +2610,8 @@ int FilterEffectsDialog::PrimitiveList::primitive_count() const
 
 int FilterEffectsDialog::PrimitiveList::get_input_type_width() const
 {
-       // Maximum font height calculated in initText() and stored in _input_type_width.
-       // Add 2 to font height to account for rectangle around text.
+    // Maximum font height calculated in initText() and stored in _input_type_width.
+    // Add 2 to font height to account for rectangle around text.
     return _input_type_width + 2;
 }
 
@@ -2758,12 +2714,13 @@ void FilterEffectsDialog::add_effects(Inkscape::UI::Widget::CompletionPopup& pop
 
     // 2-column menu
     Inkscape::UI::ColumnMenuBuilder<EffectCategory> builder(menu, 2, Gtk::ICON_SIZE_LARGE_TOOLBAR);
-
-    for (auto& effect : effects) {
+    for (auto const &effect : effects) {
         // build popup menu
-        auto type = effect.type;
-        auto * menuitem = builder.add_item(effect.label, effect.category, effect.tooltip, effect.icon_name, true, true, [=](){ add_filter_primitive(type); });
-        gint id = (gint)type;
+        auto const &type = effect.type;
+        auto const menuitem = builder.add_item(effect.label, effect.category, effect.tooltip,
+                                               effect.icon_name, true, true,
+                                               [=, this]{ add_filter_primitive(type); });
+        auto const id = static_cast<int>(type);
         menuitem->property_has_tooltip() = true;
         menuitem->signal_query_tooltip().connect([=](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
             return sp_query_custom_tooltip(x, y, kbd, tooltipw, id, effect.tooltip, effect.icon_name);
@@ -2771,11 +2728,9 @@ void FilterEffectsDialog::add_effects(Inkscape::UI::Widget::CompletionPopup& pop
         if (builder.new_section()) {
             builder.set_section(get_category_name(effect.category));
         }
-    
         // build completion list
-        popup.add_to_completion_list(static_cast<int>(effect.type), effect.label, effect.icon_name + (symbolic ? "-symbolic" : ""));
+        popup.add_to_completion_list(id, effect.label, effect.icon_name + (symbolic ? "-symbolic" : ""));
     }
-
     if (symbolic) {
         menu.get_style_context()->add_class("symbolic");
     }
@@ -2805,10 +2760,13 @@ FilterEffectsDialog::FilterEffectsDialog()
     , _settings_effect(Gtk::ORIENTATION_VERTICAL)
     , _settings_filter(Gtk::ORIENTATION_VERTICAL)
 {
-    _settings = new Settings(*this, _settings_effect, [=](auto a){ set_attr_direct(a); }, NR_FILTER_ENDPRIMITIVETYPE);
+    _settings = std::make_unique<Settings>(*this, _settings_effect,
+                                           [this](auto const a){ set_attr_direct(a); },
+                                           NR_FILTER_ENDPRIMITIVETYPE);
     _cur_effect_name = &get_widget<Gtk::Label>(_builder, "cur-effect");
     _settings->_size_group->add_widget(*_cur_effect_name);
-    _filter_general_settings = new Settings(*this, _settings_filter, [=](auto a){ set_filternode_attr(a); }, 1);
+    _filter_general_settings = std::make_unique<Settings>(*this, _settings_filter,
+                                                          [this](auto const a){ set_filternode_attr(a); }, 1);
 
     // Initialize widget hierarchy
     _primitive_box = &get_widget<Gtk::ScrolledWindow>(_builder, "filter");
@@ -2819,18 +2777,19 @@ FilterEffectsDialog::FilterEffectsDialog()
     auto symbolic = Inkscape::Preferences::get()->getBool("/theme/symbolicIcons", true);
     add_effects(_effects_popup, symbolic);
     _effects_popup.get_entry().set_placeholder_text(_("Add effect"));
-    _effects_popup.on_match_selected().connect([=](int id){ add_filter_primitive(static_cast<FilterPrimitiveType>(id)); });
-    _search_box.pack_start(_effects_popup);
+    _effects_popup.on_match_selected().connect(
+        [this](int const id){ add_filter_primitive(static_cast<FilterPrimitiveType>(id)); });
+    UI::pack_start(_search_box, _effects_popup);
 
     _filter_modifier.show_all();
 
     _settings_effect.show_all();
-    _params_box.pack_end(_settings_effect);
+    UI::pack_end(_params_box, _settings_effect);
 
     _settings_filter.show_all();
     get_widget<Gtk::Popover>(_builder, "gen-settings").add(_settings_filter);
 
-    get_widget<Gtk::Popover>(_builder, "info-popover").signal_show().connect([=](){
+    get_widget<Gtk::Popover>(_builder, "info-popover").signal_show().connect([this]{
         if (auto prim = _primitive_list.get_selected()) {
             if (prim->getRepr()) {
                 auto id = FPConverter.get_id_from_key(prim->getRepr()->name());
@@ -2844,32 +2803,30 @@ FilterEffectsDialog::FilterEffectsDialog()
         }
     });
 
-    _primitive_list.signal_primitive_changed().connect([=](){
-        update_settings_view();
-    });
+    _primitive_list.signal_primitive_changed().connect([this]{ update_settings_view(); });
 
-    _cur_filter_toggle = _cur_filter_btn.signal_toggled().connect([=](){
+    _cur_filter_toggle = _cur_filter_btn.signal_toggled().connect([this]{
         _filter_modifier.toggle_current_filter();
     });
 
-    auto update_checkbox = [=](){
+    auto update_checkbox = [this]{
         auto active = _filter_modifier.is_selected_filter_active();
         _cur_filter_toggle.block();
         _cur_filter_btn.set_active(active);
         _cur_filter_toggle.unblock();
     };
 
-    auto update_widgets = [=](){
+    auto update_widgets = [=, this]{
         auto& opt = get_widget<Gtk::MenuButton>(_builder, "filter-opt");
         _primitive_list.update();
-        Glib::ustring name = "-";
+        Glib::ustring name;
         if (auto filter = _filter_modifier.get_selected_filter()) {
             name = get_filter_name(filter);
             _effects_popup.set_sensitive();
             _cur_filter_btn.set_sensitive(); // ideally this should also be selection-dependent
             opt.set_sensitive();
-        }
-        else {
+        } else {
+            name = "-";
             _effects_popup.set_sensitive(false);
             _cur_filter_btn.set_sensitive(false);
             opt.set_sensitive(false);
@@ -2894,18 +2851,19 @@ FilterEffectsDialog::FilterEffectsDialog()
     });
 
     _add_primitive.signal_clicked().connect(sigc::mem_fun(*this, &FilterEffectsDialog::add_primitive));
-    _primitive_list.set_menu(*this, sigc::mem_fun(*this, &FilterEffectsDialog::duplicate_primitive),
-                                    sigc::mem_fun(_primitive_list, &PrimitiveList::remove_selected));
+    _primitive_list.set_menu(*this,
+                             sigc::mem_fun(*this, &FilterEffectsDialog::duplicate_primitive),
+                             sigc::mem_fun(_primitive_list, &PrimitiveList::remove_selected));
 
-    get_widget<Gtk::Button>(_builder, "new-filter").signal_clicked().connect([=](){ _filter_modifier.add_filter(); });
-    pack_start(_main_grid);
+    get_widget<Gtk::Button>(_builder, "new-filter").signal_clicked().connect([this]{ _filter_modifier.add_filter(); });
+    UI::pack_start(*this, _main_grid);
 
-    get_widget<Gtk::Button>(_builder, "dup-btn").signal_clicked().connect([=](){ duplicate_primitive(); });
-    get_widget<Gtk::Button>(_builder, "del-btn").signal_clicked().connect([=](){ _primitive_list.remove_selected(); });
-    get_widget<Gtk::Button>(_builder, "info-btn").signal_clicked().connect([=](){ /* todo */ });
+    get_widget<Gtk::Button>(_builder, "dup-btn").signal_clicked().connect([this]{ duplicate_primitive(); });
+    get_widget<Gtk::Button>(_builder, "del-btn").signal_clicked().connect([this]{ _primitive_list.remove_selected(); });
+    // get_widget<Gtk::Button>(_builder, "info-btn").signal_clicked().connect([this]{ /* todo */ });
 
     auto* show_sources = &get_widget<Gtk::ToggleButton>(_builder, "btn-connect");
-    auto set_inputs = [=](bool all){
+    auto set_inputs = [this](bool const all){
         int count = all ? FPInputConverter._length : 2;
         _primitive_list.set_inputs_count(count);
         // full rebuild: this is what it takes to make cell renderer new min width into account to adjust scrollbar
@@ -2914,20 +2872,20 @@ FilterEffectsDialog::FilterEffectsDialog()
     auto show_all_sources = Inkscape::Preferences::get()->getBool(_prefs + "/dialogs/filters/showAllSources", false);
     show_sources->set_active(show_all_sources);
     set_inputs(show_all_sources);
-    show_sources->signal_toggled().connect([=](){
+    show_sources->signal_toggled().connect([=, this]{
         bool show_all = show_sources->get_active();
         set_inputs(show_all);
         Inkscape::Preferences::get()->setBool(_prefs + "/dialogs/filters/showAllSources", show_all);
     });
 
     _paned.set_position(Inkscape::Preferences::get()->getIntLimited(_prefs + "/handlePos", 200, 10, 9999));
-    _paned.property_position().signal_changed().connect([=](){
+    _paned.property_position().signal_changed().connect([this]{
         Inkscape::Preferences::get()->setInt(_prefs + "/handlePos", _paned.get_position());
     });
 
     _primitive_list.update();
 
-    show();
+    set_visible(true);
 
     // reading minimal width at this point should reflect space needed for fitting effect parameters panel
     int min_width = 0, dummy = 0;
@@ -2943,7 +2901,7 @@ FilterEffectsDialog::FilterEffectsDialog()
     // two alternative layout arrangements depending on the dialog size;
     // one is tall and narrow with widgets in one column, while the other
     // is for wide dialogs with filter parameters and effects side by side
-    signal_size_allocate().connect([=] (const Gtk::Allocation& alloc) {
+    signal_size_allocate().connect([=, this](Gtk::Allocation const &alloc){
         if (alloc.get_width() < 10 || alloc.get_height() < 10) return;
 
         double const ratio = alloc.get_width() / static_cast<double>(alloc.get_height());
@@ -2955,7 +2913,7 @@ FilterEffectsDialog::FilterEffectsDialog()
                 _main_grid.remove(_filter_wnd);
                 _search_wide_box.remove(_effects_popup);
                 _paned.add1(_filter_wnd);
-                _search_box.pack_start(_effects_popup);
+                UI::pack_start(_search_box, _effects_popup);
                 _paned.set_size_request();
                 get_widget<Gtk::Box>(_builder, "connect-box-wide").remove(*show_sources);
                 get_widget<Gtk::Box>(_builder, "connect-box").add(*show_sources);
@@ -2969,7 +2927,7 @@ FilterEffectsDialog::FilterEffectsDialog()
                 _paned.remove(_filter_wnd);
                 _search_box.remove(_effects_popup);
                 _main_grid.attach(_filter_wnd, 2, 1, 1, 2);
-                _search_wide_box.pack_start(_effects_popup);
+                UI::pack_start(_search_wide_box, _effects_popup);
                 _paned.set_size_request(min_width);
                 get_widget<Gtk::Box>(_builder, "connect-box").remove(*show_sources);
                 get_widget<Gtk::Box>(_builder, "connect-box-wide").add(*show_sources);
@@ -2985,19 +2943,15 @@ FilterEffectsDialog::FilterEffectsDialog()
     update_settings_view();
 }
 
-FilterEffectsDialog::~FilterEffectsDialog()
-{
-    delete _settings;
-    delete _filter_general_settings;
-}
+FilterEffectsDialog::~FilterEffectsDialog() = default;
 
 void FilterEffectsDialog::documentReplaced()
 {
     _resource_changed.disconnect();
     if (auto document = getDocument()) {
-        _resource_changed = document->connectResourcesChanged("filter", [=](){ _filter_modifier.update_filters(); });
-
-        _filter_modifier.update_filters();
+        auto const update_filters = [this]{ _filter_modifier.update_filters(); };
+        _resource_changed = document->connectResourcesChanged("filter", update_filters);
+        update_filters();
     }
 }
 
@@ -3010,9 +2964,9 @@ void FilterEffectsDialog::selectionChanged(Inkscape::Selection *selection)
 
 void FilterEffectsDialog::selectionModified(Inkscape::Selection *selection, guint flags)
 {
-    if (flags & ( SP_OBJECT_MODIFIED_FLAG |
-                   SP_OBJECT_PARENT_MODIFIED_FLAG |
-                   SP_OBJECT_STYLE_MODIFIED_FLAG) ) {
+    if (flags & (SP_OBJECT_MODIFIED_FLAG |
+                 SP_OBJECT_PARENT_MODIFIED_FLAG |
+                 SP_OBJECT_STYLE_MODIFIED_FLAG)) {
         _filter_modifier.update_selection(selection);
     }
 }
@@ -3033,10 +2987,10 @@ void FilterEffectsDialog::init_settings_widgets()
     //       most of the current values are complete guesses!
 
     _empty_settings.set_sensitive(false);
-    _settings_effect.pack_start(_empty_settings);
+    UI::pack_start(_settings_effect, _empty_settings);
 
     _no_filter_selected.set_sensitive(false);
-    _settings_filter.pack_start(_no_filter_selected);
+    UI::pack_start(_settings_filter, _no_filter_selected);
     _settings_initialized = true;
 
     _filter_general_settings->type(0);
@@ -3270,12 +3224,10 @@ void FilterEffectsDialog::update_filter_general_settings_view()
 
         if(filter) {
             _filter_general_settings->show_and_update(0, filter);
-            _no_filter_selected.hide();
-        }
-        else {
-            std::vector<Gtk::Widget*> vect = _settings_filter.get_children();
-            vect[0]->hide();
-            _no_filter_selected.show();
+            _no_filter_selected.set_visible(false);
+        } else {
+            UI::get_children(_settings_filter).at(0)->set_visible(false);
+            _no_filter_selected.set_visible(true);
         }
 
         _attr_lock = false;
@@ -3291,8 +3243,8 @@ void FilterEffectsDialog::update_settings_view()
 
     // selected effect parameters
 
-    for (auto& i : _settings_effect.get_children()) {
-        i->hide();
+    for (auto const i : UI::get_children(_settings_effect)) {
+        i->set_visible(false);
     }
 
     SPFilterPrimitive* prim = _primitive_list.get_selected();
@@ -3304,9 +3256,9 @@ void FilterEffectsDialog::update_settings_view()
         //XML Tree being used directly here while it shouldn't be.
         auto id = FPConverter.get_id_from_key(prim->getRepr()->name());
         _settings->show_and_update(id, prim);
-        _empty_settings.hide();
+        _empty_settings.set_visible(false);
         _cur_effect_name->set_text(_(FPConverter.get_label(id).c_str()));
-        header.show();
+        header.set_visible(true);
     }
     else {
         if (filter) {
@@ -3318,20 +3270,19 @@ void FilterEffectsDialog::update_settings_view()
         else {
             _empty_settings.set_text(_("No filters in the document"));
         }
-        _empty_settings.show();
+        _empty_settings.set_visible(true);
         _cur_effect_name->set_text(Glib::ustring());
-        header.hide();
+        header.set_visible(false);
     }
 
     // current filter parameters (area size)
 
-    std::vector<Gtk::Widget*> vect2 = _settings_filter.get_children();
-    vect2[0]->hide();
-    _no_filter_selected.show();
+    UI::get_children(_settings_filter).at(0)->set_visible(false);
+    _no_filter_selected.set_visible(true);
 
     if (filter) {
         _filter_general_settings->show_and_update(0, filter);
-        _no_filter_selected.hide();
+        _no_filter_selected.set_visible(false);
     }
 
     ensure_size();
@@ -3360,9 +3311,7 @@ void FilterEffectsDialog::update_automatic_region(Gtk::CheckButton *btn)
 
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

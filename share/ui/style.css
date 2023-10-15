@@ -27,31 +27,22 @@
  *
  */
 
-
 /* Our own custom shades... better not to use.
  * Lightest to darkest based on linear rgb.
  */
-
 @define-color bg_color0 #ffffff;
-
 /* White */
-
 @define-color bg_color05 #f8f8f8;
-
 /* Slightly off white */
-
 @define-color bg_color1 #f0f0f0;
 @define-color bg_color2 #e0e0e0;
 @define-color bg_color3 #d0d0d0;
 @define-color bg_color4 #bbbbbb;
-
 /* 50% Gray */
-
 @define-color bg_color5 #a5a5a5;
 @define-color bg_color6 #898989;
 @define-color bg_color7 #636363;
 @define-color bg_color8 #000000;
-
 /* Black */
 
 @import url("highlight-colors.css");
@@ -80,19 +71,34 @@
     font-feature-settings: "tnum=1";
 }
 
+/* Make icons in treeview etc use theme fg_color, not the stronger text_color */
+.view.image {
+    color: @theme_fg_color;
+}
+.view.image:backdrop {
+    color: @theme_unfocused_fg_color;
+}
+.view.image:disabled {
+    color: @insensitive_fg_color;
+}
+
+/* Select on both `image` for GtkImage and `.image` for GtkCellRendererPixbuf */
+*:disabled .image,
 *:disabled image {
     opacity: 0.4;
 }
 
-.symbolic image {
+/* For these neednʼt be more specific, as this property only applies to icons */
+
+.symbolic {
     -gtk-icon-style: symbolic;
 }
 
-.regular image {
+.regular {
     -gtk-icon-style: regular;
 }
 
-.regular .symbolic image {
+.regular .symbolic {
     -gtk-icon-style: symbolic;
 }
 
@@ -254,7 +260,6 @@ iconview *:hover {
 
 /* Selector dialog */
 #SelectorsAndStyleDialog button {
-    padding: 4px;
     min-height: 16px;
     margin: 2px;
     padding: 2px;
@@ -310,11 +315,20 @@ iconview *:hover {
     border-color:@success_color;
 }
 
+/* ink-ruler */
+
 #InkRuler {
     /* make size relative */
     font-size: smaller;
     color: alpha(@theme_fg_color, 0.6);
+}
+
+#InkRuler.horz {
     min-height: 2em;
+}
+
+#InkRuler.vert {
+    min-width: 2em;
 }
 
 .bright #InkRuler {
@@ -322,22 +336,29 @@ iconview *:hover {
     background-color: shade(@theme_bg_color, 0.94);
 }
 
+/* Ensure ui/themes.cpp excludes these classes on applying overridebasecolor: */
+
 .bright #InkRuler.shadow {
-    border-color: rgba(0,0,0,0.3);
+    color: rgba(0,0,0,0.3);
 }
 .dark #InkRuler.shadow {
-    border-color: rgba(0,0,0,0.5);
+    color: rgba(0,0,0,0.5);
 }
 
-.dark #InkRuler.page {
-    background-color: #1d1e1e;
-}
 .bright #InkRuler.page {
-    background-color: #fff;
+    color: @theme_base_color;
 }
-#InkRuler.selection {
-    border-color: rgba(22, 169, 249, 0.8);
-    background-color: transparent;
+.dark #InkRuler.page {
+    color: shade(@theme_base_color, 0.666);
+}
+
+.bright #InkRuler.selection.border,
+.dark   #InkRuler.selection.border {
+    color: @theme_selected_bg_color;
+}
+.bright #InkRuler.selection.background,
+.dark   #InkRuler.selection.background {
+    color: transparent;
 }
 
 /* The actual canvas (Inkscape's drawing area). */
@@ -500,6 +521,13 @@ button.close-button:hover{
 /*
  * Inkscape start dialog styles
  */
+
+#start-screen-window .titlebar stack { /* banner-stack */
+    padding: 0;
+    /* opaque bg at bottom corners, rather than having gap, which in GTK3 glitches in transition */
+    background: linear-gradient(to bottom, transparent 0%, transparent 50%, @theme_bg_color);
+}
+
 button.primary {
     background-image: linear-gradient(to bottom, rgba(22, 169, 249, 1), rgba(2, 135, 204, 1));
     box-shadow: 0 1px rgba(255, 255, 255, 0.3) inset;
@@ -546,6 +574,30 @@ stackswitcher button {
     min-width: 40px;
 }
 
+/* ColorPalette */
+/* set style for small buttons; we need them reasonably small,
+ * since they impact min height of color palette strip */
+.color-palette-main-box button.small {
+    padding: 1px;
+    margin: 0;
+}
+.color-palette-main-box flowbox,
+.color-palette-main-box scrolledwindow {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    min-width: 1px;
+    min-height: 1px;
+}
+/* remove padding/margins from FlowBoxChild widgets,
+ * so previews can be adjacent to each other */
+.color-palette-main-box flowboxchild {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    min-width: 1px;
+    min-height: 1px;
+}
 /*removes dashed line (scrolling indicator) on color palette for all themes */
 .color-palette-main-box scrolledwindow undershoot.top,
 .color-palette-main-box scrolledwindow undershoot.right,
@@ -618,20 +670,22 @@ button.square-button image {
 #LayerSelector label
 {
     padding-left: 6px;
-    border-left: 3px solid white;
-}
-
-#DialogNotebook #Swatches {
-    padding-left: 10px;
-    padding-top: 10px;
-}
-
-#DialogNotebook #Swatches box {
-    margin-bottom: 5px
+    border-left-style: solid;
+    border-left-width: 3px  ;
+    /* Color is set in src/ui/widget/layer-selector.cpp */
 }
 
 #DialogNotebook #Swatches box label {
-    padding-left: 7px;
+    padding-left: 5px;
+    padding-right: 3px;
+}
+
+#DialogNotebook #Swatches #ColorItem.group + label {
+    font-weight: bold;
+}
+
+#DialogNotebook #Swatches #ColorItem.paint-none + label {
+    font-style: italic;
 }
 
 #StyleSwatch label {
@@ -667,8 +721,33 @@ button.square-button image {
     font-size: smaller;
 }
 
-.toolbar-separator {
-    margin: 7px 3px;
+.toolbar {
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.toolbar > * {
+    margin-right: 2px;
+}
+
+.toolbar > * > * {
+    margin-right: 2px;
+}
+
+.toolbar > * > *:last-child {
+    margin-right: 0;
+}
+
+popover > box {
+    margin: 4px 3px;
+}
+
+popover > box > * {
+    margin-right: 3px;
+}
+
+popover > box > *:last-child {
+    margin-right: 0;
 }
 
 /* for dialogs with "Apply" button (or equivalent) - larger hit target */
@@ -725,6 +804,12 @@ combobox.flat-combobox button {
 
 .filter-effects, .effects-params {
     min-height: 50px;
+}
+
+/* Defeat standard darker background color on views: use popoverʼs background */
+popover.background.filter-effects-info textview,
+popover.background.filter-effects-info textview > text {
+    background: none;
 }
 
 .dark .symbolsoverlay iconview:not(:selected) {
@@ -1033,4 +1118,134 @@ padding:3px 3px 10px 3px;
 /* min size for an angle slider in gradient editor */
 .angle-slider {
     min-width: 80px;
+}
+
+/* Gtk::PopoverMenu and Inkscape::UI::Widget::PopoverMenu */
+/* Make it look basically like GtkMenu; see comments @ original merge request */
+popover.menu.menuize, /* GTK sets .menu/make_menuized_popover() sets .menuize */
+popover.popover-menu { /* Inkscape::UI::Widget::PopoverMenu */
+    /* Rounded corners can glitch in GTK3 with submenus, and GtkMenu was square anyway = emulate */
+    border-radius: 0;
+    border-color: @borders;
+
+    padding: 0;
+}
+popover.popover-menu menu {
+    background: none;
+    border: none;
+}
+popover.menu.menuize modelbutton,
+popover.popover-menu menuitem {
+    border-radius: 0;
+    outline-style: none;
+}
+/* Defeat defaulting to having more spacing between RadioButtons than GtkMenu */
+popover.popover-menu radiobutton {
+    padding: 0;
+}
+/* Emulate GtkMenu theming in absence of ability to change CSS node name, unlike our PopoverMenu */
+popover.menu.menuize modelbutton:focus,
+popover.menu.menuize modelbutton:hover {
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+}
+/* UGH! GtkMenuSectionBox has Widget:margin = 10px. Counteract to look like popover.popover-menu */
+popover.menu.menuize > stack > box {
+    margin: -2px -6px;
+}
+/* Detect submenu headings & replicate GTK .dim-label, looks nicer than leaving normal fg colour */
+popover.menu.menuize > stack > box > modelbutton:first-child > * /* Affect children not bgcolour */
+{
+    opacity: 0.55;
+}
+
+/* darker background for extensions gallery due to fixed-color thumbnails (white background + drop shadow) */
+.darker-background {
+    background-image: image(alpha(#000, 0.05));
+}
+
+/* Add margins to tool toolbar: a) separators, so they don't touch buttons b) buttons, so they don't touch sides */
+#tool-toolbar separator {
+    margin-top: 1px;
+    margin-bottom: 1px;
+}
+#tool-toolbar button {
+    margin-left: 1px;
+    margin-right: 1px;
+}
+
+/* used @ ui/themes to get correct foreground color; get_color() can be wrong */
+/* Asterisks & stuff in the selectors are just to ensure sufficient priority. */
+*.theme_fg_color,
+*.theme_fg_color:not(:backdrop),
+*.theme_fg_color:backdrop
+{
+    color: @theme_fg_color;
+}
+
+/* As GTK4 only lets us get the fg color, use these to stash other colors there…
+   by calling util:get_color_with_class(), *BUT* see its note re this technique.
+   Asterisks & stuff in the selectors are just to ensure sufficient priority. */
+*.theme_bg_color,
+*.theme_bg_color:not(:backdrop),
+*.theme_bg_color:backdrop
+{
+    color: @theme_bg_color;
+}
+*.theme_selected_bg_color,
+*.theme_selected_bg_color:not(:backdrop),
+*.theme_selected_bg_color:backdrop
+{
+    color: @theme_selected_bg_color;
+}
+
+/* ColorSlider */
+#ColorSlider {
+    min-width : 96px;
+    min-height:  8px;
+}
+
+/* ColorPreview */
+#ColorPreview {
+    min-width : 32px;
+    min-height: 12px;
+}
+
+/* GradientImage */
+#GradientImage {
+    min-width : 54px;
+    min-height: 12px;
+}
+
+/* GradientWithStops */
+#GradientEdit {
+    min-width : 60px;
+
+    /* widget's height; it should take stop template's height into account
+     * current value is fine-tuned to make stop handles overlap gradient image
+     * just the right amount */
+    min-height: 33px;
+}
+/* focus outline, emulates style of GTKʼs Adwaita/Default CSS themeʼs outline */
+#GradientEdit {
+    border: 1px dashed transparent; /* reserve space but donʼt draw til focus */
+    border-radius: 3px;
+    padding: 3px;
+}
+/* TODO: GTK4: Replace our .focus-within with its then-built-in :focus-within */
+#GradientEdit.focus-within {
+    border-color: alpha(@theme_fg_color, 0.3)
+}
+
+/* Canvas */
+#InkscapeCanvas {
+    min-width : 256px;
+    min-height: 256px;
+}
+
+/* IconPreview */
+button.icon-preview {
+    min-width : 0;
+    min-height: 0;
+    padding: 5px;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef __INKSCAPE_H__
-#define __INKSCAPE_H__
+#ifndef SEEN_INKSCAPE_H
+#define SEEN_INKSCAPE_H
 
 /*
  * Interface to main application
@@ -14,12 +14,14 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "selection.h"
+#include <map>
+#include <string>
+#include <vector>
+
+#include <gdk/gdk.h>  // GDK_MOD1_MASK
 #include <glib-object.h>
 #include <glib.h>
-#include <map>
 #include <sigc++/signal.h>
-#include <vector>
 
 class SPDesktop;
 class SPDocument;
@@ -28,6 +30,8 @@ struct SPColor;
 namespace Inkscape {
 
 class Application;
+class Selection;
+
 namespace UI {
 class ThemeContext;
 namespace Tools {

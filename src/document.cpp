@@ -33,15 +33,18 @@
  * the 'modified' signal, as well.
  */
 
-
 #define noSP_DOCUMENT_DEBUG_IDLE
 #define noSP_DOCUMENT_DEBUG_UNDO
+
+#include "document.h"
 
 #include <vector>
 #include <string>
 #include <cstring>
 
 #include <boost/range/adaptor/reversed.hpp>
+#include <glibmm/main.h>
+#include <glibmm/miscutils.h>
 
 #include <2geom/transforms.h>
 
@@ -50,40 +53,37 @@
 #include "event-log.h"
 #include "file.h"
 #include "id-clash.h"
-#include "inkscape.h"
 #include "inkscape-window.h"
-#include "profile-manager.h"
-#include "rdf.h"
-
-#include "live_effects/effect.h"
-
-#include "actions/actions-edit-document.h"
-#include "actions/actions-undo-document.h"
-#include "actions/actions-pages.h"
-
-#include "display/drawing.h"
-#include "display/control/canvas-item-drawing.h"
-#include "ui/widget/canvas.h"
-
-#include "3rdparty/adaptagrams/libavoid/router.h"
-
-#include "3rdparty/libcroco/src/cr-sel-eng.h"
-#include "3rdparty/libcroco/src/cr-selector.h"
-
-#include "io/dir-util.h"
+#include "inkscape.h"
 #include "layer-manager.h"
 #include "page-manager.h"
+#include "profile-manager.h"
+#include "rdf.h"
+#include "selection.h"
+
+#include "3rdparty/adaptagrams/libavoid/router.h"
+#include "3rdparty/libcroco/src/cr-sel-eng.h"
+#include "3rdparty/libcroco/src/cr-selector.h"
+#include "actions/actions-edit-document.h"
+#include "actions/actions-pages.h"
+#include "actions/actions-svg-processing.h"
+#include "actions/actions-undo-document.h"
+#include "display/control/canvas-item-drawing.h"
+#include "display/drawing.h"
+#include "io/dir-util.h"
 #include "live_effects/lpeobject.h"
 #include "object/persp3d.h"
 #include "object/sp-defs.h"
 #include "object/sp-factory.h"
+#include "object/sp-item-group.h"
+#include "object/sp-lpe-item.h"
 #include "object/sp-namedview.h"
+#include "object/sp-page.h"
 #include "object/sp-root.h"
 #include "object/sp-symbol.h"
-#include "object/sp-page.h"
-
-#include "widgets/desktop-widget.h"
-
+#include "ui/widget/canvas.h"
+#include "ui/widget/desktop-widget.h"
+#include "util/units.h"
 #include "xml/croco-node-iface.h"
 #include "xml/rebase-hrefs.h"
 #include "xml/simple-document.h"
@@ -166,6 +166,7 @@ SPDocument::SPDocument() :
     action_group = Gio::SimpleActionGroup::create();
     add_actions_edit_document(this);
     add_actions_pages(this);
+    add_actions_processing(this);
     add_actions_undo_document(this);
 
     _page_manager = std::make_unique<Inkscape::PageManager>(this);
@@ -496,7 +497,6 @@ SPDocument *SPDocument::createDoc(Inkscape::XML::Document *rdoc,
         sp_file_fix_feComposite(document->getRoot());
     }
 
-
     /** Fix dpi (pre-92 files). With GUI fixed in Inkscape::Application::fix_document. **/
     if ( !(INKSCAPE.use_gui()) && sp_version_inside_range( document->root->version.inkscape, 0, 1, 0, 92 ) ) {
         sp_file_convert_dpi(document);
@@ -658,36 +658,9 @@ SPDocument *SPDocument::createChildDoc(std::string const &filename)
     return document;
 }
 
-void SPDocument::fix_lpe_data() {
-    std::vector<SPObject*> l(getDefs()->childList(true));
-    std::reverse(l.begin(), l.end());
-    for(auto child : l){
-        auto *lpeobj = cast<LivePathEffectObject>(child);
-        if (lpeobj) {
-            auto lpe = lpeobj->get_lpe();
-            if (lpe) {
-                std::vector<SPLPEItem *> lpeitems = lpe->getCurrrentLPEItems();
-                if (lpeitems.size()) {
-                    lpe->sp_lpe_item = lpeitems[0];
-                }
-                if (lpe->on_undo  && lpe->sp_lpe_item) {
-                    Inkscape::DocumentUndo::ScopedInsensitive tmp(lpe->sp_lpe_item->document);
-                    sp_lpe_item_update_patheffect(lpe->sp_lpe_item, true, true);
-                }
-                lpe->on_undo = false;
-            }
-        } else { // TODO: get a better wey to uplate clipmask lpe item (eye in athumgaze.svg duplicate)
-            std::vector<SPObject*> l2(child->childList(true));
-            for(auto child2 : l2){
-                auto lpeitem = cast<SPLPEItem>(child2);
-                if (lpeitem) {
-                    sp_lpe_item_update_patheffect(lpeitem, true, true);
-                }
-                sp_object_unref(child2);
-            }
-        }
-        sp_object_unref(child);
-    }
+void SPDocument::update_lpobjs() {
+    Inkscape::DocumentUndo::ScopedInsensitive tmp(this);
+    sp_lpe_item_update_patheffect(getRoot(), false, true, true);
 }
 
 /**
@@ -903,7 +876,6 @@ void SPDocument::setWidth(const Inkscape::Util::Quantity &width, bool changeSize
     root->updateRepr();
 }
 
-
 Inkscape::Util::Quantity SPDocument::getHeight() const
 {
     g_return_val_if_fail(this->root != nullptr, Inkscape::Util::Quantity(0.0, unit_table.getUnit("")));
@@ -1103,7 +1075,6 @@ void SPDocument::do_change_filename(gchar const *const filename, bool const reba
         if (strncmp(new_document_name, "ink_ext_XXXXXX", 14))	// do not use temporary filenames
             repr->setAttribute("sodipodi:docname", new_document_name);
     }
-
 
     g_free(this->document_name);
     g_free(this->document_base);
@@ -1448,7 +1419,6 @@ SPDocument::_updateDocument(int update_flags)
     return !(this->root->uflags || this->root->mflags);
 }
 
-
 /**
  * Repeatedly works on getting the document updated, since sometimes
  * it takes more than one pass to get the document updated.  But it
@@ -1782,8 +1752,8 @@ std::vector<SPItem*> SPDocument::getItemsAtPoints(unsigned const key, std::vecto
         current_layer = desktop->layerManager().currentLayer();
     }
     size_t item_counter = 0;
-    for(int i = points.size()-1;i>=0; i--) {
-        std::vector<SPItem*> items = find_items_at_point(_node_cache, key, points[i], topmost_only);
+    for(auto point : points) {
+        std::vector<SPItem*> items = find_items_at_point(_node_cache, key, point, topmost_only);
         for (SPItem *item : items) {
             if (item && result.end()==find(result.begin(), result.end(), item))
                 if(all_layers || (desktop && desktop->layerManager().layerForObject(item) == current_layer)){
@@ -1997,7 +1967,6 @@ void SPDocument::setModifiedSinceSave(bool modified) {
         }
     }
 }
-
 
 /**
  * Paste SVG defs from the document retrieved from the clipboard or imported document into the active document.

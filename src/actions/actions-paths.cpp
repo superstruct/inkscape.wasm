@@ -8,12 +8,15 @@
  *
  */
 
+#include "actions-paths.h"
+
 #include <iostream>
 
 #include <giomm.h>  // Not <gtkmm.h>! To eventually allow a headless version!
 #include <glibmm/i18n.h>
 
-#include "actions-paths.h"
+#include "actions-tools.h"
+#include "desktop.h"
 #include "document-undo.h"
 #include "inkscape-application.h"
 #include "inkscape-window.h"
@@ -187,6 +190,7 @@ select_path_offset_dynamic(InkscapeWindow* win)
     dt->getSelection()->removeLPESRecursive(true);
     dt->getSelection()->unlinkRecursive(true);
     sp_selected_path_create_offset_object_zero(dt);
+    set_active_tool(dt, "Node");
 }
 
 void
@@ -198,6 +202,7 @@ select_path_offset_linked(InkscapeWindow* win)
     dt->getSelection()->removeLPESRecursive(true);
     dt->getSelection()->unlinkRecursive(true);
     sp_selected_path_create_updating_offset_object_zero(dt);
+    set_active_tool(dt, "Node");
 }
 
 void
@@ -219,6 +224,21 @@ shape_builder_mode(int value, InkscapeWindow* win)
     saction->change_state((int)value);
     pref->setInt("/tools/booleans/mode", value);
 }
+
+void
+shape_builder_replace(InkscapeWindow* win)
+{
+    Inkscape::Preferences *pref = Inkscape::Preferences::get();
+    if (auto action = win->lookup_action("shape-builder-replace")) {
+        bool active = false;
+        action->get_state(active);
+        active = !active; // toggle
+        action->change_state(active);
+        pref->setBool("/tools/booleans/replace", active);
+    }
+
+}
+
 
 static const std::vector<std::vector<Glib::ustring>> raw_data_path =
 {
@@ -247,6 +267,8 @@ static const std::vector<std::vector<Glib::ustring>> raw_data_path =
 
     {"win.shape-builder-mode(0)",    N_("Shape Builder: Add"),   "Path",   N_("Add shapes by clicking or clicking and dragging")},
     {"win.shape-builder-mode(1)",    N_("Shape Builder: Delete"),"Path",   N_("Remove shapes by clicking or clicking and dragging")},
+    {"win.shape-builder-replace",    N_("Replace Objects on Commit"), "Path", N_("Remove selected objects when shape builder is completed")},
+
     // clang-format on
 };
 
@@ -280,6 +302,7 @@ void add_actions_path(InkscapeWindow *win)
 
     auto prefs = Inkscape::Preferences::get();
     int current_mode = prefs->getInt("/tool/booleans/mode", 0);
+    bool replace = prefs->getBool("/tool/booleans/replace", true);
 
     // clang-format off
     win->add_action(                "path-inset",                   sigc::bind(sigc::ptr_fun(&select_path_inset),          win));
@@ -290,6 +313,7 @@ void add_actions_path(InkscapeWindow *win)
     win->add_action(                "path-offset-linked",           sigc::bind(sigc::ptr_fun(&select_path_offset_linked),  win));
     win->add_action(                "path-reverse",                 sigc::bind(sigc::ptr_fun(&select_path_reverse),        win));
     win->add_action_radio_integer(  "shape-builder-mode",           sigc::bind(sigc::ptr_fun(&shape_builder_mode),         win), current_mode);
+    win->add_action_bool(           "shape-builder-replace",        sigc::bind(sigc::ptr_fun(&shape_builder_replace),      win), replace);
     // clang-format on
 }
 

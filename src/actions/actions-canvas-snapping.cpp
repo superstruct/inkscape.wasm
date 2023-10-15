@@ -2,21 +2,21 @@
 /*
  * Gio::Actions for toggling snapping preferences. Not tied to a particular document.
  *
+ * As preferences are stored per document, changes should be propagated to any window with same document.
+ *
  * Copyright (C) 2019 Tavmjong Bah
  *
  * The contents of this file may be used under the GNU General Public License Version 2 or later.
- *
  */
 
-#include <iostream>
-#include <unordered_map>
-#include <vector>
+#include "actions-canvas-snapping.h"
 
-#include <giomm.h>  // Not <gtkmm.h>! To eventually allow a headless version!
+#include <unordered_map>
+#include <giomm/actionmap.h>
 #include <glibmm/i18n.h>
+#include <glibmm/ustring.h>
 
 #include "actions-helper.h"
-#include "actions-canvas-snapping.h"
 #include "actions/actions-extra-data.h"
 #include "inkscape-application.h"
 #include "inkscape.h"
@@ -349,8 +349,7 @@ void set_actions_canvas_snapping(Gio::ActionMap& map) {
 
         { "snap-alignment", alignment, global },
         { "snap-alignment-self",     snapprefs.isSnapButtonEnabled(SNAPTARGET_ALIGNMENT_HANDLE),   global && alignment },
-
-        { "snap-distribution", distribution, global },
+        { "snap-distribution", distribution, global && alignment},
 
         { "snap-bbox", bbox, global },
         { "snap-bbox-edge",          snapprefs.isSnapButtonEnabled(SNAPTARGET_BBOX_EDGE),          global && bbox },
@@ -372,13 +371,13 @@ void set_actions_canvas_snapping(Gio::ActionMap& map) {
         { "snap-rotation-center",    snapprefs.isSnapButtonEnabled(SNAPTARGET_ROTATION_CENTER),    global && other },
         { "snap-text-baseline",      snapprefs.isSnapButtonEnabled(SNAPTARGET_TEXT_BASELINE),      global && other },
 
+        { "snap-path-clip",          snapprefs.isSnapButtonEnabled(SNAPTARGET_PATH_CLIP),          global && other},
+        { "snap-path-mask",          snapprefs.isSnapButtonEnabled(SNAPTARGET_PATH_MASK),          global && other},
+
         { "snap-page-border",        snapprefs.isSnapButtonEnabled(SNAPTARGET_PAGE_EDGE_BORDER),   global },
         { "snap-page-margin",        snapprefs.isSnapButtonEnabled(SNAPTARGET_PAGE_MARGIN_BORDER), global },
         { "snap-grid",               snapprefs.isSnapButtonEnabled(SNAPTARGET_GRID),               global },
         { "snap-guide",              snapprefs.isSnapButtonEnabled(SNAPTARGET_GUIDE),              global },
-
-        { "snap-path-clip",          snapprefs.isSnapButtonEnabled(SNAPTARGET_PATH_CLIP),          global },
-        { "snap-path-mask",          snapprefs.isSnapButtonEnabled(SNAPTARGET_PATH_MASK),          global },
 
         { "simple-snap-bbox", bbox, global },
         { "simple-snap-nodes", node, global },
@@ -402,7 +401,6 @@ void transition_to_simple_snapping() {
         }
     }
 }
-
 
 /*
   Local Variables:

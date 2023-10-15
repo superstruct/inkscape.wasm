@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
  * @brief A dialog for the start screen
- *
+ */
+/*
  * Copyright (C) Martin Owens 2020 <doctormo@gmail.com>
  *
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
@@ -10,20 +11,36 @@
 #ifndef STARTSCREEN_H
 #define STARTSCREEN_H
 
-#include <gtkmm.h>
+#include <string>             // for string
+#include <gdk/gdk.h>          // for GdkModifierType
+#include <glibmm/refptr.h>    // for RefPtr
+#include <glibmm/ustring.h>   // for ustring
+#include <gtk/gtk.h>          // for GtkEventControllerKey
+#include <gtkmm/dialog.h>     // for Dialog
+#include <gtkmm/treemodel.h>  // for TreeModel
+
+namespace Gtk {
+class Builder;
+class Button;
+class ComboBox;
+class Notebook;
+class Overlay;
+class TreeView;
+class Widget;
+class Window;
+} // namespace Gtk
 
 class SPDocument;
 
-namespace Inkscape {
-namespace UI {
+namespace Inkscape::UI {
+
 namespace Widget {
 class TemplateList;
-}
+} // namespace Widget
 
 namespace Dialog {
 
 class StartScreen : public Gtk::Dialog {
-
 public:
     StartScreen();
     ~StartScreen() override;
@@ -31,11 +48,12 @@ public:
     SPDocument* get_document() { return _document; }
 
 protected:
-    bool on_key_press_event(GdkEventKey* event) override;
     void on_response(int response_id) override;
 
 private:
     void notebook_next(Gtk::Widget *button);
+    bool on_key_pressed(GtkEventControllerKey const *controller,
+                        unsigned keyval, unsigned keycode, GdkModifierType state);
     Gtk::TreeModel::Row active_combo(std::string widget_name);
     void set_active_combo(std::string widget_name, std::string unique_id);
     void show_toggle();
@@ -43,7 +61,7 @@ private:
     void enlist_keys();
     void filter_themes();
     void keyboard_changed();
-    void notebook_switch(Gtk::Widget *tab, guint page_num);
+    void notebook_switch(Gtk::Widget *tab, unsigned page_num);
 
     void theme_changed();
     void canvas_changed();
@@ -53,28 +71,28 @@ private:
     void new_document();
     void load_document();
     void on_recent_changed();
-    void on_kind_changed(Gtk::Widget *tab, guint page_num);
+    void on_kind_changed(Gtk::Widget *tab, unsigned page_num);
 
 
 private:
     Glib::RefPtr<Gtk::Builder> builder;
-    Gtk::Window   *window  = nullptr;
-    Gtk::Notebook *tabs    = nullptr;
-    Gtk::Fixed    *banners = nullptr;
-    Gtk::ComboBox *themes  = nullptr;
-    Gtk::TreeView *recent_treeview = nullptr;
-    Gtk::Button   *load_btn = nullptr;
-    Inkscape::UI::Widget::TemplateList *templates = nullptr;
+    Gtk::Window   &window;
+    Gtk::Notebook &tabs;
+    Gtk::Overlay  &banners;
+    Gtk::ComboBox &themes;
+    Gtk::TreeView &recent_treeview;
+    Gtk::Button   &load_btn;
+    Inkscape::UI::Widget::TemplateList &templates;
 
     SPDocument* _document = nullptr;
 };
 
-
 } // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+
+} // namespace Inkscape::UI
 
 #endif // STARTSCREEN_H
+
 /*
   Local Variables:
   mode:c++

@@ -11,26 +11,20 @@
 
 #include "text.h"
 
-#include <glibmm/i18n.h>
-#include <gtkmm/alignment.h>
-
 #include <2geom/sbasis-geometric.h>
+#include <glibmm/i18n.h>
+#include <gtkmm/box.h>
+#include <gtkmm/button.h>
 
 #include "inkscape.h"
 
 #include "display/control/canvas-item-text.h"
-
 #include "live_effects/effect.h"
-
-#include "svg/stringstream.h"
-#include "svg/svg.h"
-
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/widget/registered-widget.h"
 
-
 namespace Inkscape {
-
 namespace LivePathEffect {
 
 TextParam::TextParam( const Glib::ustring& label, const Glib::ustring& tip,
@@ -132,20 +126,19 @@ TextParam::setTextParam(Inkscape::UI::Widget::RegisteredText *rsu)
 Gtk::Widget *
 TextParam::param_newWidget()
 {
-    Inkscape::UI::Widget::RegisteredText *rsu = Gtk::manage(new Inkscape::UI::Widget::RegisteredText(
-        param_label, param_tooltip, param_key, *param_wr, param_effect->getRepr(), param_effect->getSPDoc()));
+    auto const rsu = Gtk::make_managed<UI::Widget::RegisteredText>(
+        param_label, param_tooltip, param_key, *param_wr, param_effect->getRepr(), param_effect->getSPDoc());
     rsu->setText(value);
     rsu->setProgrammatically = false;
     rsu->set_undo_parameters(_("Change text parameter"), INKSCAPE_ICON("dialog-path-effects"));
-    Gtk::Box *text_container = Gtk::manage(new Gtk::Box());
-    Gtk::Button *set =  Gtk::manage(new Gtk::Button(Glib::ustring("✔")));
+    auto const text_container = Gtk::make_managed<Gtk::Box>();
+    auto const set =  Gtk::make_managed<Gtk::Button>(Glib::ustring("✔"));
     set->signal_clicked()
     .connect(sigc::bind(sigc::mem_fun(*this, &TextParam::setTextParam),rsu));
-    text_container->pack_start(*rsu, false, false, 2);
-    text_container->pack_start(*set, false, false, 2);
-    Gtk::Widget *return_widg = dynamic_cast<Gtk::Widget *> (text_container);
-    return_widg->set_halign(Gtk::ALIGN_END);
-    return return_widg;
+    UI::pack_start(*text_container, *rsu, false, false, 2);
+    UI::pack_start(*text_container, *set, false, false, 2);
+    text_container->set_halign(Gtk::ALIGN_END);
+    return text_container;
 }
 
 void TextParam::param_setValue(Glib::ustring newvalue)

@@ -189,7 +189,7 @@ Shape::ConvertToForme (Path * dest)
 // same as before, but each time we have a contour, try to reassemble the segments on it to make chunks of
 // the original(s) path(s)
 // originals are in the orig array, whose size is nbP
-void Shape::ConvertToForme(Path *dest, int nbP, Path *const *orig)
+void Shape::ConvertToForme(Path *dest, int nbP, Path *const *orig, bool never_split)
 {
   // the function is similar to the other version of ConvertToForme, I'm adding comments
   // where there are significant differences to explain
@@ -295,7 +295,7 @@ void Shape::ConvertToForme(Path *dest, int nbP, Path *const *orig)
             else // if not, we now have a contour to add
             {
               swdData[curBord].suivParc = -1;
-              AddContour(dest, nbP, orig, startBord);
+              AddContour(dest, nbP, orig, startBord, never_split);
             }
             //                                              dest->Close();
           }
@@ -317,7 +317,7 @@ void Shape::ConvertToForme(Path *dest, int nbP, Path *const *orig)
             if ( getEdge(curBord).en == curStartPt ) { // if we are going forward and the endpoint of this edge is the actual start point
               //printf("contour %i ",curStartPt);
               swdData[curBord].suivParc = -1; //  why tho? seems useless since we set it right after this block ends
-              AddContour(dest, nbP, orig, startBord); // add the contour
+              AddContour(dest, nbP, orig, startBord, never_split); // add the contour
               startBord=nb; // set startBord to this edge
             }
           }
@@ -340,7 +340,7 @@ void Shape::ConvertToForme(Path *dest, int nbP, Path *const *orig)
   MakeSweepDestData (false);
 }
 
-void Shape::ConvertToFormeNested(Path *dest, int nbP, Path *const *orig, int &nbNest, int *&nesting, int *&contStart)
+void Shape::ConvertToFormeNested(Path *dest, int nbP, Path *const *orig, int &nbNest, int *&nesting, int *&contStart, bool never_split)
 {
   nesting=nullptr;
   contStart=nullptr;
@@ -488,7 +488,7 @@ void Shape::ConvertToFormeNested(Path *dest, int nbP, Path *const *orig, int &nb
                 nesting[nbNest++]=-1; // contient des bouts de coupure -> a part
               }
               swdData[curBord].suivParc = -1;
-              AddContour(dest, nbP, orig, startBord);
+              AddContour(dest, nbP, orig, startBord, never_split);
             }
             //                                              dest->Close();
           }
@@ -529,7 +529,7 @@ void Shape::ConvertToFormeNested(Path *dest, int nbP, Path *const *orig, int &nb
                 nesting[nbNest++]=-1; // contient des bouts de coupure -> a part
               }
               swdData[curBord].suivParc = -1;
-              AddContour(dest, nbP, orig, startBord);
+              AddContour(dest, nbP, orig, startBord, never_split);
               startBord=nb;
             }
           }
@@ -897,7 +897,7 @@ Shape::MakeOffset (Shape * a, double dec, JoinType join, double miter, bool do_p
 // we found a contour, now reassemble the edges on it, instead of dumping them in the Path "dest" as a
 // polyline. since it was a DFS, the precParc and suivParc make a nice doubly-linked list of the edges in
 // the contour. the first edge of the contour is start_edge.
-void Shape::AddContour(Path *dest, int num_orig, Path *const *orig, int start_edge)
+void Shape::AddContour(Path *dest, int num_orig, Path *const *orig, int start_edge, bool never_split)
 {
     int edge = start_edge;
 
@@ -929,25 +929,13 @@ void Shape::AddContour(Path *dest, int num_orig, Path *const *orig, int start_ed
         // Handle the path command. This consumes multiple edges, and sets edge to the next edge to process.
         switch (from->descr_cmd[nPiece]->getType()) {
             case descr_lineto:
-                edge = ReFormeLineTo(edge, dest);
+                edge = ReFormeLineTo(edge, dest, never_split);
                 break;
             case descr_arcto:
-                edge = ReFormeArcTo(edge, dest, from);
+                edge = ReFormeArcTo(edge, dest, from, never_split);
                 break;
             case descr_cubicto:
-                edge = ReFormeCubicTo(edge, dest, from);
-                break;
-            case descr_bezierto: {
-                auto nBData = static_cast<PathDescrBezierTo*>(from->descr_cmd[nPiece]);
-                if (nBData->nb == 0) {
-                    edge = ReFormeLineTo(edge, dest);
-                } else {
-                    edge = ReFormeBezierTo(edge, dest, from);
-                }
-                break;
-            }
-            case descr_interm_bezier:
-                edge = ReFormeBezierTo(edge, dest, from);
+                edge = ReFormeCubicTo(edge, dest, from, never_split);
                 break;
             default:
                 // Shouldn't happen, but if it does, just add a line segment.
@@ -964,27 +952,28 @@ void Shape::AddContour(Path *dest, int num_orig, Path *const *orig, int start_ed
         // Insert forced points.
         // Although forced points make no difference to the dumped SVG path, they do have some internal use.
         // For example, some functions like ConvertForcedToMoveTo() pay attention to them.
-        // It's not clear exactly when or why these points are inserted. Nor is it obvious what would cause
-        // oldDegree and totalDegree() to differ.
-        if (getPoint(getEdge(edge).st).totalDegree() > 2) {
-            dest->ForcePoint();
-        } else if (getPoint(getEdge(edge).st).oldDegree > 2 && getPoint(getEdge(edge).st).totalDegree() == 2)  {
-            if (_has_back_data) {
-                int prevEdge = getPoint(getEdge(edge).st).incidentEdge[FIRST];
-                int nextEdge = getPoint(getEdge(edge).st).incidentEdge[LAST];
-                if (getEdge(prevEdge).en != getEdge(edge).st) {
-                    std::swap(prevEdge, nextEdge);
-                }
-                if (ebData[prevEdge].pieceID == ebData[nextEdge].pieceID && ebData[prevEdge].pathID == ebData[nextEdge].pathID) {
-                    if (std::abs(ebData[prevEdge].tEn - ebData[nextEdge].tSt) < 0.05) {
+        // It's not clear exactly when or why these points are inserted, or when oldDegree and totalDegree() differ
+        if (!never_split) {
+            if (getPoint(getEdge(edge).st).totalDegree() > 2) {
+                dest->ForcePoint();
+            } else if (getPoint(getEdge(edge).st).oldDegree > 2 && getPoint(getEdge(edge).st).totalDegree() == 2)  {
+                if (_has_back_data) {
+                    int prevEdge = getPoint(getEdge(edge).st).incidentEdge[FIRST];
+                    int nextEdge = getPoint(getEdge(edge).st).incidentEdge[LAST];
+                    if (getEdge(prevEdge).en != getEdge(edge).st) {
+                        std::swap(prevEdge, nextEdge);
+                    }
+                    if (ebData[prevEdge].pieceID == ebData[nextEdge].pieceID && ebData[prevEdge].pathID == ebData[nextEdge].pathID) {
+                        if (std::abs(ebData[prevEdge].tEn - ebData[nextEdge].tSt) < 0.05) {
+                        } else {
+                            dest->ForcePoint();
+                        }
                     } else {
                         dest->ForcePoint();
                     }
                 } else {
                     dest->ForcePoint();
                 }
-            } else {
-                dest->ForcePoint();
             }
         }
     }
@@ -992,17 +981,16 @@ void Shape::AddContour(Path *dest, int num_orig, Path *const *orig, int start_ed
     dest->Close();
 }
 
-int Shape::ReFormeLineTo(int bord, Path *dest)
+int Shape::ReFormeLineTo(int bord, Path *dest, bool never_split)
 {
   int nPiece = ebData[bord].pieceID;
   int nPath = ebData[bord].pathID;
-  double /*ts=ebData[bord].tSt, */ te = ebData[bord].tEn;
+  double te = ebData[bord].tEn;
   Geom::Point nx = getPoint(getEdge(bord).en).x;
   bord = swdData[bord].suivParc;
   while (bord >= 0)
   {
-    if (getPoint(getEdge(bord).st).totalDegree() > 2
-        || getPoint(getEdge(bord).st).oldDegree > 2)
+    if (!never_split && (getPoint(getEdge(bord).st).totalDegree() > 2 || getPoint(getEdge(bord).st).oldDegree > 2))
     {
       break;
     }
@@ -1025,18 +1013,16 @@ int Shape::ReFormeLineTo(int bord, Path *dest)
   return bord;
 }
 
-int Shape::ReFormeArcTo(int bord, Path *dest, Path *from)
+int Shape::ReFormeArcTo(int bord, Path *dest, Path *from, bool never_split)
 {
   int nPiece = ebData[bord].pieceID;
   int nPath = ebData[bord].pathID;
   double ts = ebData[bord].tSt, te = ebData[bord].tEn;
-  //      double  px=pts[getEdge(bord).st].x,py=pts[getEdge(bord).st].y;
   Geom::Point nx = getPoint(getEdge(bord).en).x;
   bord = swdData[bord].suivParc;
   while (bord >= 0)
   {
-    if (getPoint(getEdge(bord).st).totalDegree() > 2
-        || getPoint(getEdge(bord).st).oldDegree > 2)
+    if (!never_split && (getPoint(getEdge(bord).st).totalDegree() > 2 || getPoint(getEdge(bord).st).oldDegree > 2))
     {
       break;
     }
@@ -1055,6 +1041,7 @@ int Shape::ReFormeArcTo(int bord, Path *dest, Path *from)
     }
     bord = swdData[bord].suivParc;
   }
+
   double sang, eang;
   PathDescrArcTo* nData = dynamic_cast<PathDescrArcTo *>(from->descr_cmd[nPiece]);
   bool nLarge = nData->large;
@@ -1080,29 +1067,13 @@ int Shape::ReFormeArcTo(int bord, Path *dest, Path *from)
     nLarge = true;
   else
     nLarge = false;
-  /*	if ( delta < 0 ) delta=-delta;
-	if ( ndelta < 0 ) ndelta=-ndelta;
-	if ( ( delta < M_PI && ndelta < M_PI ) || ( delta >= M_PI && ndelta >= M_PI ) ) {
-		if ( ts < te ) {
-		} else {
-			nClockwise=!(nClockwise);
-		}
-	} else {
-    //		nLarge=!(nLarge);
-		nLarge=false; // c'est un sous-segment -> l'arc ne peut que etre plus petit
-		if ( ts < te ) {
-		} else {
-			nClockwise=!(nClockwise);
-		}
-	}*/
-  {
-    PathDescrArcTo *nData = dynamic_cast<PathDescrArcTo *>(from->descr_cmd[nPiece]);
-    dest->ArcTo (nx, nData->rx,nData->ry,nData->angle, nLarge, nClockwise);
-  }
+
+  dest->ArcTo (nx, nData->rx,nData->ry,nData->angle, nLarge, nClockwise);
+
   return bord;
 }
 
-int Shape::ReFormeCubicTo(int bord, Path *dest, Path *from)
+int Shape::ReFormeCubicTo(int bord, Path *dest, Path *from, bool never_split)
 {
   int nPiece = ebData[bord].pieceID;
   int nPath = ebData[bord].pathID;
@@ -1111,8 +1082,7 @@ int Shape::ReFormeCubicTo(int bord, Path *dest, Path *from)
   bord = swdData[bord].suivParc;
   while (bord >= 0)
   {
-    if (getPoint(getEdge(bord).st).totalDegree() > 2
-        || getPoint(getEdge(bord).st).oldDegree > 2)
+    if (!never_split && (getPoint(getEdge(bord).st).totalDegree() > 2 || getPoint(getEdge(bord).st).oldDegree > 2))
     {
       break;
     }
@@ -1145,308 +1115,6 @@ int Shape::ReFormeCubicTo(int bord, Path *dest, Path *from)
     dest->CubicTo (nx,sDx,eDx);
   }
   return bord;
-}
-
-int Shape::ReFormeBezierTo(int bord, Path *dest, Path *from)
-{
-  int nPiece = ebData[bord].pieceID;
-  int nPath = ebData[bord].pathID;
-  double ts = ebData[bord].tSt, te = ebData[bord].tEn;
-  int ps = nPiece, pe = nPiece;
-  Geom::Point px = getPoint(getEdge(bord).st).x;
-  Geom::Point nx = getPoint(getEdge(bord).en).x;
-  int inBezier = -1, nbInterm = -1;
-  int typ;
-  typ = from->descr_cmd[nPiece]->getType();
-  PathDescrBezierTo *nBData = nullptr;
-  if (typ == descr_bezierto)
-  {
-    nBData = dynamic_cast<PathDescrBezierTo *>(from->descr_cmd[nPiece]);
-    inBezier = nPiece;
-    nbInterm = nBData->nb;
-  }
-  else
-  {
-    int n = nPiece - 1;
-    while (n > 0)
-    {
-      typ = from->descr_cmd[n]->getType();
-      if (typ == descr_bezierto)
-      {
-        inBezier = n;
-        nBData = dynamic_cast<PathDescrBezierTo *>(from->descr_cmd[n]);
-        nbInterm = nBData->nb;
-        break;
-      }
-      n--;
-    }
-    if (inBezier < 0)
-    {
-      bord = swdData[bord].suivParc;
-      dest->LineTo (nx);
-      return bord;
-    }
-  }
-  bord = swdData[bord].suivParc;
-  while (bord >= 0)
-  {
-    if (getPoint(getEdge(bord).st).totalDegree() > 2
-        || getPoint(getEdge(bord).st).oldDegree > 2)
-    {
-      break;
-    }
-    if (ebData[bord].pathID == nPath)
-    {
-      if (ebData[bord].pieceID < inBezier
-          || ebData[bord].pieceID >= inBezier + nbInterm)
-        break;
-      if (ebData[bord].pieceID == pe
-          && fabs (te - ebData[bord].tSt) > 0.0001)
-        break;
-      if (ebData[bord].pieceID != pe
-          && (ebData[bord].tSt > 0.0001 && ebData[bord].tSt < 0.9999))
-        break;
-      if (ebData[bord].pieceID != pe && (te > 0.0001 && te < 0.9999))
-        break;
-      nx = getPoint(getEdge(bord).en).x;
-      te = ebData[bord].tEn;
-      pe = ebData[bord].pieceID;
-    }
-    else
-    {
-      break;
-    }
-    bord = swdData[bord].suivParc;
-  }
-
-  g_return_val_if_fail(nBData != nullptr, 0);
-  
-  if (pe == ps)
-  {
-    ReFormeBezierChunk (px, nx, dest, inBezier, nbInterm, from, ps,
-                        ts, te);
-  }
-  else if (ps < pe)
-  {
-    if (ts < 0.0001)
-    {
-      if (te > 0.9999)
-      {
-        dest->BezierTo (nx);
-        for (int i = ps; i <= pe; i++)
-        {
-          PathDescrIntermBezierTo *nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i+1]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-      }
-      else
-      {
-        Geom::Point tx;
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe+1]);
-          tx = (pnData->p + psData->p) / 2;
-        }
-        dest->BezierTo (tx);
-        for (int i = ps; i < pe; i++)
-        {
-          PathDescrIntermBezierTo* nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i+1]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-        ReFormeBezierChunk (tx, nx, dest, inBezier, nbInterm,
-                            from, pe, 0.0, te);
-      }
-    }
-    else
-    {
-      if (te > 0.9999)
-      {
-        Geom::Point tx;
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps+1]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps+2]);
-          tx = (psData->p +  pnData->p) / 2;
-        }
-        ReFormeBezierChunk (px, tx, dest, inBezier, nbInterm,
-                            from, ps, ts, 1.0);
-        dest->BezierTo (nx);
-        for (int i = ps + 1; i <= pe; i++)
-        {
-          PathDescrIntermBezierTo *nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i+1]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-      }
-      else
-      {
-        Geom::Point tx;
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps+1]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps+2]);
-          tx = (pnData->p + psData->p) / 2;
-        }
-        ReFormeBezierChunk (px, tx, dest, inBezier, nbInterm,
-                            from, ps, ts, 1.0);
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe+1]);
-          tx = (pnData->p + psData->p) / 2;
-        }
-         dest->BezierTo (tx);
-        for (int i = ps + 1; i <= pe; i++)
-        {
-          PathDescrIntermBezierTo* nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i+1]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-        ReFormeBezierChunk (tx, nx, dest, inBezier, nbInterm,
-                            from, pe, 0.0, te);
-      }
-    }
-  }
-  else
-  {
-    if (ts > 0.9999)
-    {
-      if (te < 0.0001)
-      {
-        dest->BezierTo (nx);
-        for (int i = ps; i >= pe; i--)
-        {
-          PathDescrIntermBezierTo* nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i+1]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-      }
-      else
-      {
-        Geom::Point tx;
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe+1]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe+2]);
-          tx = (pnData->p + psData->p) / 2;
-        }
-        dest->BezierTo (tx);
-        for (int i = ps; i > pe; i--)
-        {
-          PathDescrIntermBezierTo* nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i+1]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-        ReFormeBezierChunk (tx, nx, dest, inBezier, nbInterm,
-                            from, pe, 1.0, te);
-      }
-    }
-    else
-    {
-      if (te < 0.0001)
-      {
-        Geom::Point tx;
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps+1]);
-          tx = (pnData->p + psData->p) / 2;
-        }
-         ReFormeBezierChunk (px, tx, dest, inBezier, nbInterm,
-                            from, ps, ts, 0.0);
-        dest->BezierTo (nx);
-        for (int i = ps + 1; i >= pe; i--)
-        {
-          PathDescrIntermBezierTo* nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-      }
-      else
-      {
-        Geom::Point tx;
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[ps+1]);
-          tx = (pnData->p + psData->p) / 2;
-        }
-        ReFormeBezierChunk (px, tx, dest, inBezier, nbInterm,
-                            from, ps, ts, 0.0);
-        {
-          PathDescrIntermBezierTo* psData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe+1]);
-          PathDescrIntermBezierTo* pnData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[pe+2]);
-          tx = (pnData->p + psData->p) / 2;
-        }
-        dest->BezierTo (tx);
-        for (int i = ps + 1; i > pe; i--)
-        {
-          PathDescrIntermBezierTo* nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[i]);
-          dest->IntermBezierTo (nData->p);
-        }
-        dest->EndBezierTo ();
-        ReFormeBezierChunk (tx, nx, dest, inBezier, nbInterm,
-                            from, pe, 1.0, te);
-      }
-    }
-  }
-  return bord;
-}
-
-void
-Shape::ReFormeBezierChunk (Geom::Point px, Geom::Point nx,
-                           Path * dest, int inBezier, int nbInterm,
-                           Path * from, int p, double ts, double te)
-{
-  PathDescrBezierTo* nBData = dynamic_cast<PathDescrBezierTo*>(from->descr_cmd[inBezier]);
-  Geom::Point bstx = from->PrevPoint (inBezier - 1);
-  Geom::Point benx = nBData->p;
-  
-  Geom::Point mx;
-  if (p == inBezier)
-  {
-    // premier bout
-    if (nbInterm <= 1)
-    {
-      // seul bout de la spline
-      PathDescrIntermBezierTo *nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[inBezier+1]);
-      mx = nData->p;
-    }
-    else
-    {
-      // premier bout d'une spline qui en contient plusieurs
-      PathDescrIntermBezierTo *nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[inBezier+1]);
-      mx = nData->p;
-      nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[inBezier+2]);
-      benx = (nData->p + mx) / 2;
-    }
-  }
-  else if (p == inBezier + nbInterm - 1)
-  {
-    // dernier bout
-    // si nbInterm == 1, le cas a deja ete traite
-    // donc dernier bout d'une spline qui en contient plusieurs
-    PathDescrIntermBezierTo* nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[inBezier+nbInterm]);
-    mx = nData->p;
-    nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[inBezier+nbInterm-1]);
-    bstx = (nData->p + mx) / 2;
-  }
-  else
-  {
-    // la spline contient forcément plusieurs bouts, et ce n'est ni le premier ni le dernier
-    PathDescrIntermBezierTo *nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[p+1]);
-    mx = nData->p;
-    nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[p]);
-    bstx = (nData->p + mx) / 2;
-    nData = dynamic_cast<PathDescrIntermBezierTo*>(from->descr_cmd[p+2]);
-    benx = (nData->p + mx) / 2;
-  }
-  Geom::Point cx;
-  {
-    Path::QuadraticPoint ((ts + te) / 2, cx, bstx, mx, benx);
-  }
-  cx = 2 * cx - (px + nx) / 2;
-  {
-    dest->BezierTo (nx);
-    dest->IntermBezierTo (cx);
-    dest->EndBezierTo ();
-  }
 }
 
 #undef MiscNormalize

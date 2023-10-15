@@ -24,45 +24,49 @@
  *
  */
 
-#include <2geom/affine.h>
-#include <libnrtype/font-factory.h>
-#include <libnrtype/font-instance.h>
+#include "sp-text.h"
 
 #include <glibmm/i18n.h>
 #include <glibmm/regex.h>
 
-#include "svg/svg.h"
-#include "display/drawing-text.h"
+#include <2geom/affine.h>
+
+#include "libnrtype/font-factory.h"
+#include "libnrtype/font-instance.h"
+
 #include "attributes.h"
-#include "document.h"
-#include "preferences.h"
-#include "desktop.h"
 #include "desktop-style.h"
-#include "sp-namedview.h"
-#include "inkscape.h"
-#include "xml/quote.h"
+#include "desktop.h"
+#include "document.h"
+#include "layer-manager.h"
 #include "mod360.h"
-#include "path/path-boolop.h"
+#include "preferences.h"                             // for Preferences
+#include "snap-candidate.h"                          // for SnapCandidatePoint
+#include "snap-enums.h"                              // for SnapTargetType
+#include "snap-preferences.h"                        // for SnapPreferences
+#include "text-editing.h"
 
-#include "sp-title.h"
 #include "sp-desc.h"
+#include "sp-flowregion.h"
 #include "sp-rect.h"
-#include "sp-text.h"
-
 #include "sp-shape.h"
 #include "sp-textpath.h"
+#include "sp-title.h"
 #include "sp-tref.h"
 #include "sp-tspan.h"
-#include "sp-flowregion.h"
 
-#include "text-editing.h"
+#include "display/drawing-text.h"
+#include "path/path-boolop.h"
+#include "svg/svg.h"
+#include "util/units.h"
+#include "xml/quote.h"
+
 
 // For SVG 2 text flow
 #include "livarot/Path.h"
 #include "livarot/Shape.h"
 #include "display/curve.h"
 
-#include "layer-manager.h"
 
 /*#####################################################
 #  SPTEXT
@@ -728,7 +732,7 @@ std::unique_ptr<Shape> SPText::getExclusionShape() const
         }
 
         auto temp = std::make_unique<Path>();
-        temp->LoadPathVector(curve->get_pathvector(), shape->transform, true);
+        temp->LoadPathVector(curve->get_pathvector(), shape->getRelativeTransform(this), true);
 
         auto margin = std::make_unique<Path>();
         if (shape->style->shape_margin.set) {
@@ -1289,13 +1293,14 @@ SPItem *create_text_with_rectangle (SPDesktop *desktop, Geom::Point p0, Geom::Po
     // Invert coordinate system?
     p0 *= desktop->dt2doc();
     p1 *= desktop->dt2doc();
+    auto const rect = Geom::Rect(p0, p1);
 
     // Create rectangle
     Inkscape::XML::Node *rect_repr = xml_doc->createElement("svg:rect");
-    rect_repr->setAttributeSvgDouble("x", p0[Geom::X]);
-    rect_repr->setAttributeSvgDouble("y", p0[Geom::Y]);
-    rect_repr->setAttributeSvgDouble("width", abs(p1[Geom::X]-p0[Geom::X]));
-    rect_repr->setAttributeSvgDouble("height", abs(p1[Geom::Y]-p0[Geom::Y]));
+    rect_repr->setAttributeSvgDouble("x", rect.left());
+    rect_repr->setAttributeSvgDouble("y", rect.top());
+    rect_repr->setAttributeSvgDouble("width", rect.width());
+    rect_repr->setAttributeSvgDouble("height", rect.height());
 
     // Find defs, if does not exist, create.
     Inkscape::XML::Node *defs_repr = sp_repr_lookup_name (xml_doc->root(), "svg:defs");

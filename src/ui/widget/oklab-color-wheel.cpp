@@ -14,6 +14,8 @@
 #include "ui/widget/oklab-color-wheel.h"
 
 #include <algorithm>
+#include <cmath>
+#include <gtkmm/gesturemultipress.h>
 
 #include "display/cairo-utils.h"
 #include "oklab.h"
@@ -28,18 +30,31 @@ OKWheel::OKWheel()
     _values[L] = 0;
 }
 
-void OKWheel::setRgb(double r, double g, double b, bool)
+bool OKWheel::setRgb(double r, double g, double b,
+                     bool /*overrideHue*/, bool const emit)
 {
     using namespace Oklab;
+
     auto [h, s, l] = oklab_to_okhsl(rgb_to_oklab({ r, g, b }));
-    _values[H] = h * 2.0 * M_PI;
+
+    auto const h2 = h * 2.0 * M_PI;
+    bool const changed_hue = _values[H] != h2;
+    _values[H] = h2;
+
+    bool const changed_saturation = _values[S] != s;
     _values[S] = s;
+
     bool const changed_lightness = _values[L] != l;
     _values[L] = l;
+
     if (changed_lightness) {
         _updateChromaBounds();
         _redrawDisc();
     }
+
+    bool const changed = changed_hue || changed_saturation || changed_lightness;
+    if (changed && emit) color_changed();
+    return changed;
 }
 
 void OKWheel::getRgb(double *red, double *green, double *blue) const
@@ -86,7 +101,7 @@ void OKWheel::_updateChromaBounds()
  */
 bool OKWheel::_updateDimensions()
 {
-    auto allocation = get_allocation();
+    auto const &allocation = get_drawing_area_allocation();
     auto width = allocation.get_width();
     auto height = allocation.get_height();
     double new_radius = 0.5 * std::min(width, height);
@@ -155,7 +170,7 @@ Geom::Point OKWheel::_curColorWheelCoords() const
 }
 
 /** @brief Draw the widget into the Cairo context. */
-bool OKWheel::on_draw(Cairo::RefPtr<Cairo::Context> const &cr)
+bool OKWheel::on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr)
 {
     if(_updateDimensions()) {
         _redrawDisc();
@@ -240,13 +255,20 @@ Geom::Point OKWheel::_event2abstract(Geom::Point const &event_pt) const
  * @param pt A point in the abstract coordinate system in which the picker
  * disc is the unit disc and the y-axis points up.
  */
-void OKWheel::_setColor(Geom::Point const &pt)
+bool OKWheel::_setColor(Geom::Point const &pt, bool const emit)
 {
-    _values[S] = std::clamp(pt.length(), 0.0, 1.0);
+    auto const s = std::clamp(pt.length(), 0.0, 1.0);
+
     Geom::Angle clicked_hue = _values[S] ? Geom::atan2(pt) : 0.0;
-    _values[H] = clicked_hue.radians0();
-    _signal_color_changed.emit();
-    queue_draw();
+    auto const h = clicked_hue.radians0();
+
+    bool const changed = _values[S] != s || _values[H] != h;
+    if (changed) {
+        _values[S] = s;
+        _values[H] = h;
+        if (emit) color_changed();
+    }
+    return changed;
 }
 
 /** @brief Handle a left mouse click on the widget.
@@ -267,32 +289,34 @@ bool OKWheel::_onClick(Geom::Point const &pt)
 }
 
 /** @brief Handle a button press event. */
-bool OKWheel::on_button_press_event(GdkEventButton *event)
+Gtk::EventSequenceState OKWheel::on_click_pressed(Gtk::GestureMultiPress const &click,
+                                                  int /*n_press*/, double const x, double const y)
 {
-    if (event->button == 1) {
+    if (click.get_current_button() == 1) {
         // Convert the click coordinates to the abstract coords in which
         // the picker disc is the unit disc in the xy-plane.
-        return _onClick(_event2abstract({event->x, event->y}));
+        if (_onClick(_event2abstract({x, y}))) {
+            return Gtk::EVENT_SEQUENCE_CLAIMED;
+        }
     }
     // TODO: add a context menu to copy out the CSS4 color values.
-    return false;
+    return Gtk::EVENT_SEQUENCE_NONE;
 }
 
 /** @brief Handle a button release event. */
-bool OKWheel::on_button_release_event(GdkEventButton *event)
+Gtk::EventSequenceState OKWheel::on_click_released(Gtk::GestureMultiPress const & /*click*/,
+                                                   int /*n_press*/, double /*x*/, double /*y*/)
 {
     _adjusting = false;
-    return true;
+    return Gtk::EVENT_SEQUENCE_CLAIMED;
 }
 
 /** @brief Handle a drag (motion notify event). */
-bool OKWheel::on_motion_notify_event(GdkEventMotion *event)
+void OKWheel::on_motion(GtkEventControllerMotion const * /*motion*/, double x, double y)
 {
-    if (!_adjusting) {
-        return false;
+    if (_adjusting) {
+        _setColor(_event2abstract({x, y}));
     }
-    _setColor(_event2abstract({event->x, event->y}));
-    return true;
 }
 
 } // namespace Inkscape::UI::Widget

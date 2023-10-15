@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef SEEN_SP_MESH_ARRAY_H
-#define SEEN_SP_MESH_ARRAY_H
 /*
  * Authors:
  *   Tavmjong Bah <tavmjong@free.fr>
@@ -9,6 +7,9 @@
  *
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
+
+#ifndef SEEN_SP_MESH_ARRAY_H
+#define SEEN_SP_MESH_ARRAY_H
 
 /**
    A group of classes and functions for manipulating mesh gradients.
@@ -40,13 +41,13 @@
    an array which simplifies things like inserting new rows or columns.
 */
 
+#include <memory>
+#include <vector>
 #include <2geom/point.h>
-#include "color.h"
 
+#include "color.h"
 // For color picking
 #include "sp-item.h"
-
-#include <memory>
 
 enum SPMeshType {
   SP_MESH_TYPE_COONS,
@@ -93,31 +94,22 @@ class SPStop;
 
 class SPMeshNode {
 public:
-  SPMeshNode() {
-    node_type = MG_NODE_TYPE_UNKNOWN;
-    node_edge = MG_NODE_EDGE_NONE;
-    set = false;
-    draggable = -1;
-    path_type = 'u';
-    opacity = 0.0;
-    stop = nullptr;
-  }
-  NodeType node_type;
-  unsigned int     node_edge;
-  bool set;
-  Geom::Point p;
-  unsigned int draggable;  // index of on-screen node
-  char path_type;
-  SPColor color;
-  double opacity;
-  SPStop *stop; // Stop corresponding to node.
-};
+  SPMeshNode() {}
 
+  NodeType node_type = MG_NODE_TYPE_UNKNOWN;
+  unsigned node_edge = MG_NODE_EDGE_NONE;
+  bool set = false;
+  Geom::Point p;
+  unsigned draggable = -1;  // index of on-screen node
+  char path_type = 'u';
+  SPColor color{0, 0, 0}; // Default black
+  double opacity = 0.0;
+  SPStop *stop = nullptr; // Stop corresponding to node.
+};
 
 // I for Internal to distinguish it from the Object class
 // This is a convenience class...
 class SPMeshPatchI {
-
 private:
   std::vector<std::vector< SPMeshNode* > > *nodes;
   int row;
@@ -125,23 +117,23 @@ private:
 
 public:
   SPMeshPatchI( std::vector<std::vector< SPMeshNode* > > *n, int r, int c );
-  Geom::Point getPoint( unsigned int side, unsigned int point );
-  std::vector< Geom::Point > getPointsForSide( unsigned int i );
-  void        setPoint( unsigned int side, unsigned int point, Geom::Point p, bool set = true );
-  char getPathType( unsigned int i );
-  void  setPathType( unsigned int, char t );
-  Geom::Point getTensorPoint( unsigned int i );
-  void        setTensorPoint( unsigned int i, Geom::Point p );
+  Geom::Point getPoint( unsigned side, unsigned point );
+  std::vector< Geom::Point > getPointsForSide( unsigned i );
+  void        setPoint( unsigned side, unsigned point, Geom::Point const &p, bool set = true );
+  char getPathType( unsigned i );
+  void  setPathType( unsigned, char t );
+  Geom::Point getTensorPoint( unsigned i );
+  void        setTensorPoint( unsigned i, Geom::Point const &p );
   bool tensorIsSet();
-  bool tensorIsSet( unsigned int i );
-  Geom::Point coonsTensorPoint( unsigned int i );
+  bool tensorIsSet( unsigned i );
+  Geom::Point coonsTensorPoint( unsigned i );
   void    updateNodes();
-  SPColor getColor( unsigned int i );
-  void    setColor( unsigned int i, SPColor c );
-  double  getOpacity( unsigned int i );
-  void    setOpacity( unsigned int i, double o );
-  SPStop* getStopPtr( unsigned int i );
-  void    setStopPtr( unsigned int i, SPStop* );
+  SPColor getColor( unsigned i );
+  void    setColor( unsigned i, SPColor c );
+  double  getOpacity( unsigned i );
+  void    setOpacity( unsigned i, double o );
+  SPStop* getStopPtr( unsigned i );
+  void    setStopPtr( unsigned i, SPStop* );
 };
 
 class SPMeshGradient;
@@ -149,7 +141,6 @@ class SPCurve;
 
 // An array of mesh nodes.
 class SPMeshNodeArray {
-
 // Should be private
 public:
   SPMeshGradient *mg;
@@ -161,8 +152,6 @@ public:
   std::vector< SPMeshNode* > corners;
   std::vector< SPMeshNode* > handles;
   std::vector< SPMeshNode* > tensors;
-
-public:
 
   friend class SPMeshPatchI;
 
@@ -184,22 +173,24 @@ public:
   void bicubic( SPMeshNodeArray* smooth, SPMeshType type);
 
   // Get size of patch
-  unsigned int patch_rows();
-  unsigned int patch_columns();
+  unsigned patch_rows();
+  unsigned patch_columns();
 
-  SPMeshNode * node( unsigned int i, unsigned int j ) { return nodes[i][j]; }
+  SPMeshNode * node( unsigned i, unsigned j ) { return nodes[i][j]; }
 
   // Operations on corners
-  bool adjacent_corners( unsigned int i, unsigned int j, SPMeshNode* n[4] );
-  unsigned int side_toggle( std::vector< unsigned int > );
-  unsigned int side_arc( std::vector< unsigned int > );
-  unsigned int tensor_toggle( std::vector< unsigned int > );
-  unsigned int color_smooth( std::vector< unsigned int > );
-  unsigned int color_pick( std::vector< unsigned int >, SPItem* );
-  unsigned int insert( std::vector< unsigned int > );
+  bool adjacent_corners(unsigned i, unsigned j, SPMeshNode *n[4]);
+  unsigned side_toggle  (std::vector<unsigned> const &);
+  unsigned side_arc     (std::vector<unsigned> const &);
+  unsigned tensor_toggle(std::vector<unsigned> const &);
+  unsigned color_smooth (std::vector<unsigned> const &);
+  unsigned color_pick   (std::vector<unsigned> const &, SPItem *);
+  unsigned insert       (std::vector<unsigned> const &);
 
   // Update other nodes in response to a node move.
-  void update_handles( unsigned int corner, std::vector< unsigned int > selected_corners, Geom::Point old_p, MeshNodeOperation op );
+  void update_handles(unsigned corner,
+                      std::vector<unsigned> const &selected_corners,
+                      Geom::Point const &old_p, MeshNodeOperation op);
 
   // Return outline path
   SPCurve outline_path() const;
@@ -213,10 +204,10 @@ public:
   // Find bounding box
   // Geom::OptRect findBoundingBox();
 
-  void split_row( unsigned int i, unsigned int n );
-  void split_column( unsigned int j, unsigned int n );
-  void split_row( unsigned int i, double coord );
-  void split_column( unsigned int j, double coord );
+  void split_row( unsigned i, unsigned n );
+  void split_column( unsigned j, unsigned n );
+  void split_row( unsigned i, double coord );
+  void split_column( unsigned j, double coord );
 };
 
 #endif /* !SEEN_SP_MESH_ARRAY_H */

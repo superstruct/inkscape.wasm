@@ -9,64 +9,61 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "symbols.h"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <locale>
+#include <regex>
+#include <sstream>
+
 #include <2geom/point.h>
+
 #include <cairo.h>
 #include <cairomm/refptr.h>
 #include <cairomm/surface.h>
-#include <cassert>
-#include <cmath>
-#include <cstddef>
+#include <glibmm/i18n.h>
+#include <glibmm/main.h>
+#include <glibmm/markup.h>
+#include <glibmm/priorities.h>
+#include <glibmm/regex.h>
+#include <glibmm/stringutils.h>
 #include <gdkmm/pixbuf.h>
 #include <gdkmm/rgba.h>
-#include <glibmm/main.h>
-#include <glibmm/priorities.h>
-#include <glibmm/refptr.h>
-#include <glibmm/ustring.h>
 #include <gtkmm/box.h>
-#include <gtkmm/cellrendererpixbuf.h>
+#include <gtkmm/builder.h>
 #include <gtkmm/cellrenderertext.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/enums.h>
 #include <gtkmm/iconview.h>
 #include <gtkmm/label.h>
-#include <gtkmm/liststore.h>
 #include <gtkmm/menubutton.h>
 #include <gtkmm/popover.h>
 #include <gtkmm/scale.h>
 #include <gtkmm/searchentry.h>
-#include <gtkmm/treeiter.h>
 #include <gtkmm/treemodel.h>
 #include <gtkmm/treemodelfilter.h>
 #include <gtkmm/treemodelsort.h>
 #include <gtkmm/treepath.h>
 #include <pangomm/layout.h>
-#include <string>
-#include <vector>
-#include "preferences.h"
-#include "ui/builder-utils.h"
-#include "ui/dialog/messages.h"
+#include <2geom/point.h>
+
 #ifdef HAVE_CONFIG_H
 # include "config.h"  // only include where actually required!
 #endif
 
-#include "symbols.h"
-
-#include <iostream>
-#include <algorithm>
-#include <locale>
-#include <sstream>
-#include <fstream>
-#include <regex>
-#include <glibmm/i18n.h>
-#include <glibmm/markup.h>
-#include <glibmm/regex.h>
-#include <glibmm/stringutils.h>
-
 #include "document.h"
+#include "document-undo.h"
+#include "desktop.h"
 #include "inkscape.h"
 #include "path-prefix.h"
+#include "preferences.h"
 #include "selection.h"
+
 #include "display/cairo-utils.h"
 #include "include/gtkmm_version.h"
 #include "io/resource.h"
@@ -75,10 +72,13 @@
 #include "object/sp-root.h"
 #include "object/sp-symbol.h"
 #include "object/sp-use.h"
+#include "ui/builder-utils.h"
 #include "ui/cache/svg_preview_cache.h"
 #include "ui/clipboard.h"
+#include "ui/dialog/messages.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/widget/scrollprotected.h"
 #include "xml/href-attribute-helper.h"
 
@@ -94,10 +94,7 @@
 #endif
 
 
-namespace Inkscape {
-namespace UI {
-
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 constexpr int SIZES = 51;
 int SYMBOL_ICON_SIZES[SIZES];
@@ -163,12 +160,12 @@ const char *ALL_SETS = N_("All symbol sets");
 SymbolsDialog::SymbolsDialog(const char* prefsPath)
     : DialogBase(prefsPath, "Symbols"),
     _builder(create_builder("dialog-symbols.glade")),
-    _zoom(get_widget<Gtk::Scale>(_builder, "zoom")),
-    _symbols_popup(get_widget<Gtk::MenuButton>(_builder, "symbol-set-popup")),
-    _set_search(get_widget<Gtk::SearchEntry>(_builder, "set-search")),
-    _search(get_widget<Gtk::SearchEntry>(_builder, "search")),
-    _symbol_sets_view(get_widget<Gtk::IconView>(_builder, "symbol-sets")),
-    _cur_set_name(get_widget<Gtk::Label>(_builder, "cur-set")),
+    _zoom(            get_widget<Gtk::Scale>      (_builder, "zoom")),
+    _symbols_popup(   get_widget<Gtk::MenuButton> (_builder, "symbol-set-popup")),
+    _set_search(      get_widget<Gtk::SearchEntry>(_builder, "set-search")),
+    _search(          get_widget<Gtk::SearchEntry>(_builder, "search")),
+    _symbol_sets_view(get_widget<Gtk::IconView>   (_builder, "symbol-sets")),
+    _cur_set_name(   get_widget<Gtk::Label>       (_builder, "cur-set")),
     _store(Gtk::ListStore::create(g_columns)),
     _image_cache(1000) // arbitrary limit for how many rendered symbols to keep around
 {
@@ -182,7 +179,7 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     _symbol_sets = Gtk::ListStore::create(g_set_columns);
     _sets._store = _symbol_sets;
     _sets._filtered = Gtk::TreeModelFilter::create(_symbol_sets);
-    _sets._filtered->set_visible_func([=](const Gtk::TreeModel::const_iterator& it){
+    _sets._filtered->set_visible_func([=, this](const Gtk::TreeModel::const_iterator& it){
         if (_set_search.get_text_length() == 0) return true;
 
         Glib::ustring id = (*it)[g_set_columns.set_id];
@@ -218,12 +215,12 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     (*row)[g_set_columns.set_id] = ALL_SETS_ID;
     (*row)[g_set_columns.translated_title] = _(ALL_SETS);
 
-    _set_search.signal_search_changed().connect([=](){
+    _set_search.signal_search_changed().connect([this](){
         auto scoped(_update.block());
         _sets.refilter();
     });
 
-    auto select_set = [=](const Gtk::TreeModel::Path& set_path) {
+    auto select_set = [=, this](const Gtk::TreeModel::Path& set_path) {
         if (!set_path.empty()) {
             // drive selection
             _symbol_sets_view.select_path(set_path);
@@ -240,13 +237,9 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
         return false;
     };
 
-//     _symbol_sets_view.signal_item_activated().connect([=](const Gtk::TreeModel::Path& path){
-//         select_set(path);
-//         get_widget<Gtk::Popover>(_builder, "set-popover").hide();
-//     });
-    _symbol_sets_view.signal_selection_changed().connect([=](){
+    _symbol_sets_view.signal_selection_changed().connect([=, this](){
         if (select_set({})) {
-            get_widget<Gtk::Popover>(_builder, "set-popover").hide();
+            get_widget<Gtk::Popover>(_builder, "set-popover").set_visible(false);
         }
     });
 
@@ -260,12 +253,12 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     renderDrawing.setRoot(preview_document->getRoot()->invoke_show(renderDrawing, key, SP_ITEM_SHOW_DISPLAY));
 
     auto& main = get_widget<Gtk::Box>(_builder, "main-box");
-    pack_start(main, Gtk::PACK_EXPAND_WIDGET);
+    UI::pack_start(*this, main, UI::PackOptions::expand_widget);
 
-    _builder->get_widget("tools", tools);
+    tools = &get_widget<Gtk::Box>(_builder, "tools");
 
     icon_view = &get_widget<Gtk::IconView>(_builder, "icon-view");
-    _symbols._filtered->set_visible_func([=](const Gtk::TreeModel::const_iterator& it){
+    _symbols._filtered->set_visible_func([=, this](const Gtk::TreeModel::const_iterator& it){
         if (_search.get_text_length() == 0) return true;
 
         auto text = _search.get_text().lowercase();
@@ -275,9 +268,9 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     icon_view->set_model(_symbols._filtered);
     icon_view->set_tooltip_column(g_columns.symbol_title.index());
 
-    _search.signal_search_changed().connect([=](){
+    _search.signal_search_changed().connect([this](){
         int delay = _search.get_text_length() == 0 ? 0 : 300;
-        _idle_search = Glib::signal_timeout().connect([=](){
+        _idle_search = Glib::signal_timeout().connect([this](){
             auto scoped(_update.block());
             _symbols.refilter();
             set_info();
@@ -291,7 +284,7 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     if (names) {
         icon_view->set_markup_column(g_columns.symbol_short_title);
     }
-    show_names->signal_toggled().connect([=](){
+    show_names->signal_toggled().connect([=, this](){
         bool show = show_names->get_active();
         icon_view->set_markup_column(show ? g_columns.symbol_short_title.index() : -1);
         prefs->setBool(path + "show-names", show);
@@ -299,61 +292,56 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
 
     std::vector<Gtk::TargetEntry> targets;
     targets.emplace_back("application/x-inkscape-paste");
+
     icon_view->enable_model_drag_source(targets, Gdk::BUTTON1_MASK, Gdk::ACTION_COPY);
-    gtk_connections.emplace_back(
-        icon_view->signal_drag_data_get().connect(sigc::mem_fun(*this, &SymbolsDialog::iconDragDataGet)));
-    gtk_connections.emplace_back(
-        icon_view->signal_selection_changed().connect(sigc::mem_fun(*this, &SymbolsDialog::iconChanged)));
-    gtk_connections.emplace_back(icon_view->signal_button_press_event().connect([=](GdkEventButton *ev) -> bool {
-        _last_mousedown = {ev->x, ev->y - icon_view->get_vadjustment()->get_value()};
-        return false;
-    }, false));
+    icon_view->signal_drag_data_get().connect(sigc::mem_fun(*this, &SymbolsDialog::iconDragDataGet));
+    icon_view->signal_selection_changed().connect(sigc::mem_fun(*this, &SymbolsDialog::iconChanged));
 
-    _builder->get_widget("scroller", scroller);
+    scroller = &get_widget<Gtk::ScrolledWindow>(_builder, "scroller");
 
-  // here we fix scoller to allow pass the scroll to parent scroll when reach upper or lower limit
-  // this must be added to al scrolleing window in dialogs. We dont do auto because dialogs can be recreated
-  // in the dialog code so think is safer call inside
-  fix_inner_scroll(scroller);
+    // here we fix scoller to allow pass the scroll to parent scroll when reach upper or lower limit
+    // this must be added to al scrolleing window in dialogs. We dont do auto because dialogs can be recreated
+    // in the dialog code so think is safer call inside
+    fix_inner_scroll(scroller);
 
-    _builder->get_widget("overlay", overlay);
+    overlay = &get_widget<Gtk::Overlay>(_builder, "overlay");
 
-  /*************************Overlays******************************/
-  // No results
-  overlay_icon = sp_get_icon_image("searching", Gtk::ICON_SIZE_DIALOG);
-  overlay_icon->set_pixel_size(40);
-  overlay_icon->set_halign(Gtk::ALIGN_CENTER);
-  overlay_icon->set_valign(Gtk::ALIGN_START);
-  overlay_icon->set_margin_top(90);
-  overlay_icon->set_no_show_all(true);
+    /*************************Overlays******************************/
+    // No results
+    overlay_icon = sp_get_icon_image("searching", Gtk::ICON_SIZE_DIALOG);
+    overlay_icon->set_pixel_size(40);
+    overlay_icon->set_halign(Gtk::ALIGN_CENTER);
+    overlay_icon->set_valign(Gtk::ALIGN_START);
+    overlay_icon->set_margin_top(90);
+    overlay_icon->set_no_show_all(true);
 
-  overlay_title = new Gtk::Label();
-  overlay_title->set_halign(Gtk::ALIGN_CENTER );
-  overlay_title->set_valign(Gtk::ALIGN_START );
-  overlay_title->set_justify(Gtk::JUSTIFY_CENTER);
-  overlay_title->set_margin_top(135);
-  overlay_title->set_no_show_all(true);
+    overlay_title = Gtk::make_managed<Gtk::Label>();
+    overlay_title->set_halign(Gtk::ALIGN_CENTER );
+    overlay_title->set_valign(Gtk::ALIGN_START );
+    overlay_title->set_justify(Gtk::JUSTIFY_CENTER);
+    overlay_title->set_margin_top(135);
+    overlay_title->set_no_show_all(true);
 
-  overlay_desc = new Gtk::Label();
-  overlay_desc->set_halign(Gtk::ALIGN_CENTER);
-  overlay_desc->set_valign(Gtk::ALIGN_START);
-  overlay_desc->set_margin_top(160);
-  overlay_desc->set_justify(Gtk::JUSTIFY_CENTER);
-  overlay_desc->set_no_show_all(true);
+    overlay_desc = Gtk::make_managed<Gtk::Label>();
+    overlay_desc->set_halign(Gtk::ALIGN_CENTER);
+    overlay_desc->set_valign(Gtk::ALIGN_START);
+    overlay_desc->set_margin_top(160);
+    overlay_desc->set_justify(Gtk::JUSTIFY_CENTER);
+    overlay_desc->set_no_show_all(true);
 
-  overlay->add_overlay(*overlay_icon);
-  overlay->add_overlay(*overlay_title);
-  overlay->add_overlay(*overlay_desc);
+    overlay->add_overlay(*overlay_icon);
+    overlay->add_overlay(*overlay_title);
+    overlay->add_overlay(*overlay_desc);
 
-  previous_height = 0;
-  previous_width = 0;
+    previous_height = 0;
+    previous_width = 0;
 
-  /******************** Tools *******************************/
+    /******************** Tools *******************************/
 
-    _builder->get_widget("add-symbol", add_symbol);
+    add_symbol = &get_widget<Gtk::Button>(_builder, "add-symbol");
     add_symbol->signal_clicked().connect(sigc::mem_fun(*this, &SymbolsDialog::insertSymbol));
 
-    _builder->get_widget("remove-symbol", remove_symbol);
+    remove_symbol = &get_widget<Gtk::Button>(_builder, "remove-symbol");
     remove_symbol->signal_clicked().connect(sigc::mem_fun(*this, &SymbolsDialog::revertSymbol));
 
     // Pack size (controls display area)
@@ -361,7 +349,7 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
 
     auto scale = &get_widget<Gtk::Scale>(_builder, "symbol-size");
     scale->set_value(pack_size);
-    scale->signal_value_changed().connect([=](){
+    scale->signal_value_changed().connect([=, this](){
         pack_size = scale->get_value();
         assert(pack_size >= 0 && pack_size < SIZES);
         _image_cache.clear();
@@ -372,7 +360,7 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     scale_factor = prefs->getIntLimited(path + "scale-factor", 0, -10, +10);
 
     _zoom.set_value(scale_factor);
-    _zoom.signal_value_changed().connect([=](){
+    _zoom.signal_value_changed().connect([=, this](){
         scale_factor = _zoom.get_value();
         rebuild();
         prefs->setInt(path + "scale-factor", scale_factor);
@@ -381,7 +369,7 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     icon_view->set_columns(-1);
     icon_view->pack_start(_renderer);
     icon_view->add_attribute(_renderer, "surface", g_columns.symbol_image);
-    icon_view->set_cell_data_func(_renderer, [=](const Gtk::TreeModel::const_iterator& it){
+    icon_view->set_cell_data_func(_renderer, [=, this](const Gtk::TreeModel::const_iterator& it){
         Gdk::Rectangle rect;
         Gtk::TreeModel::Path path(it);
         if (icon_view->get_cell_rect(path, rect)) {
@@ -396,10 +384,10 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     });
 
     // Toggle scale to fit on/off
-    _builder->get_widget("zoom-to-fit", fit_symbol);
+    fit_symbol = &get_widget<Gtk::CheckButton>(_builder, "zoom-to-fit");
     auto fit = prefs->getBool(path + "zoom-to-fit", true);
     fit_symbol->set_active(fit);
-    fit_symbol->signal_clicked().connect([=](){
+    fit_symbol->signal_clicked().connect([=, this](){
         rebuild();
         prefs->setBool(path + "zoom-to-fit", fit_symbol->get_active());
     });
@@ -434,14 +422,6 @@ SymbolsDialog::SymbolsDialog(const char* prefsPath)
     });
 }
 
-void SymbolsDialog::on_unrealize() {
-    for (auto &connection : gtk_connections) {
-        connection.disconnect();
-    }
-    gtk_connections.clear();
-    DialogBase::on_unrealize();
-}
-
 SymbolsDialog::~SymbolsDialog()
 {
     Inkscape::GC::release(preview_document);
@@ -464,7 +444,7 @@ void collect_symbols(SPObject* object, std::vector<SPSymbol*>& symbols) {
 }
 
 void SymbolsDialog::load_all_symbols() {
-    _sets._store->foreach_iter([=](const Gtk::TreeModel::iterator& it){
+    _sets._store->foreach_iter([this](const Gtk::TreeModel::iterator& it){
         if (!(*it)[g_set_columns.set_document]) {
             std::string path = (*it)[g_set_columns.set_filename];
             if (!path.empty()) {
@@ -494,7 +474,7 @@ std::map<std::string, SymbolSet> get_all_symbols(Glib::RefPtr<Gtk::ListStore>& s
     return map;
 }
 
-void SymbolsDialog::rebuild(Gtk::TreeIter current) {
+void SymbolsDialog::rebuild(Gtk::TreeModel::iterator current) {
     if (!sensitive || !current) {
         return;
     }
@@ -609,9 +589,9 @@ void SymbolsDialog::showOverlay() {
   /*
   if (current == ALLDOCS && !_l.size())
   {
-    overlay_icon->hide();
+    overlay_icon->set_visible(false);
     if (!all_docs_processed) {
-        overlay_icon->show();
+        overlay_icon->set_visible(true);
         overlay_title->set_markup(
             Glib::ustring("<span size=\"large\">") + _("Search in all symbol sets...") + "</span>");
         overlay_desc->set_markup(
@@ -622,7 +602,7 @@ void SymbolsDialog::showOverlay() {
         overlay_desc->set_markup(
             Glib::ustring("<span size=\"small\">") + _("Try a different search term.") + "</span>");
     } else {
-        overlay_icon->show();
+        overlay_icon->set_visible(true);
         overlay_title->set_markup(Glib::ustring("<span size=\"large\">") +
                                   Glib::ustring(_("Search in all symbol sets...")) + Glib::ustring("</span>"));
         overlay_desc->set_markup(Glib::ustring("<span size=\"small\">") + Glib::ustring("</span>"));
@@ -654,16 +634,16 @@ void SymbolsDialog::showOverlay() {
       previous_height = height;
       previous_width = width;
   }
-  overlay_icon->show();
-  overlay_title->show();
-  overlay_desc->show();
+  overlay_icon->set_visible(true);
+  overlay_title->set_visible(true);
+  overlay_desc->set_visible(true);
 }
 
 void SymbolsDialog::hideOverlay() {
-    // overlay_opacity->hide();
-    overlay_icon->hide();
-    overlay_title->hide();
-    overlay_desc->hide();
+    // overlay_opacity->set_visible(false);
+    overlay_icon->set_visible(false);
+    overlay_title->set_visible(false);
+    overlay_desc->set_visible(false);
 }
 
 void SymbolsDialog::insertSymbol() {
@@ -716,7 +696,7 @@ void SymbolsDialog::refresh_on_idle(int delay) {
     // if symbols from current document are presented...
     if (get_current_set_id() == CURRENT_DOC_ID) {
         // refresh them on idle; delay here helps to coalesce consecutive requests into one
-        _idle_refresh = Glib::signal_timeout().connect([=](){
+        _idle_refresh = Glib::signal_timeout().connect([this](){
             rebuild(*get_current_set());
             return false; // disconnect
         }, delay, Glib::PRIORITY_DEFAULT_IDLE);
@@ -729,7 +709,7 @@ void SymbolsDialog::documentReplaced()
     _doc_resource_changed.disconnect();
 
     if (auto document = getDocument()) {
-        _defs_modified = document->getDefs()->connectModified([=](SPObject* ob, guint flags) {
+        _defs_modified = document->getDefs()->connectModified([this](SPObject* ob, guint flags) {
             refresh_on_idle();
         });
         _doc_resource_changed = document->connectResourcesChanged("symbol", [this](){
@@ -761,7 +741,7 @@ Glib::ustring SymbolsDialog::get_current_set_id() const {
     return {};
 }
 
-std::optional<Gtk::TreeIter> SymbolsDialog::get_current_set() const {
+std::optional<Gtk::TreeModel::iterator> SymbolsDialog::get_current_set() const {
     auto selected = _symbol_sets_view.get_selected_items();
     if (selected.empty()) {
         return std::nullopt;
@@ -769,7 +749,7 @@ std::optional<Gtk::TreeIter> SymbolsDialog::get_current_set() const {
     return _sets.path_to_child_iter(selected.front());
 }
 
-SPDocument* SymbolsDialog::get_symbol_document(const std::optional<Gtk::TreeIter>& it) const {
+SPDocument* SymbolsDialog::get_symbol_document(const std::optional<Gtk::TreeModel::iterator>& it) const {
     if (!it) {
         return nullptr;
     }
@@ -787,7 +767,7 @@ std::optional<Gtk::TreeModel::Path> SymbolsDialog::get_selected_symbol_path() co
     return selected.front();
 }
 
-std::optional<Gtk::TreeIter> SymbolsDialog::get_selected_symbol() const {
+std::optional<Gtk::TreeModel::iterator> SymbolsDialog::get_selected_symbol() const {
     auto selected = get_selected_symbol_path();
     if (!selected) {
         return std::nullopt;
@@ -796,7 +776,7 @@ std::optional<Gtk::TreeIter> SymbolsDialog::get_selected_symbol() const {
 }
 
 /** Return the dimensions of the symbol at the given path, in document units. */
-Geom::Point SymbolsDialog::getSymbolDimensions(const std::optional<Gtk::TreeIter>& it) const
+Geom::Point SymbolsDialog::getSymbolDimensions(const std::optional<Gtk::TreeModel::iterator>& it) const
 {
     if (!it) {
         return Geom::Point();
@@ -805,7 +785,7 @@ Geom::Point SymbolsDialog::getSymbolDimensions(const std::optional<Gtk::TreeIter
 }
 
 /** Return the ID of the symbol at the given path, with empty string fallback. */
-Glib::ustring SymbolsDialog::getSymbolId(const std::optional<Gtk::TreeIter>& it) const
+Glib::ustring SymbolsDialog::getSymbolId(const std::optional<Gtk::TreeModel::iterator>& it) const
 {
     if (!it) {
         return "";
@@ -818,7 +798,7 @@ Glib::ustring SymbolsDialog::getSymbolId(const std::optional<Gtk::TreeIter>& it)
  * @param symbol_path The path to the symbol in the tree model.
  * @param bbox The bounding box to set on the clipboard document's clipnode.
  */
-void SymbolsDialog::sendToClipboard(const Gtk::TreeIter& symbol_iter, Geom::Rect const &bbox)
+void SymbolsDialog::sendToClipboard(const Gtk::TreeModel::iterator& symbol_iter, Geom::Rect const &bbox)
 {
     auto symbol_id = getSymbolId(symbol_iter);
     if (symbol_id.empty()) return;
@@ -1105,13 +1085,17 @@ void SymbolsDialog::set_info(const Glib::ustring& text) {
     get_widget<Gtk::Label>(_builder, "info").set_markup(info);
 }
 
-Cairo::RefPtr<Cairo::Surface> add_background(Cairo::RefPtr<Cairo::Surface> image, uint32_t rgb, double margin, double radius, int device_scale, std::optional<uint32_t> border = std::optional<uint32_t>()) {
-    auto w = image ? cairo_image_surface_get_width(image->cobj()) : 0;
-    auto h = image ? cairo_image_surface_get_height(image->cobj()) : 0;
-    auto width = w / device_scale + 2 * margin;
-    auto height = h / device_scale + 2 * margin;
+Cairo::RefPtr<Cairo::Surface> add_background(Cairo::RefPtr<Cairo::Surface> image,
+                                             uint32_t rgb,
+                                             double margin,
+                                             double radius,
+                                             unsigned size,
+                                             int device_scale,
+                                             std::optional<uint32_t> border = {})
+{
+    int total_size = size + 2 * margin;
 
-    auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, width * device_scale, height * device_scale);
+    auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, total_size * device_scale, total_size * device_scale);
     cairo_surface_set_device_scale(surface->cobj(), device_scale, device_scale);
     auto ctx = Cairo::Context::create(surface);
 
@@ -1120,12 +1104,11 @@ Cairo::RefPtr<Cairo::Surface> add_background(Cairo::RefPtr<Cairo::Surface> image
     if (border.has_value()) {
         x += 0.5 * device_scale;
         y += 0.5 * device_scale;
-        width -= device_scale;
-        height -= device_scale;
+        total_size -= device_scale;
     }
-    ctx->arc(x + width - radius, y + radius, radius, -M_PI_2, 0);
-    ctx->arc(x + width - radius, y + height - radius, radius, 0, M_PI_2);
-    ctx->arc(x + radius, y + height - radius, radius, M_PI_2, M_PI);
+    ctx->arc(x + total_size - radius, y + radius, radius, -M_PI_2, 0);
+    ctx->arc(x + total_size - radius, y + total_size - radius, radius, 0, M_PI_2);
+    ctx->arc(x + radius, y + total_size - radius, radius, M_PI_2, M_PI);
     ctx->arc(x + radius, y + radius, radius, M_PI, 3 * M_PI_2);
     ctx->close_path();
 
@@ -1198,7 +1181,7 @@ Cairo::RefPtr<Cairo::Surface> SymbolsDialog::draw_symbol(SPSymbol* symbol) {
         uint32_t background = 0xffffff00;
         double margin = 3.0;
         double radius = 3.0;
-        surface = add_background(image, background, margin, radius, device_scale);
+        surface = add_background(image, background, margin, radius, SYMBOL_ICON_SIZES[pack_size], device_scale);
     }
 
     return surface;
@@ -1216,81 +1199,79 @@ Cairo::RefPtr<Cairo::Surface> SymbolsDialog::draw_symbol(SPSymbol* symbol) {
 Cairo::RefPtr<Cairo::Surface> SymbolsDialog::drawSymbol(SPSymbol *symbol)
 {
     if (!symbol) return Cairo::RefPtr<Cairo::Surface>();
-  // Create a copy repr of the symbol with id="the_symbol"
-  Inkscape::XML::Node *repr = symbol->getRepr()->duplicate(preview_document->getReprDoc());
-  repr->setAttribute("id", "the_symbol");
 
-  // First look for default style stored in <symbol>
-  gchar const* style = repr->attribute("inkscape:symbol-style");
-  if(!style) {
-    // If no default style in <symbol>, look in documents.
-    if(symbol->document == getDocument()) {
-      gchar const *id = symbol->getRepr()->attribute("id");
-      style = styleFromUse( id, symbol->document );
-    } else {
-      style = symbol->document->getReprRoot()->attribute("style");
+    // Create a copy repr of the symbol with id="the_symbol"
+    Inkscape::XML::Node *repr = symbol->getRepr()->duplicate(preview_document->getReprDoc());
+    repr->setAttribute("id", "the_symbol");
+  
+    // First look for default style stored in <symbol>
+    gchar const* style = repr->attribute("inkscape:symbol-style");
+    if (!style) {
+        // If no default style in <symbol>, look in documents.
+        if (symbol->document == getDocument()) {
+            gchar const *id = symbol->getRepr()->attribute("id");
+            style = styleFromUse( id, symbol->document );
+        } else {
+            style = symbol->document->getReprRoot()->attribute("style");
+        }
     }
-  }
-
-  // This is for display in Symbols dialog only
-  if( style ) repr->setAttribute( "style", style );
-
-  SPDocument::install_reference_document scoped(preview_document, symbol->document);
-  preview_document->getDefs()->getRepr()->appendChild(repr);
-  Inkscape::GC::release(repr);
-
-  // Uncomment this to get the preview_document documents saved (useful for debugging)
-  // FILE *fp = fopen (g_strconcat(id, ".svg", NULL), "w");
-  // sp_repr_save_stream(preview_document->getReprDoc(), fp);
-  // fclose (fp);
-
-  // Make sure preview_document is up-to-date.
-  preview_document->ensureUpToDate();
-
-  // Make sure we have symbol in preview_document
-  SPObject *object_temp = preview_document->getObjectById( "the_use" );
-
-  auto item = cast<SPItem>(object_temp);
-  g_assert(item != nullptr);
-  unsigned psize = SYMBOL_ICON_SIZES[pack_size];
-
-  cairo_surface_t* surface = 0;
-  // We could use cache here, but it doesn't really work with the structure
-  // of this user interface and we've already cached the pixbuf in the gtklist
-
-  // Find object's bbox in document.
-  // Note symbols can have own viewport... ignore for now.
-  //Geom::OptRect dbox = item->geometricBounds();
-  Geom::OptRect dbox = item->documentVisualBounds();
-
-  if (dbox) {
-    /* Scale symbols to fit */
-    double scale = 1.0;
-    double width  = dbox->width();
-    double height = dbox->height();
-
-    if( width == 0.0 ) width = 1.0;
-    if( height == 0.0 ) height = 1.0;
-
-    if (fit_symbol->get_active()) {
-      scale = psize / ceil(std::max(width, height));
-    }
-    else {
-      scale = pow(2.0, scale_factor / 4.0) * psize / 32.0;
-    }
-
+  
+    // This is for display in Symbols dialog only
+    if (style) repr->setAttribute( "style", style );
+  
+    SPDocument::install_reference_document scoped(preview_document, symbol->document);
+    preview_document->getDefs()->getRepr()->appendChild(repr);
+    Inkscape::GC::release(repr);
+  
+    // Uncomment this to get the preview_document documents saved (useful for debugging)
+    // FILE *fp = fopen (g_strconcat(id, ".svg", NULL), "w");
+    // sp_repr_save_stream(preview_document->getReprDoc(), fp);
+    // fclose (fp);
+  
+    // Make sure preview_document is up-to-date.
+    preview_document->ensureUpToDate();
+  
+    // Make sure we have symbol in preview_document
+    SPObject *object_temp = preview_document->getObjectById( "the_use" );
+  
+    auto item = cast<SPItem>(object_temp);
+    g_assert(item != nullptr);
+    unsigned psize = SYMBOL_ICON_SIZES[pack_size];
+  
+    cairo_surface_t* surface = 0;
+    // We could use cache here, but it doesn't really work with the structure
+    // of this user interface and we've already cached the pixbuf in the gtklist
+  
+    // Find object's bbox in document.
+    // Note symbols can have own viewport... ignore for now.
+    Geom::OptRect dbox = item->documentVisualBounds();
+  
+    if (dbox) {
+        /* Scale symbols to fit */
+        double scale = 1.0;
+        double width  = dbox->width();
+        double height = dbox->height();
+  
+        if (width  == 0.0) width  = 1.0;
+        if (height == 0.0) height = 1.0;
+  
+        if (fit_symbol->get_active()) {
+            scale = psize / ceil(std::max(width, height));
+        } else {
+            scale = pow(2.0, scale_factor / 4.0) * psize / 32.0;
+        }
+  
         int device_scale = get_scale_factor();
-
-    surface = render_surface(renderDrawing, scale, *dbox, Geom::IntPoint(psize, psize), device_scale, nullptr, true);
-
-    if (surface) {
-        cairo_surface_set_device_scale(surface, device_scale, device_scale);
+        surface = render_surface(renderDrawing, scale, *dbox, Geom::IntPoint(psize, psize), device_scale, nullptr, true);
+        if (surface) {
+            cairo_surface_set_device_scale(surface, device_scale, device_scale);
+        }
     }
-  }
+  
+    preview_document->getObjectByRepr(repr)->deleteObject(false);
 
-  preview_document->getObjectByRepr(repr)->deleteObject(false);
-
-    return Cairo::RefPtr<Cairo::Surface>(new Cairo::Surface(surface, true));
+    return surface ? Cairo::RefPtr<Cairo::Surface>(new Cairo::Surface(surface, true))
+                   : Cairo::RefPtr<Cairo::Surface>();
 }
 
 /*
@@ -1338,15 +1319,16 @@ void SymbolsDialog::get_cell_data_func(Gtk::CellRenderer* cell_renderer, Gtk::Tr
             if (!doc) doc = getDocument();
             SPSymbol* symbol = doc ? cast<SPSymbol>(doc->getObjectById(id)) : nullptr;
             surface = draw_symbol(symbol);
+            if (!surface) {
+                surface = g_dummy;
+            }
             _image_cache.insert(cache_key, surface);
         }
     }
     cell_renderer->set_property("surface", surface);
 }
 
-} //namespace Dialogs
-} //namespace UI
-} //namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

@@ -24,7 +24,6 @@
 
 #include <cstring>
 #include <string>
-#include <algorithm>
 #include <unordered_map>
 #include <vector>
 
@@ -38,11 +37,9 @@
 #include "3rdparty/libcroco/src/cr-sel-eng.h"
 
 #include "object/sp-paint-server.h"
-#include "object/uri-references.h"
 #include "object/uri.h"
 
 #include "svg/css-ostringstream.h"
-#include "svg/svg.h"
 
 #include "util/units.h"
 
@@ -55,9 +52,7 @@
 
 using Inkscape::CSSOStringStream;
 
-#define BMAX 8192
-
-struct SPStyleEnum;
+static constexpr int BMAX = 8192;
 
 // static int _count = 0;
 
@@ -1256,9 +1251,9 @@ sp_style_set_ipaint_to_uri(SPStyle *style, SPIPaint *paint, const Inkscape::URI 
         if (style->object) {
             // Should not happen as href should have been created in SPIPaint. (TODO: Removed code duplication.)
             paint->value.href = std::make_shared<SPPaintServerReference>(style->object);
-        } else if (document) {
+        } else if (document || style->document) {
             // Used by desktop style (no object to attach to!).
-            paint->value.href = std::make_shared<SPPaintServerReference>(document);
+            paint->value.href = std::make_shared<SPPaintServerReference>(document ? document : style->document);
         } else {
             std::cerr << "sp_style_set_ipaint_to_uri: No valid object or document!" << std::endl;
             return;

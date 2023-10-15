@@ -20,17 +20,15 @@
 #include <string>
 
 #include "attributes.h"
-#include "box3d.h"
-#include "display/curve.h"
-#include "display/drawing-group.h"
 #include "document-undo.h"
 #include "document.h"
-#include "live_effects/effect.h"
-#include "live_effects/lpe-clone-original.h"
-#include "live_effects/lpeobject-reference.h"
-#include "live_effects/lpeobject.h"
+#include "enums.h"
 #include "persp3d.h"
 #include "selection-chemistry.h"
+#include "style.h"
+
+#include "box3d.h"
+#include "object-set.h"
 #include "sp-clippath.h"
 #include "sp-defs.h"
 #include "sp-desc.h"
@@ -45,7 +43,13 @@
 #include "sp-textpath.h"
 #include "sp-title.h"
 #include "sp-use.h"
-#include "style.h"
+
+#include "display/curve.h"
+#include "display/drawing-group.h"
+#include "live_effects/effect.h"
+#include "live_effects/lpe-clone-original.h"
+#include "live_effects/lpeobject-reference.h"
+#include "live_effects/lpeobject.h"
 #include "svg/css-ostringstream.h"
 #include "svg/svg.h"
 #include "xml/repr.h"
@@ -335,7 +339,7 @@ void SPGroup::set(SPAttr key, gchar const* value) {
 }
 
 Inkscape::DrawingItem *SPGroup::show (Inkscape::Drawing &drawing, unsigned int key, unsigned int flags) {
-    // std::cout << "SPGroup::show(): " << (getId()?getId():"null") << std::endl;
+    // std::cout << "SPGroup::set_visible(true): " << (getId()?getId():"null") << std::endl;
     Inkscape::DrawingGroup *ai;
 
     ai = new Inkscape::DrawingGroup(drawing);
@@ -1007,11 +1011,13 @@ void SPGroup::update_patheffect(bool write) {
         }
     }
 
-    this->resetClipPathAndMaskLPE();
     // avoid update lpe in each selection
     // must be set also to non effect items (satellites or parents)
     lpe_initialized = true;
     if (hasPathEffect() && pathEffectsEnabled()) {
+        if (!sp_version_inside_range(document->getRoot()->version.inkscape, 0, 1, 0, 92)) {
+            resetClipPathAndMaskLPE();
+        }
         PathEffectList path_effect_list(*this->path_effect_list);
         for (auto &lperef : path_effect_list) {
             LivePathEffectObject *lpeobj = lperef->lpeobject;
@@ -1084,6 +1090,7 @@ sp_group_perform_patheffect(SPGroup *group, SPGroup *top_group, Inkscape::LivePa
     }
 }
 
+// This is really a UI feature and doesn't belong here.
 
 // A list of default highlight colours to use when one isn't set.
 std::vector<guint32> default_highlights;

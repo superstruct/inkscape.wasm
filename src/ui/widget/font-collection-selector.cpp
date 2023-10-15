@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+/** @file
+ * This file contains the definition of the FontCollectionSelector class. This widget
+ * defines a treeview to provide the interface to create, read, update and delete font
+ * collections and their respective fonts. This class contains all the code related to
+ * population of collections and their fonts in the TreeStore.
+ */
 /*
  * Author:
  *   Vaibhav Malik <vaibhavmalik2018@gmail.com>
@@ -6,46 +12,55 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <glibmm/i18n.h>
-#include <glibmm/markup.h>
-
 #include "font-collection-selector.h"
 
+#include <glibmm/i18n.h>
+#include <glibmm/markup.h>
+#include <gtkmm/cellrenderertext.h>
+#include <gtkmm/messagedialog.h>
+#include <gtkmm/targetentry.h>
+#include <gtkmm/treestore.h>
+#include <sigc++/functors/mem_fun.h>
+
 #include "libnrtype/font-lister.h"
-
+#include "ui/controller.h"
 #include "ui/dialog-run.h"
-
-// For updating from selection
+#include "ui/tools/tool-base.h"
+#include "ui/widget/iconrenderer.h"
 #include "util/document-fonts.h"
+#include "util/font-collections.h"
+#include "util/recently-used-fonts.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 FontCollectionSelector::FontCollectionSelector()
 {
-    // Step 1: Initialize the treeview.
-    treeview = Gtk::manage(new Gtk::TreeView());
-
-    // Step 2: Setup the treeview.
+    treeview = Gtk::make_managed<Gtk::TreeView>();
     setup_tree_view(treeview);
-
-    // Step 3: Intialize the model.
     store = Gtk::TreeStore::create(FontCollection);
-    // Step 4: Populate the ListStore.
     treeview->set_model(store);
 
-    // Signals.
     setup_signals();
 
     show_all_children();
 }
 
+FontCollectionSelector::~FontCollectionSelector() = default;
+
+[[nodiscard]] static auto const &get_target_entries()
+{
+    static std::vector<Gtk::TargetEntry> const target_entries{
+        Gtk::TargetEntry{"STRING"    , {}, 0},
+        Gtk::TargetEntry{"text/plain", {}, 0},
+    };
+    return target_entries;
+}
+
 // Setup the treeview of the widget.
 void FontCollectionSelector::setup_tree_view(Gtk::TreeView *tv)
 {
-    cell_text = new Gtk::CellRendererText();
-    del_icon_renderer = manage(new Inkscape::UI::Widget::IconRenderer());
+    cell_text = Gtk::make_managed<Gtk::CellRendererText>();
+    del_icon_renderer = Gtk::make_managed<IconRenderer>();
     del_icon_renderer->add_icon("edit-delete");
 
     text_column.pack_start (*cell_text, true);
@@ -57,14 +72,9 @@ void FontCollectionSelector::setup_tree_view(Gtk::TreeView *tv)
     // Attach the cell data functions.
     text_column.set_cell_data_func(*cell_text, sigc::mem_fun(*this, &FontCollectionSelector::text_cell_data_func));
 
-    treeview->enable_model_drag_dest (Gdk::ACTION_MOVE);
     treeview->set_headers_visible (false);
-
-    // Target entries for Drag and Drop.
-    target_entries.emplace_back(Gtk::TargetEntry("STRING", (Gtk::TargetFlags)0, 0));
-    target_entries.emplace_back(Gtk::TargetEntry("text/plain", (Gtk::TargetFlags)0, 0));
-
-    treeview->drag_dest_set(target_entries, Gtk::DEST_DEFAULT_ALL, Gdk::ACTION_COPY);
+    treeview->enable_model_drag_dest (Gdk::ACTION_MOVE);
+    treeview->drag_dest_set(get_target_entries(), Gtk::DEST_DEFAULT_ALL, Gdk::ACTION_COPY);
 
     // Append the columns to the treeview.
     treeview->append_column(text_column);
@@ -96,7 +106,7 @@ void FontCollectionSelector::setup_signals()
 {
     cell_text->signal_edited().connect(sigc::mem_fun(*this, &FontCollectionSelector::on_rename_collection));
     del_icon_renderer->signal_activated().connect(sigc::mem_fun(*this, &FontCollectionSelector::on_delete_icon_clicked));
-    treeview->signal_key_press_event().connect([=](GdkEventKey *ev){ return on_key_pressed(ev); });
+    Controller::add_key<&FontCollectionSelector::on_key_pressed>(*treeview, *this);
     treeview->set_row_separator_func(sigc::mem_fun(*this, &FontCollectionSelector::row_separator_func));
     treeview->get_column(ICON_COLUMN)->set_cell_data_func(*del_icon_renderer, sigc::mem_fun(*this, &FontCollectionSelector::icon_cell_data_func));
 
@@ -107,34 +117,31 @@ void FontCollectionSelector::setup_signals()
     // treeview->signal_drag_failed().connect(sigc::mem_fun(*this, &FontCollectionSelector::on_drag_failed), false);
     treeview->signal_drag_leave().connect(sigc::mem_fun(*this, &FontCollectionSelector::on_drag_leave), false);
     treeview->signal_drag_end().connect(sigc::mem_fun(*this, &FontCollectionSelector::on_drag_end), false);
-    treeview->get_selection()->signal_changed().connect([=](){ on_selection_changed(); });
+    treeview->get_selection()->signal_changed().connect([this]{ on_selection_changed(); });
     Inkscape::RecentlyUsedFonts::get()->connectUpdate(sigc::mem_fun(*this, &FontCollectionSelector::populate_system_collections));
 }
 
 // To distinguish the collection name and the font name.
-Glib::ustring FontCollectionSelector::get_text_cell_markup(Gtk::TreeIter const &iter)
+Glib::ustring FontCollectionSelector::get_text_cell_markup(Gtk::TreeModel::const_iterator const &iter)
 {
     Glib::ustring markup;
-    auto parent = (*iter)->parent();
-
-    if(parent) {
+    if (auto const parent = iter->parent()) {
         // It is a font.
         markup = "<span alpha='50%'>";
         markup += (*iter)[FontCollection.name];
         markup += "</span>";
-    }
-    else {
+    } else {
         // It is a collection.
         markup = "<span>";
         markup += (*iter)[FontCollection.name];
         markup += "</span>";
     }
-
     return markup;
 }
 
 // This function will TURN OFF the visibility of the delete icon for system collections.
-void FontCollectionSelector::text_cell_data_func(Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter)
+void FontCollectionSelector::text_cell_data_func(Gtk::CellRenderer * const renderer,
+                                                 Gtk::TreeModel::const_iterator const &iter)
 {
     // Add the delete icon only if the collection is editable(user-collection).
     Glib::ustring markup = get_text_cell_markup(iter);
@@ -142,13 +149,11 @@ void FontCollectionSelector::text_cell_data_func(Gtk::CellRenderer *renderer, Gt
 }
 
 // This function will TURN OFF the visibility of the delete icon for system collections.
-void FontCollectionSelector::icon_cell_data_func(Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter)
+void FontCollectionSelector::icon_cell_data_func(Gtk::CellRenderer * const renderer,
+                                                 Gtk::TreeModel::const_iterator const &iter)
 {
     // Add the delete icon only if the collection is editable(user-collection).
-    Gtk::TreeModel::Row row = *iter;
-    auto parent = (*iter)->parent();
-
-    if(parent) {
+    if (auto const parent = iter->parent()) {
         // Case: It is a font.
         bool is_user = (*parent)[FontCollection.is_editable];
         del_icon_renderer->set_visible(is_user);
@@ -165,7 +170,8 @@ void FontCollectionSelector::icon_cell_data_func(Gtk::CellRenderer *renderer, Gt
 }
 
 // This function will TURN OFF the visibility of checkbuttons for children in the TreeStore.
-void FontCollectionSelector::check_button_cell_data_func(Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter)
+void FontCollectionSelector::check_button_cell_data_func(Gtk::CellRenderer * const renderer,
+                                                         Gtk::TreeModel::const_iterator const &iter)
 {
     renderer->set_visible(false);
     /*
@@ -182,9 +188,10 @@ void FontCollectionSelector::check_button_cell_data_func(Gtk::CellRenderer *rend
     */
 }
 
-bool FontCollectionSelector::row_separator_func(const Glib::RefPtr<Gtk::TreeModel>& model, const Gtk::TreeModel::iterator& iter)
+bool FontCollectionSelector::row_separator_func(Glib::RefPtr<Gtk::TreeModel> const &/*model*/,
+                                                Gtk::TreeModel::const_iterator const &iter)
 {
-    return (*iter)[FontCollection.name] == "#";
+    return iter->get_value(FontCollection.name) == "#";
 }
 
 void FontCollectionSelector::populate_collections()
@@ -225,7 +232,6 @@ void FontCollectionSelector::populate_system_collections()
     iter = store->prepend();
     (*iter)[FontCollection.name] = "#";
     (*iter)[FontCollection.is_editable] = false;
-    iter = store->children();
 
     for(auto const &col: system_collections) {
         iter = store->prepend();
@@ -335,9 +341,7 @@ void FontCollectionSelector::on_delete_icon_clicked(Glib::ustring const &path)
 {
     auto collections = Inkscape::FontCollections::get();
     auto iter = store->get_iter(path);
-    auto parent = (*iter)->parent();
-
-    if (!parent) {
+    if (auto const parent = iter->parent()) {
         // It is a collection.
 
         // No need to confirm in case of empty collections.
@@ -396,13 +400,10 @@ void FontCollectionSelector::on_rename_collection(const Glib::ustring& path, con
     }
 
     // To check if it's a font-collection or a font.
-    auto parent = (*iter)->parent();
-
-    if(!parent) {
+    if (auto const parent = iter->parent(); !parent) {
         // Call the rename_collection function
         collections->rename_collection((*iter)[FontCollection.name], new_text);
-    }
-    else {
+    } else {
         collections->rename_font((*parent)[FontCollection.name], (*iter)[FontCollection.name], new_text);
     }
 
@@ -416,7 +417,7 @@ void FontCollectionSelector::on_delete_button_pressed()
     Glib::RefPtr<Gtk::TreeSelection> selection = treeview->get_selection();
     Gtk::TreeModel::iterator iter = selection->get_selected();
     Gtk::TreeModel::Row row = *iter;
-    auto parent = row->parent();
+    auto const parent = iter->parent();
 
     auto collections = Inkscape::FontCollections::get();
 
@@ -461,11 +462,10 @@ void FontCollectionSelector::on_edit_button_pressed()
             return;
         }
 
-        Gtk::TreeModel::Row row = *iter;
-        auto parent = row->parent();
+        auto const parent = iter->parent();
         bool is_system = Inkscape::FontCollections::get()->find_collection((*iter)[FontCollection.name], true);
 
-        if(!parent && !is_system) {
+        if (!parent && !is_system) {
             // It is a collection.
             treeview->set_cursor(Gtk::TreePath(iter), text_column, true);
         }
@@ -480,20 +480,16 @@ void FontCollectionSelector::deletion_warning_message_dialog(Glib::ustring const
     dialog_show_modal_and_selfdestruct(std::move(dialog), get_toplevel());
 }
 
-bool FontCollectionSelector::on_key_pressed(GdkEventKey *event)
+bool FontCollectionSelector::on_key_pressed(GtkEventControllerKey const * const controller,
+                                            unsigned const keyval, unsigned const keycode,
+                                            GdkModifierType state)
 {
-    if (event->type == GDK_KEY_PRESS && frame.get_label() == "Collections")
-    {
-        // std::cout << "Key pressed" << std::endl;
-        switch (Inkscape::UI::Tools::get_latin_keyval (event)) {
-            case GDK_KEY_Delete:
-                on_delete_button_pressed();
-                break;
-        }
-        // We handled this event.
-        return true;
+    switch (Inkscape::UI::Tools::get_latin_keyval(controller, keyval, keycode, state)) {
+        case GDK_KEY_Delete:
+            on_delete_button_pressed();
+            return true;
     }
-    // We did not handle this event.
+
     return false;
 }
 
@@ -519,56 +515,47 @@ bool FontCollectionSelector::on_drag_motion(const Glib::RefPtr<Gdk::DragContext>
 }
 
 void FontCollectionSelector::on_drag_data_received(const Glib::RefPtr<Gdk::DragContext> context,
-                                                   int x,
-                                                   int y,
+                                                   int const wx, int const wy,
                                                    const Gtk::SelectionData &selection_data,
                                                    guint info, guint time)
 {
     // std::cout << "FontCollectionSelector::on_drag_data_received()" << std::endl;
     // 1. Get the row at which the data is dropped.
     Gtk::TreePath path;
-    treeview->get_path_at_pos(x, y, path);
+    int bx{}, by{};
+    treeview->convert_widget_to_bin_window_coords(wx, wy, bx, by);
+    if (!treeview->get_path_at_pos(bx, by, path)) {
+        return;
+    }
     Gtk::TreeModel::iterator iter = store->get_iter(path);
-    bool is_expanded = false;
-
     // Case when the font is dragged in the empty space.
     if(!iter) {
         return;
     }
 
     Glib::ustring collection_name = (*iter)[FontCollection.name];
-    auto font_name = Inkscape::FontLister::get_instance()->get_dragging_family();
 
-    FontCollections *collections = Inkscape::FontCollections::get();
-    std::vector <Glib::ustring> system_collections = collections->get_collections(true);
-    auto parent = (*iter)->parent();
-
-    if(parent) {
+    bool is_expanded = false;
+    if (auto const parent = iter->parent()) {
         is_expanded = true;
         collection_name = (*parent)[FontCollection.name];
-        bool is_system = collections->find_collection(collection_name, true);
-
-        if(is_system) {
-            // The font is dropped in a system collection.
-            return;
-        }
     } else {
-        if (treeview->row_expanded(path)) {
-            is_expanded = true;
-        }
+        is_expanded = treeview->row_expanded(path);
+    }
 
-        bool is_system = collections->find_collection(collection_name, true);
+    auto const collections = Inkscape::FontCollections::get();
 
-        if(is_system) {
-            // The font is dropped in a system collection.
-            return;
-        }
+    bool const is_system = collections->find_collection(collection_name, true);
+    if (is_system) {
+        // The font is dropped in a system collection.
+        return;
     }
 
     // 2. Get the data that is sent by the source.
     // std::cout << "Received: " << selection_data.get_data() << std::endl;
     // std::cout << (*iter)[FontCollection.name] << std::endl;
     // Add the font into the collection.
+    auto const font_name = Inkscape::FontLister::get_instance()->get_dragging_family();
     collections->add_font(collection_name, font_name);
 
     // Re-populate the collection.
@@ -633,42 +620,42 @@ void FontCollectionSelector::on_drag_end(const Glib::RefPtr<Gdk::DragContext> &c
 void FontCollectionSelector::on_selection_changed()
 {
     Glib::RefPtr <Gtk::TreeSelection> selection = treeview->get_selection();
-    if(selection) {
-        FontCollections *font_collections = Inkscape::FontCollections::get();
-        Gtk::TreeModel::iterator iter = selection->get_selected();
-        auto parent = iter->parent();
+    if (!selection) return;
 
-        // We use 3 states to adjust the sensitivity of the edit and
-        // delete buttons in the font collections manager dialog.
-        int state = 0;
+    FontCollections *font_collections = Inkscape::FontCollections::get();
+    Gtk::TreeModel::iterator iter = selection->get_selected();
+    if (!iter) return;
 
-        // State -1: Selection is a system collection or a system
-        // collection font.(Neither edit nor delete)
+    auto parent = iter->parent();
 
-        // State 0: It's not a system collection or it's font. But it is
-        // a user collection.(Both edit and delete).
+    // We use 3 states to adjust the sensitivity of the edit and
+    // delete buttons in the font collections manager dialog.
+    int state = 0;
 
-        // State 1: It is a font that belongs to a user collection.
-        // (Only delete)
+    // State -1: Selection is a system collection or a system
+    // collection font.(Neither edit nor delete)
 
-        if(parent) {
-            // It is a font, and thus it is not editable.
-            // Now check if it's parent is a system collection.
-            bool is_system = font_collections->find_collection((*parent)[FontCollection.name], true);
-            state = (is_system) ? SYSTEM_COLLECTION: USER_COLLECTION_FONT;
-        } else {
-            // Check if it is a system collection.
-            bool is_system = font_collections->find_collection((*iter)[FontCollection.name], true);
-            state = (is_system) ? SYSTEM_COLLECTION: USER_COLLECTION;
-        }
+    // State 0: It's not a system collection or it's font. But it is
+    // a user collection.(Both edit and delete).
 
-        signal_changed.emit(state);
+    // State 1: It is a font that belongs to a user collection.
+    // (Only delete)
+
+    if(parent) {
+        // It is a font, and thus it is not editable.
+        // Now check if it's parent is a system collection.
+        bool is_system = font_collections->find_collection((*parent)[FontCollection.name], true);
+        state = (is_system) ? SYSTEM_COLLECTION: USER_COLLECTION_FONT;
+    } else {
+        // Check if it is a system collection.
+        bool is_system = font_collections->find_collection((*iter)[FontCollection.name], true);
+        state = (is_system) ? SYSTEM_COLLECTION: USER_COLLECTION;
     }
+
+    signal_changed.emit(state);
 }
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
 
 /*
   Local Variables:

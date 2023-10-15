@@ -16,33 +16,28 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include "fill-and-stroke.h"
+
+#include <gtkmm/box.h>
+#include <gtkmm/grid.h>
+#include <gtkmm/label.h>
 
 #include "desktop-style.h"
-#include "document.h"
-#include "fill-and-stroke.h"
-#include "filter-chemistry.h"
-#include "inkscape.h"
 #include "preferences.h"
-
-#include "svg/css-ostringstream.h"
-
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
-
+#include "ui/pack.h"
 #include "ui/widget/fill-style.h"
 #include "ui/widget/stroke-style.h"
 #include "ui/widget/notebook-page.h"
 
-
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 FillAndStroke::FillAndStroke()
     : DialogBase("/dialogs/fillstroke", "FillStroke")
-    , _page_fill(Gtk::manage(new UI::Widget::NotebookPage(1, 1, true, true)))
-    , _page_stroke_paint(Gtk::manage(new UI::Widget::NotebookPage(1, 1, true, true)))
-    , _page_stroke_style(Gtk::manage(new UI::Widget::NotebookPage(1, 1, true, true)))
+    , _page_fill(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1, true, true))
+    , _page_stroke_paint(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1, true, true))
+    , _page_stroke_style(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1, true, true))
     , _composite_settings(INKSCAPE_ICON("dialog-fill-and-stroke"),
                           "fillstroke",
                           UI::Widget::SimpleFilterModifier::ISOLATION |
@@ -53,7 +48,7 @@ FillAndStroke::FillAndStroke()
     , strokeWdgt(nullptr)
 {
     set_spacing(2);
-    pack_start(_notebook, true, true);
+    UI::pack_start(*this, _notebook, true, true);
 
     _notebook.append_page(*_page_fill, _createPageTabLabel(_("_Fill"), INKSCAPE_ICON("object-fill")));
     _notebook.append_page(*_page_stroke_paint, _createPageTabLabel(_("Stroke _paint"), INKSCAPE_ICON("object-stroke")));
@@ -66,7 +61,7 @@ FillAndStroke::FillAndStroke()
     _layoutPageStrokePaint();
     _layoutPageStrokeStyle();
 
-    pack_end(_composite_settings, Gtk::PACK_SHRINK);
+    UI::pack_end(*this, _composite_settings, UI::PackOptions::shrink);
 
     show_all_children();
 
@@ -95,6 +90,7 @@ void FillAndStroke::selectionChanged(Selection *selection)
         strokeStyleWdgt->selectionChangedCB();
     }
 }
+
 void FillAndStroke::selectionModified(Selection *selection, guint flags)
 {
     if (fillWdgt) {
@@ -138,21 +134,21 @@ FillAndStroke::_savePagePref(guint page_num)
 void
 FillAndStroke::_layoutPageFill()
 {
-    fillWdgt = Gtk::manage(new UI::Widget::FillNStroke(FILL));
+    fillWdgt = Gtk::make_managed<UI::Widget::FillNStroke>(FILL);
     _page_fill->table().attach(*fillWdgt, 0, 0, 1, 1);
 }
 
 void
 FillAndStroke::_layoutPageStrokePaint()
 {
-    strokeWdgt = Gtk::manage(new UI::Widget::FillNStroke(STROKE));
+    strokeWdgt = Gtk::make_managed<UI::Widget::FillNStroke>(STROKE);
     _page_stroke_paint->table().attach(*strokeWdgt, 0, 0, 1, 1);
 }
 
 void
 FillAndStroke::_layoutPageStrokeStyle()
 {
-    strokeStyleWdgt = Gtk::manage(new UI::Widget::StrokeStyle());
+    strokeStyleWdgt = Gtk::make_managed<UI::Widget::StrokeStyle>();
     strokeStyleWdgt->set_hexpand();
     strokeStyleWdgt->set_halign(Gtk::ALIGN_START);
     _page_stroke_style->table().attach(*strokeStyleWdgt, 0, 0, 1, 1);
@@ -187,21 +183,19 @@ FillAndStroke::showPageStrokeStyle()
 Gtk::Box&
 FillAndStroke::_createPageTabLabel(const Glib::ustring& label, const char *label_image)
 {
-    Gtk::Box *_tab_label_box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4));
+    auto const _tab_label_box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
 
     auto img = Gtk::manage(sp_get_icon_image(label_image, Gtk::ICON_SIZE_MENU));
-    _tab_label_box->pack_start(*img);
+    _tab_label_box->add(*img);
 
-    Gtk::Label *_tab_label = Gtk::manage(new Gtk::Label(label, true));
-    _tab_label_box->pack_start(*_tab_label);
+    auto const _tab_label = Gtk::make_managed<Gtk::Label>(label, true);
+    _tab_label_box->add(*_tab_label);
+
     _tab_label_box->show_all();
-
     return *_tab_label_box;
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

@@ -11,38 +11,47 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include <regex>
+#include <utility>
 #include <glibmm/convert.h>
 #include <glibmm/i18n.h>
+#include <glibmm/main.h>
 #include <glibmm/miscutils.h>
-#include <gtkmm.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/button.h>
+#include <gtkmm/flowbox.h>
+#include <gtkmm/progressbar.h>
+#include <gtkmm/widget.h>
 #include <png.h>
-#include <regex>
 
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
-#include "extension/db.h"
-#include "extension/output.h"
 #include "file.h"
-#include "helper/auto-connection.h"
-#include "helper/png-write.h"
 #include "inkscape-window.h"
 #include "inkscape.h"
-#include "io/resource.h"
-#include "io/sys.h"
 #include "layer-manager.h"
 #include "message-stack.h"
+#include "page-manager.h"
+#include "preferences.h"
+#include "selection.h"
+#include "selection-chemistry.h"
+
+#include "extension/db.h"
+#include "extension/output.h"
+#include "helper/auto-connection.h"
+#include "helper/png-write.h"
+#include "io/resource.h"
+#include "io/sys.h"
 #include "object/object-set.h"
 #include "object/sp-namedview.h"
 #include "object/sp-page.h"
 #include "object/sp-root.h"
-#include "page-manager.h"
-#include "preferences.h"
-#include "selection-chemistry.h"
+#include "ui/builder-utils.h"
 #include "ui/dialog-events.h"
-#include "ui/dialog/export.h"
-#include "ui/dialog/export-batch.h"
 #include "ui/dialog/dialog-notebook.h"
+#include "ui/dialog/export-batch.h"
+#include "ui/dialog/export.h"
 #include "ui/dialog/filedialog.h"
 #include "ui/interface.h"
 #include "ui/widget/color-picker.h"
@@ -51,14 +60,12 @@
 #include "ui/widget/scrollprotected.h"
 #include "ui/widget/unit-menu.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
 BatchItem::BatchItem(SPItem *item, std::shared_ptr<PreviewDrawing> drawing)
+    : _item{item}
 {
-    _item = item;
-    init(drawing);
+    init(std::move(drawing));
     _object_modified_conn = _item->connectModified([=](SPObject *obj, unsigned int flags) {
         update_label();
     });
@@ -66,14 +73,16 @@ BatchItem::BatchItem(SPItem *item, std::shared_ptr<PreviewDrawing> drawing)
 }
 
 BatchItem::BatchItem(SPPage *page, std::shared_ptr<PreviewDrawing> drawing)
+    : _page{page}
 {
-    _page = page;
-    init(drawing);
+    init(std::move(drawing));
     _object_modified_conn = _page->connectModified([=](SPObject *obj, unsigned int flags) {
         update_label();
     });
     update_label();
 }
+
+BatchItem::~BatchItem() = default;
 
 void BatchItem::update_label()
 {
@@ -99,8 +108,6 @@ void BatchItem::update_label()
 }
 
 void BatchItem::init(std::shared_ptr<PreviewDrawing> drawing) {
-
-
     _grid.set_row_spacing(5);
     _grid.set_column_spacing(5);
     _grid.set_valign(Gtk::Align::ALIGN_CENTER);
@@ -119,7 +126,7 @@ void BatchItem::init(std::shared_ptr<PreviewDrawing> drawing) {
 
     _preview.set_name("export_preview_batch");
     _preview.setItem(_item);
-    _preview.setDrawing(drawing);
+    _preview.setDrawing(std::move(drawing));
     _preview.setSize(64);
     _preview.set_halign(Gtk::ALIGN_CENTER);
     _preview.set_valign(Gtk::ALIGN_CENTER);
@@ -131,7 +138,7 @@ void BatchItem::init(std::shared_ptr<PreviewDrawing> drawing) {
     set_valign(Gtk::Align::ALIGN_START);
     set_halign(Gtk::Align::ALIGN_START);
     add(_grid);
-    show();
+    set_visible(true);
     this->set_can_focus(false);
 
     _selector.signal_toggled().connect([=]() {
@@ -248,38 +255,44 @@ void BatchItem::refresh(bool hide, guint32 bg_color)
     }
 }
 
+void BatchItem::setDrawing(std::shared_ptr<PreviewDrawing> drawing)
+{
+    _preview.setDrawing(std::move(drawing));
+}
 
-BatchExport::BatchExport(BaseObjectType *cobject, const Glib::RefPtr<Gtk::Builder>& builder)
-    : Gtk::Box(cobject) {
+BatchExport::BatchExport(BaseObjectType * const cobject, Glib::RefPtr<Gtk::Builder> const &builder)
+    : Gtk::Box{cobject}
+    , preview_container(get_widget<Gtk::FlowBox>      (builder, "b_preview_box"))
+    , show_preview     (get_widget<Gtk::CheckButton>  (builder, "b_show_preview"))
+    , num_elements     (get_widget<Gtk::Label>        (builder, "b_num_elements"))
+    , hide_all         (get_widget<Gtk::CheckButton>  (builder, "b_hide_all"))
+    , filename_entry   (get_widget<Gtk::Entry>        (builder, "b_filename"))
+    , export_btn       (get_widget<Gtk::Button>       (builder, "b_export"))
+    , cancel_btn       (get_widget<Gtk::Button>       (builder, "b_cancel"))
+    , progress_box     (get_widget<Gtk::Box>          (builder, "b_inprogress"))
+
+    , _prog            (get_widget<Gtk::ProgressBar>  (builder, "b_progress"))
+    , _prog_batch      (get_widget<Gtk::ProgressBar>  (builder, "b_progress_batch"))
+    , export_list      (get_derived_widget<ExportList>(builder, "b_export_list"))
+{
     prefs = Inkscape::Preferences::get();
 
-    builder->get_widget("b_s_selection", selection_buttons[SELECTION_SELECTION]);
     selection_names[SELECTION_SELECTION] = "selection";
-    builder->get_widget("b_s_layers", selection_buttons[SELECTION_LAYER]);
     selection_names[SELECTION_LAYER] = "layer";
-    builder->get_widget("b_s_pages", selection_buttons[SELECTION_PAGE]);
     selection_names[SELECTION_PAGE] = "page";
 
-    builder->get_widget("b_preview_box", preview_container);
-    builder->get_widget("b_show_preview", show_preview);
-    builder->get_widget("b_num_elements", num_elements);
-    builder->get_widget("b_hide_all", hide_all);
-    builder->get_widget("b_filename", filename_entry);
-    builder->get_widget("b_export", export_btn);
-    builder->get_widget("b_cancel", cancel_btn);
-    builder->get_widget("b_inprogress", progress_box);
+    selection_buttons[SELECTION_SELECTION] = &get_widget<Gtk::RadioButton>(builder, "b_s_selection"); 
+    selection_buttons[SELECTION_LAYER]     = &get_widget<Gtk::RadioButton>(builder, "b_s_layers"); 
+    selection_buttons[SELECTION_PAGE]      = &get_widget<Gtk::RadioButton>(builder, "b_s_pages"); 
 
-    builder->get_widget("b_progress", _prog);
-    builder->get_widget("b_progress_batch", _prog_batch);
-    builder->get_widget_derived("b_export_list", export_list);
-
-    Gtk::Button* button = nullptr;
-    builder->get_widget("b_backgnd", button); 
-    assert(button);
+    auto &button = get_widget<Gtk::Button>(builder, "b_backgnd");
     _bgnd_color_picker = std::make_unique<Inkscape::UI::Widget::ColorPicker>(
-        _("Background color"), _("Color used to fill the image background"), 0xffffff00, true, button);
+        _("Background color"), _("Color used to fill the image background"), 0xffffff00, true, &button);
+
     setup();
 }
+
+BatchExport::~BatchExport() = default;
 
 void BatchExport::selectionModified(Inkscape::Selection *selection, guint flags)
 {
@@ -339,23 +352,23 @@ void BatchExport::setup()
     }
     setupDone = true;
 
-    export_list->setup();
+    export_list.setup();
 
     // set them before connecting to signals
     setDefaultSelectionMode();
     setExporting(false);
-    queueRefresh();
+    queueRefresh(true);
 
     // Connect Signals
     for (auto [key, button] : selection_buttons) {
         button->signal_toggled().connect(sigc::bind(sigc::mem_fun(*this, &BatchExport::onAreaTypeToggle), key));
     }
-    show_preview->signal_toggled().connect(sigc::mem_fun(*this, &BatchExport::refreshPreview));
-    filename_conn = filename_entry->signal_changed().connect(sigc::mem_fun(*this, &BatchExport::onFilenameModified));
-    export_conn = export_btn->signal_clicked().connect(sigc::mem_fun(*this, &BatchExport::onExport));
-    cancel_conn = cancel_btn->signal_clicked().connect(sigc::mem_fun(*this, &BatchExport::onCancel));
-    browse_conn = filename_entry->signal_icon_release().connect(sigc::mem_fun(*this, &BatchExport::onBrowse));
-    hide_all->signal_toggled().connect(sigc::mem_fun(*this, &BatchExport::refreshPreview));
+    show_preview.signal_toggled().connect(sigc::mem_fun(*this, &BatchExport::refreshPreview));
+    filename_conn = filename_entry.signal_changed().connect(sigc::mem_fun(*this, &BatchExport::onFilenameModified));
+    export_conn = export_btn.signal_clicked().connect(sigc::mem_fun(*this, &BatchExport::onExport));
+    cancel_conn = cancel_btn.signal_clicked().connect(sigc::mem_fun(*this, &BatchExport::onCancel));
+    browse_conn = filename_entry.signal_icon_release().connect(sigc::mem_fun(*this, &BatchExport::onBrowse));
+    hide_all.signal_toggled().connect(sigc::mem_fun(*this, &BatchExport::refreshPreview));
     _bgnd_color_picker->connectChanged([=](guint32 color){
         if (_desktop) {
             Inkscape::UI::Dialog::set_export_bg_color(_desktop->getNamedView(), color);
@@ -410,7 +423,7 @@ void BatchExport::refreshItems()
             break;
     }
     if (num_str) {
-        num_elements->set_text(num_str);
+        num_elements.set_text(num_str);
         g_free(num_str);
     }
 
@@ -435,7 +448,7 @@ void BatchExport::refreshItems()
     // now remove all the items
     for (auto const &key : toRemove) {
         if (current_items[key]) {
-            preview_container->remove(*current_items[key]);
+            preview_container.remove(*current_items[key]);
             current_items.erase(key);
         }
     }
@@ -449,7 +462,7 @@ void BatchExport::refreshItems()
             }
             // Add new item to the end of list
             current_items[id] = std::make_unique<BatchItem>(item, _preview_drawing);
-            preview_container->insert(*current_items[id], -1);
+            preview_container.insert(*current_items[id], -1);
             current_items[id]->set_selected(true);
         }
     }
@@ -459,7 +472,7 @@ void BatchExport::refreshItems()
                 continue;
             }
             current_items[id] = std::make_unique<BatchItem>(page, _preview_drawing);
-            preview_container->insert(*current_items[id], -1);
+            preview_container.insert(*current_items[id], -1);
             current_items[id]->set_selected(true);
         }
     }
@@ -472,9 +485,9 @@ void BatchExport::refreshPreview()
     if (!_desktop) return;
 
     // For Batch Export we are now hiding all object except current object
-    bool hide = hide_all->get_active();
-    bool preview = show_preview->get_active();
-    preview_container->set_orientation(preview ? Gtk::ORIENTATION_HORIZONTAL : Gtk::ORIENTATION_VERTICAL);
+    bool hide = hide_all.get_active();
+    bool preview = show_preview.get_active();
+    preview_container.set_orientation(preview ? Gtk::ORIENTATION_HORIZONTAL : Gtk::ORIENTATION_VERTICAL);
 
     if (preview) {
         std::vector<SPItem *> selected;
@@ -499,21 +512,21 @@ void BatchExport::refreshPreview()
     }
 }
 
-void BatchExport::loadExportHints()
+void BatchExport::loadExportHints(bool rename_file)
 {
     if (!_desktop) return;
 
     SPDocument *doc = _desktop->getDocument();
-    auto old_filename = filename_entry->get_text();
+    auto old_filename = filename_entry.get_text();
     if (old_filename.empty()) {
         Glib::ustring filename = doc->getRoot()->getExportFilename();
-        if (filename.empty()) {
-            Glib::ustring filename_entry_text = filename_entry->get_text();
+        if (rename_file && filename.empty()) {
+            Glib::ustring filename_entry_text = filename_entry.get_text();
             Glib::ustring extension = ".png";
             filename = Export::defaultFilename(doc, original_name, extension);
         }
-        filename_entry->set_text(filename);
-        filename_entry->set_position(filename.length());
+        filename_entry.set_text(filename);
+        filename_entry.set_position(filename.length());
         doc_export_name = filename;
     }
 }
@@ -557,23 +570,37 @@ void BatchExport::onExport()
         return;
     }
 
+    // Find and remove any extension from filename so that we can add suffix to it.
+    Glib::ustring filename = filename_entry.get_text();
+    export_list.removeExtension(filename);
+
+    if (!Export::checkOrCreateDirectory(filename)) {
+        return;
+    }
+
     setExporting(true);
 
-    // Find and remove any extension from filename so that we can add suffix to it.
-    Glib::ustring filename = filename_entry->get_text();
-    export_list->removeExtension(filename);
+    // create vector of exports
+    int num_rows = export_list.get_rows();
+    std::vector<Glib::ustring> suffixs;
+    std::vector<Inkscape::Extension::Output *> extensions;
+    std::vector<double> dpis;
+    for (int i = 0; i < num_rows; i++) {
+        suffixs.push_back(export_list.get_suffix(i));
+        extensions.push_back(export_list.getExtension(i));
+        dpis.push_back(export_list.get_dpi(i));
+    }
 
-    bool hide = hide_all->get_active();
+    bool hide = hide_all.get_active();
     auto sels = _desktop->getSelection()->items();
     std::vector<SPItem *> selected_items(sels.begin(), sels.end());
 
     // Start Exporting Each Item
-    int num_rows = export_list->get_rows();
     for (int j = 0; j < num_rows && !interrupted; j++) {
 
-        auto suffix = export_list->get_suffix(j);
-        auto ext = export_list->getExtension(j);
-        float dpi = export_list->get_dpi(j);
+        auto suffix = export_list.get_suffix(j);
+        auto ext = export_list.getExtension(j);
+        float dpi = export_list.get_dpi(j);
 
         if (!ext || ext->deactivated()) {
             continue;
@@ -640,7 +667,7 @@ void BatchExport::onExport()
 
             // Set the progress bar with our updated information
             double progress = (((double)count / num) + j) / num_rows;
-            _prog_batch->set_fraction(progress);
+            _prog_batch.set_fraction(progress);
 
             setExporting(true,
                          Glib::ustring::compose(_("Exporting %1"), item_filename),
@@ -671,7 +698,7 @@ void BatchExport::onBrowse(Gtk::EntryIconPosition pos, const GdkEventButton *ev)
     }
     Gtk::Window *window = _app->get_active_window();
     browse_conn.block();
-    Glib::ustring filename = Glib::filename_from_utf8(filename_entry->get_text());
+    Glib::ustring filename = Glib::filename_from_utf8(filename_entry.get_text());
 
     if (filename.empty()) {
         filename = Export::defaultFilename(_document, filename, ".png");
@@ -684,10 +711,10 @@ void BatchExport::onBrowse(Gtk::EntryIconPosition pos, const GdkEventButton *ev)
     if (dialog->show()) {
         filename = dialog->getFilename();
         // Remove extension and don't add a new one, for obvious reasons.
-        export_list->removeExtension(filename);
+        export_list.removeExtension(filename);
 
-        filename_entry->set_text(filename);
-        filename_entry->set_position(filename.length());
+        filename_entry.set_text(filename);
+        filename_entry.set_position(filename.length());
 
         // deleting dialog before exporting is important
         // proper delete function should be made for dialog IMO
@@ -734,24 +761,24 @@ void BatchExport::setExporting(bool exporting, Glib::ustring const &text, Glib::
     if (exporting) {
         set_sensitive(false);
         set_opacity(0.2);
-        progress_box->show();
-        _prog->set_text(text);
-        _prog->set_fraction(0.0);
-        _prog_batch->set_text(text_batch);
+        progress_box.set_visible(true);
+        _prog.set_text(text);
+        _prog.set_fraction(0.0);
+        _prog_batch.set_text(text_batch);
     } else {
         set_sensitive(true);
         set_opacity(1.0);
-        progress_box->hide();
-        _prog->set_text("");
-        _prog->set_fraction(0.0);
-        _prog_batch->set_text("");
+        progress_box.set_visible(false);
+        _prog.set_text("");
+        _prog.set_fraction(0.0);
+        _prog_batch.set_text("");
     }
 }
 
 unsigned int BatchExport::onProgressCallback(float value, void *data)
 {
     if (auto bi = static_cast<BatchExport *>(data)) {
-        bi->_prog->set_fraction(value);
+        bi->_prog.set_fraction(value);
         auto main_context = Glib::MainContext::get_default();
         main_context->iteration(false);
         return !bi->interrupted;
@@ -803,21 +830,19 @@ void BatchExport::queueRefreshItems()
     }, Glib::PRIORITY_HIGH);
 }
 
-void BatchExport::queueRefresh()
+void BatchExport::queueRefresh(bool rename_file)
 {
     if (refresh_conn) {
         return;
     }
-    refresh_conn = Glib::signal_idle().connect([this] {
+    refresh_conn = Glib::signal_idle().connect([this, rename_file] {
         refreshItems();
-        loadExportHints();
+        loadExportHints(rename_file);
         return false;
     }, Glib::PRIORITY_HIGH);
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

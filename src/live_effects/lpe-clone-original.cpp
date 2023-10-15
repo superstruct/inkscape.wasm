@@ -7,14 +7,23 @@
 
 #include "lpe-clone-original.h"
 
+#include <cstddef>
+
+#include <glibmm/i18n.h>
+
+#include "lpe-bspline.h"
+#include "lpeobject.h"
+#include "lpeobject-reference.h"
+#include "lpe-spiro.h"
+
+#include "inkscape.h"
+#include "selection.h"
+
 #include "actions/actions-tools.h"
 #include "display/curve.h"
 #include "live_effects/parameter/satellite-reference.h"
-#include "lpe-bspline.h"
-#include "lpe-spiro.h"
-#include "lpeobject-reference.h"
-#include "lpeobject.h"
 #include "object/sp-clippath.h"
+#include "object/sp-item-group.h"
 #include "object/sp-mask.h"
 #include "object/sp-path.h"
 #include "object/sp-shape.h"
@@ -22,13 +31,10 @@
 #include "object/sp-use.h"
 #include "svg/path-string.h"
 #include "svg/svg.h"
+#include "ui/pack.h"
 #include "ui/tools/node-tool.h"
-#include "xml/sp-css-attr.h"
-
 #include "util/optstr.h"
-#include <cstddef>
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
+#include "xml/sp-css-attr.h"
 
 namespace Inkscape {
 namespace LivePathEffect {
@@ -96,7 +102,7 @@ LPECloneOriginal::syncOriginal()
         refresh_widgets = true;
         SPDesktop *desktop = SP_ACTIVE_DESKTOP;
         sp_lpe_item_update_patheffect (sp_lpe_item, false, true);
-        if (desktop && dynamic_cast<Inkscape::UI::Tools::NodeTool *>(desktop->event_context)) {
+        if (desktop && dynamic_cast<Inkscape::UI::Tools::NodeTool *>(desktop->getTool())) {
             // Why is this switching tools twice? Probably to reinitialize Node Tool.
             set_active_tool(desktop, "Select");
             set_active_tool(desktop, "Node");
@@ -108,19 +114,19 @@ Gtk::Widget *
 LPECloneOriginal::newWidget()
 {
     // use manage here, because after deletion of Effect object, others might still be pointing to this widget.
-    Gtk::Box *vbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    vbox->set_border_width(5);
-    vbox->set_homogeneous(false);
-    vbox->set_spacing(6);
+    auto const vbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 6);
+    vbox->property_margin().set_value(5);
+
     std::vector<Parameter *>::iterator it = param_vector.begin();
     while (it != param_vector.end()) {
         if ((*it)->widget_is_visible) {
             Parameter * param = *it;
-            Gtk::Widget * widg = dynamic_cast<Gtk::Widget *>(param->param_newWidget());
-            Glib::ustring * tip = param->param_getTooltip();
+            auto const widg = param->param_newWidget();
+
             if (widg) {
-                vbox->pack_start(*widg, true, true, 2);
-                if (tip) {
+                UI::pack_start(*vbox, *widg, true, true, 2);
+
+                if (auto const tip = param->param_getTooltip()) {
                     widg->set_tooltip_markup(*tip);
                 } else {
                     widg->set_tooltip_text("");
@@ -130,10 +136,10 @@ LPECloneOriginal::newWidget()
         }
         ++it;
     }
-    Gtk::Button * sync_button = Gtk::manage(new Gtk::Button(Glib::ustring(_("No Shape Sync to Current"))));
+    auto const sync_button = Gtk::make_managed<Gtk::Button>(Glib::ustring(_("No Shape Sync to Current")));
     sync_button->signal_clicked().connect(sigc::mem_fun (*this,&LPECloneOriginal::syncOriginal));
-    vbox->pack_start(*sync_button, true, true, 2);
-    return dynamic_cast<Gtk::Widget *>(vbox);
+    UI::pack_start(*vbox, *sync_button, true, true, 2);
+    return vbox;
 }
 
 void
@@ -320,10 +326,9 @@ LPECloneOriginal::doBeforeEffect (SPLPEItem const* lpeitem){
             auto curve = text_origin->getNormalizedBpath();
             if (dest_path) {
                 dest->setAttribute("inkscape:original-d", sp_svg_write_path(curve.get_pathvector()));
-            } else {
-                dest_shape->setCurveInsync(curve);
-                dest_shape->setAttribute("d", sp_svg_write_path(curve.get_pathvector()));
             }
+            dest_shape->setCurveInsync(curve);
+            dest_shape->setAttribute("d", sp_svg_write_path(curve.get_pathvector()));
             attr = "";
         }
         if (g_strcmp0(linked.c_str(), id) && !is_load) {

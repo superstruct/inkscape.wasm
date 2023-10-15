@@ -14,28 +14,28 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "layer-properties.h"
-
 #include <glibmm/i18n.h>
 #include <glibmm/main.h>
+#include <gtkmm/eventcontroller.h>
 
-#include "inkscape.h"
+#include "layer-properties.h"
 #include "desktop.h"
 #include "document.h"
 #include "document-undo.h"
+#include "inkscape.h"
 #include "layer-manager.h"
 #include "message-stack.h"
-#include "preferences.h"
-#include "selection-chemistry.h"
-
-#include "ui/icon-names.h"
-#include "ui/widget/imagetoggler.h"
-#include "ui/tools/tool-base.h"
 #include "object/sp-root.h"
+#include "preferences.h"
+#include "selection.h"
+#include "selection-chemistry.h"
+#include "ui/controller.h"
+#include "ui/icon-names.h"
+#include "ui/pack.h"
+#include "ui/tools/tool-base.h"
+#include "ui/widget/imagetoggler.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Dialogs {
+namespace Inkscape::UI::Dialog {
 
 LayerPropertiesDialog::LayerPropertiesDialog(LayerPropertiesDialogType type)
     : _type{type}
@@ -58,7 +58,7 @@ LayerPropertiesDialog::LayerPropertiesDialog(LayerPropertiesDialogType type)
     _layer_name_entry.set_hexpand();
     _layout_table.attach(_layer_name_entry, 1, 0, 1, 1);
 
-    mainVBox->pack_start(_layout_table, true, true, 4);
+    UI::pack_start(*mainVBox, _layout_table, true, true, 4);
 
     // Buttons
     _close_button.set_can_default();
@@ -98,7 +98,7 @@ void LayerPropertiesDialog::_showDialog(LayerPropertiesDialogType type, SPDeskto
     desktop->setWindowTransient(dialog->gobj());
     dialog->property_destroy_with_parent() = true;
 
-    dialog->show();
+    dialog->set_visible(true);
     dialog->present();
 }
 
@@ -279,30 +279,32 @@ void LayerPropertiesDialog::_setup_layers_controls()
     _tree.set_model( _store );
     _tree.set_headers_visible(false);
 
-    auto *eyeRenderer = Gtk::manage(new UI::Widget::ImageToggler(INKSCAPE_ICON("object-visible"),
-                                                                 INKSCAPE_ICON("object-hidden")));
+    auto const eyeRenderer = Gtk::make_managed<UI::Widget::ImageToggler>(INKSCAPE_ICON("object-visible"),
+                                                                         INKSCAPE_ICON("object-hidden"));
     int visibleColNum = _tree.append_column("vis", *eyeRenderer) - 1;
     Gtk::TreeViewColumn *col = _tree.get_column(visibleColNum);
     if (col) {
         col->add_attribute(eyeRenderer->property_active(), _model->_colVisible);
     }
 
-    auto *renderer = Gtk::manage(new UI::Widget::ImageToggler(INKSCAPE_ICON("object-locked"),
-                                                              INKSCAPE_ICON("object-unlocked")));
+    auto const renderer = Gtk::make_managed<UI::Widget::ImageToggler>(INKSCAPE_ICON("object-locked"),
+                                                                      INKSCAPE_ICON("object-unlocked"));
     int lockedColNum = _tree.append_column("lock", *renderer) - 1;
     col = _tree.get_column(lockedColNum);
     if (col) {
         col->add_attribute(renderer->property_active(), _model->_colLocked);
     }
 
-    Gtk::CellRendererText *_text_renderer = Gtk::manage(new Gtk::CellRendererText());
+    auto const _text_renderer = Gtk::make_managed<Gtk::CellRendererText>();
     int nameColNum = _tree.append_column("Name", *_text_renderer) - 1;
     Gtk::TreeView::Column *_name_column = _tree.get_column(nameColNum);
     _name_column->add_attribute(_text_renderer->property_text(), _model->_colLabel);
 
     _tree.set_expander_column(*_tree.get_column(nameColNum));
-    _tree.signal_key_press_event().connect([=](GdkEventKey *ev) {return _handleKeyEvent(ev);}, false);
-    _tree.signal_button_press_event().connect_notify([=](GdkEventButton *b) {_handleButtonEvent(b);});
+
+    Controller::add_key<&LayerPropertiesDialog::on_key_pressed>(_tree, *this);
+    Controller::add_click(_tree, sigc::mem_fun(*this, &LayerPropertiesDialog::on_click_pressed),
+                          {}, Controller::Button::left);
 
     _scroller.add(_tree);
     _scroller.set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
@@ -381,9 +383,12 @@ SPObject* LayerPropertiesDialog::_selectedLayer()
     return obj;
 }
 
-bool LayerPropertiesDialog::_handleKeyEvent(GdkEventKey *event)
+bool LayerPropertiesDialog::on_key_pressed(GtkEventControllerKey const * const controller,
+                                           unsigned const keyval, unsigned const keycode,
+                                           GdkModifierType const state)
 {
-    switch (Inkscape::UI::Tools::get_latin_keyval(event)) {
+    auto const latin_keyval = Inkscape::UI::Tools::get_latin_keyval(controller, keyval, keycode, state);
+    switch (latin_keyval) {
         case GDK_KEY_Return:
         case GDK_KEY_KP_Enter: {
             _apply();
@@ -393,11 +398,14 @@ bool LayerPropertiesDialog::_handleKeyEvent(GdkEventKey *event)
     return false;
 }
 
-void LayerPropertiesDialog::_handleButtonEvent(GdkEventButton* event)
+Gtk::EventSequenceState LayerPropertiesDialog::on_click_pressed(Gtk::GestureMultiPress const & /*click*/,
+                                                                int const n_press, double /*x*/, double /*y*/)
 {
-    if ((event->type == GDK_2BUTTON_PRESS) && (event->button == 1)) {
+    if (n_press == 2) {
         _apply();
+        return Gtk::EVENT_SEQUENCE_CLAIMED;
     }
+    return Gtk::EVENT_SEQUENCE_NONE;
 }
 
 /** Formats the label for a given layer row
@@ -419,9 +427,7 @@ void LayerPropertiesDialog::_setLayer(SPObject *layer) {
     _layer = layer;
 }
 
-} // namespace Dialogs
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

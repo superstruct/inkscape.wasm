@@ -16,53 +16,56 @@
 
 #define noSP_PS_VERBOSE
 
+#include "paint-selector.h"
+
 #include <cstring>
+#include <exception>
+#include <iostream>
 #include <string>
 #include <vector>
 
-#include <glibmm/i18n.h>
+#include <2geom/affine.h>
+#include <2geom/point.h>
+#include <2geom/transforms.h>
 #include <glibmm/fileutils.h>
+#include <glibmm/i18n.h>
+#include <gtkmm/combobox.h>
+#include <gtkmm/label.h>
+#include <gtkmm/radiobutton.h>
+#include <gtkmm/togglebutton.h>
 
 #include "desktop-style.h"
+#include "document.h"
+#include "style.h"
 #include "inkscape.h"
-#include "paint-selector.h"
-#include "path-prefix.h"
-#include "pattern-manipulation.h"
 
 #include "helper/stock-items.h"
-#include "ui/icon-loader.h"
-
-#include "style.h"
-
-#include "io/sys.h"
 #include "io/resource.h"
+#include "io/sys.h"
 #include "object/sp-hatch.h"
 #include "object/sp-linear-gradient.h"
 #include "object/sp-mesh-gradient.h"
 #include "object/sp-pattern.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-stop.h"
-
+#include "path-prefix.h"
+#include "pattern-manipulation.h"
 #include "svg/css-ostringstream.h"
-
+#include "ui/icon-loader.h"
 #include "ui/icon-names.h"
+#include "ui/pack.h"
 #include "ui/widget/color-notebook.h"
-#include "ui/widget/gradient-selector.h"
 #include "ui/widget/gradient-editor.h"
+#include "ui/widget/gradient-selector.h"
 #include "ui/widget/pattern-editor.h"
-#include "ui/widget/swatch-selector.h"
 #include "ui/widget/scrollprotected.h"
-
+#include "ui/widget/swatch-selector.h"
 #include "widgets/widget-sizes.h"
-
 #include "xml/repr.h"
 
 #ifdef SP_PS_VERBOSE
 #include "svg/svg-icc-color.h"
 #endif // SP_PS_VERBOSE
-
-#include <gtkmm/label.h>
-#include <gtkmm/combobox.h>
 
 using Inkscape::UI::SelectedColor;
 
@@ -88,9 +91,9 @@ static gchar const *modeStrings[] = {
 namespace {
 GtkWidget *_scrollprotected_combo_box_new_with_model(GtkTreeModel *model)
 {
-    auto combobox = Gtk::manage(new Inkscape::UI::Widget::ScrollProtected<Gtk::ComboBox>());
+    auto const combobox = Gtk::make_managed<Inkscape::UI::Widget::ScrollProtected<Gtk::ComboBox>>();
     gtk_combo_box_set_model(combobox->gobj(), model);
-    return GTK_WIDGET(combobox->gobj());
+    return combobox->Gtk::Widget::gobj();
 }
 } // namespace
 
@@ -150,12 +153,10 @@ PaintSelector::PaintSelector(FillOrStroke kind)
     _mode = static_cast<PaintSelector::Mode>(-1); // huh?  do you mean 0xff?  --  I think this means "not in the enum"
 
     /* Paint style button box */
-    _style = Gtk::manage(new Gtk::Box());
-    _style->set_homogeneous(false);
+    _style = Gtk::make_managed<Gtk::Box>();
     _style->set_name("PaintSelector");
-    _style->show();
-    _style->set_border_width(0);
-    pack_start(*_style, false, false);
+    _style->set_visible(true);
+    UI::pack_start(*this, *_style, false, false);
 
     /* Buttons */
     _none = style_button_add(INKSCAPE_ICON("paint-none"), PaintSelector::MODE_NONE, _("No paint"));
@@ -175,11 +176,10 @@ PaintSelector::PaintSelector(FillOrStroke kind)
 
     /* Fillrule */
     {
-        _fillrulebox = Gtk::manage(new Gtk::Box());
-        _fillrulebox->set_homogeneous(false);
-        _style->pack_end(*_fillrulebox, false, false, 0);
+        _fillrulebox = Gtk::make_managed<Gtk::Box>();
+        UI::pack_end(*_style, *_fillrulebox, false, false);
 
-        _evenodd = Gtk::manage(new FillRuleRadioButton());
+        _evenodd = Gtk::make_managed<FillRuleRadioButton>();
         _evenodd->set_relief(Gtk::RELIEF_NONE);
         _evenodd->set_mode(false);
         // TRANSLATORS: for info, see http://www.w3.org/TR/2000/CR-SVG-20000802/painting.html#FillRuleProperty
@@ -188,12 +188,12 @@ PaintSelector::PaintSelector(FillOrStroke kind)
         _evenodd->set_fillrule(PaintSelector::FILLRULE_EVENODD);
         auto w = sp_get_icon_image("fill-rule-even-odd", GTK_ICON_SIZE_MENU);
         gtk_container_add(GTK_CONTAINER(_evenodd->gobj()), w);
-        _fillrulebox->pack_start(*_evenodd, false, false, 0);
+        UI::pack_start(*_fillrulebox, *_evenodd, false, false);
         _evenodd->signal_toggled().connect(
             sigc::bind(sigc::mem_fun(*this, &PaintSelector::fillrule_toggled), _evenodd));
 
         auto grp = _evenodd->get_group();
-        _nonzero = Gtk::manage(new FillRuleRadioButton(grp));
+        _nonzero = Gtk::make_managed<FillRuleRadioButton>(grp);
         _nonzero->set_relief(Gtk::RELIEF_NONE);
         _nonzero->set_mode(false);
         // TRANSLATORS: for info, see http://www.w3.org/TR/2000/CR-SVG-20000802/painting.html#FillRuleProperty
@@ -201,28 +201,24 @@ PaintSelector::PaintSelector(FillOrStroke kind)
         _nonzero->set_fillrule(PaintSelector::FILLRULE_NONZERO);
         w = sp_get_icon_image("fill-rule-nonzero", GTK_ICON_SIZE_MENU);
         gtk_container_add(GTK_CONTAINER(_nonzero->gobj()), w);
-        _fillrulebox->pack_start(*_nonzero, false, false, 0);
+        UI::pack_start(*_fillrulebox, *_nonzero, false, false);
         _nonzero->signal_toggled().connect(
             sigc::bind(sigc::mem_fun(*this, &PaintSelector::fillrule_toggled), _nonzero));
     }
 
     /* Frame */
-    _label = Gtk::manage(new Gtk::Label(""));
-    auto lbbox = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
-    lbbox->set_homogeneous(false);
-    _label->show();
-    lbbox->pack_start(*_label, false, false, 4);
-    pack_start(*lbbox, false, false, 4);
+    _label = Gtk::make_managed<Gtk::Label>("");
+    auto const lbbox = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 0);
+    _label->set_visible(true);
+    UI::pack_start(*lbbox, *_label, false, false, 4);
+    UI::pack_start(*this, *lbbox, false, false, 4);
 
-    _frame = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-    _frame->set_homogeneous(false);
-    _frame->show();
-    // gtk_container_set_border_width(GTK_CONTAINER(psel->frame), 0);
-    pack_start(*_frame, true, true, 0);
-
+    _frame = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
+    _frame->set_visible(true);
+    UI::pack_start(*this, *_frame, true, true);
 
     /* Last used color */
-    _selected_color = new SelectedColor;
+    _selected_color = std::make_unique<SelectedColor>();
     _updating_color = false;
 
     _selected_color->signal_grabbed.connect(sigc::mem_fun(*this, &PaintSelector::onSelectedColorGrabbed));
@@ -236,7 +232,7 @@ PaintSelector::PaintSelector(FillOrStroke kind)
     if (kind == FILL)
         _fillrulebox->show_all();
     else
-        _fillrulebox->hide();
+        _fillrulebox->set_visible(false);
 
     show_all();
 
@@ -244,22 +240,13 @@ PaintSelector::PaintSelector(FillOrStroke kind)
     set_no_show_all();
 }
 
-PaintSelector::~PaintSelector()
-{
-    if (_selected_color) {
-        delete _selected_color;
-        _selected_color = nullptr;
-    }
-}
-
 StyleToggleButton *PaintSelector::style_button_add(gchar const *pixmap, PaintSelector::Mode mode, gchar const *tip)
 {
     GtkWidget *w;
 
-    auto b = Gtk::manage(new StyleToggleButton());
+    auto const b = Gtk::make_managed<StyleToggleButton>();
     b->set_tooltip_text(tip);
-    b->show();
-    b->set_border_width(0);
+    b->set_visible(true);
     b->set_relief(Gtk::RELIEF_NONE);
     b->set_mode(false);
     b->set_style(mode);
@@ -267,7 +254,7 @@ StyleToggleButton *PaintSelector::style_button_add(gchar const *pixmap, PaintSel
     w = sp_get_icon_image(pixmap, GTK_ICON_SIZE_BUTTON);
     gtk_container_add(GTK_CONTAINER(b->gobj()), w);
 
-    _style->pack_start(*b, false, false);
+    UI::pack_start(*_style, *b, false, false);
     b->signal_toggled().connect(sigc::bind(sigc::mem_fun(*this, &PaintSelector::style_button_toggled), b));
 
     return b;
@@ -296,7 +283,7 @@ void PaintSelector::setMode(Mode mode) {
 void PaintSelector::set_mode_ex(Mode mode, bool switch_style) {
     if (_mode != mode) {
         _update = true;
-        _label->show();
+        _label->set_visible(true);
 #ifdef SP_PS_VERBOSE
         g_print("Mode change %d -> %d   %s -> %s\n", _mode, mode, modeStrings[_mode], modeStrings[mode]);
 #endif
@@ -479,19 +466,19 @@ void PaintSelector::pushAttrsToGradient(SPGradient *gr) const
 void PaintSelector::clear_frame()
 {
     if (_selector_solid_color) {
-        _selector_solid_color->hide();
+        _selector_solid_color->set_visible(false);
     }
     if (_selector_gradient) {
-        _selector_gradient->hide();
+        _selector_gradient->set_visible(false);
     }
     if (_selector_mesh) {
-        _selector_mesh->hide();
+        _selector_mesh->set_visible(false);
     }
     if (_selector_pattern) {
-        _selector_pattern->hide();
+        _selector_pattern->set_visible(false);
     }
     if (_selector_swatch) {
-        _selector_swatch->hide();
+        _selector_swatch->set_visible(false);
     }
 }
 
@@ -585,23 +572,22 @@ void PaintSelector::set_mode_color(PaintSelector::Mode /*mode*/)
         /* Create new color selector */
         /* Create vbox */
         if (!_selector_solid_color) {
-            _selector_solid_color = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4));
-            _selector_solid_color->set_homogeneous(false);
+            _selector_solid_color = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
 
             /* Color selector */
-            auto color_selector = Gtk::manage(new ColorNotebook(*(_selected_color)));
-            color_selector->show();
-            _selector_solid_color->pack_start(*color_selector, true, true, 0);
+            auto const color_selector = Gtk::make_managed<ColorNotebook>(*_selected_color);
+            color_selector->set_visible(true);
+            UI::pack_start(*_selector_solid_color, *color_selector, true, true);
             /* Pack everything to frame */
             _frame->add(*_selector_solid_color);
             color_selector->set_label(_("<b>Flat color</b>"));
         }
 
-        _selector_solid_color->show();
+        _selector_solid_color->set_visible(true);
     }
 
     _label->set_markup(""); //_("<b>Flat color</b>"));
-    _label->hide();
+    _label->set_visible(false);
 
 #ifdef SP_PS_VERBOSE
     g_print("Color req\n");
@@ -634,8 +620,8 @@ void PaintSelector::set_mode_gradient(PaintSelector::Mode mode)
         if (!_selector_gradient) {
             /* Create new gradient selector */
             try {
-                _selector_gradient = Gtk::manage(new GradientEditor("/gradient-edit"));
-                _selector_gradient->show();
+                _selector_gradient = Gtk::make_managed<GradientEditor>("/gradient-edit");
+                _selector_gradient->set_visible(true);
                 _selector_gradient->signal_grabbed().connect(sigc::mem_fun(*this, &PaintSelector::gradient_grabbed));
                 _selector_gradient->signal_dragged().connect(sigc::mem_fun(*this, &PaintSelector::gradient_dragged));
                 _selector_gradient->signal_released().connect(sigc::mem_fun(*this, &PaintSelector::gradient_released));
@@ -652,7 +638,7 @@ void PaintSelector::set_mode_gradient(PaintSelector::Mode mode)
             // Necessary when creating new gradients via the Fill and Stroke dialog
             _selector_gradient->setVector(nullptr, nullptr);
         }
-        _selector_gradient->show();
+        _selector_gradient->set_visible(true);
     }
 
     /* Actually we have to set option menu history here */
@@ -660,11 +646,11 @@ void PaintSelector::set_mode_gradient(PaintSelector::Mode mode)
         _selector_gradient->setMode(GradientSelector::MODE_LINEAR);
         // sp_gradient_selector_set_mode(SP_GRADIENT_SELECTOR(gsel), SP_GRADIENT_SELECTOR_MODE_LINEAR);
       //   _label->set_markup(_("<b>Linear gradient</b>"));
-        _label->hide();
+        _label->set_visible(false);
     } else if (mode == PaintSelector::MODE_GRADIENT_RADIAL) {
         _selector_gradient->setMode(GradientSelector::MODE_RADIAL);
         // _label->set_markup(_("<b>Radial gradient</b>"));
-        _label->hide();
+        _label->set_visible(false);
     }
 
 #ifdef SP_PS_VERBOSE
@@ -873,11 +859,9 @@ void PaintSelector::set_mode_mesh(PaintSelector::Mode mode)
 
         if (!_selector_mesh) {
             /* Create vbox */
-            _selector_mesh = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4));
-            _selector_mesh->set_homogeneous(false);
+            _selector_mesh = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
 
-            auto hb = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 1));
-            hb->set_homogeneous(false);
+            auto const hb = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 1);
 
             /**
              * Create a combo_box and store with 4 columns,
@@ -900,25 +884,24 @@ void PaintSelector::set_mode_mesh(PaintSelector::Mode mode)
             g_object_ref(G_OBJECT(combo));
 
             gtk_container_add(GTK_CONTAINER(hb->gobj()), combo);
-            _selector_mesh->pack_start(*hb, false, false, AUX_BETWEEN_BUTTON_GROUPS);
+            UI::pack_start(*_selector_mesh, *hb, false, false, AUX_BETWEEN_BUTTON_GROUPS);
 
             g_object_unref(G_OBJECT(store));
 
-            auto hb2 = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
-            hb2->set_homogeneous(false);
+            auto const hb2 = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 0);
 
-            auto l = Gtk::manage(new Gtk::Label());
+            auto const l = Gtk::make_managed<Gtk::Label>();
             l->set_markup(_("Use the <b>Mesh tool</b> to modify the mesh."));
             l->set_line_wrap(true);
             l->set_size_request(180, -1);
-            hb2->pack_start(*l, true, true, AUX_BETWEEN_BUTTON_GROUPS);
-            _selector_mesh->pack_start(*hb2, false, false, AUX_BETWEEN_BUTTON_GROUPS);
+            UI::pack_start(*hb2, *l, true, true, AUX_BETWEEN_BUTTON_GROUPS);
+            UI::pack_start(*_selector_mesh, *hb2, false, false, AUX_BETWEEN_BUTTON_GROUPS);
             _selector_mesh->show_all();
 
             _frame->add(*_selector_mesh);
         }
 
-        _selector_mesh->show();
+        _selector_mesh->set_visible(true);
         _label->set_markup(_("<b>Mesh fill</b>"));
     }
 #ifdef SP_PS_VERBOSE
@@ -1028,7 +1011,7 @@ void PaintSelector::set_mode_pattern(PaintSelector::Mode mode)
         clear_frame();
 
         if (!_selector_pattern) {
-            _selector_pattern = Gtk::manage(new PatternEditor("/pattern-edit", PatternManager::get()));
+            _selector_pattern = Gtk::make_managed<PatternEditor>("/pattern-edit", PatternManager::get());
             _selector_pattern->signal_changed().connect([=](){ _signal_changed.emit(); });
             _selector_pattern->signal_color_changed().connect([=](unsigned){ _signal_changed.emit(); });
             _selector_pattern->signal_edit().connect([=](){ _signal_edit_pattern.emit(); });
@@ -1038,8 +1021,8 @@ void PaintSelector::set_mode_pattern(PaintSelector::Mode mode)
 
         SPDocument* document = SP_ACTIVE_DOCUMENT;
         _selector_pattern->set_document(document);
-        _selector_pattern->show();
-        _label->hide();
+        _selector_pattern->set_visible(true);
+        _label->set_visible(false);
     }
 #ifdef SP_PS_VERBOSE
     g_print("Pattern req\n");
@@ -1068,7 +1051,6 @@ void PaintSelector::set_mode_hatch(PaintSelector::Mode mode)
 
 gboolean PaintSelector::isSeparator(GtkTreeModel *model, GtkTreeIter *iter, gpointer /*data*/)
 {
-
     gboolean sep = FALSE;
     gtk_tree_model_get(model, iter, COMBO_COL_SEP, &sep, -1);
     return sep;
@@ -1153,7 +1135,7 @@ void PaintSelector::set_mode_swatch(PaintSelector::Mode mode)
 
         if (!_selector_swatch) {
             // Create new gradient selector
-            _selector_swatch = Gtk::manage(new SwatchSelector());
+            _selector_swatch = Gtk::make_managed<SwatchSelector>();
 
             auto gsel = _selector_swatch->getGradientSelector();
             gsel->signal_grabbed().connect(sigc::mem_fun(*this, &PaintSelector::gradient_grabbed));
@@ -1167,7 +1149,7 @@ void PaintSelector::set_mode_swatch(PaintSelector::Mode mode)
             // Necessary when creating new swatches via the Fill and Stroke dialog
             _selector_swatch->setVector(nullptr, nullptr);
         }
-        _selector_swatch->show();
+        _selector_swatch->set_visible(true);
         _label->set_markup(_("<b>Swatch fill</b>"));
     }
 

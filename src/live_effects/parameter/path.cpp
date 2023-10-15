@@ -8,51 +8,39 @@
 
 #include "path.h"
 
+#include <2geom/d2.h>
+#include <2geom/pathvector.h>
+#include <2geom/sbasis-to-bezier.h>
+#include <2geom/svg-path-parser.h>
 #include <glibmm/i18n.h>
 #include <glibmm/utility.h>
-
 #include <gtkmm/button.h>
 #include <gtkmm/label.h>
 
-
-#include <2geom/svg-path-parser.h>
-#include <2geom/sbasis-to-bezier.h>
-#include <2geom/pathvector.h>
-#include <2geom/d2.h>
-
 #include "bad-uri-exception.h"
-
 #include "desktop.h"
-#include "document-undo.h"
 #include "document.h"
+#include "document-undo.h"
 #include "inkscape.h"
-#include "message-stack.h"
 #include "selection.h"
-#include "selection-chemistry.h"
 
 #include "actions/actions-tools.h"
 #include "display/curve.h"
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject.h"
-#include "object/uri.h"
-#include "object/sp-shape.h"
 #include "object/sp-item.h"
+#include "object/sp-shape.h"
 #include "object/sp-text.h"
+#include "object/uri.h"
 #include "svg/svg.h"
-
 #include "ui/clipboard.h" // clipboard support
 #include "ui/icon-loader.h"
-#include "ui/icon-names.h"
-#include "ui/shape-editor.h" // needed for on-canvas editing:
-#include "ui/tools/node-tool.h"
+#include "ui/pack.h"
 #include "ui/tool/multi-path-manipulator.h"
 #include "ui/tool/shape-record.h"
-#include "ui/widget/point.h"
-
-#include "xml/repr.h"
+#include "ui/tools/node-tool.h"
 
 namespace Inkscape {
-
 namespace LivePathEffect {
 
 PathParam::PathParam( const Glib::ustring& label, const Glib::ustring& tip,
@@ -80,41 +68,15 @@ PathParam::PathParam( const Glib::ustring& label, const Glib::ustring& tip,
 PathParam::~PathParam() {
     unlink();
     quit_listening();
-//TODO: Removed to fix a bug https://bugs.launchpad.net/inkscape/+bug/1716926
-//      Maybe we need to resurrect, not know when this code is added, but seems also not working now in a few test I do.
-//      in the future and do a deeper fix in multi-path-manipulator
-//    using namespace Inkscape::UI;
-//    SPDesktop *desktop = SP_ACTIVE_DESKTOP;
-//    if (desktop) {
-//        Inkscape::UI::Tools::NodeTool *nt = dynamic_cast<Inkscape::UI::Tools::NodeTool*>(desktop->event_context);
-//        if (nt) {
-//            SPItem * item = SP_ACTIVE_DESKTOP->getSelection()->singleItem();
-//            if (item) {
-//                std::set<ShapeRecord> shapes;
-//                ShapeRecord r;
-//                r.item = item;
-//                shapes.insert(r);
-//                nt->_multipath->setItems(shapes);
-//            }
-//        }
-//    }
-    SPDesktop *desktop = SP_ACTIVE_DESKTOP;
-    if (desktop) {
-        if (dynamic_cast<Inkscape::UI::Tools::NodeTool* >(desktop->event_context)) {
-            // Why is this switching tools twice? Probably to reinitialize Node Tool.
-            set_active_tool(desktop, "Select");
-            set_active_tool(desktop, "Node");
-        }
-    }
     g_free(defvalue);
 }
 
 void PathParam::reload() {
     setUpdating(false);
-    start_listening(getObject());
+    start_listening(getItem());
     connect_selection_changed();
     SPItem *item = nullptr;
-    if (( item = cast<SPItem>(getObject()) )) {
+    if ((item = getItem())) {
         item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
     }
 }
@@ -122,8 +84,7 @@ void PathParam::reload() {
 Geom::Affine 
 PathParam::get_relative_affine() {
     Geom::Affine affine = Geom::identity();
-    SPItem *item = nullptr;
-    if (( item = cast<SPItem>(getObject()) )) {
+    if (auto item = getItem()) {
         std::vector<SPLPEItem *> lpeitems = param_effect->getCurrrentLPEItems();
         if (lpeitems.size() == 1) {
             param_effect->sp_lpe_item = lpeitems[0];
@@ -258,63 +219,63 @@ PathParam::set_buttons(bool edit_button, bool copy_button, bool paste_button, bo
 Gtk::Widget *
 PathParam::param_newWidget()
 {
-    Gtk::Box * _widget = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL));
+    auto const _widget = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL);
 
-    Gtk::Label* pLabel = Gtk::manage(new Gtk::Label(param_label));
-    _widget->pack_start(*pLabel, true, true);
+    auto const pLabel = Gtk::make_managed<Gtk::Label>(param_label);
+    UI::pack_start(*_widget, *pLabel, true, true);
     pLabel->set_tooltip_text(param_tooltip);
     Gtk::Image * pIcon = nullptr;
     Gtk::Button * pButton = nullptr;
     if (_edit_button) {
         pIcon = Gtk::manage(sp_get_icon_image("tool-node-editor", Gtk::ICON_SIZE_BUTTON));
-        pButton = Gtk::manage(new Gtk::Button());
+        pButton = Gtk::make_managed<Gtk::Button>();
         pButton->set_relief(Gtk::RELIEF_NONE);
-        pIcon->show();
+        pIcon->set_visible(true);
         pButton->add(*pIcon);
-        pButton->show();
+        pButton->set_visible(true);
         pButton->signal_clicked().connect(sigc::mem_fun(*this, &PathParam::on_edit_button_click));
-        _widget->pack_start(*pButton, true, true);
+        UI::pack_start(*_widget, *pButton, true, true);
         pButton->set_tooltip_text(_("Edit on-canvas"));
     }
 
     if (_copy_button) {
         pIcon = Gtk::manage(sp_get_icon_image("edit-copy", Gtk::ICON_SIZE_BUTTON));
-        pButton = Gtk::manage(new Gtk::Button());
+        pButton = Gtk::make_managed<Gtk::Button>();
         pButton->set_relief(Gtk::RELIEF_NONE);
-        pIcon->show();
+        pIcon->set_visible(true);
         pButton->add(*pIcon);
-        pButton->show();
+        pButton->set_visible(true);
         pButton->signal_clicked().connect(sigc::mem_fun(*this, &PathParam::on_copy_button_click));
-        _widget->pack_start(*pButton, true, true);
+        UI::pack_start(*_widget, *pButton, true, true);
         pButton->set_tooltip_text(_("Copy path"));
     }
 
     if (_paste_button) {
         pIcon = Gtk::manage(sp_get_icon_image("edit-paste", Gtk::ICON_SIZE_BUTTON));
-        pButton = Gtk::manage(new Gtk::Button());
+        pButton = Gtk::make_managed<Gtk::Button>();
         pButton->set_relief(Gtk::RELIEF_NONE);
-        pIcon->show();
+        pIcon->set_visible(true);
         pButton->add(*pIcon);
-        pButton->show();
+        pButton->set_visible(true);
         pButton->signal_clicked().connect(sigc::mem_fun(*this, &PathParam::on_paste_button_click));
-        _widget->pack_start(*pButton, true, true);
+        UI::pack_start(*_widget, *pButton, true, true);
         pButton->set_tooltip_text(_("Paste path"));
     }
     if (_link_button) {
         pIcon = Gtk::manage(sp_get_icon_image("edit-clone", Gtk::ICON_SIZE_BUTTON));
-        pButton = Gtk::manage(new Gtk::Button());
+        pButton = Gtk::make_managed<Gtk::Button>();
         pButton->set_relief(Gtk::RELIEF_NONE);
-        pIcon->show();
+        pIcon->set_visible(true);
         pButton->add(*pIcon);
-        pButton->show();
+        pButton->set_visible(true);
         pButton->signal_clicked().connect(sigc::mem_fun(*this, &PathParam::on_link_button_click));
-        _widget->pack_start(*pButton, true, true);
+        UI::pack_start(*_widget, *pButton, true, true);
         pButton->set_tooltip_text(_("Link to path in clipboard"));
     }
 
     _widget->show_all_children();
 
-    return dynamic_cast<Gtk::Widget *> (_widget);
+    return _widget;
 }
 
 void
@@ -324,10 +285,10 @@ PathParam::param_editOncanvas(SPItem *item, SPDesktop * dt)
     DocumentUndo::ScopedInsensitive _no_undo(document);
     using namespace Inkscape::UI;
 
-    Inkscape::UI::Tools::NodeTool *nt = dynamic_cast<Inkscape::UI::Tools::NodeTool*>(dt->event_context);
+    auto nt = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(dt->getTool());
     if (!nt) {
         set_active_tool(dt, "Node");
-        nt = dynamic_cast<Inkscape::UI::Tools::NodeTool*>(dt->event_context);
+        nt = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(dt->getTool());
     }
 
     std::set<ShapeRecord> shapes;
@@ -648,7 +609,6 @@ PathParam::on_link_button_click()
 }
 
 } /* namespace LivePathEffect */
-
 } /* namespace Inkscape */
 
 /*

@@ -21,7 +21,7 @@
     <property name="popup-set-width">False</property>
     <child>
       <object class="GtkCellRendererPixbuf" id="icon-cell">
-        <property name="stock_size">3</property>
+        <property name="stock-size">3</property>
       </object>
       <attributes>
         <attribute name="icon-name">2</attribute>
@@ -36,16 +36,8 @@
       </attributes>
     </child>
   </object>
-  <object class="GtkMenu" id="popup">
-    <property name="visible">True</property>
-    <property name="can-focus">False</property>
-    <property name="halign">end</property>
-    <property name="reserve-toggle-size">False</property>
-    <property name="menu-type-hint">combo</property>
-  </object>
   <object class="GtkBox" id="main-box">
     <property name="visible">True</property>
-    <property name="can-focus">False</property>
     <property name="valign">center</property>
     <child>
       <object class="GtkSearchEntry" id="search">
@@ -61,11 +53,6 @@
         <property name="placeholder-text" translatable="yes">Add item</property>
         <property name="completion">completion</property>
       </object>
-      <packing>
-        <property name="expand">False</property>
-        <property name="fill">True</property>
-        <property name="position">0</property>
-      </packing>
     </child>
     <child>
       <object class="GtkMenuButton" id="menu-btn">
@@ -73,15 +60,8 @@
         <property name="can-focus">True</property>
         <property name="focus-on-click">False</property>
         <property name="receives-default">True</property>
-        <property name="popup">popup</property>
-        <property name="use-popover">False</property>
-        <child>
-          <placeholder/>
-        </child>
       </object>
       <packing>
-        <property name="expand">False</property>
-        <property name="fill">True</property>
         <property name="position">1</property>
       </packing>
     </child>

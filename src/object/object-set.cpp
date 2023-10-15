@@ -21,7 +21,18 @@
 #include "persp3d.h"
 #include "preferences.h"
 
+#include "desktop.h"
+#include "document.h"
+
 namespace Inkscape {
+
+ObjectSet::ObjectSet(SPDesktop *desktop)
+    : _desktop(desktop)
+{
+    if (desktop) {
+        _document = desktop->getDocument();
+    }
+}
 
 bool ObjectSet::add(SPObject* object, bool nosignal) {
     g_return_val_if_fail(object != nullptr, false);
@@ -445,6 +456,15 @@ Geom::OptRect ObjectSet::documentBounds(SPItem::BBoxType type) const
     }
 
     return bbox;
+}
+
+Geom::OptRect ObjectSet::documentPreferredBounds() const
+{
+    if (Inkscape::Preferences::get()->getInt("/tools/bounding_box") == 0) {
+        return documentBounds(SPItem::VISUAL_BBOX);
+    } else {
+        return documentBounds(SPItem::GEOMETRIC_BBOX);
+    }
 }
 
 // If we have a selection of multiple items, then the center of the first item

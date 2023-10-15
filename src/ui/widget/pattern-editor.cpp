@@ -9,40 +9,47 @@
 
 #include "pattern-editor.h"
 
-#include <gtkmm/widget.h>
-#include <optional>
-#include <gtkmm/builder.h>
-#include <gtkmm/grid.h>
-#include <gtkmm/togglebutton.h>
-#include <gtkmm/button.h>
-#include <gtkmm/menubutton.h>
-#include <gtkmm/treeview.h>
-#include <gtkmm/treemodelcolumn.h>
-#include <glibmm/i18n.h>
-#include <cairo.h>
 #include <iomanip>
+#include <cairo.h>
+#include <glibmm/i18n.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/button.h>
+#include <gtkmm/checkbutton.h>
+#include <gtkmm/comboboxtext.h>
+#include <gtkmm/entry.h>
+#include <gtkmm/flowbox.h>
+#include <gtkmm/grid.h>
+#include <gtkmm/image.h>
+#include <gtkmm/label.h>
+#include <gtkmm/paned.h>
+#include <gtkmm/scale.h>
+#include <gtkmm/searchentry.h>
+#include <gtkmm/spinbutton.h>
+#include <gtkmm/treemodel.h>
+#include <gtkmm/viewport.h>
 
-#include "object/sp-defs.h"
-#include "object/sp-root.h"
+#include "document.h"
+#include "preferences.h"
 #include "style.h"
-#include "ui/builder-utils.h"
-#include "ui/svg-renderer.h"
+
 #include "io/resource.h"
 #include "manipulation/copy-resource.h"
+#include "object/sp-defs.h"
+#include "object/sp-root.h"
 #include "pattern-manager.h"
 #include "pattern-manipulation.h"
-#include "preferences.h"
+#include "ui/builder-utils.h"
+#include "ui/pack.h"
+#include "ui/svg-renderer.h"
+#include "ui/util.h"
 #include "util/units.h"
-#include "widgets/spw-utilities.h"
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 using namespace Inkscape::IO;
 
 // default size of pattern image in a list
-static const int ITEM_WIDTH = 45;
+static constexpr int ITEM_WIDTH = 45;
 
 // get slider position 'index' (linear) and transform that into gap percentage (non-linear)
 static double slider_to_gap(double index, double upper) {
@@ -270,10 +277,8 @@ PatternEditor::PatternEditor(const char* prefs, Inkscape::PatternManager& manage
     _combo_set.set_active(Inkscape::Preferences::get()->getIntLimited(_prefs + "/currentSet", 0, 0, std::max(cat_count - 1, 0)));
 
     update_scale_link();
-    pack_start(_main_grid);
+    UI::pack_start(*this, _main_grid);
 }
-
-PatternEditor::~PatternEditor() noexcept {}
 
 void PatternEditor::bind_store(Gtk::FlowBox& list, PatternStore& pat) {
     pat.store.set_filter([=](const Glib::RefPtr<PatternItem>& p){
@@ -287,22 +292,22 @@ void PatternEditor::bind_store(Gtk::FlowBox& list, PatternStore& pat) {
     });
 
     list.bind_list_store(pat.store.get_store(), [=, &pat](const Glib::RefPtr<PatternItem>& item){
-        auto box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
-        auto image = Gtk::make_managed<Gtk::Image>(item->pix);
-        box->pack_start(*image);
+        auto const box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL);
+        auto const image = Gtk::make_managed<Gtk::Image>(item->pix);
+        UI::pack_start(*box, *image);
         auto name = Glib::ustring(item->label.c_str());
         if (_show_names.get_active()) {
-            auto label = Gtk::make_managed<Gtk::Label>(name);
+            auto const label = Gtk::make_managed<Gtk::Label>(name);
             label->get_style_context()->add_class("small-font");
             // limit label size to tile size
             label->set_ellipsize(Pango::EllipsizeMode::ELLIPSIZE_END);
             label->set_max_width_chars(0);
             label->set_size_request(_tile_size);
-            box->pack_end(*label);
+            UI::pack_end(*box, *label);
         }
         image->set_tooltip_text(name);
         box->show_all();
-        auto cbox = Gtk::make_managed<Gtk::FlowBoxChild>();
+        auto const cbox = Gtk::make_managed<Gtk::FlowBoxChild>();
         cbox->add(*box);
         cbox->get_style_context()->add_class("pattern-item-box");
         pat.widgets_to_pattern[cbox] = item;
@@ -406,10 +411,12 @@ void PatternEditor::set_selected(SPPattern* pattern) {
     if (pattern && pattern != link_pattern) {
         _current_pattern.id = pattern->getId();
         _current_pattern.link_id = link_pattern->getId();
+        _current_pattern.offset = link_pattern->getTransform().translation();
     }
     else {
         _current_pattern.id.clear();
         _current_pattern.link_id.clear();
+        _current_pattern.offset = {};
     }
 
     auto item = create_pattern_item(_manager, link_pattern, 0, 0);
@@ -559,12 +566,12 @@ void PatternEditor::set_active(Gtk::FlowBox& gallery, PatternStore& pat, Glib::R
                         gallery.select_child(*box);
                         if (item->pix) {
                             // update preview, it might be stale
-                            sp_traverse_widget_tree(box->get_child(), [&](Gtk::Widget* widget){
-                                if (auto image = dynamic_cast<Gtk::Image*>(widget)) {
+                            for_each_descendant(*box, [&](Gtk::Widget &widget){
+                                if (auto const image = dynamic_cast<Gtk::Image *>(&widget)) {
                                     image->set(item->pix);
-                                    return true; // stop
+                                    return ForEachResult::_break;
                                 }
-                                return false; // continue
+                                return ForEachResult::_continue;
                             });
                         }
                         selected = true;
@@ -630,12 +637,7 @@ Geom::Affine PatternEditor::get_selected_transform() {
 
     matrix *= Geom::Scale(_scale_x.get_value(), _scale_y.get_value());
     matrix *= Geom::Rotate(_angle_btn.get_value() / 180.0 * M_PI);
-    auto pat = get_active();
-    if (pat.first) {
-        //TODO: this is imperfect; calculate better offset, if possible
-        // this translation is kept so there's no sudden jump when editing pattern attributes
-        matrix.setTranslation(pat.first->transform.translation());
-    }
+    matrix.setTranslation(_current_pattern.offset);
     return matrix;
 }
 
@@ -680,6 +682,15 @@ void PatternEditor::update_pattern_tiles() {
     regenerate_tile_images(_manager, _stock_pattern_store, _tile_size, device_scale, nullptr);
 }
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Widget
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim:filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99:

@@ -24,10 +24,12 @@
 namespace Geom {
 class Affine;
 }
+class Array;
 class Dict;
 class FNVHash;
 class GfxFont;
 class GfxState;
+class GooString;
 class Object;
 class PDFDoc;
 class Ref;
@@ -38,6 +40,10 @@ Geom::Affine ctmToAffine(const double *ctm);
 
 void ctmout(const char *label, const double *ctm);
 void affout(const char *label, Geom::Affine affine);
+
+void pdf_debug_array(const Array *array, int depth = 0, XRef *xref = nullptr);
+void pdf_debug_dict(const Dict *dict, int depth = 0, XRef *xref = nullptr);
+void pdf_debug_object(const Object *obj, int depth = 0, XRef *xref = nullptr);
 
 #if POPPLER_CHECK_VERSION(22, 4, 0)
 typedef std::shared_ptr<GfxFont> FontPtr;
@@ -71,6 +77,8 @@ typedef std::shared_ptr<std::map<FontPtr, FontData>> FontList;
 
 FontList getPdfFonts(std::shared_ptr<PDFDoc> pdf_doc);
 std::string getDictString(Dict *dict, const char *key);
+std::string getString(const GooString *value);
+std::string validateString(std::string const &in);
 
 // Replacate poppler FontDict
 class InkFontDict

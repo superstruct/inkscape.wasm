@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef __FILTER_EFFECT_CHOOSER_H__
-#define __FILTER_EFFECT_CHOOSER_H__
+#ifndef SEEN_FILTER_EFFECT_CHOOSER_H
+#define SEEN_FILTER_EFFECT_CHOOSER_H
 
 /*
  * Filter effect selection selection widget
@@ -16,8 +16,7 @@
 
 #include <gtkmm/box.h>
 #include <gtkmm/checkbutton.h>
-#include <gtkmm/combobox.h>
-#include <gtkmm/separator.h>
+#include <gtkmm/label.h>
 #include <gtkmm/expander.h>
 
 #include "combo-enums.h"

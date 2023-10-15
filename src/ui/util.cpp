@@ -11,17 +11,22 @@
  */
 
 #include "util.h"
-#include "inkscape.h"
-#include "ui/dialog-run.h"
+
+#include <cstdint>
+#include <stdexcept>
 
 #include <cairomm/pattern.h>
-#include <cstdint>
-#include <gdkmm/rgba.h>
-#include <gtkmm.h>
-#include <gtkmm/cellrenderer.h>
-#include <gtkmm/enums.h>
-#include <stdexcept>
-#include <tuple>
+#include <glibmm/i18n.h>
+#include <gtkmm/bin.h>
+#include <gtkmm/container.h>
+#include <gtkmm/image.h>
+#include <gtkmm/messagedialog.h>
+#include <gtkmm/revealer.h>
+#include <gtkmm/widget.h>
+#include <pangomm/context.h>
+#include <pangomm/fontdescription.h>
+#include <pangomm/layout.h>
+
 #if (defined (_WIN32) || defined (_WIN64))
 #include <gdk/gdkwin32.h>
 #include <dwmapi.h>
@@ -35,25 +40,12 @@
 #endif
 #endif
 
-// TODO due to internal breakage in glibmm headers, this must be last:
-#include <glibmm/i18n.h>
-#include "widgets/spw-utilities.h" // sp_traverse_widget_tree()
+#include "desktop.h"
+#include "inkscape.h"
 
-/**
- * Recursively look through pre-constructed widget parents for a specific named widget.
- */
-Gtk::Widget *get_widget_by_name(Gtk::Container *parent, const std::string &name)
-{
-    for (auto child : parent->get_children()) {
-        if (name == child->get_name())
-            return child;
-        if (auto recurse = dynamic_cast<Gtk::Container *>(child)) {
-            if (auto decendant = get_widget_by_name(recurse, name))
-                return decendant;
-        }
-    }
-    return nullptr;
-}
+#include "ui/dialog-run.h"
+#include "ui/util.h" // for_each_child()
+
 
 /*
  * Ellipse text if longer than maxlen, "50% start text + ... + ~50% end text"
@@ -81,9 +73,9 @@ void reveal_widget(Gtk::Widget *widget, bool show)
         revealer->set_reveal_child(show);
     }
     if (show) {
-        widget->show();
+        widget->set_visible(true);
     } else if (!revealer) {
-        widget->hide();
+        widget->set_visible(false);
     }
 }
 
@@ -104,16 +96,20 @@ namespace Inkscape::UI {
  * @param parent - The parent widget to traverse
  * @param pixel_size - The new pixel size of the images it contains
  */
-void set_icon_sizes(Gtk::Widget* parent, int pixel_size) {
-    sp_traverse_widget_tree(parent, [=](Gtk::Widget* widget) {
-        if (auto ico = dynamic_cast<Gtk::Image*>(widget)) {
+void set_icon_sizes(Gtk::Widget *parent, int pixel_size)
+{
+    if (!parent) return;
+    for_each_descendant(*parent, [=](Gtk::Widget &widget) {
+        if (auto const ico = dynamic_cast<Gtk::Image *>(&widget)) {
             ico->set_from_icon_name(ico->get_icon_name(), static_cast<Gtk::IconSize>(Gtk::ICON_SIZE_BUTTON));
             ico->set_pixel_size(pixel_size);
         }
-        return false;
+        return ForEachResult::_continue;
     });
 }
-void set_icon_sizes(GtkWidget* parent, int pixel_size) {
+
+void set_icon_sizes(GtkWidget* parent, int pixel_size)
+{
     set_icon_sizes(Glib::wrap(parent), pixel_size);
 }
 
@@ -135,23 +131,99 @@ void resize_widget_children(Gtk::Widget *widget) {
     }
 }
 
-Gtk::StateFlags cell_flags_to_state_flags(Gtk::CellRendererState state)
+Gtk::Widget *get_bin_child(Gtk::Widget &widget)
 {
-    auto flags = Gtk::STATE_FLAG_NORMAL;
+    auto const bin = dynamic_cast<Gtk::Bin *>(&widget);
+    return bin ? bin->get_child() : nullptr;
+}
 
-    for (auto [s, f]: (std::tuple<Gtk::CellRendererState, Gtk::StateFlags>[]) {
-        {Gtk::CELL_RENDERER_SELECTED, Gtk::STATE_FLAG_SELECTED},
-        {Gtk::CELL_RENDERER_PRELIT, Gtk::STATE_FLAG_PRELIGHT},
-        {Gtk::CELL_RENDERER_INSENSITIVE, Gtk::STATE_FLAG_INSENSITIVE},
-        {Gtk::CELL_RENDERER_FOCUSED, Gtk::STATE_FLAG_FOCUSED},
-    })
-    {
-        if (state & s) {
-            flags |= f;
-        }
+std::vector<Gtk::Widget *> get_children(Gtk::Widget &widget)
+{
+    auto const container = dynamic_cast<Gtk::Container *>(&widget);
+    if (container) return container->get_children();
+    return {};
+}
+
+Gtk::Widget *get_first_child(Gtk::Widget &widget)
+{
+    auto child = get_bin_child(widget);
+    if (!child) {
+        auto const children = get_children(widget);
+        if (!children.empty()) child = children.front();
     }
+    return child;
+}
 
-    return flags;
+void remove_all_children(Gtk::Widget &widget)
+{
+    auto &container = dynamic_cast<Gtk::Container &>(widget);
+    for (auto const child: get_children(container)) {
+        container.remove(*child);
+    }
+}
+
+void delete_all_children(Gtk::Widget &widget)
+{
+    auto &container = dynamic_cast<Gtk::Container &>(widget);
+    for (auto const child: get_children(container)) {
+        container.remove(*child);
+        delete child;
+    }
+}
+
+Gtk::Widget *get_parent(Gtk::Widget &widget)
+{
+    return static_cast<Gtk::Widget *>(widget.get_parent());
+}
+
+/**
+ * Returns a named descendent of parent, which has the given name, or nullptr if there's none.
+ *
+ * \param[in] parent The widget to search
+ * \param[in] name   The name of the desired child widget
+ *
+ * \return The specified child widget, or nullptr if it cannot be found
+ */
+Gtk::Widget *find_widget_by_name(Gtk::Widget &parent, Glib::ustring const &name)
+{
+    return for_each_descendant(parent, [&](auto const &widget)
+          { return widget.get_name() == name ? ForEachResult::_break : ForEachResult::_continue; });
+}
+
+/**
+ * This function traverses a tree of widgets searching for first focusable widget.
+ *
+ * \param[in] parent The widget to start traversal from - top of the tree
+ *
+ * \return The first focusable widget or nullptr if none are focusable.
+ */
+Gtk::Widget *find_focusable_widget(Gtk::Widget &parent)
+{
+    return for_each_descendant(parent, [](auto const &widget)
+          { return widget.get_can_focus() ? ForEachResult::_break : ForEachResult::_continue; });
+}
+
+/// Returns if widget is a descendant of given ancestor, i.e.: itself, a child, or a childʼs child.
+/// @param descendant The widget of interest
+/// @param ancestor   The potential ancestor
+/// @return Whether the widget of interest is a descendant of the given ancestor.
+bool is_descendant_of(Gtk::Widget const &descendant, Gtk::Widget const &ancestor)
+{
+    return nullptr != for_each_parent(const_cast<Gtk::Widget &>(descendant), [&](auto const &parent)
+          { return &parent == &ancestor ? ForEachResult::_break : ForEachResult::_continue; });
+}
+
+/// Get the relative font size as determined by a widgetʼs style/Pango contexts.
+/// This creates an empty Pango Layout for the widget so only call it sparingly!
+int
+get_font_size(Gtk::Widget &widget)
+{
+    auto const layout = widget.create_pango_layout({});
+    auto font = layout->get_font_description();
+    if (!font.gobj()) font = layout->get_context()->get_font_description();
+    auto font_size = font.get_size();
+    if (!font.get_size_is_absolute()) font_size /= Pango::SCALE;
+    return font_size;
 }
 
 } // namespace Inkscape::UI
@@ -168,19 +240,44 @@ Gdk::RGBA mix_colors(const Gdk::RGBA& a, const Gdk::RGBA& b, float ratio) {
     return result;
 }
 
-Gdk::RGBA get_background_color(const Glib::RefPtr<Gtk::StyleContext> &context,
-                               Gtk::StateFlags state) {
-    return get_context_color(context, GTK_STYLE_PROPERTY_BACKGROUND_COLOR, state);
+double get_luminance(Gdk::RGBA const &rgba)
+{
+    // This formula is recommended at https://www.w3.org/TR/AERT/#color-contrast
+    return 0.299 * rgba.get_red  ()
+         + 0.587 * rgba.get_green()
+         + 0.114 * rgba.get_blue ();
 }
 
-Gdk::RGBA get_context_color(const Glib::RefPtr<Gtk::StyleContext> &context,
-                            const gchar *property,
-                            Gtk::StateFlags state) {
-    GdkRGBA *c;
-    gtk_style_context_get(context->gobj(),
-                          static_cast<GtkStateFlags>(state),
-                          property, &c, nullptr);
-    return Glib::wrap(c);
+Gdk::RGBA get_foreground_color(Glib::RefPtr<Gtk::StyleContext const> const &context)
+{
+    return context->get_color(context->get_state());
+}
+
+Gdk::RGBA get_color_with_class(Glib::RefPtr<Gtk::StyleContext> const &context,
+                               Glib::ustring const &css_class)
+{
+    if (!css_class.empty()) context->add_class(css_class);
+    auto result = get_foreground_color(context);
+    if (!css_class.empty()) context->remove_class(css_class);
+    return result;
+}
+
+guint32 to_guint32(Gdk::RGBA const &rgba)
+{
+        return static_cast<guint32>(0xFF * rgba.get_red  () + 0.5) << 24 |
+               static_cast<guint32>(0xFF * rgba.get_green() + 0.5) << 16 |
+               static_cast<guint32>(0xFF * rgba.get_blue () + 0.5) <<  8 |
+               static_cast<guint32>(0xFF * rgba.get_alpha() + 0.5);
+}
+
+Gdk::RGBA to_rgba(guint32 const u32)
+{
+    auto rgba = Gdk::RGBA{};
+    rgba.set_red  (((u32 & 0xFF000000) >> 24) / 255.0);
+    rgba.set_green(((u32 & 0x00FF0000) >> 16) / 255.0);
+    rgba.set_blue (((u32 & 0x0000FF00) >>  8) / 255.0);
+    rgba.set_alpha(((u32 & 0x000000FF)      ) / 255.0);
+    return rgba;
 }
 
 // 2Geom <-> Cairo
@@ -280,6 +377,7 @@ void set_dark_tittlebar(Glib::RefPtr<Gdk::Window> win, bool is_dark){
     }
 #endif
 }
+
 /*
   Local Variables:
   mode:c++

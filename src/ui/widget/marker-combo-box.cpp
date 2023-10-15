@@ -15,29 +15,33 @@
 
 #include "marker-combo-box.h"
 
+#include <chrono>
+#include <optional>
+#include <sstream>
+#include <utility>
+
 #include <glibmm/fileutils.h>
 #include <glibmm/i18n.h>
-#include <gtkmm/icontheme.h>
+#include <glibmm/main.h>
+#include <gtkmm/button.h>
+#include <gtkmm/checkbutton.h>
+#include <gtkmm/flowbox.h>
+#include <gtkmm/grid.h>
+#include <gtkmm/image.h>
+#include <gtkmm/label.h>
 #include <gtkmm/menubutton.h>
+#include <gtkmm/radiobutton.h>
+#include <gtkmm/spinbutton.h>
+#include <gtkmm/window.h>
 
-#include "desktop-style.h"
 #include "helper/stock-items.h"
 #include "io/resource.h"
-#include "io/sys.h"
-#include "manipulation/copy-resource.h"
 #include "object/sp-defs.h"
 #include "object/sp-marker.h"
 #include "object/sp-root.h"
-#include "path-prefix.h"
-#include "style.h"
 #include "ui/builder-utils.h"
-#include "ui/cache/svg_preview_cache.h"
-#include "ui/dialog-events.h"
-#include "ui/icon-loader.h"
 #include "ui/svg-renderer.h"
 #include "ui/util.h"
-#include "ui/widget/spinbutton.h"
-#include "ui/widget/stroke-style.h"
 #include "util/object-renderer.h"
 
 #define noTIMING_INFO 1;
@@ -46,12 +50,10 @@ using Inkscape::UI::get_widget;
 using Inkscape::UI::create_builder;
 
 // size of marker image in a list
-static const int ITEM_WIDTH = 40;
-static const int ITEM_HEIGHT = 32;
+static constexpr int ITEM_WIDTH  = 40;
+static constexpr int ITEM_HEIGHT = 32;
 
-namespace Inkscape {
-namespace UI {
-namespace Widget {
+namespace Inkscape::UI::Widget {
 
 // separator for FlowBox widget
 static cairo_surface_t* create_separator(double alpha, int width, int height, int device_scale) {
@@ -130,9 +132,9 @@ MarkerComboBox::MarkerComboBox(Glib::ustring id, int l) :
 
     _marker_store = Gio::ListStore<MarkerItem>::create();
     _marker_list.bind_list_store(_marker_store, [=](const Glib::RefPtr<MarkerItem>& item){
-        auto image = Gtk::make_managed<Gtk::Image>(item->pix);
-        image->show();
-        auto box = Gtk::make_managed<Gtk::FlowBoxChild>();
+        auto const image = Gtk::make_managed<Gtk::Image>(item->pix);
+        image->set_visible(true);
+        auto const box = Gtk::make_managed<Gtk::FlowBoxChild>();
         box->add(*image);
         if (item->separator) {
             image->set_sensitive(false);
@@ -245,23 +247,14 @@ MarkerComboBox::MarkerComboBox(Glib::ustring id, int l) :
     _offset_y.signal_value_changed().connect([=]() { set_offset(); });
 
     // request to edit marker on canvas; close popup to get it out of the way and call marker edit tool
-    _edit_marker.signal_clicked().connect([=]() { _menu_btn.get_popover()->popdown(); edit_signal(); });
+    _edit_marker.signal_clicked().connect([this]{ _menu_btn.get_popover()->popdown(); _signal_edit(); });
 
     // before showing popover refresh marker attributes
     _menu_btn.get_popover()->signal_show().connect([=](){ update_ui(get_current(), false); }, false);
 
     update_scale_link();
     _current_img.set(g_image_none);
-    show();
-}
-
-MarkerComboBox::~MarkerComboBox() {
-    if (_idle) {
-        _idle.disconnect();
-    }
-    if (_document) {
-        modified_connection.disconnect();
-    }
+    set_visible(true);
 }
 
 void MarkerComboBox::update_widgets_from_marker(SPMarker* marker) {
@@ -762,9 +755,9 @@ MarkerComboBox::create_marker_image(Geom::IntPoint pixel_size, gchar const *mnam
     if (checkerboard) {
         checkerboard_color = _background_color;
     }
+
     int device_scale = get_scale_factor();
-    auto context = get_style_context();
-    Gdk::RGBA fg = context->get_color(get_state_flags());
+    auto const fg = get_foreground_color(get_style_context());
 
     return Inkscape::create_marker_image(_combo_id, _sandbox.get(), fg, pixel_size, mname, source,
         drawing, checkerboard_color, no_clip, scale, device_scale);
@@ -775,7 +768,7 @@ void MarkerComboBox::on_style_updated() {
     auto background = _background_color;
     if (auto wnd = dynamic_cast<Gtk::Window*>(this->get_toplevel())) {
         auto sc = wnd->get_style_context();
-        auto color = get_background_color(sc);
+        auto const color = get_color_with_class(sc, "theme_bg_color");
         background =
             gint32(0xff * color.get_red()) << 24 |
             gint32(0xff * color.get_green()) << 16 |
@@ -783,8 +776,7 @@ void MarkerComboBox::on_style_updated() {
             0xff;
     }
 
-    auto context = get_style_context();
-    Gdk::RGBA color = context->get_color(get_state_flags());
+    auto const color = get_foreground_color(get_style_context());
     auto foreground =
         gint32(0xff * color.get_red()) << 24 |
         gint32(0xff * color.get_green()) << 16 |
@@ -798,9 +790,17 @@ void MarkerComboBox::on_style_updated() {
     }
 }
 
-} // namespace Widget
-} // namespace UI
-} // namespace Inkscape
+sigc::connection MarkerComboBox::connect_changed(sigc::slot<void ()> slot)
+{
+    return _signal_changed.connect(std::move(slot));
+}
+
+sigc::connection MarkerComboBox::connect_edit(sigc::slot<void ()> slot)
+{
+    return _signal_edit.connect(std::move(slot));
+}
+
+} // namespace Inkscape::UI::Widget
 
 /*
   Local Variables:

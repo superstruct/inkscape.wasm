@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-
-#ifndef INKSCAPE_UI_WIDGET_CANVAS_H
-#define INKSCAPE_UI_WIDGET_CANVAS_H
+/** @file
+ * Inkscape canvas widget.
+ */
 /*
  * Authors:
  *   Tavmjong Bah
@@ -12,15 +12,28 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <memory>
-#include <gtkmm.h>
+#ifndef INKSCAPE_UI_WIDGET_CANVAS_H
+#define INKSCAPE_UI_WIDGET_CANVAS_H
 
-#include <2geom/rect.h>
+#include <memory>
+#include <optional>
 #include <2geom/int-rect.h>
+#include <2geom/rect.h>
+#include <glibmm/refptr.h>
+#include <gtk/gtk.h> // GtkEventController*
+#include <gtkmm/gesture.h> // Gtk::EventSequenceState
 
 #include "display/rendermode.h"
 #include "events/enums.h"
 #include "optglarea.h"
+
+namespace Gdk {
+class Rectangle;
+} // namespace Gdk
+
+namespace Gtk {
+class GestureMultiPress;
+} // namespace Gtk
 
 class SPDesktop;
 
@@ -31,21 +44,20 @@ class CanvasItemGroup;
 class CMSTransform;
 class Drawing;
 
-namespace UI {
-namespace Widget {
+namespace UI::Widget {
 
 class CanvasPrivate;
 
 /**
  * A widget for Inkscape's canvas.
  */
-class Canvas : public OptGLArea
+class Canvas final : public OptGLArea
 {
     using parent_type = OptGLArea;
 
 public:
     Canvas();
-    ~Canvas() override;
+    ~Canvas() final;
 
     /* Configuration */
 
@@ -71,7 +83,8 @@ public:
     void set_desk  (uint32_t rgba);
     void set_border(uint32_t rgba);
     void set_page  (uint32_t rgba);
-    uint32_t get_effective_background() const; // This function is now wrong.
+    uint32_t get_effective_background(const Geom::Point &point) const;
+    bool background_in_stores() const;
 
     //  Rendering modes
     void set_render_mode(Inkscape::RenderMode mode);
@@ -128,39 +141,36 @@ public:
 
     void enable_autoscroll();
 
-protected:
-    void get_preferred_width_vfunc (int &minimum_width,  int &natural_width ) const override;
-    void get_preferred_height_vfunc(int &minimum_height, int &natural_height) const override;
-
-    // Event controllers
-    Glib::RefPtr<Gtk::EventController> scroll_controller, key_controller, motion_controller;
-    Glib::RefPtr<Gtk::Gesture> click_gesture;
-
+private:
     // EventControllerScroll
-    bool on_scroll(GtkEventControllerScroll *controller, double dx, double dy);
+    bool on_scroll(GtkEventControllerScroll const *controller,
+                   double dx, double dy);
 
     // GtkGestureMultiPress
-    bool on_button_pressed (GtkGestureMultiPress *controller, int n_press, double x, double y);
-    bool on_button_released(GtkGestureMultiPress *controller, int n_press, double x, double y);
+    Gtk::EventSequenceState on_button_pressed (Gtk::GestureMultiPress const &controller,
+                                               int n_press, double x, double y);
+    Gtk::EventSequenceState on_button_released(Gtk::GestureMultiPress const &controller,
+                                               int n_press, double x, double y);
 
     // EventControllerMotion
-    bool on_motion(GtkEventControllerMotion *controller, double x, double y);
-    bool on_enter (GtkEventControllerMotion *controller, double x, double y);
-    bool on_leave (GtkEventControllerMotion *controller);
+    void on_motion(GtkEventControllerMotion const *controller, double x, double y);
+    void on_enter (GtkEventControllerMotion const *controller, double x, double y);
+    void on_leave (GtkEventControllerMotion const *controller);
 
     // EventControllerKey
-    bool on_focus_in    (GtkEventControllerKey *controller);
-    bool on_key_pressed (GtkEventControllerKey *controller, unsigned keyval, unsigned keycode, GdkModifierType *state);
-    bool on_key_released(GtkEventControllerKey *controller, unsigned keyval, unsigned keycode, GdkModifierType *state);
+    void on_focus_in    (GtkEventControllerKey const *controller);
+    bool on_key_pressed (GtkEventControllerKey const *controller,
+                         unsigned keyval, unsigned keycode, GdkModifierType state);
+    bool on_key_released(GtkEventControllerKey const *controller,
+                         unsigned keyval, unsigned keycode, GdkModifierType state);
 
-    void on_realize() override;
-    void on_unrealize() override;
-    void on_size_allocate(Gtk::Allocation&) override;
+    void on_realize() final;
+    void on_unrealize() final;
+    void on_size_allocate(Gdk::Rectangle &allocation) final;
 
-    Glib::RefPtr<Gdk::GLContext> create_context() override;
-    void paint_widget(const Cairo::RefPtr<Cairo::Context>&) override;
+    Glib::RefPtr<Gdk::GLContext> create_context() final;
+    void paint_widget(Cairo::RefPtr<Cairo::Context> const &) final;
 
-private:
     /* Configuration */
 
     // Desktop
@@ -214,8 +224,8 @@ private:
     std::unique_ptr<CanvasPrivate> d;
 };
 
-} // namespace Widget
-} // namespace UI
+} // namespace UI::Widget
+
 } // namespace Inkscape
 
 #endif // INKSCAPE_UI_WIDGET_CANVAS_H

@@ -35,28 +35,35 @@
 #include <poppler/glib/poppler-page.h>
 #endif
 
+#include <utility>
 #include <gdkmm/general.h>
 #include <glibmm/convert.h>
 #include <glibmm/i18n.h>
 #include <glibmm/miscutils.h>
-#include <gtk/gtk.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/button.h>
+#include <gtkmm/cellrenderercombo.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/drawingarea.h>
+#include <gtkmm/entry.h>
 #include <gtkmm/frame.h>
-#include <gtkmm/radiobutton.h>
+#include <gtkmm/label.h>
+#include <gtkmm/liststore.h>
+#include <gtkmm/notebook.h>
 #include <gtkmm/scale.h>
-#include <utility>
 
+#include "document.h"
 #include "document-undo.h"
 #include "extension/input.h"
 #include "extension/system.h"
 #include "inkscape.h"
-#include "object/sp-root.h"
 #include "pdf-parser.h"
+#include "object/sp-root.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog-events.h"
 #include "ui/dialog-run.h"
+#include "ui/pack.h"
 #include "ui/widget/frame.h"
 #include "ui/widget/spinbutton.h"
 #include "util/parse-int-range.h"
@@ -132,21 +139,20 @@ PdfImportDialog::PdfImportDialog(std::shared_ptr<PDFDoc> doc, const gchar * /*ur
 
     _setFonts(getPdfFonts(_pdf_doc));
 
-    auto okbutton = Gtk::manage(new Gtk::Button(_("_OK"), true));
+    auto const okbutton = Gtk::make_managed<Gtk::Button>(_("_OK"), true);
 
     get_content_area()->set_homogeneous(false);
     get_content_area()->set_spacing(0);
-
-    get_content_area()->pack_start(UI::get_widget<Gtk::Box>(_builder, "content"));
+    UI::pack_start(*get_content_area(), UI::get_widget<Gtk::Box>(_builder, "content"));
 
     this->set_title(_("PDF Import Settings"));
     this->set_modal(true);
-    sp_transientize(GTK_WIDGET(this->gobj()));  //Make transient
+    sp_transientize(this->Gtk::Widget::gobj());  //Make transient
     this->property_window_position().set_value(Gtk::WIN_POS_NONE);
     this->set_resizable(true);
     this->property_destroy_with_parent().set_value(false);
 
-    this->add_action_widget(*Gtk::manage(new Gtk::Button(_("_Cancel"), true)), -6);
+    this->add_action_widget(*Gtk::make_managed<Gtk::Button>(_("_Cancel"), true), -6);
     this->add_action_widget(*okbutton, -5);
 
     this->show_all();
@@ -308,7 +314,7 @@ void PdfImportDialog::_setFonts(const FontList &fonts)
 
         row[_font_col->id] = font->getID()->num;
         row[_font_col->em] = false;
-        row[_font_col->family] = data.family;
+        row[_font_col->family] = !data.family.empty() ? data.family : data.name + " -> " + data.getSubstitute();
         row[_font_col->style] = data.style;
         row[_font_col->weight] = data.weight;
         row[_font_col->stretch] = data.stretch;

@@ -27,21 +27,79 @@
 #include "contextmenu.h"
 
 #include <glibmm/i18n.h>
+#include <giomm/icon.h>
+#include <giomm/menu.h>
+#include <giomm/menuitem.h>
+#include <giomm/simpleactiongroup.h>
+#include <gtkmm/image.h>
+#include <gtkmm/window.h>
 
 #include "desktop.h"
 #include "document.h"
+#include "document-undo.h"
 #include "layer-manager.h"
 #include "page-manager.h"
 #include "selection.h"
-
 #include "object/sp-anchor.h"
 #include "object/sp-image.h"
 #include "object/sp-page.h"
 #include "object/sp-shape.h"
 #include "object/sp-text.h"
-
-#include "ui/desktop/menu-icon-shift.h"
+#include "ui/desktop/menu-set-tooltips-shift-icons.h"
+#include "ui/menuize.h"
 #include "ui/util.h"
+#include "ui/widget/desktop-widget.h"
+
+static void
+AppendItemFromAction(Glib::RefPtr<Gio::Menu> const &gmenu,
+                     Glib::ustring const &action,
+                     Glib::ustring const &label,
+                     Glib::ustring const &icon = {})
+{
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    bool show_icons = prefs->getInt("/theme/menuIcons", true);
+
+    auto menu_item = Gio::MenuItem::create(label, action);
+    if (icon != "" && show_icons) {
+        auto _icon = Gio::Icon::create(icon);
+        menu_item->set_icon(_icon);
+    }
+    gmenu->append_item(menu_item);
+}
+
+/** @brief Create a menu section containing the standard editing actions:
+ *         Cut, Copy, Paste.
+ *
+ *  @param paste_only If true, only the Paste action will be included.
+ *  @return A new menu containing the requested actions.
+ */
+static Glib::RefPtr<Gio::Menu> create_clipboard_actions(bool const paste_only = false)
+{
+    auto result = Gio::Menu::create();
+    if (!paste_only) {
+        AppendItemFromAction(result, "app.cut",  _("Cu_t"),  "edit-cut");
+        AppendItemFromAction(result, "app.copy", _("_Copy"), "edit-copy");
+    }
+    AppendItemFromAction(result, "win.paste", _("_Paste"), "edit-paste");
+    return result;
+}
+
+/// Recursively force all Image descendants with :storage-type other than EMPTY to :visible = TRUE.
+/// We have to do this this if using Gio::Menu with icons as GTK, in its vast genius, doesnʼt think
+/// those should ever actually be visible in the majority of cases. So, we just have to fight it 🤷
+/// We donʼt show images if :storage-type == EMPTY so that shift_icons() can select on :only-child.
+void show_all_images(Gtk::Widget &parent)
+{
+    Inkscape::UI::for_each_descendant(parent, [=](Gtk::Widget &child)
+    {
+        if (auto const image = dynamic_cast<Gtk::Image *>(&child);
+            image && image->get_storage_type() != Gtk::IMAGE_EMPTY)
+        {
+            image->set_visible(true);
+        }
+        return Inkscape::UI::ForEachResult::_continue;
+    });
+}
 
 ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_and_objects_menu_item)
 {
@@ -63,9 +121,8 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
     auto root = desktop->layerManager().currentRoot();
 
     // Get a list of items under the cursor, used for unhiding and unlocking.
-    auto point_document = desktop->point() * desktop->dt2doc();
-    Geom::Rect b(point_document, point_document + Geom::Point(1, 1)); // Seems strange to use a rect!
-    items_under_cursor = document->getItemsPartiallyInBox(desktop->dkey, b, true, true, true, true);
+    auto point_win = desktop->point() * desktop->d2w();
+    items_under_cursor = document->getItemsAtPoints(desktop->dkey, {point_win}, true, false);
     bool has_hidden_below_cursor = false;
     bool has_locked_below_cursor = false;
     for (auto item : items_under_cursor) {
@@ -81,7 +138,7 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
     //           << "  locked: " << std::boolalpha << has_locked_below_cursor
     //           << std::endl;
 
-    // clang-tidy off
+    // clang-format off
 
     // Undo/redo
     // gmenu_section = Gio::Menu::create();
@@ -103,12 +160,14 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
         AppendItemFromAction(gmenu_section, "doc.page-move-forward", _("Move Page _Forward"), "pages-order-forwards");
         gmenu->append_section(gmenu_section);
 
-    } else if (!layer) {
+    } else if (!layer || desktop->getSelection()->includes(layer)) {
         // "item" is the object that was under the mouse when right-clicked. It determines what is shown
         // in the menu thus it makes the most sense that it is either selected or part of the current
         // selection.
         auto selection = desktop->getSelection();
-        if (object && !selection->includes(object)) {
+        bool selection_under_cursor = std::any_of(items_under_cursor.begin(), items_under_cursor.end(),
+                [selection](auto item) { return selection->includes(item); });
+        if (object && !selection_under_cursor) {
             selection->set(object);
         }
 
@@ -183,21 +242,21 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
                 // Groups and Layers
                 gmenu_section = Gio::Menu::create();
                 AppendItemFromAction(     gmenu_section, "win.selection-move-to-layer",         _("_Move to Layer..."),     ""                                );
-                AppendItemFromAction(     gmenu_section, "app.selection-link",                  _("Create anchor (hyperlink)"),   ""                          );
+                AppendItemFromAction(     gmenu_section, "app.selection-link",                  _("Create Anchor (Hyperlink)"),   ""                          );
                 AppendItemFromAction(     gmenu_section, "app.selection-group",                 _("_Group"),                ""                                );
                 if (is<SPGroup>(item)) {
                     AppendItemFromAction( gmenu_section, "app.selection-ungroup",               _("_Ungroup"),              ""                                );
-                    Glib::ustring label = Glib::ustring::compose(_("Enter group %1"), item->defaultLabel());
+                    Glib::ustring label = Glib::ustring::compose(_("Enter Group %1"), item->defaultLabel());
                     AppendItemFromAction( gmenu_section, "win.selection-group-enter",           label,                      ""                                );
-                    if (item->getParentGroup()->isLayer() || item->getParentGroup() == root) {
+                    if (!layer && (item->getParentGroup()->isLayer() || item->getParentGroup() == root)) {
                         // A layer should be a child of root or another layer.
                         AppendItemFromAction( gmenu_section, "win.layer-from-group",            _("Group to Layer"),        ""                                );
                     }
                 }
                 auto group = cast<SPGroup>(item->parent);
                 if (group && !group->isLayer()) {
-                    AppendItemFromAction( gmenu_section, "win.selection-group-exit",            _("Exit group"),            ""                                );
-                    AppendItemFromAction( gmenu_section, "app.selection-ungroup-pop",           _("_Pop selection out of group"), ""                          );
+                    AppendItemFromAction( gmenu_section, "win.selection-group-exit",            _("Exit Group"),            ""                                );
+                    AppendItemFromAction( gmenu_section, "app.selection-ungroup-pop",           _("_Pop Selection out of Group"), ""                          );
                 }
                 gmenu->append_section(gmenu_section);
 
@@ -229,7 +288,7 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
                 // Anchor menu
                 gmenu_section = Gio::Menu::create();
                 AppendItemFromAction(     gmenu_section, "win.dialog-open('ObjectAttributes')", _("Link _Properties..."),   ""                                );
-                AppendItemFromAction(     gmenu_section, "app.element-a-open-link",             _("_Open link in browser"), ""                                );
+                AppendItemFromAction(     gmenu_section, "app.element-a-open-link",             _("_Open Link in Browser"), ""                                );
                 AppendItemFromAction(     gmenu_section, "app.selection-ungroup",               _("_Remove Link"),          ""                                );
                 AppendItemFromAction(     gmenu_section, "win.selection-group-enter",           _("Enter Group"),           ""                                );
                 gmenu->append_section(gmenu_section);
@@ -245,7 +304,6 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
             AppendItemFromAction( gmenu_section, "ctx.unlock-objects-below-cursor",     _("Unlock Objects Below Cursor"),  ""                         );
         }
         gmenu->append_section(gmenu_section);
-
     } else {
         // Layers: Only used in "Layers and Objects" dialog.
 
@@ -263,30 +321,34 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
         gmenu->append_section(gmenu_section);
 
         gmenu_section = Gio::Menu::create();
-        AppendItemFromAction(gmenu_section,     "win.layer-hide-toggle-others", _("_Hide/show other layers"),    "");
-        AppendItemFromAction(gmenu_section,     "win.layer-hide-all",           _("_Hide all layers"),           "");
-        AppendItemFromAction(gmenu_section,     "win.layer-unhide-all",         _("_Show all layers"),           "");
+        AppendItemFromAction(gmenu_section,     "win.layer-hide-toggle-others", _("_Hide/Show Other Layers"),    "");
+        AppendItemFromAction(gmenu_section,     "win.layer-hide-all",           _("_Hide All Layers"),           "");
+        AppendItemFromAction(gmenu_section,     "win.layer-unhide-all",         _("_Show All Layers"),           "");
         gmenu->append_section(gmenu_section);
 
         gmenu_section = Gio::Menu::create();
-        AppendItemFromAction(gmenu_section,     "win.layer-lock-toggle-others", _("_Lock/unlock other layers"),  "");
-        AppendItemFromAction(gmenu_section,     "win.layer-lock-all",           _("_Lock all layers"),           "");
-        AppendItemFromAction(gmenu_section,     "win.layer-unlock-all",         _("_Unlock all layers"),         "");
+        AppendItemFromAction(gmenu_section,     "win.layer-lock-toggle-others", _("_Lock/Unlock Other Layers"),  "");
+        AppendItemFromAction(gmenu_section,     "win.layer-lock-all",           _("_Lock All Layers"),           "");
+        AppendItemFromAction(gmenu_section,     "win.layer-unlock-all",         _("_Unlock All Layers"),         "");
         gmenu->append_section(gmenu_section);
 
     }
-    // clang-tidy on
+    // clang-format on
 
-    bind_model(gmenu, true);
+    auto const widget = desktop->getDesktopWidget();
+    g_assert(widget);
+    set_relative_to(*widget);
+    bind_model(gmenu);
+    set_position(Gtk::POS_BOTTOM);
+    show_all_images(*this);
+    Inkscape::UI::menuize_popover(*this);
 
     // Do not install this CSS provider; it messes up menus with icons (like popup menu with all dialogs).
     // It doesn't work well with context menu either, introducing disturbing visual glitch 
     // where menu shifts upon opening.
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    if (prefs->getInt("/theme/shiftIcons", true)) {
-        get_style_context()->add_class("shifticonmenu");
-        shift_icons(this);
-    }
+    bool const shift_icons = prefs->getInt("/theme/shiftIcons", true);
+    set_tooltips_and_shift_icons(*this, shift_icons);
     // Set the style and icon theme of the new menu based on the desktop
     if (Gtk::Window *window = desktop->getToplevel()) {
         if (window->get_style_context()->has_class("dark")) {
@@ -300,37 +362,6 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
             get_style_context()->add_class("regular");
         }
     }
-}
-
-/** @brief Create a menu section containing the standard editing actions:
- *         Cut, Copy, Paste.
- *
- *  @param paste_only If true, only the Paste action will be included.
- *  @return A new menu containing the requested actions.
- */
-Glib::RefPtr<Gio::Menu> ContextMenu::create_clipboard_actions(bool paste_only)
-{
-    auto result = Gio::Menu::create();
-    if (!paste_only) {
-        AppendItemFromAction(result, "app.cut",  _("Cu_t"),  "edit-cut");
-        AppendItemFromAction(result, "app.copy", _("_Copy"), "edit-copy");
-    }
-    AppendItemFromAction(result, "win.paste", _("_Paste"), "edit-paste");
-    return result;
-}
-
-void
-ContextMenu::AppendItemFromAction(Glib::RefPtr<Gio::Menu> gmenu, Glib::ustring action, Glib::ustring label, Glib::ustring icon)
-{
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    bool show_icons = prefs->getInt("/theme/menuIcons", true);
-
-    auto menu_item = Gio::MenuItem::create(label, action);
-    if (icon != "" && show_icons) {
-        auto _icon = Gio::Icon::create(icon);
-        menu_item->set_icon(_icon);
-    }
-    gmenu->append_item(menu_item);
 }
 
 void

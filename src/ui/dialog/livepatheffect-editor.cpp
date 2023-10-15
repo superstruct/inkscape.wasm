@@ -10,137 +10,105 @@
  */
 
 #include "livepatheffect-editor.h"
-#include "live_effects/effect-enum.h"
-#include "livepatheffect-add.h"
-#include "live_effects/effect.h"
-#include "live_effects/lpeobject-reference.h"
-#include "live_effects/lpeobject.h"
 
-#include "object/sp-lpe-item.h"
-#include "svg/svg.h"
-#include "ui/icon-names.h"
-#include "ui/icon-loader.h"
-#include "ui/builder-utils.h"
+#include <algorithm>
+#include <cstddef>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <tuple>
+#include <glibmm/i18n.h>
+#include <giomm/simpleactiongroup.h>
+#include <gtkmm/box.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/button.h>
+#include <gtkmm/eventbox.h>
+#include <gtkmm/expander.h>
+#include <gtkmm/image.h>
+#include <gtkmm/label.h>
+#include <gtkmm/listbox.h>
+#include <gtkmm/liststore.h>
+#include <gtkmm/menubutton.h>
+#include <gtkmm/searchentry.h>
+#include <gtkmm/selectiondata.h>
+#include <gtkmm/spinbutton.h>
+#include <gtkmm/stylecontext.h>
+#include <sigc++/adaptors/bind.h>
+#include <sigc++/adaptors/hide.h>
+#include <sigc++/functors/mem_fun.h>
+
+#include "inkscape.h"
+#include "live_effects/effect.h"
+#include "live_effects/effect-enum.h"
+#include "live_effects/lpeobject.h"
+#include "live_effects/lpeobject-reference.h"
 #include "io/resource.h"
-#include "object/sp-use.h"
-#include "object/sp-shape.h"
-#include "object/sp-path.h"
 #include "object/sp-flowtext.h"
-#include "object/sp-tspan.h"
 #include "object/sp-item-group.h"
+#include "object/sp-lpe-item.h"
+#include "object/sp-path.h"
+#include "object/sp-shape.h"
 #include "object/sp-text.h"
+#include "object/sp-tspan.h"
+#include "object/sp-use.h"
+#include "selection.h"
+#include "svg/svg.h"
+#include "ui/builder-utils.h"
+#include "ui/column-menu-builder.h"
+#include "ui/controller.h"
+#include "ui/icon-loader.h"
+#include "ui/icon-names.h"
+#include "ui/manage.h"
+#include "ui/menuize.h"
+#include "ui/pack.h"
 #include "ui/tools/node-tool.h"
+#include "ui/util.h"
 #include "ui/widget/custom-tooltip.h"
 #include "util/optstr.h"
-#include <cstddef>
-#include <glibmm/i18n.h>
 
-namespace Inkscape {
-namespace UI {
+namespace Inkscape::UI::Dialog {
 
+/*
+* * favourites
+ */
 
-bool sp_can_apply_lpeffect(SPLPEItem* item, LivePathEffect::EffectType etype) {
-    if (!item) return false;
+static constexpr auto favs_path = "/dialogs/livepatheffect/favs";
 
-    auto shape = cast<SPShape>(item);
-    auto path = cast<SPPath>(item);
-    auto group = cast<SPGroup>(item);
-    Glib::ustring item_type;
-    if (group) {
-        item_type = "group";
-    } else if (path) {
-        item_type = "path";
-    } else if (shape) {
-        item_type = "shape";
-    }
-    bool has_clip = item->getClipObject() != nullptr;
-    bool has_mask = item->getMaskObject() != nullptr;
-    bool applicable = true;
-    if (!has_clip && etype == LivePathEffect::POWERCLIP) {
-        applicable = false;
-    }
-    if (!has_mask && etype == LivePathEffect::POWERMASK) {
-        applicable = false;
-    }
-    if (item_type == "group" && !Inkscape::LivePathEffect::LPETypeConverter.get_on_group(etype)) {
-        applicable = false;
-    } else if (item_type == "shape" && !Inkscape::LivePathEffect::LPETypeConverter.get_on_shape(etype)) {
-        applicable = false;
-    } else if (item_type == "path" && !Inkscape::LivePathEffect::LPETypeConverter.get_on_path(etype)) {
-        applicable = false;
-    }
-    return applicable;
+static bool sp_has_fav(Glib::ustring const &effect)
+{
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    Glib::ustring favlist = prefs->getString(favs_path);
+    return favlist.find(effect) != favlist.npos;
 }
 
-void sp_apply_lpeffect(SPDesktop* desktop, SPLPEItem* item, LivePathEffect::EffectType etype) {
-    if (!sp_can_apply_lpeffect(item, etype)) return;
+static void sp_add_fav(Glib::ustring const &effect)
+{
+    if (sp_has_fav(effect)) return;
 
-    Glib::ustring key = Inkscape::LivePathEffect::LPETypeConverter.get_key(etype);
-    LivePathEffect::Effect::createAndApply(key.c_str(), item->document, item);
-    item->getCurrentLPE()->refresh_widgets = true;
-    DocumentUndo::done(item->document, _("Create and apply path effect"), INKSCAPE_ICON("dialog-path-effects"));
-
-    if (desktop) {
-        // this is rotten - UI LPE knots refresh
-        // force selection change
-        desktop->getSelection()->clear();
-        desktop->getSelection()->add(item);
-        Inkscape::UI::Tools::sp_update_helperpath(desktop);
-    }
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    Glib::ustring favlist = prefs->getString(favs_path);
+    favlist.append(effect).append(";");
+    prefs->setString(favs_path, favlist);
 }
 
-namespace Dialog {
+static void sp_remove_fav(Glib::ustring effect)
+{
+    if (!sp_has_fav(effect)) return;
+
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    Glib::ustring favlist = prefs->getString(favs_path);
+    effect += ";";
+    auto const pos = favlist.find(effect);
+    if (pos == favlist.npos) return;
+
+    favlist.erase(pos, effect.length());
+    prefs->setString(favs_path, favlist);
+}
+
 
 /*####################
  * Callback functions
  */
-
-bool sp_has_fav(Glib::ustring effect)
-{
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    Glib::ustring favlist = prefs->getString("/dialogs/livepatheffect/favs");
-    size_t pos = favlist.find(effect);
-    if (pos != Glib::ustring::npos) {
-        return true;
-    }
-    return false;
-}
-
-void sp_add_fav(Glib::ustring effect)
-{
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    Glib::ustring favlist = prefs->getString("/dialogs/livepatheffect/favs");
-    if (!sp_has_fav(effect)) {
-        prefs->setString("/dialogs/livepatheffect/favs", favlist + effect + ";");
-    }
-}
-
-void sp_remove_fav(Glib::ustring effect)
-{
-    if (sp_has_fav(effect)) {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        Glib::ustring favlist = prefs->getString("/dialogs/livepatheffect/favs");
-        effect += ";";
-        size_t pos = favlist.find(effect);
-        if (pos != Glib::ustring::npos) {
-            favlist.erase(pos, effect.length());
-            prefs->setString("/dialogs/livepatheffect/favs", favlist);
-        }
-    }
-}
-
-void sp_toggle_fav(Glib::ustring effect, Gtk::MenuItem *LPEtoggleFavorite)
-{
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    Glib::ustring favlist = prefs->getString("/dialogs/livepatheffect/favs");
-    if (sp_has_fav(effect)) {
-        sp_remove_fav(effect);
-        LPEtoggleFavorite->set_label(_("Set Favorite"));
-    } else {
-        sp_add_fav(effect);
-        LPEtoggleFavorite->set_label(_("Unset Favorite"));
-    }
-}
 
 void LivePathEffectEditor::selectionChanged(Inkscape::Selection * selection)
 {
@@ -150,6 +118,7 @@ void LivePathEffectEditor::selectionChanged(Inkscape::Selection * selection)
     onSelectionChanged(selection);
     clearMenu();
 }
+
 void LivePathEffectEditor::selectionModified(Inkscape::Selection * selection, guint flags)
 {
     current_lpeitem = cast<SPLPEItem>(selection->singleItem());
@@ -175,25 +144,25 @@ LivePathEffectEditor::LivePathEffectEditor()
     _LPESelectionInfo(get_widget<Gtk::Label>(_builder, "LPESelectionInfo")),
     converter(Inkscape::LivePathEffect::LPETypeConverter)
 {
-    Gtk::EventBox &LPEGallery = get_widget<Gtk::EventBox>(_builder, "LPEGallery");
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    Glib::RefPtr<Gtk::EntryCompletion> LPECompletionList = Glib::RefPtr<Gtk::EntryCompletion>::cast_dynamic(_builder->get_object("LPECompletionList"));
-
-    if(prefs->getBool("/dialogs/livepatheffect/showgallery", false)) {
-        // SHOW DEPRECATED LPE GALLERY
-        LPEGallery.signal_button_release_event().connect(sigc::mem_fun(*this, &LivePathEffectEditor::openGallery));
-        LPEGallery.show();
-    }
     _LPEContainer.signal_map().connect(sigc::mem_fun(*this, &LivePathEffectEditor::map_handler) );
-    _LPEContainer.signal_button_press_event().connect([=](GdkEventButton* const evt){dnd = false; /*hack to fix dnd freze expander*/ return false; }, false);
+
+    Controller::add_click(_LPEContainer, [this](Gtk::GestureMultiPress const &, int, double, double)
+    {
+        dnd = false; // hack to fix DnD freezing expander
+        return Gtk::EVENT_SEQUENCE_NONE;
+    });
+
     setMenu();
     add(_LPEContainer);
     selection_info();
+
     _lpes_popup.get_entry().set_placeholder_text(_("Add Live Path Effect"));
-    _lpes_popup.on_match_selected().connect([=](int id){ onAdd((LivePathEffect::EffectType)id); });
-    _lpes_popup.on_button_press().connect([=](){ setMenu(); });
-    _lpes_popup.on_focus().connect([=](){ setMenu(); return true; });
-    _LPEAddContainer.pack_start(_lpes_popup);
+    _lpes_popup.on_match_selected().connect([this](int const id)
+        { onAdd(static_cast<LivePathEffect::EffectType>(id)); });
+    _lpes_popup.on_button_press().connect([this]{ setMenu(); });
+    _lpes_popup.on_focus().connect([this]{ setMenu(); return true; });
+    UI::pack_start(_LPEAddContainer, _lpes_popup);
+
     show_all();
 }
 
@@ -202,47 +171,44 @@ LivePathEffectEditor::~LivePathEffectEditor()
     sp_clear_custom_tooltip();
 }
 
-bool separator_func(const Glib::RefPtr<Gtk::TreeModel>& model,
-                    const Gtk::TreeModel::iterator& iter) {
-    Gtk::TreeModel::Row row = *iter;
-    bool *separator;
-    row->get_value(3, separator);
-    return separator;
-}
-
 bool
-LivePathEffectEditor::is_appliable(LivePathEffect::EffectType etype, Glib::ustring item_type, bool has_clip, bool has_mask) {
-    bool appliable = true;
-
+LivePathEffectEditor::can_apply(LivePathEffect::EffectType etype, Glib::ustring const &item_type,
+                                bool const has_clip, bool const has_mask)
+{
     if (!has_clip && etype == LivePathEffect::POWERCLIP) {
-        appliable = false;
+        return false;
     }
+
     if (!has_mask && etype == LivePathEffect::POWERMASK) {
-        appliable = false;
+        return false;
     }
+
     if (item_type == "group" && !converter.get_on_group(etype)) {
-        appliable = false;
+        return false;
     } else if (item_type == "shape" && !converter.get_on_shape(etype)) {
-        appliable = false;
+        return false;
     } else if (item_type == "path" && !converter.get_on_path(etype)) {
-        appliable = false;
+        return false;
     }
-    return appliable;
+
+    return true;
 }
 
-void align(Gtk::Widget* top, gint spinbutton_width_chars) {
+void align(Gtk::Widget *top, int const spinbutton_width_chars)
+{
     auto box = dynamic_cast<Gtk::Box*>(top);
     if (!box) return;
     box->set_spacing(2);
 
     // traverse container, locate n-th child in each row
     auto for_child_n = [=](int child_index, const std::function<void (Gtk::Widget*)>& action) {
-        for (auto child : box->get_children()) {
-            auto container = dynamic_cast<Gtk::Box*>(child);
+        for (auto const child : UI::get_children(*box)) {
+            auto const container = dynamic_cast<Gtk::Box *>(child);
             if (!container) continue;
+
             container->set_spacing(2);
-            const auto& children = container->get_children();
-            if (children.size() > child_index) {
+            auto const children = UI::get_children(*container);
+            if (child_index < children.size()) {
                 action(children[child_index]);
             }
         }
@@ -293,20 +259,35 @@ LivePathEffectEditor::clearMenu()
     _reload_menu = true;
 }
 
+static void
+set_visible_icon(Gtk::Button &button, bool const visible)
+{
+    auto &image = dynamic_cast<Gtk::Image &>(*button.get_child());
+    auto const icon_name = visible ? "object-visible-symbolic" : "object-hidden-symbolic";
+    image.set_from_icon_name(icon_name, Gtk::ICON_SIZE_SMALL_TOOLBAR);
+}
+
 void
-LivePathEffectEditor::toggleVisible(Inkscape::LivePathEffect::Effect *lpe , Gtk::EventBox *visbutton) {
-    auto *visimage = dynamic_cast<Gtk::Image *>(dynamic_cast<Gtk::Button *>(visbutton->get_children()[0])->get_image());
-    bool hide = false;
-    if (!g_strcmp0(lpe->getRepr()->attribute("is_visible"),"true")) {
-        visimage->set_from_icon_name("object-hidden-symbolic", Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
+LivePathEffectEditor::toggleVisible(Inkscape::LivePathEffect::Effect *lpe , Gtk::Button *visbutton) {
+    g_assert(lpe);
+    g_assert(visbutton);
+
+    bool visible = g_strcmp0(lpe->getRepr()->attribute("is_visible"), "true") == 0;
+    visible = !visible;
+
+    set_visible_icon(*visbutton, visible);
+
+    if (!visible) {
         lpe->getRepr()->setAttribute("is_visible", "false");
-        hide = true;
     } else {
-        visimage->set_from_icon_name("object-visible-symbolic", Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
         lpe->getRepr()->setAttribute("is_visible", "true");
     }
+
     lpe->doOnVisibilityToggled(current_lpeitem);
-    DocumentUndo::done(getDocument(), hide ? _("Deactivate path effect") :  _("Activate path effect"), INKSCAPE_ICON("dialog-path-effects"));
+
+    DocumentUndo::done(getDocument(),
+                       !visible ? _("Deactivate path effect") :  _("Activate path effect"),
+                       INKSCAPE_ICON("dialog-path-effects"));
 }
 
 const Glib::ustring& get_category_name(Inkscape::LivePathEffect::LPECategory category) {
@@ -321,57 +302,41 @@ const Glib::ustring& get_category_name(Inkscape::LivePathEffect::LPECategory cat
     return category_names.at(category);
 }
 
-struct LPEMetadata {
-    Inkscape::LivePathEffect::LPECategory category;
-    Glib::ustring icon_name;
-    Glib::ustring tooltip;
-    bool sensitive;
+struct LivePathEffectEditor::LPEMetadata final {
+    LivePathEffect::EffectType type{};
+    LivePathEffect::LPECategory category{};
+    Glib::ustring label, icon_name, tooltip;
+    bool sensitive{};
 };
 
-static std::map<Inkscape::LivePathEffect::EffectType, LPEMetadata> g_lpes;
 // populate popup with lpes and completion list for a search box
-void LivePathEffectEditor::add_lpes(Inkscape::UI::Widget::CompletionPopup& popup, bool symbolic) {
-    auto& menu = popup.get_menu();
-    struct LPE {
-        Inkscape::LivePathEffect::EffectType type;
-        Glib::ustring label;
-        Inkscape::LivePathEffect::LPECategory category;
-        Glib::ustring icon_name;
-        Glib::ustring tooltip;
-        bool sensitive;
-    };
-    std::vector<LPE> lpes;
-    lpes.reserve(g_lpes.size());
-    for (auto&& lpe : g_lpes) {
-        lpes.push_back({
-            lpe.first,
-            g_dpgettext2(0, "path effect", converter.get_label(lpe.first).c_str()),
-            lpe.second.category,
-            lpe.second.icon_name,
-            lpe.second.tooltip,
-            lpe.second.sensitive
-        });
-    }
-    std::sort(begin(lpes), end(lpes), [=](auto&& a, auto&& b) {
-        if (a.category != b.category) {
-            return a.category < b.category;
-        }
-        return a.label < b.label;
-    });
-
+void LivePathEffectEditor::add_lpes(Inkscape::UI::Widget::CompletionPopup &popup, bool const symbolic,
+                                    std::vector<LPEMetadata> const &lpes)
+{
     popup.clear_completion_list();
 
-    // 2-column menu
-    for (auto w:menu.get_children()) {
-        menu.remove(*w);
-    }
-    Inkscape::UI::ColumnMenuBuilder<Inkscape::LivePathEffect::LPECategory> builder(menu, 3, Gtk::ICON_SIZE_LARGE_TOOLBAR);
+    // 3-column menu
+    // Due to when we rebuild, itʼs not so easy to only populate when the MenuButton is clicked, so
+    // we remove existing children. We also want to free them, BUT theyʼre Gtk::managed()d, so… h4x
+    // TODO: GTK4: Use MenuButton.set_create_popup_func() to create new menu every time, on demand?
 
-    for (auto& lpe : lpes) {
+    auto &menu = popup.get_menu();
+
+    // N.B. Removing items will update _items, so make a copy of that vector, not take it by const&
+    for (auto const item : std::vector<Gtk::Widget *>(menu.get_items())) {
+        menu.remove(*item);
+        g_assert(item->is_managed_()); // "Private API", but sanity check for us
+        delete item; // This is not ideal, but gtkmm/object.cc says should be OK
+    }
+
+    ColumnMenuBuilder<LivePathEffect::LPECategory> builder{menu, 3, Gtk::ICON_SIZE_LARGE_TOOLBAR};
+
+    for (auto const &lpe : lpes) {
         // build popup menu
-        auto type = lpe.type;
-        auto *menuitem = builder.add_item(lpe.label, lpe.category, lpe.tooltip, lpe.icon_name, lpe.sensitive, true, [=](){ onAdd((LivePathEffect::EffectType)type); });
-        gint id = (gint)type;
+        auto const type = lpe.type;
+        int const id = static_cast<int>(type);
+        auto const menuitem = builder.add_item(lpe.label, lpe.category, lpe.tooltip, lpe.icon_name,
+                                               lpe.sensitive, true, [=, this]{ onAdd(type); });
         menuitem->property_has_tooltip() = true;
         menuitem->signal_query_tooltip().connect([=](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
             return sp_query_custom_tooltip(x, y, kbd, tooltipw, id, lpe.tooltip, lpe.icon_name);
@@ -379,10 +344,9 @@ void LivePathEffectEditor::add_lpes(Inkscape::UI::Widget::CompletionPopup& popup
         if (builder.new_section()) {
             builder.set_section(get_category_name(lpe.category));
         }
-    
         // build completion list
         if (lpe.sensitive) {
-            popup.add_to_completion_list(static_cast<int>(lpe.type), lpe.label, lpe.icon_name + (symbolic ? "-symbolic" : ""));
+            popup.add_to_completion_list(id, lpe.label, lpe.icon_name + (symbolic ? "-symbolic" : ""));
         }
     }
 
@@ -391,6 +355,16 @@ void LivePathEffectEditor::add_lpes(Inkscape::UI::Widget::CompletionPopup& popup
     }
 }
 
+Glib::ustring LivePathEffectEditor::get_tooltip(LivePathEffect::EffectType const type,
+                                                Glib::ustring const &untranslated_label)
+{
+    Glib::ustring tooltip = _(converter.get_description(type).c_str());
+    if (tooltip != untranslated_label) {
+        // Translators: %1 is the untranslated label. %2 is the effect type description.
+        tooltip = Glib::ustring::compose("[%1] %2", untranslated_label, tooltip);
+    }
+    return tooltip;
+}
 
 void
 LivePathEffectEditor::setMenu()
@@ -398,12 +372,16 @@ LivePathEffectEditor::setMenu()
     if (!_reload_menu) {
         return;
     }
+
+    _reload_menu = false;
+
     auto shape = cast<SPShape>(current_lpeitem);
     auto path = cast<SPPath>(current_lpeitem);
     auto group = cast<SPGroup>(current_lpeitem);
     bool has_clip = current_lpeitem && (current_lpeitem->getClipObject() != nullptr);
     bool has_mask = current_lpeitem && (current_lpeitem->getMaskObject() != nullptr);
-    Glib::ustring item_type = "";
+
+    Glib::ustring item_type;
     if (group) {
         item_type = "group";
     } else if (path) {
@@ -411,53 +389,45 @@ LivePathEffectEditor::setMenu()
     } else if (shape) {
         item_type = "shape";
     }
-    if (_item_type != item_type || has_clip != _has_clip || has_mask != _has_mask) {
-        _item_type = item_type;
-        _has_clip = has_clip;
-        _has_mask = has_mask;
-        g_lpes.clear();
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        bool experimental = prefs->getBool("/dialogs/livepatheffect/showexperimental", false);
-        std::map<Inkscape::LivePathEffect::LPECategory, std::map< Glib::ustring, const LivePathEffect::EnumEffectData<LivePathEffect::EffectType> *> > lpesorted;
-        for (int i = 0; i < static_cast<int>(converter._length); ++i) {
-            const LivePathEffect::EnumEffectData<LivePathEffect::EffectType> *data = &converter.data(i);
-            const Glib::ustring label = _(converter.get_label(data->id).c_str());
-            const Glib::ustring untranslated_label = converter.get_label(data->id);
-            Glib::ustring name = label;
-            if (untranslated_label != label) {
-                name =+ "\n<span size='x-small'>" + untranslated_label + "</span>";
-            }
-            Inkscape::LivePathEffect::LPECategory category = converter.get_category(data->id);
-            if (sp_has_fav(untranslated_label)) {
-                //category = 0;
-                category = Inkscape::LivePathEffect::LPECategory::Favorites;
-            }
-            if (!experimental && category == Inkscape::LivePathEffect::LPECategory::Experimental) {
-                continue;
-            }
-            lpesorted[category][name] = data;
-        }
-        for (auto e : lpesorted) {
-            for (auto e2 : e.second) {
-                const Glib::ustring label = _(converter.get_label(e2.second->id).c_str());
-                const Glib::ustring untranslated_label = converter.get_label(e2.second->id);
-                Glib::ustring tooltip = _(converter.get_description(e2.second->id).c_str());
-                if (untranslated_label != label) {
-                    tooltip = "[" + untranslated_label + "] " + _(converter.get_description(e2.second->id).c_str());
-                }            
-                Glib::ustring name = label;
-                Glib::ustring icon = converter.get_icon(e2.second->id);
-                LPEMetadata mdata;
-                mdata.category = e.first;
-                mdata.icon_name = icon;
-                mdata.tooltip = tooltip;
-                mdata.sensitive = is_appliable(e2.second->id, item_type, has_clip, has_mask);
-                g_lpes[e2.second->id] = mdata;
-            }
-        }
-        auto symbolic = Inkscape::Preferences::get()->getBool("/theme/symbolicIcons", true);
-        add_lpes(_lpes_popup, symbolic);
+
+    if (!(_item_type != item_type || has_clip != _has_clip || has_mask != _has_mask)) {
+        return;
     }
+
+    _item_type = item_type;
+    _has_clip = has_clip;
+    _has_mask = has_mask;
+
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    bool experimental = prefs->getBool("/dialogs/livepatheffect/showexperimental", false);
+    bool symbolic = Inkscape::Preferences::get()->getBool("/theme/symbolicIcons", true);
+
+    auto lpes = std::vector<LPEMetadata>{};
+    lpes.reserve(converter._length);
+    for (int i = 0; i < static_cast<int>(converter._length); ++i) {
+        auto const * const data = &converter.data(i);
+        auto const &type = data->id;
+        auto const &untranslated_label = converter.get_label(type);
+
+        auto category = converter.get_category(type);
+        if (sp_has_fav(untranslated_label)) {
+            category = Inkscape::LivePathEffect::LPECategory::Favorites;
+        }
+
+        if (!experimental && category == Inkscape::LivePathEffect::LPECategory::Experimental) {
+            continue;
+        }
+
+        Glib::ustring label = g_dpgettext2(0, "path effect", untranslated_label.c_str());
+        auto const &icon = converter.get_icon(type);
+        auto tooltip = get_tooltip(type, untranslated_label);
+        auto const sensitive = can_apply(type, item_type, has_clip, has_mask);
+        lpes.push_back({type, category, std::move(label), icon, std::move(tooltip), sensitive});
+    }
+
+    auto const tie = [](LPEMetadata const &lpe){ return std::tie(lpe.category, lpe.label); };
+    std::sort(lpes.begin(), lpes.end(), [=](auto &l, auto &r){ return tie(l) < tie(r); });
+    add_lpes(_lpes_popup, symbolic, lpes);
 }
 
 void LivePathEffectEditor::onAdd(LivePathEffect::EffectType etype)
@@ -493,20 +463,19 @@ LivePathEffectEditor::selection_info()
 {
     auto selection = getSelection();
     SPItem * selected = nullptr;
-    _LPESelectionInfo.hide();
+    _LPESelectionInfo.set_visible(false);
     if (selection && (selected = selection->singleItem()) ) {
         if (is<SPText>(selected) || is<SPFlowtext>(selected)) {
             _LPESelectionInfo.set_text(_("Text objects do not support Live Path Effects"));
-            _LPESelectionInfo.show();
+            _LPESelectionInfo.set_visible(true);
+
             Glib::ustring labeltext = _("Convert text to paths");
-            Gtk::Button *selectbutton = Gtk::manage(new Gtk::Button());
-            Gtk::Box *boxc = Gtk::manage(new Gtk::Box());
-            Gtk::Label *lbl = Gtk::manage(new Gtk::Label(labeltext));
-            std::string shape_type = "group";
-            std::string highlight = SPColor(selected->highlight_color()).toString();
-            Gtk::Image *type = Gtk::manage(new Gtk::Image(sp_get_shape_icon(shape_type, Gdk::RGBA(highlight),20, 1)));
-            boxc->pack_start(*type, false, false);
-            boxc->pack_start(*lbl, false, false);
+            auto const selectbutton = Gtk::make_managed<Gtk::Button>();
+            auto const boxc = Gtk::make_managed<Gtk::Box>();
+            auto const lbl = Gtk::make_managed<Gtk::Label>(labeltext);
+            auto const type = get_shape_image("group", selected->highlight_color());
+            UI::pack_start(*boxc, *type, false, false);
+            UI::pack_start(*boxc, *lbl, false, false);
             type->set_margin_start(4);
             type->set_margin_end(4);
             selectbutton->add(*boxc);
@@ -514,15 +483,14 @@ LivePathEffectEditor::selection_info()
                 selection->toCurves();
             });
             _LPEParentBox.add(*selectbutton);
+
             Glib::ustring labeltext2 = _("Clone");
-            Gtk::Button *selectbutton2 = Gtk::manage(new Gtk::Button());
-            Gtk::Box *boxc2 = Gtk::manage(new Gtk::Box());
-            Gtk::Label *lbl2 = Gtk::manage(new Gtk::Label(labeltext2));
-            std::string shape_type2 = "clone";
-            std::string highlight2 = SPColor(selected->highlight_color()).toString();
-            Gtk::Image *type2 = Gtk::manage(new Gtk::Image(sp_get_shape_icon(shape_type2, Gdk::RGBA(highlight2),20, 1)));
-            boxc2->pack_start(*type2, false, false);
-            boxc2->pack_start(*lbl2, false, false);
+            auto const selectbutton2 = Gtk::make_managed<Gtk::Button>();
+            auto const boxc2 = Gtk::make_managed<Gtk::Box>();
+            auto const lbl2 = Gtk::make_managed<Gtk::Label>(labeltext2);
+            auto const type2 = get_shape_image("clone", selected->highlight_color());
+            UI::pack_start(*boxc2, *type2, false, false);
+            UI::pack_start(*boxc2, *lbl2, false, false);
             type2->set_margin_start(4);
             type2->set_margin_end(4);
             selectbutton2->add(*boxc2);
@@ -530,24 +498,23 @@ LivePathEffectEditor::selection_info()
                 selection->clone();;
             });
             _LPEParentBox.add(*selectbutton2);
+
             _LPEParentBox.show_all();
         } else if (!is<SPLPEItem>(selected) && !is<SPUse>(selected)) {
             _LPESelectionInfo.set_text(_("Select a path, shape, clone or group"));
-            _LPESelectionInfo.show();
+            _LPESelectionInfo.set_visible(true);
         } else {
             if (selected->getId()) {
                 Glib::ustring labeltext = selected->label() ? selected->label() : selected->getId();
-                Gtk::Box *boxc = Gtk::manage(new Gtk::Box());
-                Gtk::Label *lbl = Gtk::manage(new Gtk::Label(labeltext));
+                auto const boxc = Gtk::make_managed<Gtk::Box>();
+                auto const lbl = Gtk::make_managed<Gtk::Label>(labeltext);
                 lbl->set_ellipsize(Pango::ELLIPSIZE_END);
-                std::string shape_type = selected->typeName();
-                std::string highlight = SPColor(selected->highlight_color()).toString();
-                Gtk::Image *type = Gtk::manage(new Gtk::Image(sp_get_shape_icon(shape_type, Gdk::RGBA(highlight),20, 1)));
-                boxc->pack_start(*type, false, false);
-                boxc->pack_start(*lbl, false, false);
+                auto const type = get_shape_image(selected->typeName(), selected->highlight_color());
+                UI::pack_start(*boxc, *type, false, false);
+                UI::pack_start(*boxc, *lbl, false, false);
                 _LPECurrentItem.add(*boxc);
-                _LPECurrentItem.get_children()[0]->set_halign(Gtk::ALIGN_CENTER);
-                _LPESelectionInfo.hide();
+                UI::get_children(_LPECurrentItem).at(0)->set_halign(Gtk::ALIGN_CENTER);
+                _LPESelectionInfo.set_visible(false);
             }
             std::vector<std::pair <Glib::ustring, Glib::ustring> > newrootsatellites;
             for (auto root : selected->rootsatellites) {
@@ -562,14 +529,12 @@ LivePathEffectEditor::selection_info()
                     auto lpeitem = cast<SPLPEItem>(selected->document->getObjectById(root.first));
                     if (lpeitem && lpeitem->getLPEIndex(lpe) != Glib::ustring::npos) {
                         newrootsatellites.emplace_back(root.first, root.second);
-                        Gtk::Button *selectbutton = Gtk::manage(new Gtk::Button());
-                        Gtk::Box *boxc = Gtk::manage(new Gtk::Box());
-                        Gtk::Label *lbl = Gtk::manage(new Gtk::Label(labeltext));
-                        std::string shape_type = selected->typeName();
-                        std::string highlight = SPColor(selected->highlight_color()).toString();
-                        Gtk::Image *type = Gtk::manage(new Gtk::Image(sp_get_shape_icon(shape_type, Gdk::RGBA(highlight),20, 1)));
-                        boxc->pack_start(*type, false, false);
-                        boxc->pack_start(*lbl, false, false);
+                        auto const selectbutton = Gtk::make_managed<Gtk::Button>();
+                        auto const boxc = Gtk::make_managed<Gtk::Box>();
+                        auto const lbl = Gtk::make_managed<Gtk::Label>(labeltext);
+                        auto const type = get_shape_image(selected->typeName(), selected->highlight_color());
+                        UI::pack_start(*boxc, *type, false, false);
+                        UI::pack_start(*boxc, *lbl, false, false);
                         type->set_margin_start(4);
                         type->set_margin_end(4);
                         selectbutton->add(*boxc);
@@ -587,10 +552,10 @@ LivePathEffectEditor::selection_info()
         }
     } else if (!selection || selection->isEmpty()) {
         _LPESelectionInfo.set_text(_("Select a path, shape, clone or group"));
-        _LPESelectionInfo.show();
+        _LPESelectionInfo.set_visible(true);
     } else if (selection->size() > 1) {
         _LPESelectionInfo.set_text(_("Select only one path, shape, clone or group"));
-        _LPESelectionInfo.show();
+        _LPESelectionInfo.set_visible(true);
     }
 }
 
@@ -620,7 +585,7 @@ LivePathEffectEditor::onSelectionChanged(Inkscape::Selection *sel)
 }
 
 void
-LivePathEffectEditor::move_list(gint origin, gint dest)
+LivePathEffectEditor::move_list(int const origin, int const dest)
 {
     Inkscape::Selection *sel = getDesktop()->getSelection();
 
@@ -638,7 +603,7 @@ LivePathEffectEditor::move_list(gint origin, gint dest)
 static const std::vector<Gtk::TargetEntry> entries = {Gtk::TargetEntry("GTK_LIST_BOX_ROW", Gtk::TARGET_SAME_APP, 0 )};
 
 void
-LivePathEffectEditor::showParams(std::pair<Gtk::Expander *, std::shared_ptr<Inkscape::LivePathEffect::LPEObjectReference> > expanderdata, bool changed)
+LivePathEffectEditor::showParams(LPEExpander const &expanderdata, bool const changed)
 {
     LivePathEffectObject *lpeobj = expanderdata.second->lpeobject;
    
@@ -648,23 +613,28 @@ LivePathEffectEditor::showParams(std::pair<Gtk::Expander *, std::shared_ptr<Inks
             if (effectwidget && !lpe->refresh_widgets && expanderdata == current_lperef && !changed) {
                 return;
             }
+
             if (effectwidget) {
                 effectwidget->get_parent()->remove(*effectwidget);
                 delete effectwidget;
                 effectwidget = nullptr;
             }
+
             effectwidget = lpe->newWidget();
-            if (!dynamic_cast<Gtk::Container *>(effectwidget)->get_children().size()) {
-                auto * label = new Gtk::Label("", Gtk::ALIGN_START, Gtk::ALIGN_CENTER);
+
+            if (UI::get_children(*effectwidget).empty()) {
+                auto const label = Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_START, Gtk::ALIGN_CENTER);
                 label->set_markup(_("<small>Without parameters</small>"));
                 label->set_margin_top(5);
                 label->set_margin_bottom(5);
                 label->set_margin_start(5);
                 effectwidget = label;
             }
+
             expanderdata.first->add(*effectwidget);
             expanderdata.first->show_all_children();
             align(effectwidget, lpe->spinbutton_width_chars);
+
             // fixme: add resizing of dialog
             lpe->refresh_widgets = false;
             ensure_size();
@@ -674,24 +644,64 @@ LivePathEffectEditor::showParams(std::pair<Gtk::Expander *, std::shared_ptr<Inks
     } else {
         current_lperef = std::make_pair(nullptr, nullptr);
     }
-    
-    // effectwidget = effect.newWidget();
-    // effectcontrol_frame.set_label(effect.getName());
-    // effectcontrol_vbox.pack_start(*effectwidget, true, true);
+}
 
-    // button_remove.show();
-    // status_label.hide();
-    // effectcontrol_vbox.show_all_children();
-    // align(effectwidget);
-    // effectcontrol_frame.show();
-    // // fixme: add resizing of dialog
-    // effect.refresh_widgets = false;
+static void
+set_cursor(Gtk::Widget &widget, Glib::ustring const &name)
+{
+    auto const window = widget.get_window();
+    auto const display = window->get_display();
+    auto const cursor = Gdk::Cursor::create(display, name);
+    window->set_cursor(cursor);
 }
 
 bool
-LivePathEffectEditor::closeExpander(GdkEventButton * evt) {
-    current_lperef.first->set_expanded(false);
-    return false;
+LivePathEffectEditor::on_drop(Gtk::Widget &widget,
+                              Gtk::SelectionData const &selection_data, int pos_target)
+{
+    g_assert(dnd);
+
+    int const pos_source = std::atoi(reinterpret_cast<char const *>(selection_data.get_data()));
+
+    if (pos_target == pos_source) {
+        return false;
+    }
+
+    if (pos_source > pos_target) {
+        if (widget.get_style_context()->has_class("after")) {
+            pos_target ++;
+        }
+    } else if (pos_source < pos_target) {
+        if (widget.get_style_context()->has_class("before")) {
+            pos_target --;
+        }
+    }
+
+    Gtk::Widget *source = LPEListBox.get_row_at_index(pos_source);
+
+    if (source == &widget) {
+        return false;
+    }
+
+    g_object_ref(source->gobj());
+    LPEListBox.remove(*source);
+    LPEListBox.insert(*source, pos_target);
+    g_object_unref(source->gobj());
+
+    move_list(pos_source,pos_target);
+
+    return true;
+}
+
+static void update_before_after_classes(Gtk::Widget &widget, bool const before)
+{
+    if (auto const style_context = widget.get_style_context(); before) {
+        style_context->remove_class("after" );
+        style_context->add_class   ("before");
+    } else {
+        style_context->remove_class("before");
+        style_context->add_class   ("after" );
+    }
 }
 
 /*
@@ -702,370 +712,237 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
 {
     clear_lpe_list();
     _LPEExpanders.clear();
-    auto gladefile = get_filename_string(Inkscape::IO::Resource::UIS, "dialog-livepatheffect-item.glade");
-    gint counter = -1;
+
+    int counter = -1;
     Gtk::Expander *LPEExpanderCurrent = nullptr;
     effectlist = lpeitem->getEffectList();
-    gint total = effectlist.size();
+    int const total = static_cast<int>(effectlist.size());
+
     if (total > 1) {
         _LPECurrentItem.drag_dest_unset();
         _lpes_popup.drag_dest_unset();
         _lpes_popup.get_entry().drag_dest_unset();
         _LPEAddContainer.drag_dest_unset();
         _LPEContainer.drag_dest_set(entries, Gtk::DEST_DEFAULT_ALL, Gdk::ACTION_MOVE);
-        _LPEContainer.signal_drag_data_received().connect([=](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, const Gtk::SelectionData& selection_data, guint info, guint time)
+
+        _LPEContainer.signal_drag_data_received().connect([this](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, const Gtk::SelectionData& selection_data, guint info, guint time)
         {
-            if (dnd) {
-                unsigned int pos_target, pos_source;
-                Gtk::Widget *target = &_LPEContainer;
-                pos_source = atoi(reinterpret_cast<char const*>(selection_data.get_data()));
-                pos_target = LPEListBox.get_children().size()-1;
-                if (y < 90) {
-                    pos_target = 0;
-                }
-                if (pos_target == pos_source) {
-                    gtk_drag_finish(context->gobj(), FALSE, FALSE, time);
-                    dnd = false;
-                    return;
-                }
-                Glib::RefPtr<Gtk::StyleContext> stylec = target->get_style_context();
-                if (pos_source > pos_target) {
-                    if (stylec->has_class("after")) {
-                        pos_target ++;
-                    }
-                } else if (pos_source < pos_target) {
-                    if (stylec->has_class("before")) {
-                        pos_target --;
-                    }
-                }
-                Gtk::Widget *source = LPEListBox.get_row_at_index(pos_source);
-                g_object_ref(source->gobj());
-                LPEListBox.remove(*source);
-                LPEListBox.insert(*source, pos_target);
-                g_object_unref(source->gobj());
-                move_list(pos_source,pos_target);
-                gtk_drag_finish(context->gobj(), TRUE, TRUE, time);
-                dnd = false;
-            }
+            if (!dnd) return;
+
+            int pos_target = y < 90 ? 0 : UI::get_children(LPEListBox).size() - 1;
+            bool const accepted = on_drop(_LPEContainer, selection_data, pos_target);
+            gtk_drag_finish(context->gobj(), accepted, accepted, time);
+            dnd = false;
         });
-        _LPEContainer.signal_drag_motion().connect([=](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, guint time)
+
+        _LPEContainer.signal_drag_motion().connect([this](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, guint time)
         {
-            Glib::RefPtr<Gtk::StyleContext> stylec = _LPEContainer.get_style_context();
-            if (y < 90) {
-                stylec->add_class("before");
-                stylec->remove_class("after");
-            } else {
-                stylec->remove_class("before");
-                stylec->add_class("after");
-            }
+            update_before_after_classes(_LPEContainer, y < 90);
             return true;
         }, true);
     }
-    PathEffectList::iterator it;
-    Gtk::MenuItem *LPEMoveUpExtrem = nullptr;
-    Gtk::MenuItem *LPEMoveDownExtrem = nullptr;
-    Gtk::EventBox *LPEDrag = nullptr;
-    for( it = effectlist.begin() ; it!=effectlist.end(); ++it)
-    {
-        if ( !(*it)->lpeobject ) {
-            continue;
-        }
-        auto lpe = (*it)->lpeobject->get_lpe();
-        bool current = lpeitem->getCurrentLPE() == lpe;
-        counter++;
-        Glib::RefPtr<Gtk::Builder> builder;
-        if (lpe) {
-            try {
-                builder = Gtk::Builder::create_from_file(gladefile);
-            } catch (const Glib::Error &ex) {
-                g_warning("Glade file loading failed for path effect dialog");
-                return;
-            }
-            Gtk::Box *LPEEffect;
-            Gtk::Box *LPEExpanderBox;
-            Gtk::Box *LPEActionButtons;
-            Gtk::EventBox *LPEOpenExpander;
-            Gtk::Expander *LPEExpander;
-            Gtk::Image *LPEIconImage;
-            Gtk::EventBox *LPEErase;
-            Gtk::EventBox *LPEHide;
-            Gtk::MenuItem *LPEtoggleFavorite;
-            Gtk::Label *LPENameLabel;
-            Gtk::Menu *LPEEffectMenu;
-            Gtk::MenuItem *LPEMoveUp;
-            Gtk::MenuItem *LPEMoveDown;
-            Gtk::MenuItem *LPEResetDefault;
-            Gtk::MenuItem *LPESetDefault;            
-            builder->get_widget("LPEMoveUp", LPEMoveUp);
-            builder->get_widget("LPEMoveDown", LPEMoveDown);
-            builder->get_widget("LPEResetDefault", LPEResetDefault);
-            builder->get_widget("LPESetDefault", LPESetDefault);
-            builder->get_widget("LPENameLabel", LPENameLabel);
-            builder->get_widget("LPEEffectMenu", LPEEffectMenu);
-            builder->get_widget("LPEHide", LPEHide);
-            builder->get_widget("LPEIconImage", LPEIconImage);
-            builder->get_widget("LPEExpanderBox", LPEExpanderBox);
-            builder->get_widget("LPEEffect", LPEEffect);
-            builder->get_widget("LPEExpander", LPEExpander);
-            builder->get_widget("LPEOpenExpander", LPEOpenExpander);
-            builder->get_widget("LPEErase", LPEErase);
-            builder->get_widget("LPEDrag", LPEDrag);
-            builder->get_widget("LPEActionButtons", LPEActionButtons);
-            builder->get_widget("LPEtoggleFavorite", LPEtoggleFavorite);
-            LPEExpander->drag_dest_unset();
-            LPEActionButtons->drag_dest_unset();
-            LPEMoveUp->show();
-            LPEMoveDown->show();
-            LPEDrag->get_children()[0]->show();
-            LPEDrag->set_tooltip_text(_("Drag to change position in path effects stack"));
-            if (current) {
-                LPEExpanderCurrent = LPEExpander;
-            }
-            if (counter == 0) {
-                LPEMoveUpExtrem = LPEMoveUp;
-            }
-            LPEMoveDownExtrem = LPEMoveDown;
-            auto effectype = lpe->effectType();
-            const Glib::ustring label = _(converter.get_label(effectype).c_str());
-            const Glib::ustring untranslated_label = converter.get_label(effectype);
-            const Glib::ustring icon = converter.get_icon(effectype);
-            LPEIconImage->set_from_icon_name(icon, Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
-            Glib::ustring lpename = "";
-            if (untranslated_label == label) {
-                lpename = label;
-            } else {
-                lpename = (label + "\n<span size='x-small'>" + untranslated_label + "</span>");
-            }
-            auto *visimage = dynamic_cast<Gtk::Image *>(dynamic_cast<Gtk::Button *>(LPEHide->get_children()[0])->get_image());
-            if (!g_strcmp0(lpe->getRepr()->attribute("is_visible"),"true")) {
-                visimage->set_from_icon_name("object-visible-symbolic", Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
-            } else {
-                visimage->set_from_icon_name("object-hidden-symbolic", Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
-            }
-            _LPEExpanders.emplace_back(LPEExpander, (*it));
-            LPEListBox.add(*LPEEffect);
-            
-            Glib::ustring name = "drag_";
-            name += Glib::ustring::format(counter);
-            LPEDrag->set_name(name);
-            if (total > 1) {
-                //DnD
-                LPEDrag->drag_source_set(entries, Gdk::BUTTON1_MASK, Gdk::ACTION_MOVE);
-            }
-            Glib::ustring tooltip = _(converter.get_description(effectype).c_str());
-            if (untranslated_label != label) {
-                tooltip = "[" + untranslated_label + "] " + _(converter.get_description(effectype).c_str());
-            } 
-            gint id = (gint)effectype;
-            LPEExpanderBox->property_has_tooltip() = true;
-            LPEExpanderBox->signal_query_tooltip().connect([=](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
-                return sp_query_custom_tooltip(x, y, kbd, tooltipw, id, tooltip, icon);
-            });
-            size_t pos = 0;
-            std::shared_ptr<Inkscape::LivePathEffect::LPEObjectReference> lperef = (*it);
-            for (auto w : LPEEffectMenu->get_children()) {
-                auto * mitem = dynamic_cast<Gtk::MenuItem *>(w);
-                if (mitem) {
-                    mitem->signal_activate().connect([=](){
-                        if (pos == 0) {
-                            current_lpeitem->setCurrentPathEffect(lperef);
-                            current_lpeitem->duplicateCurrentPathEffect();
-                            effect_list_reload(current_lpeitem);
-                            DocumentUndo::done(getDocument(), _("Duplicate path effect"), INKSCAPE_ICON("dialog-path-effects"));
-                        } else if (pos == 1) {
-                            current_lpeitem->setCurrentPathEffect(lperef);
-                            current_lpeitem->upCurrentPathEffect();
-                            effect_list_reload(current_lpeitem);
-                            DocumentUndo::done(getDocument(), _("Move path effect up"), INKSCAPE_ICON("dialog-path-effects"));
-                        } else if (pos == 2) {
-                            current_lpeitem->setCurrentPathEffect(lperef);
-                            current_lpeitem->downCurrentPathEffect();
-                            effect_list_reload(current_lpeitem);
-                            DocumentUndo::done(getDocument(), _("Move path effect down"), INKSCAPE_ICON("dialog-path-effects"));
-                        } else if (pos == 3) {
-                            lpeFlatten(lperef);
-                        } else if (pos == 4) {
-                            lpe->setDefaultParameters();
-                            effect_list_reload(current_lpeitem);
-                        } else if (pos == 5) {
-                            lpe->resetDefaultParameters();
-                            effect_list_reload(current_lpeitem);
-                        } else if (pos == 6) {
-                            sp_toggle_fav(untranslated_label, LPEtoggleFavorite);
-                            _reload_menu = true;
-                            _item_type = ""; // here we force reload even with the same tipe item selected
-                        }
 
-                    });
-                    if (pos == 6) {
-                        if (sp_has_fav(untranslated_label)) {
-                            LPEtoggleFavorite->set_label(_("Unset Favorite"));
-                        } else {
-                            LPEtoggleFavorite->set_label(_("Set Favorite"));
-                        }
-                    }
-                }
-                pos ++;
-            }
-            if (total > 1) {
-                LPEDrag->signal_drag_begin().connect([=](const Glib::RefPtr<Gdk::DragContext> context){
-                    cairo_surface_t *surface;
-                    cairo_t *cr;
-                    int x, y;
-                    double sx = 1;
-                    double sy = 1;
-                    dnd = true;
-                    Gtk::Allocation alloc = LPEEffect->get_allocation ();
-                    auto device_scale = get_scale_factor();
-                    surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, alloc.get_width() * device_scale, alloc.get_height() * device_scale);
-                    cairo_surface_set_device_scale(surface, device_scale, device_scale);
-                    cr = cairo_create (surface);
-                    LPEEffect->get_style_context()->add_class("drag-icon");
-                    gtk_widget_draw (GTK_WIDGET(LPEEffect->gobj()), cr);
-                    LPEEffect->get_style_context()->remove_class("drag-icon");
-                    LPEDrag->translate_coordinates(*LPEEffect, dndx, dndy, x, y);
-                    #ifndef __APPLE__
-                    cairo_surface_get_device_scale (surface, &sx, &sy);
-                    #endif
-                    cairo_surface_set_device_offset (surface, -x * sx, -y * sy);
-                    gtk_drag_set_icon_surface (context->gobj(), surface);
-                    cairo_destroy (cr);
-                    cairo_surface_destroy (surface);
-                });
-                auto row = dynamic_cast<Gtk::ListBoxRow *>(LPEEffect->get_parent());
-                LPEDrag->signal_drag_data_get().connect([=](const Glib::RefPtr<Gdk::DragContext>& context, Gtk::SelectionData& selection_data, guint info, guint time)
-                {
-                    selection_data.set("GTK_LIST_BOX_ROW", Glib::ustring::format(row->get_index()));
-                });
-                LPEDrag->signal_drag_end().connect([=](const Glib::RefPtr<Gdk::DragContext>& context)
-                {
-                    dnd = false;
-                });
-                row->signal_drag_data_received().connect([=](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, const Gtk::SelectionData& selection_data, guint info, guint time)
-                {
-                    if (dnd) {
-                        unsigned int pos_target, pos_source;
-                        Gtk::Widget *target = row;
-                        pos_target = row->get_index();
-                        pos_source = atoi(reinterpret_cast<char const*>(selection_data.get_data()));
-                        Glib::RefPtr<Gtk::StyleContext> stylec = target->get_style_context();
-                        if (pos_source > pos_target) {
-                            if (stylec->has_class("after")) {
-                                pos_target ++;
-                            }
-                        } else if (pos_source < pos_target) {
-                            if (stylec->has_class("before")) {
-                                pos_target --;
-                            }
-                        }
-                        Gtk::Widget *source = LPEListBox.get_row_at_index(pos_source);
-                        if (source == target) {
-                            gtk_drag_finish(context->gobj(), FALSE, FALSE, time);
-                            dnd = false;
-                            return;
-                        }
-                        g_object_ref(source->gobj());
-                        LPEListBox.remove(*source);
-                        LPEListBox.insert(*source, pos_target);
-                        g_object_unref(source->gobj());
-                        move_list(pos_source,pos_target);
-                        gtk_drag_finish(context->gobj(), TRUE, TRUE, time);
-                        dnd = false;
-                    }
-                });
-                row->drag_dest_set(entries, Gtk::DEST_DEFAULT_ALL, Gdk::ACTION_MOVE);
-                row->signal_drag_motion().connect([=](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, guint time)
-                {
-                    gint half = row->get_allocated_height()/2;
-                    Glib::RefPtr<Gtk::StyleContext> stylec = row->get_style_context();
-                    if (y < half) {
-                        stylec->add_class("before");
-                        stylec->remove_class("after");
-                    } else {
-                        stylec->remove_class("before");
-                        stylec->add_class("after");
-                    }
-                    return true;
-                }, true);
-            }
-            // other
-            LPEEffect->set_name("LPEEffectItem");
-            LPENameLabel->set_label(g_dpgettext2(nullptr, "path effect", (*it)->lpeobject->get_lpe()->getName().c_str()));
-            LPEExpander->property_expanded().signal_changed().connect(sigc::bind(sigc::mem_fun(*this, &LivePathEffectEditor::expanded_notify),LPEExpander)); 
-            LPEOpenExpander->signal_button_press_event().connect([=](GdkEventButton* const evt){
-               LPEExpander->set_expanded(!LPEExpander->property_expanded());
-               return false;
-            }, false);
-            dynamic_cast<Gtk::Button *>(LPEHide->get_children()[0])->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &LivePathEffectEditor::toggleVisible), lpe, LPEHide));
-            LPEDrag->signal_button_press_event().connect([=](GdkEventButton* const evt){dndx = evt->x; dndy = evt->y; return false; }, false);
-            dynamic_cast<Gtk::Button *>(LPEErase->get_children()[0])->signal_clicked().connect([=](){ removeEffect(LPEExpander);});
-            if (total > 1) {
-                LPEDrag->signal_enter_notify_event().connect([=](GdkEventCrossing*){
-                    auto window = get_window();
-                    auto display = get_display();
-                    auto cursor = Gdk::Cursor::create(display, "grab");
-                    window->set_cursor(cursor);
-                    return false;
-                }, false);
-                LPEDrag->signal_leave_notify_event().connect([=](GdkEventCrossing*){
-                    auto window = get_window();
-                    auto display = get_display();
-                    auto cursor = Gdk::Cursor::create(display, "default");
-                    window->set_cursor(cursor);
-                    return false;
-                }, false);
-            }
-            if (lpe->hasDefaultParameters()) {
-                LPEResetDefault->show();
-                LPESetDefault->hide();
-            
-            } else {
-                LPEResetDefault->hide();
-                LPESetDefault->show();
-            }
+    Gtk::Button *LPEDrag = nullptr;
+
+    for (auto const &lperef: effectlist) {
+        if (!lperef->lpeobject) continue;
+
+        auto const lpe = lperef->lpeobject->get_lpe();
+        bool const current = lpeitem->getCurrentLPE() == lpe;
+        counter++;
+
+        if (!lpe) continue; // TODO: Should this be a warning or error?
+
+        auto builder = create_builder("dialog-livepatheffect-item.glade");
+        auto LPENameLabel     = &get_widget<Gtk::Label>   (builder, "LPENameLabel");
+        auto LPEHide          = &get_widget<Gtk::Button>  (builder, "LPEHide");
+        auto LPEIconImage     = &get_widget<Gtk::Image>   (builder, "LPEIconImage");
+        auto LPEExpanderBox   = &get_widget<Gtk::Box>     (builder, "LPEExpanderBox");
+        auto LPEEffect        = &get_widget<Gtk::Box>     (builder, "LPEEffect");
+        auto LPEExpander      = &get_widget<Gtk::Expander>(builder, "LPEExpander");
+        auto LPEActionButtons = &get_widget<Gtk::Box>     (builder, "LPEActionButtons");
+        auto LPEOpenExpander  = &get_widget<Gtk::EventBox>(builder, "LPEOpenExpander");
+        auto LPEErase         = &get_widget<Gtk::Button>  (builder, "LPEErase");
+        LPEDrag               = &get_widget<Gtk::Button>  (builder, "LPEDrag");
+
+        LPEExpander->drag_dest_unset();
+        LPEActionButtons->drag_dest_unset();
+        LPEDrag->set_tooltip_text(_("Drag to change position in path effects stack"));
+        if (current) {
+            LPEExpanderCurrent = LPEExpander;
+        }
+
+        auto const effectype = lpe->effectType();
+        int const id = static_cast<int>(effectype);
+        auto const &untranslated_label = converter.get_label(effectype);
+        auto const &icon = converter.get_icon(effectype);
+        auto const tooltip = get_tooltip(effectype, untranslated_label);
+
+        LPEIconImage->set_from_icon_name(icon, Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
+
+        bool const visible = g_strcmp0(lpe->getRepr()->attribute("is_visible"), "true") == 0;
+        set_visible_icon(*LPEHide, visible);
+
+        _LPEExpanders.emplace_back(LPEExpander, lperef);
+        LPEListBox.add(*LPEEffect);
+        
+        LPEDrag->set_name(Glib::ustring::compose("drag_%1", counter));
+        if (total > 1) {
+            LPEDrag->drag_source_set(entries, Gdk::BUTTON1_MASK, Gdk::ACTION_MOVE);
+        }
+
+        LPEExpanderBox->property_has_tooltip() = true;
+        LPEExpanderBox->signal_query_tooltip().connect([=](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
+            return sp_query_custom_tooltip(x, y, kbd, tooltipw, id, tooltip, icon);
+        });
+
+        // Add actions used by LPEEffectMenuButton
+        add_item_actions(lperef, untranslated_label, *LPEEffect,
+                         counter == 0, counter == total - 1);
+        // & make it act more like ye olde GtkMenu
+        UI::menuize_popover(*get_widget<Gtk::MenuButton>(builder, "LPEEffectMenuButton").get_popover());
+
+        if (total > 1) {
+            LPEDrag->signal_drag_begin().connect([=, this](Glib::RefPtr<Gdk::DragContext> const &context){
+                cairo_surface_t *surface;
+                cairo_t *cr;
+                int x, y;
+                double sx = 1;
+                double sy = 1;
+                dnd = true;
+                Gtk::Allocation alloc = LPEEffect->get_allocation ();
+                auto device_scale = get_scale_factor();
+                surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, alloc.get_width() * device_scale, alloc.get_height() * device_scale);
+                cairo_surface_set_device_scale(surface, device_scale, device_scale);
+
+                cr = cairo_create (surface);
+                cairo_push_group(cr);
+                LPEEffect->get_style_context()->add_class("drag-icon");
+                gtk_widget_draw (LPEEffect->Gtk::Widget::gobj(), cr);
+                LPEEffect->get_style_context()->remove_class("drag-icon");
+                cairo_pop_group_to_source(cr);
+                cairo_paint_with_alpha(cr, 0.5);
+
+                LPEDrag->translate_coordinates(*LPEEffect, dndx, dndy, x, y);
+
+#ifndef __APPLE__
+                cairo_surface_get_device_scale (surface, &sx, &sy);
+#endif
+
+                cairo_surface_set_device_offset (surface, -x * sx, -y * sy);
+                gtk_drag_set_icon_surface (context->gobj(), surface);
+
+                cairo_destroy (cr);
+                cairo_surface_destroy (surface);
+            });
+
+            auto row = dynamic_cast<Gtk::ListBoxRow *>(LPEEffect->get_parent());
+            g_assert(row);
+
+            LPEDrag->signal_drag_data_get().connect([=](const Glib::RefPtr<Gdk::DragContext>& context, Gtk::SelectionData& selection_data, guint info, guint time)
+            {
+                selection_data.set("GTK_LIST_BOX_ROW", Glib::ustring::format(row->get_index()));
+            });
+
+            LPEDrag->signal_drag_end().connect([this](const Glib::RefPtr<Gdk::DragContext>& context)
+            {
+                dnd = false;
+            });
+
+            row->signal_drag_data_received().connect([=, this](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, const Gtk::SelectionData& selection_data, guint info, guint time)
+            {
+                if (!dnd) return;
+
+                bool const accepted = on_drop(*row, selection_data, row->get_index());
+                gtk_drag_finish(context->gobj(), accepted, accepted, time);
+                dnd = false;
+            });
+
+            row->drag_dest_set(entries, Gtk::DEST_DEFAULT_ALL, Gdk::ACTION_MOVE);
+
+            row->signal_drag_motion().connect([=](const Glib::RefPtr<Gdk::DragContext>& context, int x, int y, guint time)
+            {
+                int const half = row->get_allocated_height() / 2;
+                update_before_after_classes(*row, y < half);
+                return true;
+            }, true);
+        }
+
+        LPEEffect->set_name("LPEEffectItem");
+        LPENameLabel->set_label(g_dpgettext2(nullptr, "path effect",
+                                             lperef->lpeobject->get_lpe()->getName().c_str()));
+
+        LPEExpander->property_expanded().signal_changed().connect(sigc::bind(
+                sigc::mem_fun(*this, &LivePathEffectEditor::expanded_notify), LPEExpander));
+
+        Controller::add_click(*LPEOpenExpander, [=, this](Gtk::GestureMultiPress const &, int, double, double)
+        {
+           LPEExpander->set_expanded(!LPEExpander->get_expanded());
+           return Gtk::EVENT_SEQUENCE_CLAIMED;
+        }, {}, Controller::Button::left);
+
+        LPEHide->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &LivePathEffectEditor::toggleVisible), lpe, LPEHide));
+        LPEErase->signal_clicked().connect([=, this](){ removeEffect(LPEExpander);});
+
+        Controller::add_click(*LPEDrag, [this](Gtk::GestureMultiPress const &, int, double const x, double const y)
+        {
+            dndx = x;
+            dndy = y;
+            return Gtk::EVENT_SEQUENCE_NONE;
+        });
+
+        if (total > 1) {
+            // TODO: gtkmm4: Gtk::Widget.set_cursor() should suffice.
+            auto const motion = gtk_event_controller_motion_new(LPEDrag->Gtk::Widget::gobj());
+            gtk_event_controller_set_propagation_phase(motion, GTK_PHASE_TARGET);
+            g_signal_connect_swapped(motion, "enter", G_CALLBACK(+[](Gtk::Widget * const widget){ set_cursor(*widget, "grab"   ); }), LPEDrag);
+            g_signal_connect_swapped(motion, "leave", G_CALLBACK(+[](Gtk::Widget * const widget){ set_cursor(*widget, "default"); }), LPEDrag);
+            manage(Glib::wrap(motion), *LPEDrag);
         }
     }
+
     if (counter == 0 && LPEDrag) {
-        LPEDrag->get_children()[0]->hide();
+        LPEDrag->set_visible(false);
         LPEDrag->set_tooltip_text("");
     }
-    if (LPEMoveUpExtrem) {
-        LPEMoveUpExtrem->hide();
-        LPEMoveDownExtrem->hide();
-    }
+
     if (LPEExpanderCurrent) {
-        _LPESelectionInfo.hide();
+        _LPESelectionInfo.set_visible(false);
         LPEExpanderCurrent->set_expanded(true);
-        Gtk::Window *current_window = dynamic_cast<Gtk::Window *>(LPEExpanderCurrent->get_toplevel());
-        if (current_window) {
+        if (auto const current_window = dynamic_cast<Gtk::Window *>(LPEExpanderCurrent->get_toplevel())) {
             current_window->set_focus(*LPEExpanderCurrent);
         }
     }
+
     selection_info();
     LPEListBox.show_all_children();
     ensure_size();
 }
 
 void LivePathEffectEditor::expanded_notify(Gtk::Expander *expander) {
-
     if (updating) {
         return;
     }
+
     if (!dnd) {
         _freezeexpander = false;
     }
+
     if (_freezeexpander) {
         _freezeexpander = false;
         return;
     }
+
     if (dnd) {
         _freezeexpander = true;
         expander->set_expanded(!expander->get_expanded());
         return;
     };
+
     updating = true;
+
     if (expander->get_expanded()) {
-        for (auto &w : _LPEExpanders){
+        for (auto const &w : _LPEExpanders) {
             if (w.first == expander) {
                 w.first->set_expanded(true);
                 w.first->get_parent()->get_parent()->get_parent()->set_name("currentlpe");
@@ -1078,6 +955,7 @@ void LivePathEffectEditor::expanded_notify(Gtk::Expander *expander) {
             }
         }
     }
+
     auto selection = SP_ACTIVE_DESKTOP->getSelection();
     if (selection && current_lpeitem && !selection->isEmpty()) {
         selection_changed_lock = true;
@@ -1086,11 +964,12 @@ void LivePathEffectEditor::expanded_notify(Gtk::Expander *expander) {
         Inkscape::UI::Tools::sp_update_helperpath(getDesktop());
         selection_changed_lock = false;
     }
+
     updating = false; 
 }
 
 bool 
-LivePathEffectEditor::lpeFlatten(std::shared_ptr<Inkscape::LivePathEffect::LPEObjectReference> lperef)
+LivePathEffectEditor::lpeFlatten(PathEffectSharedPtr const &lperef)
 {
     current_lpeitem->setCurrentPathEffect(lperef);
     current_lpeitem = current_lpeitem->flattenCurrentPathEffect();
@@ -1106,7 +985,7 @@ void
 LivePathEffectEditor::removeEffect(Gtk::Expander * expander) {
     bool reload = current_lperef.first != expander;
     auto current_lperef_tmp = current_lperef;
-    for (auto &w : _LPEExpanders){
+    for (auto const &w : _LPEExpanders) {
         if (w.first == expander) {
             current_lpeitem->setCurrentPathEffect(w.second);
             current_lpeitem = current_lpeitem->removeCurrentPathEffect(false);
@@ -1119,133 +998,164 @@ LivePathEffectEditor::removeEffect(Gtk::Expander * expander) {
     DocumentUndo::done(getDocument(), _("Remove path effect"), INKSCAPE_ICON("dialog-path-effects"));
 }
 
-bool 
-LivePathEffectEditor::toggleFavInLpe(GdkEventButton * evt, Glib::ustring name, Gtk::Button *favbutton) {
-    auto *favimage = dynamic_cast<Gtk::Image *>(favbutton->get_image());
-    if (favimage->get_icon_name() == "draw-star") {
-        favbutton->set_image_from_icon_name("draw-star-outline", Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
-        sp_remove_fav(name);
-    } else {
-        favbutton->set_image_from_icon_name("draw-star", Gtk::IconSize(Gtk::ICON_SIZE_SMALL_TOOLBAR));
-        sp_add_fav(name);
-    }
-    clearMenu();
-    return false;
-}
-
-
-
-
-
 /*
  * Clears the effectlist
  */
 void
 LivePathEffectEditor::clear_lpe_list()
 {
-    for (auto &w : LPEListBox.get_children()) {
-        LPEListBox.remove(*w);
-    }
-    for (auto &w : _LPEParentBox.get_children()) {
-        _LPEParentBox.remove(*w);
-    }
-    for (auto &w : _LPECurrentItem.get_children()) {
-        _LPECurrentItem.remove(*w);
-    }
-}
-
-bool LivePathEffectEditor::openGallery(GdkEventButton *evt) {
-    onAddGallery();
-    return false;
+    UI::remove_all_children( LPEListBox    );
+    UI::remove_all_children(_LPEParentBox  );
+    UI::remove_all_children(_LPECurrentItem);
 }
 
 SPLPEItem * LivePathEffectEditor::clonetolpeitem()
 {
     auto selection = getSelection();
-    if (selection && !selection->isEmpty() ) {
-        auto use = cast<SPUse>(selection->singleItem());
-        if ( use ) {
-            DocumentUndo::ScopedInsensitive tmp(getDocument());
-            // item is a clone. do not show effectlist dialog.
-            // convert to path, apply CLONE_ORIGINAL LPE, link it to the cloned path
-
-            // test whether linked object is supported by the CLONE_ORIGINAL LPE
-            SPItem *orig = use->get_original();
-            if ( is<SPShape>(orig) || is<SPGroup>(orig) || is<SPText>(orig) ) {
-                // select original
-                selection->set(orig);
-
-                // delete clone but remember its id and transform
-                auto id_copy = Util::to_opt(use->getAttribute("id"));
-                auto transform_copy = Util::to_opt(use->getAttribute("transform"));
-                use->deleteObject(false);
-                use = nullptr;
-
-                // run sp_selection_clone_original_path_lpe
-                selection->cloneOriginalPathLPE(true, true, true);
-
-                SPItem *new_item = selection->singleItem();
-                // Check that the cloning was successful. We don't want to change the ID of the original referenced path!
-                if (new_item && (new_item != orig)) {
-                    new_item->setAttribute("id", Util::to_cstr(id_copy));
-                    if (Util::to_cstr(transform_copy)) {
-                        Geom::Affine item_t(Geom::identity());
-                        sp_svg_transform_read(Util::to_cstr(transform_copy), &item_t);
-                        new_item->transform *= item_t;
-                        new_item->doWriteTransform(new_item->transform);
-                        new_item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
-                    }
-                    new_item->setAttribute("class", "fromclone");
-                }
-                
-                auto *lpeitem = cast<SPLPEItem>(new_item);
-                if (lpeitem) {
-                    sp_lpe_item_update_patheffect(lpeitem, true, true);
-                    return lpeitem;
-                }
-            }
-        }
+    if (!(selection && !selection->isEmpty())) {
+        return nullptr;
     }
-    return nullptr;
+
+    auto use = cast<SPUse>(selection->singleItem());
+    if (!use) {
+        return nullptr;
+    }
+
+    DocumentUndo::ScopedInsensitive tmp(getDocument());
+    // item is a clone. do not show effectlist dialog.
+    // convert to path, apply CLONE_ORIGINAL LPE, link it to the cloned path
+
+    // test whether linked object is supported by the CLONE_ORIGINAL LPE
+    SPItem *orig = use->get_original();
+    if (!(is<SPShape>(orig) || is<SPGroup>(orig) || is<SPText>(orig))) {
+        return nullptr;
+    }
+
+    // select original
+    selection->set(orig);
+
+    // delete clone but remember its id and transform
+    auto id_copy = Util::to_opt(use->getAttribute("id"));
+    auto transform_copy = Util::to_opt(use->getAttribute("transform"));
+    use->deleteObject(false);
+    use = nullptr;
+
+    // run sp_selection_clone_original_path_lpe
+    selection->cloneOriginalPathLPE(true, true, true);
+
+    SPItem *new_item = selection->singleItem();
+    // Check that the cloning was successful. We don't want to change the ID of the original referenced path!
+    if (new_item && (new_item != orig)) {
+        new_item->setAttribute("id", Util::to_cstr(id_copy));
+        if (Util::to_cstr(transform_copy)) {
+            Geom::Affine item_t(Geom::identity());
+            sp_svg_transform_read(Util::to_cstr(transform_copy), &item_t);
+            new_item->transform *= item_t;
+            new_item->doWriteTransform(new_item->transform);
+            new_item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+        }
+        new_item->setAttribute("class", "fromclone");
+    }
+    
+    auto *lpeitem = cast<SPLPEItem>(new_item);
+    if (!lpeitem) {
+        return nullptr;
+    }
+
+    sp_lpe_item_update_patheffect(lpeitem, true, true);
+    return lpeitem;
 }
 
-void LivePathEffectEditor::onAddGallery()
+/*
+* * Actions
+ */
+
+static constexpr auto item_action_group_name = "lpe-item";
+
+template <typename Method, typename ...Args>
+static void add_action(Glib::RefPtr<Gio::SimpleActionGroup> const &group,
+                       Glib::ustring const &name, bool const enable,
+                       LivePathEffectEditor &self, Method const method, Args ...args)
 {
-    // show effectlist dialog
-    using Inkscape::UI::Dialog::LivePathEffectAdd;
-    LivePathEffectAdd::show(getDesktop());
-    clearMenu();
-    if ( !LivePathEffectAdd::isApplied()) {
-        return;
-    }
-
-    const LivePathEffect::EnumEffectData<LivePathEffect::EffectType> *data = LivePathEffectAdd::getActiveData();;
-    if (!data) {
-        return;
-    }
-    selection_changed_lock = true;
-    SPLPEItem *fromclone = clonetolpeitem();
-    if (fromclone) {
-        current_lpeitem = fromclone;
-        if (data->key == "clone_original") {
-            current_lpeitem->getCurrentLPE()->refresh_widgets = true;
-            selection_changed_lock = false;
-            DocumentUndo::done(getDocument(), _("Create and apply path effect"), INKSCAPE_ICON("dialog-path-effects"));
-            return;
-        }
-
-    }
-    selection_changed_lock = false;
-    if (current_lpeitem) {
-        LivePathEffect::Effect::createAndApply(data->key.c_str(), getDocument(), current_lpeitem);
-        current_lpeitem->getCurrentLPE()->refresh_widgets = true;
-        DocumentUndo::done(getDocument(), _("Create and apply path effect"), INKSCAPE_ICON("dialog-path-effects"));
-    }
+    auto slot = sigc::hide_return(sigc::bind(sigc::mem_fun(self, method), std::move(args)...));
+    auto const action = group->add_action(name, std::move(slot));
+    action->set_enabled(enable);
 }
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+void LivePathEffectEditor::add_item_actions(PathEffectSharedPtr const &lperef,
+                                            Glib::ustring const &untranslated_label,
+                                            Gtk::Widget &item,
+                                            bool const is_first, bool const is_last)
+{
+    using Self = LivePathEffectEditor;
+    auto const has_defs = lperef->lpeobject->get_lpe()->hasDefaultParameters();
+    auto const has_fav = sp_has_fav(untranslated_label);
+    auto group = Gio::SimpleActionGroup::create();
+    add_action(group, "duplicate" ,  true    , *this , &Self::do_item_action_undoable, lperef,
+               &SPLPEItem::duplicateCurrentPathEffect, _("Duplicate path effect")            );
+    add_action(group, "move-up"   , !is_first, *this , &Self::do_item_action_undoable, lperef,
+               &SPLPEItem::upCurrentPathEffect       , _("Move path effect up")              );
+    add_action(group, "move-down" , !is_last , *this , &Self::do_item_action_undoable, lperef,
+               &SPLPEItem::downCurrentPathEffect     , _("Move path effect down")            );
+    add_action(group, "flatten"   ,  true    , *this , &Self::lpeFlatten             , lperef);
+    add_action(group, "set-def"   , !has_defs, *this , &Self::do_item_action_defaults, lperef,
+               &LivePathEffect::Effect::setDefaultParameters                                 );
+    add_action(group, "forget-def",  has_defs, *this , &Self::do_item_action_defaults, lperef,
+               &LivePathEffect::Effect::resetDefaultParameters                               );
+    add_action(group, "set-fav"   , !has_fav , *this , &Self::do_item_action_favorite, lperef,
+               untranslated_label , std::ref(item)   , true                                  );
+    add_action(group, "unset-fav" ,  has_fav , *this , &Self::do_item_action_favorite, lperef,
+               untranslated_label , std::ref(item)   , false                                 );
+    item.insert_action_group(item_action_group_name, std::move(group));
+}
+
+void LivePathEffectEditor::enable_item_action(Gtk::Widget &item,
+                                              Glib::ustring const &action_name, bool const enabled)
+{
+    auto const group = item.get_action_group(item_action_group_name);
+    auto const simple_group = Glib::RefPtr<Gio::SimpleActionGroup>::cast_dynamic(group);
+    auto const action = simple_group->lookup_action(action_name);
+    auto const simple_action = Glib::RefPtr<Gio::SimpleAction>::cast_dynamic(action);
+    simple_action->set_enabled(enabled);
+}
+
+void LivePathEffectEditor::enable_fav_actions(Gtk::Widget &item, bool const has_fav)
+{
+    enable_item_action(item, "set-fav"  , !has_fav);
+    enable_item_action(item, "unset-fav",  has_fav);
+}
+
+void LivePathEffectEditor::do_item_action_undoable(PathEffectSharedPtr const &lperef,
+                                                   void (SPLPEItem::* const method)(),
+                                                   Glib::ustring const &description)
+{
+    current_lpeitem->setCurrentPathEffect(lperef);
+    (current_lpeitem->*method)();
+    effect_list_reload(current_lpeitem);
+    DocumentUndo::done(getDocument(), description, INKSCAPE_ICON("dialog-path-effects"));
+}
+
+void LivePathEffectEditor::do_item_action_defaults(PathEffectSharedPtr const &lperef,
+                                                   void (LivePathEffect::Effect::* const method)())
+{
+    (lperef->lpeobject->get_lpe()->*method)();
+    effect_list_reload(current_lpeitem);
+}
+
+void LivePathEffectEditor::do_item_action_favorite(PathEffectSharedPtr const &,
+                                                   Glib::ustring const &untranslated_label,
+                                                   Gtk::Widget &item, bool const has_fav)
+{
+    if (has_fav) sp_add_fav(untranslated_label);
+    else      sp_remove_fav(untranslated_label);
+
+    enable_fav_actions(item, has_fav);
+
+    _reload_menu = true;
+    _item_type = ""; // here we force reload even with the same tipe item selected
+}
+
+} // namespace Inkscape::UI::Dialog
 
 /*
   Local Variables:

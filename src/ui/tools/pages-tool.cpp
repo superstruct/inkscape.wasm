@@ -16,21 +16,18 @@
 #include <glibmm/i18n.h>
 
 #include "desktop.h"
-#include "display/control/canvas-item-bpath.h"
-#include "display/control/canvas-item-curve.h"
-#include "display/control/canvas-item-group.h"
-#include "display/control/canvas-item-rect.h"
-#include "display/control/snap-indicator.h"
 #include "document-undo.h"
-#include "include/macros.h"
-#include "object/sp-page.h"
-#include "path/path-outline.h"
 #include "pure-transform.h"
-#include "rubberband.h"
-#include "selection-chemistry.h"
 #include "selection.h"
 #include "snap-preferences.h"
 #include "snap.h"
+
+#include "display/control/canvas-item-bpath.h"
+#include "display/control/canvas-item-group.h"
+#include "display/control/canvas-item-rect.h"
+#include "display/control/snap-indicator.h"
+#include "object/sp-page.h"
+#include "path/path-outline.h"
 #include "ui/icon-names.h"
 #include "ui/knot/knot.h"
 #include "ui/modifiers.h"
@@ -39,11 +36,10 @@
 
 using Inkscape::Modifiers::Modifier;
 
-#define INDEX_OF(v, k) (std::distance(v.begin(), std::find(v.begin(), v.end(), k)));
+template <typename Tv, typename Tk>
+static auto INDEX_OF(Tv const &v, Tk const &k) { return std::distance(v.begin(), std::find(v.begin(), v.end(), k)); }
 
-namespace Inkscape {
-namespace UI {
-namespace Tools {
+namespace Inkscape::UI::Tools {
 
 PagesTool::PagesTool(SPDesktop *desktop)
     : ToolBase(desktop, "/tools/pages", "select.svg")
@@ -80,10 +76,10 @@ PagesTool::PagesTool(SPDesktop *desktop)
             margin_knots.push_back(m_knot);
 
             if (auto window = desktop->getCanvas()->get_window()) {
-                knot->setCursor(SP_KNOT_STATE_DRAGGING, this->get_cursor(window, "page-resizing.svg"));
-                knot->setCursor(SP_KNOT_STATE_MOUSEOVER, this->get_cursor(window, "page-resize.svg"));
-                m_knot->setCursor(SP_KNOT_STATE_DRAGGING, this->get_cursor(window, "page-resizing.svg"));
-                m_knot->setCursor(SP_KNOT_STATE_MOUSEOVER, this->get_cursor(window, "page-resize.svg"));
+                knot->setCursor(SP_KNOT_STATE_DRAGGING, get_cursor(window, "page-resizing.svg"));
+                knot->setCursor(SP_KNOT_STATE_MOUSEOVER, get_cursor(window, "page-resize.svg"));
+                m_knot->setCursor(SP_KNOT_STATE_DRAGGING, get_cursor(window, "page-resizing.svg"));
+                m_knot->setCursor(SP_KNOT_STATE_MOUSEOVER, get_cursor(window, "page-resize.svg"));
             }
         }
     }
@@ -91,7 +87,7 @@ PagesTool::PagesTool(SPDesktop *desktop)
     if (!visual_box) {
         visual_box = make_canvasitem<CanvasItemRect>(desktop->getCanvasControls());
         visual_box->set_stroke(0x0000ff7f);
-        visual_box->hide();
+        visual_box->set_visible(false);
     }
     if (!drag_group) {
         drag_group = make_canvasitem<CanvasItemGroup>(desktop->getCanvasTemp());
@@ -194,7 +190,7 @@ void PagesTool::resizeKnotMoved(SPKnot *knot, Geom::Point const &ppointer, guint
         else
             rect[Geom::Y].setMax(point[Geom::Y]);
 
-        visual_box->show();
+        visual_box->set_visible(true);
         visual_box->set_rect(rect);
         on_screen_rect = rect;
         mouse_is_pressed = true;
@@ -207,7 +203,7 @@ void PagesTool::resizeKnotMoved(SPKnot *knot, Geom::Point const &ppointer, guint
 Geom::Point PagesTool::getSnappedResizePoint(Geom::Point point, guint state, Geom::Point origin, SPObject *target)
 {
     if (!(state & GDK_SHIFT_MASK)) {
-        SnapManager &snap_manager = _desktop->namedview->snap_manager;
+        SnapManager &snap_manager = _desktop->getNamedView()->snap_manager;
         snap_manager.setup(_desktop, true, target);
         Inkscape::SnapCandidatePoint scp(point, Inkscape::SNAPSOURCE_PAGE_CORNER);
         scp.addOrigin(origin);
@@ -227,10 +223,9 @@ void PagesTool::resizeKnotFinished(SPKnot *knot, guint state)
         Inkscape::DocumentUndo::done(document, "Resize page", INKSCAPE_ICON("tool-pages"));
         on_screen_rect = {};
     }
-    visual_box->hide();
+    visual_box->set_visible(false);
     mouse_is_pressed = false;
 }
-
 
 bool PagesTool::marginKnotMoved(SPKnot *knot, Geom::Point *ppointer, guint state)
 {
@@ -254,9 +249,10 @@ bool PagesTool::marginKnotMoved(SPKnot *knot, Geom::Point *ppointer, guint state
         auto axis = (side & 1) ? Geom::X : Geom::Y;
         auto delta = (point - page->getDocumentRect().corner(side))[axis];
         auto value = std::max(0.0, (side + 1) & 2 ? -delta : delta);
+        auto scale = document->getDocumentScale()[axis];
 
         // Set to page and back to to knot to inform confinement.
-        page->setMarginSide(side, value, confine);
+        page->setMarginSide(side, value / scale, confine);
         knot->setPosition(middleOfSide(side, page->getDocumentMargin()) * document->doc2dt(), state);
 
         Inkscape::DocumentUndo::maybeDone(document, "page-margin", ("Adjust page margin"), INKSCAPE_ICON("tool-pages"));
@@ -271,39 +267,36 @@ void PagesTool::marginKnotFinished(SPKnot *knot, guint state)
     // Margins are updated in real time.
 }
 
-bool PagesTool::root_handler(CanvasEvent const &canvas_event)
+bool PagesTool::root_handler(CanvasEvent const &event)
 {
-    auto event = canvas_event.original();
     bool ret = false;
     auto &page_manager = _desktop->getDocument()->getPageManager();
 
-    switch (event->type) {
-        case GDK_BUTTON_PRESS: {
-            if (event->button.button == 1) {
+    inspect_event(event,
+        [&] (ButtonPressEvent const &event) {
+            if (event.num_press == 1 && event.button == 1) {
                 mouse_is_pressed = true;
-                drag_origin_w = Geom::Point(event->button.x, event->button.y);
+                drag_origin_w = event.pos;
                 drag_origin_dt = _desktop->w2d(drag_origin_w);
                 ret = true;
                 if (auto page = pageUnder(drag_origin_dt, false)) {
                     // Select the clicked on page. Manager ignores the same-page.
                     _desktop->getDocument()->getPageManager().selectPage(page);
-                    this->set_cursor("page-dragging.svg");
+                    set_cursor("page-dragging.svg");
                 } else if (viewboxUnder(drag_origin_dt)) {
                     dragging_viewbox = true;
-                    this->set_cursor("page-dragging.svg");
+                    set_cursor("page-dragging.svg");
                 } else {
-                    drag_origin_dt = getSnappedResizePoint(drag_origin_dt, event->button.state, Geom::Point(0, 0));
+                    drag_origin_dt = getSnappedResizePoint(drag_origin_dt, event.modifiers, {});
                 }
             }
-            break;
-        }
-        case GDK_MOTION_NOTIFY: {
-
-            auto point_w = Geom::Point(event->motion.x, event->motion.y);
+        },
+        [&] (MotionEvent const &event) {
+            auto point_w = event.pos;
             auto point_dt = _desktop->w2d(point_w);
-            bool snap = !(event->motion.state & GDK_SHIFT_MASK);
+            bool snap = !(event.modifiers & GDK_SHIFT_MASK);
 
-            if (event->motion.state & GDK_BUTTON1_MASK) {
+            if (event.modifiers & GDK_BUTTON1_MASK) {
                 if (!mouse_is_pressed) {
                     // this sometimes happens if the mouse was off the edge when the event started
                     drag_origin_w = point_w;
@@ -321,7 +314,7 @@ bool PagesTool::root_handler(CanvasEvent const &canvas_event)
                     _desktop->getCanvas()->enable_autoscroll();
                 } else if (on_screen_rect) {
                     // Continue to drag new box
-                    point_dt = getSnappedResizePoint(point_dt, event->motion.state, drag_origin_dt);
+                    point_dt = getSnappedResizePoint(point_dt, event.modifiers, drag_origin_dt);
                     on_screen_rect = Geom::Rect(drag_origin_dt, point_dt);
                 } else if (Geom::distance(drag_origin_w, point_w) < drag_tolerance) {
                     // do not start dragging anything new if we're within tolerance from origin.
@@ -340,21 +333,20 @@ bool PagesTool::root_handler(CanvasEvent const &canvas_event)
                     // Start making a new page.
                     dragging_item = nullptr;
                     on_screen_rect = Geom::Rect(drag_origin_dt, drag_origin_dt);
-                    this->set_cursor("page-draw.svg");
+                    set_cursor("page-draw.svg");
                 }
             } else {
                 mouse_is_pressed = false;
                 drag_origin_dt = point_dt;
             }
-            break;
-        }
-        case GDK_BUTTON_RELEASE: {
-            if (event->button.button != 1) {
-                break;
+        },
+        [&] (ButtonReleaseEvent const &event) {
+            if (event.button != 1) {
+                return;
             }
-            auto point_w = Geom::Point(event->button.x, event->button.y);
+            auto point_w = event.pos;
             auto point_dt = _desktop->w2d(point_w);
-            bool snap = !(event->button.state & GDK_SHIFT_MASK);
+            bool snap = !(event.modifiers & GDK_SHIFT_MASK);
             auto document = _desktop->getDocument();
 
             if (dragging_viewbox || dragging_item) {
@@ -388,24 +380,22 @@ bool PagesTool::root_handler(CanvasEvent const &canvas_event)
             ret = true;
 
             // Clear snap indication on mouse up.
-            _desktop->snapindicator->remove_snaptarget();
-            break;
-        }
-        case GDK_KEY_PRESS: {
-            if (event->key.keyval == GDK_KEY_Escape) {
+            _desktop->getSnapIndicator()->remove_snaptarget();
+        },
+        [&] (KeyPressEvent const &event) {
+            if (event.keyval == GDK_KEY_Escape) {
                 mouse_is_pressed = false;
                 ret = true;
             }
-            if (event->key.keyval == GDK_KEY_Delete) {
+            if (event.keyval == GDK_KEY_Delete) {
                 page_manager.deletePage(page_manager.move_objects());
 
                 Inkscape::DocumentUndo::done(_desktop->getDocument(), "Delete Page", INKSCAPE_ICON("tool-pages"));
                 ret = true;
             }
-        }
-        default:
-            break;
-    }
+        },
+        [&] (CanvasEvent const &event) {}
+    );
 
     // Clean up any finished dragging, doesn't matter how it ends
     if (!mouse_is_pressed && (dragging_item || on_screen_rect || dragging_viewbox)) {
@@ -413,38 +403,39 @@ bool PagesTool::root_handler(CanvasEvent const &canvas_event)
         dragging_item = nullptr;
         on_screen_rect = {};
         clearDragShapes();
-        visual_box->hide();
+        visual_box->set_visible(false);
         ret = true;
     } else if (on_screen_rect) {
-        visual_box->show();
+        visual_box->set_visible(true);
         visual_box->set_rect(*on_screen_rect);
         ret = true;
     }
     if (!mouse_is_pressed) {
         if (pageUnder(drag_origin_dt) || viewboxUnder(drag_origin_dt)) {
             // This page under uses the current mouse position (unlike the above)
-            this->set_cursor("page-mouseover.svg");
+            set_cursor("page-mouseover.svg");
         } else {
-            this->set_cursor("page-draw.svg");
+            set_cursor("page-draw.svg");
         }
     }
 
-
-    return ret || ToolBase::root_handler(canvas_event);
+    return ret || ToolBase::root_handler(event);
 }
 
-void PagesTool::menu_popup(CanvasEvent const &canvas_event, SPObject *obj)
+void PagesTool::menu_popup(CanvasEvent const &event, SPObject *obj)
 {
-    auto event = canvas_event.original();
     auto &page_manager = _desktop->getDocument()->getPageManager();
     SPPage *page = page_manager.getSelected();
-    if (event->type != GDK_KEY_PRESS) {
-        drag_origin_w = Geom::Point(event->button.x, event->button.y);
-        drag_origin_dt = _desktop->w2d(drag_origin_w);
-        page = pageUnder(drag_origin_dt);
-    }
+    inspect_event(event,
+        [&] (ButtonPressEvent const &event) {
+            drag_origin_dt = _desktop->w2d(event.pos);
+            page = pageUnder(drag_origin_dt);
+        },
+        [&] (CanvasEvent const &event) {}
+    );
+
     if (page) {
-        ToolBase::menu_popup(canvas_event, page);
+        ToolBase::menu_popup(event, page);
     }
 }
 
@@ -466,7 +457,7 @@ Geom::Affine PagesTool::moveTo(Geom::Point xy, bool snap)
     Geom::Point dxy = xy - drag_origin_dt;
 
     if (snap) {
-        SnapManager &snap_manager = _desktop->namedview->snap_manager;
+        SnapManager &snap_manager = _desktop->getNamedView()->snap_manager;
         snap_manager.setup(_desktop, true, dragging_item);
         snap_manager.snapprefs.clearTargetMask(0); // Disable all snapping targets
         snap_manager.snapprefs.setTargetMask(SNAPTARGET_ALIGNMENT_CATEGORY, -1);
@@ -483,7 +474,7 @@ Geom::Affine PagesTool::moveTo(Geom::Point xy, bool snap)
 
         if (bb->best_snapped_point.getSnapped()) {
             dxy = bb->getTranslationSnapped();
-            _desktop->snapindicator->set_new_snaptarget(bb->best_snapped_point);
+            _desktop->getSnapIndicator()->set_new_snaptarget(bb->best_snapped_point);
         }
 
         snap_manager.snapprefs.clearTargetMask(-1); // Reset preferences
@@ -607,8 +598,6 @@ void PagesTool::connectDocument(SPDocument *doc)
     }
 }
 
-
-
 void PagesTool::selectionChanged(SPDocument *doc, SPPage *page)
 {
     if (_page_modified_connection) {
@@ -646,7 +635,6 @@ void PagesTool::selectionChanged(SPDocument *doc, SPPage *page)
     }
 }
 
-
 void PagesTool::pageModified(SPObject *object, guint /*flags*/)
 {
     if (auto page = cast<SPPage>(object)) {
@@ -655,9 +643,7 @@ void PagesTool::pageModified(SPObject *object, guint /*flags*/)
     }
 }
 
-} // namespace Tools
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Tools
 
 /*
   Local Variables:

@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#ifndef FONT_LISTER_H
-#define FONT_LISTER_H
-
-/*
+/** @file
  * Font selection widgets
- *
+ */
+/*
  * Authors:
  *   Chris Lahey <clahey@ximian.com>
  *   Lauris Kaplinski <lauris@kaplinski.com>
  *   Tavmjong Bah <tavmjong@free.fr>
+ *   See Git history
  *
  * Copyright (C) 1999-2001 Ximian, Inc.
  * Copyright (C) 2002 Lauris Kaplinski
  * Copyright (C) 2013 Tavmjong Bah
+ * Copyright (C) 2018+ Authors
  *
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
+
+#ifndef FONT_LISTER_H
+#define FONT_LISTER_H
 
 #include <map>
 #include <set>
@@ -24,10 +27,11 @@
 #include <glibmm/stringutils.h> // For strescape()
 
 #include <gtkmm/liststore.h>
+#include <gtkmm/treemodel.h>
 #include <gtkmm/treemodelcolumn.h>
 #include <gtkmm/treepath.h>
 
-#define FONT_FAMILIES_GROUP_SIZE 30
+inline constexpr int FONT_FAMILIES_GROUP_SIZE = 30;
 
 class SPObject;
 class SPDocument;
@@ -36,7 +40,7 @@ class SPStyle;
 
 namespace Gtk {
 class CellRenderer;
-}
+} // namespace Gtk
 
 namespace Inkscape {
 
@@ -163,7 +167,7 @@ public:
      * Inserts a font family or font-fallback list (for use when not
      *  already in document or on system).
      */
-    void insert_font_family(Glib::ustring new_family);
+    void insert_font_family(Glib::ustring const &new_family);
 
     int add_document_fonts_at_top(SPDocument *document);
 
@@ -188,18 +192,18 @@ public:
     void apply_collections(std::set <Glib::ustring>& selected_collections);
     void set_dragging_family(const Glib::ustring &new_family);
 
-    Glib::ustring canonize_fontspec(Glib::ustring fontspec);
+    Glib::ustring canonize_fontspec(Glib::ustring const &fontspec);
 
     /**
      * Find closest system font to given font.
      */
-    Glib::ustring system_fontspec(Glib::ustring fontspec);
+    Glib::ustring system_fontspec(Glib::ustring const &fontspec);
 
     /**
      * Gets font-family and style from fontspec.
      *  font-family and style returned.
      */
-    std::pair<Glib::ustring, Glib::ustring> ui_from_fontspec(Glib::ustring fontspec);
+    std::pair<Glib::ustring, Glib::ustring> ui_from_fontspec(Glib::ustring const &fontspec);
 
     /**
      * Sets font-family and style after a selection change.
@@ -212,7 +216,7 @@ public:
      *  try to find best style match (assumes style in fontspec
      *  valid for given font-family).
      */
-    void set_fontspec(Glib::ustring fontspec, bool check = true);
+    void set_fontspec(Glib::ustring const &fontspec, bool check = true);
 
     Glib::ustring get_fontspec() { return (canonize_fontspec(current_family + ", " + current_style)); }
 
@@ -224,7 +228,7 @@ public:
      *  (For potential use in font-selector which doesn't update until
      *  "Apply" button clicked.)
      */
-    std::pair<Glib::ustring, Glib::ustring> new_font_family(Glib::ustring family, bool check_style = true);
+    std::pair<Glib::ustring, Glib::ustring> new_font_family(Glib::ustring const &family, bool check_style = true);
 
     /** 
      * Sets font-family, updating style list and attempting
@@ -234,7 +238,7 @@ public:
      *  Calls new_font_family().
      *  (For use in text-toolbar where update is immediate.)
      */
-    std::pair<Glib::ustring, Glib::ustring> set_font_family(Glib::ustring family, bool check_style = true,
+    std::pair<Glib::ustring, Glib::ustring> set_font_family(Glib::ustring const &family, bool check_style = true,
                                                             bool emit = true);
 
     /**
@@ -247,17 +251,17 @@ public:
      */
     std::pair<Glib::ustring, Glib::ustring> set_font_family(int row, bool check_style = true, bool emit = true);
 
-    Glib::ustring get_font_family()
+    Glib::ustring const &get_font_family() const
     {
         return current_family;
     }
 
-    Glib::ustring get_dragging_family()
+    Glib::ustring const &get_dragging_family() const
     {
         return dragging_family;
     }
 
-    int get_font_family_row()
+    int get_font_family_row() const
     {
         return current_family_row;
     }
@@ -267,7 +271,7 @@ public:
      */
     void set_font_style(Glib::ustring style, bool emit = true);
 
-    Glib::ustring get_font_style()
+    Glib::ustring const &get_font_style() const
     {
         return current_style;
     }
@@ -277,38 +281,38 @@ public:
     /**
      * Fill css using given fontspec (doesn't need to be member function).
      */
-    void fill_css(SPCSSAttr *css, Glib::ustring fontspec = "");
+    void fill_css(SPCSSAttr *css, Glib::ustring fontspec = {});
 
     Gtk::TreeModel::Row get_row_for_font() { return get_row_for_font (current_family); }
 
-    Gtk::TreeModel::Row get_row_for_font(Glib::ustring family);
+    Gtk::TreeModel::Row get_row_for_font(Glib::ustring const &family);
 
-    Gtk::TreePath get_path_for_font(Glib::ustring family);
+    Gtk::TreePath get_path_for_font(Glib::ustring const &family);
 
     bool is_path_for_font(Gtk::TreePath path, Glib::ustring family);
 
     Gtk::TreeModel::Row get_row_for_style() { return get_row_for_style (current_style); }
 
-    Gtk::TreeModel::Row get_row_for_style(Glib::ustring style);
+    Gtk::TreeModel::Row get_row_for_style(Glib::ustring const &style);
 
-    Gtk::TreePath get_path_for_style(Glib::ustring style);
+    Gtk::TreePath get_path_for_style(Glib::ustring const &style);
 
-    std::pair<Gtk::TreePath, Gtk::TreePath> get_paths(Glib::ustring family, Glib::ustring style);
+    std::pair<Gtk::TreePath, Gtk::TreePath> get_paths(Glib::ustring const &family, Glib::ustring const &style);
 
     /**
      * Return best style match for new font given style for old font.
      */
-    Glib::ustring get_best_style_match(Glib::ustring family, Glib::ustring style);
+    Glib::ustring get_best_style_match(Glib::ustring const &family, Glib::ustring const &style);
 
     /**
      * Ensures the style list for a particular family has been created.
      */
-    void ensureRowStyles(Glib::RefPtr<Gtk::TreeModel> model, Gtk::TreeModel::iterator const iter);
+    void ensureRowStyles(Gtk::TreeModel::iterator iter);
 
     /**
      * Get markup for font-family.
      */
-    Glib::ustring get_font_family_markup(Gtk::TreeIter const &iter);
+    Glib::ustring get_font_family_markup(Gtk::TreeModel::const_iterator const &iter);
 
     /**
      * Let users of FontLister know to update GUI.
@@ -337,7 +341,7 @@ private:
 
     void update_font_data_recursive(SPObject& r, std::map<Glib::ustring, std::set<Glib::ustring>> &font_data);
 
-	void font_family_row_update(int start=0);
+    void font_family_row_update(int start = 0);
 
     Glib::RefPtr<Gtk::ListStore> font_list_store;
     Glib::RefPtr<Gtk::ListStore> style_list_store;
@@ -365,16 +369,18 @@ private:
 } // namespace Inkscape
 
 // Helper functions
-bool font_lister_separator_func (const Glib::RefPtr<Gtk::TreeModel>& model,
-                                 const Gtk::TreeModel::iterator& iter);
+bool font_lister_separator_func(Glib::RefPtr<Gtk::TreeModel> const &model,
+                                Gtk::TreeModel::const_iterator const &iter);
 
 gboolean font_lister_separator_func2(GtkTreeModel *model,
-                                    GtkTreeIter *iter,
-                                    gpointer /*data*/);
+                                     GtkTreeIter *iter,
+                                     gpointer /*data*/);
 
-void font_lister_cell_data_func (Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter);
+void font_lister_cell_data_func(Gtk::CellRenderer *renderer,
+                                Gtk::TreeModel::const_iterator const &iter);
 
-void font_lister_cell_data_func_markup (Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter);
+void font_lister_cell_data_func_markup(Gtk::CellRenderer *renderer,
+                                       Gtk::TreeModel::const_iterator const &iter);
 
 void font_lister_cell_data_func2(GtkCellLayout * /*cell_layout*/,
                                 GtkCellRenderer *cell,
@@ -382,9 +388,10 @@ void font_lister_cell_data_func2(GtkCellLayout * /*cell_layout*/,
                                 GtkTreeIter *iter,
                                 gpointer /*data*/);
 
-void font_lister_style_cell_data_func (Gtk::CellRenderer *renderer, Gtk::TreeIter const &iter);
+void font_lister_style_cell_data_func(Gtk::CellRenderer *renderer,
+                                      Gtk::TreeModel::const_iterator const &iter);
 
-#endif
+#endif // FONT_LISTER_H
 
 /*
   Local Variables:

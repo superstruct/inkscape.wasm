@@ -179,7 +179,7 @@ void Drawing::setDithering(bool use_dithering)
 {
     defer([=] {
         _use_dithering = use_dithering;
-        #ifdef CAIRO_HAS_DITHER
+        #if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 18, 0)
         if (_rendermode != RenderMode::OUTLINE) {
             _root->_markForUpdate(DrawingItem::STATE_ALL, true);
             _clearCache();
@@ -239,7 +239,11 @@ void Drawing::render(DrawingContext &dc, Geom::IntRect const &area, unsigned fla
 {
     apply_antialias(dc, _antialiasing_override.value_or(Antialiasing(_root->_antialias)));
 
-    auto rc = RenderContext{ 0xff, _antialiasing_override }; // black outlines
+    auto rc = RenderContext{
+        .outline_color = 0xff,
+        .antialiasing_override = _antialiasing_override,
+        .dithering = _use_dithering
+    };
     flags |= rendermode_to_renderflags(_rendermode);
 
     if (_clip) {
@@ -379,6 +383,14 @@ void Drawing::setExact()
 {
     setFilterQuality(Filters::FILTER_QUALITY_BEST);
     setBlurQuality(BLUR_QUALITY_BEST);
+}
+
+/*
+ * Set the opacity of the drawing root drawing-item
+ */
+void Drawing::setOpacity(double opacity)
+{
+    _root->setOpacity(opacity);
 }
 
 } // namespace Inkscape

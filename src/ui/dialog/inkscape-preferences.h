@@ -16,23 +16,14 @@
 #ifndef INKSCAPE_UI_DIALOG_INKSCAPE_PREFERENCES_H
 #define INKSCAPE_UI_DIALOG_INKSCAPE_PREFERENCES_H
 
-// checking if cairo supports dithering
-#ifdef  WITH_PATCHED_CAIRO
-#include "3rdparty/cairo/src/cairo.h"
-#else
-#include <cairo.h>
-#endif
-
-#include <iostream>
-#include <iterator>
+#include <map>
 #include <vector>
-#include <cstddef>
 
-#include <glibmm/regex.h>
+#include <glibmm/refptr.h>
+#include <gtk/gtk.h> // GtkEventControllerKey
 #include <gtkmm/colorbutton.h>
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/frame.h>
-#include <gtkmm/liststore.h>
 #include <gtkmm/notebook.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/searchentry.h>
@@ -41,10 +32,12 @@
 #include <gtkmm/treemodel.h>
 #include <gtkmm/treemodelfilter.h>
 #include <gtkmm/treemodelsort.h>
+#include <gtkmm/treepath.h>
 #include <gtkmm/treerowreference.h>
 #include <gtkmm/treestore.h>
 #include <gtkmm/treeview.h>
 
+#include "preferences.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/widget/preferences-widget.h"
 
@@ -110,19 +103,21 @@ enum
     PREFS_PAGE_NOTFOUND
 };
 
+namespace Glib {
+class Regex;
+} // namespace Glib
+
 namespace Gtk {
 class Scale;
-}
+} // namespace Gtk
 
-namespace Inkscape {
-namespace UI {
-namespace Dialog {
+namespace Inkscape::UI::Dialog {
 
-class InkscapePreferences : public DialogBase
+class InkscapePreferences final : public DialogBase
 {
 public:
     InkscapePreferences();
-    ~InkscapePreferences() override;
+    ~InkscapePreferences() final;
 
     void showPage(); // Show page indicated by "/dialogs/preferences/page".
 
@@ -238,6 +233,7 @@ protected:
     UI::Widget::PrefCheckButton _steps_rot_relative;
     UI::Widget::PrefCheckButton _steps_compass;
     UI::Widget::PrefSpinUnit    _steps_arrow;
+    UI::Widget::PrefCheckButton _move_rotated;
     UI::Widget::PrefSpinUnit    _steps_scale;
     UI::Widget::PrefSpinUnit    _steps_inset;
     UI::Widget::PrefSpinButton  _steps_zoom;
@@ -351,7 +347,7 @@ protected:
     UI::Widget::PrefRadioButton _filter_quality_normal;
     UI::Widget::PrefRadioButton _filter_quality_worse;
     UI::Widget::PrefRadioButton _filter_quality_worst;
-#ifdef CAIRO_HAS_DITHER
+#if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 18, 0)
     UI::Widget::PrefCheckButton _cairo_dithering;
 #endif
 
@@ -408,7 +404,6 @@ protected:
 
     UI::Widget::PrefCheckButton _lpe_copy_mirroricons;
     UI::Widget::PrefCheckButton _lpe_show_experimental;
-    UI::Widget::PrefCheckButton _lpe_show_gallery;
 
     UI::Widget::PrefSpinButton  _importexport_export_res;
     UI::Widget::PrefSpinButton  _importexport_import_res;
@@ -583,7 +578,7 @@ protected:
     /*
      * Keyboard modifiers interface
      */
-    class ModifierColumns: public Gtk::TreeModel::ColumnRecord {
+    class ModifierColumns final : public Gtk::TreeModel::ColumnRecord {
     public:
         ModifierColumns() {
             add(name);
@@ -592,7 +587,7 @@ protected:
             add(and_modifiers);
             add(user_set);
         }
-        ~ModifierColumns() override = default;
+        ~ModifierColumns() final = default;
 
         Gtk::TreeModelColumn<Glib::ustring> name;
         Gtk::TreeModelColumn<Glib::ustring> id;
@@ -616,19 +611,19 @@ protected:
     int _natural_width;
     int _natural_height;
     bool GetSizeRequest(const Gtk::TreeModel::iterator& iter);
-    void get_preferred_width_vfunc (int& minimum_width, int& natural_width) const override {
+    void get_preferred_width_vfunc (int& minimum_width, int& natural_width) const final {
         minimum_width = _minimum_width;
         natural_width = _natural_width;
     }
-    void get_preferred_width_for_height_vfunc (int height, int& minimum_width, int& natural_width) const override {
+    void get_preferred_width_for_height_vfunc (int height, int& minimum_width, int& natural_width) const final {
         minimum_width = _minimum_width;
         natural_width = _natural_width;
     }
-    void get_preferred_height_vfunc (int& minimum_height, int& natural_height) const override {
+    void get_preferred_height_vfunc (int& minimum_height, int& natural_height) const final {
         minimum_height = _minimum_height;
         natural_height = _natural_height;
     }
-    void get_preferred_height_for_width_vfunc (int width, int& minimum_height, int& natural_height) const override {
+    void get_preferred_height_for_width_vfunc (int width, int& minimum_height, int& natural_height) const final {
         minimum_height = _minimum_height;
         natural_height = _natural_height;
     }
@@ -637,9 +632,9 @@ protected:
 
     Gtk::TreeModel::iterator AddPage(UI::Widget::DialogPage& p, Glib::ustring title, int id);
     Gtk::TreeModel::iterator AddPage(UI::Widget::DialogPage& p, Glib::ustring title, Gtk::TreeModel::iterator parent, int id);
-    Gtk::TreePath get_next_result(Gtk::TreeIter& iter, bool check_children = true);
-    Gtk::TreePath get_prev_result(Gtk::TreeIter& iter, bool iterate = true);
-    bool matchPage(const Gtk::TreeModel::iterator& iter);
+    Gtk::TreePath get_next_result(Gtk::TreeModel::iterator& iter, bool check_children = true);
+    Gtk::TreePath get_prev_result(Gtk::TreeModel::iterator& iter, bool iterate = true);
+    bool matchPage(Gtk::TreeModel::const_iterator const &iter);
 
     static void AddSelcueCheckbox(UI::Widget::DialogPage& p, Glib::ustring const &prefs_path, bool def_value);
     static void AddGradientCheckbox(UI::Widget::DialogPage& p, Glib::ustring const &prefs_path, bool def_value);
@@ -667,7 +662,8 @@ protected:
     void add_highlight(Gtk::Label *label, Glib::ustring const &key);
 
     bool recursive_filter(Glib::ustring &key, Gtk::TreeModel::const_iterator const &row);
-    bool on_navigate_key_press(GdkEventKey *evt);
+    bool on_navigate_key_pressed(GtkEventControllerKey const *controller,
+                                 unsigned keyval, unsigned keycode, GdkModifierType state);
 
     void initPageTools();
     void initPageUI();
@@ -692,9 +688,11 @@ protected:
     void onKBListKeyboardShortcuts();
     void onKBTreeEdited (const Glib::ustring& path, guint accel_key, Gdk::ModifierType accel_mods, guint hardware_keycode);
     void onKBTreeCleared(const Glib::ustring& path_string);
-    bool onKBSearchKeyEvent(GdkEventKey *event);
+    bool onKBSearchKeyReleased(GtkEventControllerKey const *controller,
+                               unsigned keyval, unsigned keycode, GdkModifierType state);
     bool onKBSearchFilter(const Gtk::TreeModel::const_iterator& iter);
-    static void onKBShortcutRenderer(Gtk::CellRenderer *rndr, Gtk::TreeIter const &iter);
+    static void onKBShortcutRenderer(Gtk::CellRenderer *renderer,
+                                     Gtk::TreeModel::const_iterator const &iter);
     void on_modifier_selection_changed();
     void on_modifier_enabled();
     void on_modifier_edited();
@@ -705,13 +703,11 @@ private:
   void comboThemeChange();
   void contrastThemeChange();
   void preferDarkThemeChange();
-  bool contrastChange(GdkEventButton* button_event);
   void symbolicThemeCheck();
   void toggleSymbolic();
   void changeIconsColors();
   void resetIconsColors(bool themechange = false);
   void resetIconsColorsWrapper();
-  void changeIconsColor(guint32 /*color*/);
   void get_highlight_colors(guint32 &colorsetbase, guint32 &colorsetsuccess, guint32 &colorsetwarning,
                             guint32 &colorseterror);
 
@@ -720,9 +716,7 @@ private:
   Inkscape::PrefObserver _theme_oberver;
 };
 
-} // namespace Dialog
-} // namespace UI
-} // namespace Inkscape
+} // namespace Inkscape::UI::Dialog
 
 #endif //INKSCAPE_UI_DIALOG_INKSCAPE_PREFERENCES_H
 
