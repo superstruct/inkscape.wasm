@@ -17,8 +17,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pt_BR\n"
 "Report-Msgid-Bugs-To: inkscape-translator@lists.inkscape.org\n"
-"POT-Creation-Date: 2024-06-21 11:56+0000\n"
-"PO-Revision-Date: 2024-06-21 12:13-0300\n"
+"POT-Creation-Date: 2024-06-25 11:45+0000\n"
+"PO-Revision-Date: 2024-06-25 12:18-0300\n"
 "Last-Translator: João Lima Neto <contato@joaolimaneto.com.br>\n"
 "Language-Team: Brazilian Portuguese <contato@joaolimaneto.com.br>\n"
 "Language: pt_BR\n"
@@ -9572,7 +9572,7 @@ msgstr "Limpar seleção"
 
 #: ../src/actions/actions-selection.cpp:275
 #: ../src/extension/prefdialog/parameter-path.cpp:216
-#: ../src/inkview-application.cpp:116
+#: ../src/inkview-application.cpp:116 ../src/ui/dialog/export-batch.cpp:813
 #: ../src/ui/toolbar/gradient-toolbar.cpp:383
 msgid "Select"
 msgstr "Seleção"
@@ -11057,7 +11057,7 @@ msgstr "Memória de Documento %d"
 msgid "Memory document %1"
 msgstr "Memória de documento %1"
 
-#: ../src/document.cpp:1101
+#: ../src/document.cpp:1091
 #, c-format
 msgid "Unnamed document %d"
 msgstr "Não nomeado %d"
@@ -12405,7 +12405,7 @@ msgstr "Erosão"
 #: ../src/extension/internal/filter/color.h:1336
 #: ../src/extension/internal/filter/color.h:1452
 #: ../src/ui/dialog/document-properties.cpp:491
-#: ../src/ui/dialog/export-batch.cpp:353 ../src/ui/dialog/export-single.cpp:119
+#: ../src/ui/dialog/export-batch.cpp:354 ../src/ui/dialog/export-single.cpp:119
 #: ../src/ui/widget/page-properties.cpp:164
 msgid "Background color"
 msgstr "Cor de plano de fundo"
@@ -14461,7 +14461,7 @@ msgstr "Personalizado"
 
 #: ../src/extension/internal/template-from-file.cpp:118
 #: ../src/ui/dialog/document-properties.cpp:968
-#: ../share/ui/dialog-export.glade:584 ../share/ui/dialog-export.glade:947
+#: ../share/ui/dialog-export.glade:584
 msgid "Filename"
 msgstr "Nome do arquivo"
 
@@ -15374,7 +15374,7 @@ msgstr "Salvando o documento..."
 msgid "Import Pages"
 msgstr "Importar Páginas"
 
-#: ../src/file.cpp:956 ../src/inkscape-application.cpp:889
+#: ../src/file.cpp:956 ../src/inkscape-application.cpp:887
 #, c-format
 msgid "Failed to load the requested file %s"
 msgstr "Falha ao carregar o arquivo %s"
@@ -15699,35 +15699,35 @@ msgstr "Todos os Formatos Suportados"
 msgid "Extract Image"
 msgstr "Extrair Imagem"
 
-#: ../src/inkscape-application.cpp:409
+#: ../src/inkscape-application.cpp:407
 msgid "Broken links have been changed to point to existing files."
 msgstr "Links quebrados foram alterados para apontar para arquivos existentes."
 
 #
 # File: ../src/inkscape-application.cpp, line: 526
-#: ../src/inkscape-application.cpp:711
+#: ../src/inkscape-application.cpp:709
 msgid "file1 [file2 [fileN]]"
 msgstr "arquivo1 [arquivo2 [arquivoN]]"
 
 #
 # File: ../src/inkscape-application.cpp, line: 527
-#: ../src/inkscape-application.cpp:712
+#: ../src/inkscape-application.cpp:710
 msgid "Process (or open) one or more files."
 msgstr "Processe (ou abra) um ou mais arquivos."
 
-#: ../src/inkscape-application.cpp:713
+#: ../src/inkscape-application.cpp:711
 msgid "Examples:"
 msgstr "Exemplos:"
 
 #
 # File: ../src/inkscape-application.cpp, line: 529
-#: ../src/inkscape-application.cpp:714
+#: ../src/inkscape-application.cpp:712
 msgid "Export input SVG (%1) to PDF (%2) format:"
 msgstr "Exportar entrada SVG (%1) para PDF (%2):"
 
 #
 # File: ../src/inkscape-application.cpp, line: 531
-#: ../src/inkscape-application.cpp:716
+#: ../src/inkscape-application.cpp:714
 msgid "Export input files (%1) to PNG format keeping original name (%2):"
 msgstr ""
 "Exportar arquivos de entrada (%1) para o formato PNG mantendo o nome "
@@ -15735,31 +15735,31 @@ msgstr ""
 
 #
 # File: ../src/inkscape-application.cpp, line: 533
-#: ../src/inkscape-application.cpp:718
+#: ../src/inkscape-application.cpp:716
 msgid "See %1 and %2 for more details."
 msgstr "Veja %1 e %2 para mais detalhes."
 
-#: ../src/inkscape-application.cpp:723
+#: ../src/inkscape-application.cpp:721
 msgid "Print Inkscape version"
 msgstr "Imprimir versão do Inkscape"
 
-#: ../src/inkscape-application.cpp:724
+#: ../src/inkscape-application.cpp:722
 msgid "Print debugging information"
 msgstr "Imprimir informações de depuração"
 
-#: ../src/inkscape-application.cpp:725
+#: ../src/inkscape-application.cpp:723
 msgid "Print system data directory"
 msgstr "Imprimir pasta de dados do sistema"
 
-#: ../src/inkscape-application.cpp:726
+#: ../src/inkscape-application.cpp:724
 msgid "Print user data directory"
 msgstr "Imprimir pasta de dados do usuário"
 
-#: ../src/inkscape-application.cpp:727
+#: ../src/inkscape-application.cpp:725
 msgid "List all available input file extensions"
 msgstr "Listar todas as extensões de arquivo de entrada disponíveis"
 
-#: ../src/inkscape-application.cpp:728
+#: ../src/inkscape-application.cpp:726
 msgid ""
 "Create a unique instance of Inkscape with the application ID 'org.inkscape."
 "Inkscape.TAG'"
@@ -15767,33 +15767,33 @@ msgstr ""
 "Criar uma instância exclusiva do Inkscape com o ID do aplicativo 'org."
 "inkscape.Inkscape.TAG'"
 
-#: ../src/inkscape-application.cpp:731
+#: ../src/inkscape-application.cpp:729
 msgid "File import"
 msgstr "Importar arquivo"
 
 #
 # File: ../src/inkscape-application.cpp, line: 541
-#: ../src/inkscape-application.cpp:732
+#: ../src/inkscape-application.cpp:730
 msgid "Read input file from standard input (stdin)"
 msgstr "Lê o arquivo de entrada da entrada padrão (stdin)"
 
-#: ../src/inkscape-application.cpp:733
+#: ../src/inkscape-application.cpp:731
 msgid "Page numbers to import from multi-page document, i.e. PDF"
 msgstr ""
 "Números de página para importar de um documento de várias páginas, ou seja, "
 "PDF"
 
-#: ../src/inkscape-application.cpp:733
+#: ../src/inkscape-application.cpp:731
 msgid "PAGE[,PAGE]"
 msgstr "PÁGINA[,PÁGINA]"
 
 #
 # File: ../src/inkscape-application.cpp, line: 495
-#: ../src/inkscape-application.cpp:734
+#: ../src/inkscape-application.cpp:732
 msgid "Use poppler when importing via commandline"
 msgstr "Usar poppler ao importar via linha de comando"
 
-#: ../src/inkscape-application.cpp:735
+#: ../src/inkscape-application.cpp:733
 msgid ""
 "How fonts are parsed in the internal PDF importer [draw-missing|draw-all|"
 "delete-missing|delete-all|substitute|keep]"
@@ -15801,13 +15801,13 @@ msgstr ""
 "Como as fontes são analisadas no importador de PDF interno [draw-missing|"
 "draw-all|delete-missing|delete-all|substitute|keep]"
 
-#: ../src/inkscape-application.cpp:735
+#: ../src/inkscape-application.cpp:733
 msgid "STRATEGY"
 msgstr "ESTRATÉGIA"
 
 #
 # File: ../src/inkscape-application.cpp, line: 544
-#: ../src/inkscape-application.cpp:736
+#: ../src/inkscape-application.cpp:734
 msgid ""
 "Method used to convert pre-0.92 document dpi, if needed: [none|scale-viewbox|"
 "scale-document]"
@@ -15815,25 +15815,25 @@ msgstr ""
 "Método usado para converter DPI versão pré-0.92, se necessário: [none|scale-"
 "viewbox|scale-document]"
 
-#: ../src/inkscape-application.cpp:736
+#: ../src/inkscape-application.cpp:734
 msgid "METHOD"
 msgstr "MÉTODO"
 
 #
 # File: ../src/inkscape-application.cpp, line: 545
-#: ../src/inkscape-application.cpp:737
+#: ../src/inkscape-application.cpp:735
 msgid "Do not fix pre-0.92 document's text baseline spacing on opening"
 msgstr ""
 "Não corrija o espaçamento da linha de base do texto do documento anterior a "
 "0.92 na abertura"
 
-#: ../src/inkscape-application.cpp:740
+#: ../src/inkscape-application.cpp:738
 msgid "File export"
 msgstr "Exportar arquivo"
 
 #
 # File: ../src/inkscape-application.cpp, line: 549
-#: ../src/inkscape-application.cpp:741
+#: ../src/inkscape-application.cpp:739
 msgid ""
 "Output file name (defaults to input filename; file type is guessed from "
 "extension if present; use '-' to write to stdout)"
@@ -15842,11 +15842,11 @@ msgstr ""
 "arquivo é adivinhado a partir da extensão, se presente; use '-' para gravar "
 "no stdout)"
 
-#: ../src/inkscape-application.cpp:741 ../src/inkscape-application.cpp:797
+#: ../src/inkscape-application.cpp:739 ../src/inkscape-application.cpp:795
 msgid "FILENAME"
 msgstr "NOMEARQUIVO"
 
-#: ../src/inkscape-application.cpp:742
+#: ../src/inkscape-application.cpp:740
 msgid ""
 "Overwrite input file (otherwise add '_out' suffix if type doesn't change)"
 msgstr ""
@@ -15854,153 +15854,153 @@ msgstr ""
 "'_saída' se o tipo não for outro"
 
 #
-#: ../src/inkscape-application.cpp:743
+#: ../src/inkscape-application.cpp:741
 msgid "File type(s) to export: [svg,png,ps,eps,pdf,emf,wmf,xaml]"
 msgstr "Tipo(s) de arquivo a exportar: [svg,png,ps,eps,pdf,emf,wmf,xaml]"
 
-#: ../src/inkscape-application.cpp:743
+#: ../src/inkscape-application.cpp:741
 msgid "TYPE[,TYPE]*"
 msgstr "TIPO[,TIPO]*"
 
-#: ../src/inkscape-application.cpp:744
+#: ../src/inkscape-application.cpp:742
 msgid "Extension ID to use for exporting"
 msgstr "ID de Extensão a ser usado para exportação"
 
-#: ../src/inkscape-application.cpp:744
+#: ../src/inkscape-application.cpp:742
 msgid "EXTENSION-ID"
 msgstr "ID-DE-EXTENSÃO"
 
-#: ../src/inkscape-application.cpp:747
+#: ../src/inkscape-application.cpp:745
 msgid "Export geometry"
 msgstr "Geometria de exportação"
 
-#: ../src/inkscape-application.cpp:748
+#: ../src/inkscape-application.cpp:746
 msgid "Area to export is page"
 msgstr "A área a exportar é a página"
 
-#: ../src/inkscape-application.cpp:749
+#: ../src/inkscape-application.cpp:747
 msgid "Area to export is whole drawing (ignoring page size)"
 msgstr ""
 "A área a ser exportada é o documento inteiro (ignora o tamanho da página)"
 
 #
 # File: ../src/inkscape-application.cpp, line: 557
-#: ../src/inkscape-application.cpp:750
+#: ../src/inkscape-application.cpp:748
 msgid "Area to export in SVG user units"
 msgstr "Área para exportar em unidades de usuário SVG"
 
-#: ../src/inkscape-application.cpp:750
+#: ../src/inkscape-application.cpp:748
 msgid "x0:y0:x1:y1"
 msgstr "x0:y0:x1:y1"
 
-#: ../src/inkscape-application.cpp:751
+#: ../src/inkscape-application.cpp:749
 msgid "Snap the bitmap export area outwards to the nearest integer values"
 msgstr ""
 "Ajuste a área de exportação de bitmap para os valores inteiros mais próximos"
 
-#: ../src/inkscape-application.cpp:752
+#: ../src/inkscape-application.cpp:750
 msgid "Resolution for bitmaps and rasterized filters; default is 96"
 msgstr "Resolução para bitmaps e filtros rasterizados; o padrão é 96"
 
-#: ../src/inkscape-application.cpp:752 ../src/ui/widget/export-lists.cpp:174
+#: ../src/inkscape-application.cpp:750 ../src/ui/widget/export-lists.cpp:174
 #: ../src/ui/widget/rendering-options.cpp:32
 #: ../share/ui/dialog-export.glade:409 ../share/extensions/layer2png.inx:12
 msgid "DPI"
 msgstr "DPI"
 
-#: ../src/inkscape-application.cpp:753
+#: ../src/inkscape-application.cpp:751
 msgid "Bitmap width in pixels (overrides --export-dpi)"
 msgstr "Largura do bitmap em pixels (overrides --export-dpi)"
 
-#: ../src/inkscape-application.cpp:753
+#: ../src/inkscape-application.cpp:751
 msgid "WIDTH"
 msgstr "LARGURA"
 
-#: ../src/inkscape-application.cpp:754
+#: ../src/inkscape-application.cpp:752
 msgid "Bitmap height in pixels (overrides --export-dpi)"
 msgstr "Altura do bitmap em pixels (overrides --export-dpi)"
 
-#: ../src/inkscape-application.cpp:754
+#: ../src/inkscape-application.cpp:752
 msgid "HEIGHT"
 msgstr "ALTURA"
 
 #
 # File: ../src/inkscape-application.cpp, line: 562
-#: ../src/inkscape-application.cpp:755
+#: ../src/inkscape-application.cpp:753
 msgid "Margin around export area: units of page size for SVG, mm for PS/PDF"
 msgstr ""
 "Margem em torno da área de exportação: unidades de tamanho de página para "
 "SVG, mm para PS/PDF"
 
-#: ../src/inkscape-application.cpp:755
+#: ../src/inkscape-application.cpp:753
 msgid "MARGIN"
 msgstr "MARGEM"
 
-#: ../src/inkscape-application.cpp:758
+#: ../src/inkscape-application.cpp:756
 msgid "Export options"
 msgstr "Opções de exportação"
 
-#: ../src/inkscape-application.cpp:759
+#: ../src/inkscape-application.cpp:757
 msgid "Page number to export"
 msgstr "Número da página para exportar"
 
-#: ../src/inkscape-application.cpp:759
+#: ../src/inkscape-application.cpp:757
 msgid "all|n[,a-b]"
 msgstr "todos|n[,a-b]"
 
-#: ../src/inkscape-application.cpp:760
+#: ../src/inkscape-application.cpp:758
 msgid "ID(s) of object(s) to export"
 msgstr "ID(s) de objeto(s) para exportar"
 
-#: ../src/inkscape-application.cpp:760
+#: ../src/inkscape-application.cpp:758
 msgid "OBJECT-ID[;OBJECT-ID]*"
 msgstr "ID-OBJETO[;ID-OBJETO]*"
 
-#: ../src/inkscape-application.cpp:761
+#: ../src/inkscape-application.cpp:759
 msgid "Hide all objects except object with ID selected by export-id"
 msgstr ""
 "Ocultar todos os objetos, exceto o objeto com ID selecionado por export-id"
 
 #
 # File: ../src/inkscape-application.cpp, line: 568
-#: ../src/inkscape-application.cpp:762
+#: ../src/inkscape-application.cpp:760
 msgid "Remove Inkscape-specific SVG attributes/properties"
 msgstr "Remover atributos/propriedades SVG específicas do Inkscape"
 
 #
 # File: ../src/inkscape-application.cpp, line: 569
-#: ../src/inkscape-application.cpp:763
+#: ../src/inkscape-application.cpp:761
 msgid "Postscript level (2 or 3); default is 3"
 msgstr "Postscript nível (2 ou 3); o padrão é 3"
 
-#: ../src/inkscape-application.cpp:763 ../src/inkscape-application.cpp:775
-#: ../src/inkscape-application.cpp:777
+#: ../src/inkscape-application.cpp:761 ../src/inkscape-application.cpp:773
+#: ../src/inkscape-application.cpp:775
 msgid "LEVEL"
 msgstr "NÍVEL"
 
 #
 # File: ../src/inkscape-application.cpp, line: 570
-#: ../src/inkscape-application.cpp:764
+#: ../src/inkscape-application.cpp:762
 msgid "PDF version (1.4 or 1.5); default is 1.5"
 msgstr "Versão PDF (1.4 ou 1.5); o padrão é 1,5"
 
-#: ../src/inkscape-application.cpp:764
+#: ../src/inkscape-application.cpp:762
 msgid "VERSION"
 msgstr "VERSÃO"
 
-#: ../src/inkscape-application.cpp:765
+#: ../src/inkscape-application.cpp:763
 msgid "Convert text to paths (PS/EPS/PDF/SVG)"
 msgstr "Converter texto em caminhos (PS/EPS/PDF/SVG)"
 
-#: ../src/inkscape-application.cpp:766
+#: ../src/inkscape-application.cpp:764
 msgid "Export text separately to LaTeX file (PS/EPS/PDF)"
 msgstr "Exportar texto separadamente para o arquivo LaTeX (PS/EPS/PDF)"
 
-#: ../src/inkscape-application.cpp:767
+#: ../src/inkscape-application.cpp:765
 msgid "Render objects without filters instead of rasterizing (PS/EPS/PDF)"
 msgstr "Renderizar objetos sem filtros em vez de rasterizar (PS/EPS/PDF)"
 
-#: ../src/inkscape-application.cpp:768
+#: ../src/inkscape-application.cpp:766
 msgid ""
 "Use stored filename and DPI hints when exporting object selected by --export-"
 "id"
@@ -16008,23 +16008,23 @@ msgstr ""
 "Usar o nome de arquivo armazenado e as dicas de DPI ao exportar objeto "
 "selecionado por --export-id"
 
-#: ../src/inkscape-application.cpp:769
+#: ../src/inkscape-application.cpp:767
 msgid "Background color for exported bitmaps (any SVG color string)"
 msgstr "Cor de fundo para bitmaps exportados (qualquer sequência de cores SVG)"
 
-#: ../src/inkscape-application.cpp:769
+#: ../src/inkscape-application.cpp:767
 msgid "COLOR"
 msgstr "COR"
 
-#: ../src/inkscape-application.cpp:771
+#: ../src/inkscape-application.cpp:769
 msgid "Background opacity for exported bitmaps (0.0 to 1.0, or 1 to 255)"
 msgstr "Opacidade de fundo para bitmaps exportados (0,0 a 1,0, ou 1 a 255)"
 
-#: ../src/inkscape-application.cpp:771
+#: ../src/inkscape-application.cpp:769
 msgid "VALUE"
 msgstr "VALOR"
 
-#: ../src/inkscape-application.cpp:772
+#: ../src/inkscape-application.cpp:770
 msgid ""
 "Color mode (bit depth and color type) for exported bitmaps (Gray_1/Gray_2/"
 "Gray_4/Gray_8/Gray_16/RGB_8/RGB_16/GrayAlpha_8/GrayAlpha_16/RGBA_8/RGBA_16)"
@@ -16033,124 +16033,124 @@ msgstr ""
 "(Cinza_1/Cinza_2/Cinza_4/Cinza_8/Cinza_16/RGB_8/RGB_16/AlfaCinza_8/"
 "AlfaCinza_16/RGBA_8/RGBA_16)"
 
-#: ../src/inkscape-application.cpp:772
+#: ../src/inkscape-application.cpp:770
 msgid "COLOR-MODE"
 msgstr "MODO-DE-COR"
 
-#: ../src/inkscape-application.cpp:773
+#: ../src/inkscape-application.cpp:771
 msgid "Force dithering or disables it"
 msgstr "Forçar o pontilhamento ou desativá-lo"
 
 #
 # File: ../src/inkscape-application.cpp, line: 569
-#: ../src/inkscape-application.cpp:775
+#: ../src/inkscape-application.cpp:773
 msgid "Compression level for PNG export (0 to 9); default is 6"
 msgstr "Nível de compressão para exportação PNG (0 a 9); o padrão é 6"
 
 #
 # File: ../src/inkscape-application.cpp, line: 569
-#: ../src/inkscape-application.cpp:777
+#: ../src/inkscape-application.cpp:775
 msgid "Antialias level for PNG export (0 to 3); default is 2"
 msgstr "Nível de suavização para exportação PNG (0 a 3); o padrão é 2"
 
 #
 # File: ../src/inkscape-application.cpp, line: 579
-#: ../src/inkscape-application.cpp:780
+#: ../src/inkscape-application.cpp:778
 msgid "Query object/document geometry"
 msgstr "Objeto de consulta/geometria do documento"
 
-#: ../src/inkscape-application.cpp:781
+#: ../src/inkscape-application.cpp:779
 msgid "ID(s) of object(s) to be queried"
 msgstr "ID(s) de objetos(s) a serem consultados"
 
-#: ../src/inkscape-application.cpp:781 ../src/inkscape-application.cpp:791
+#: ../src/inkscape-application.cpp:779 ../src/inkscape-application.cpp:789
 msgid "OBJECT-ID[,OBJECT-ID]*"
 msgstr "OBJETO-ID[,OBJETO-ID]*"
 
-#: ../src/inkscape-application.cpp:782
+#: ../src/inkscape-application.cpp:780
 msgid "Print bounding boxes of all objects"
 msgstr "Imprimir caixas delimitadoras de todos os objetos"
 
-#: ../src/inkscape-application.cpp:783
+#: ../src/inkscape-application.cpp:781
 msgid "X coordinate of drawing or object (if specified by --query-id)"
 msgstr "Coordenada X do desenho ou objeto (se especificado por --query-id)"
 
-#: ../src/inkscape-application.cpp:784
+#: ../src/inkscape-application.cpp:782
 msgid "Y coordinate of drawing or object (if specified by --query-id)"
 msgstr "Coordenada Y do desenho ou objeto (se especificado por --query-id)"
 
-#: ../src/inkscape-application.cpp:785
+#: ../src/inkscape-application.cpp:783
 msgid "Width of drawing or object (if specified by --query-id)"
 msgstr "Largura do desenho ou objeto (se especificado por --query-id)"
 
-#: ../src/inkscape-application.cpp:786
+#: ../src/inkscape-application.cpp:784
 msgid "Height of drawing or object (if specified by --query-id)"
 msgstr "Altura do desenho ou objeto (se especificado por --query-id)"
 
 #
 # File: ../src/inkscape-application.cpp, line: 588
-#: ../src/inkscape-application.cpp:789
+#: ../src/inkscape-application.cpp:787
 msgid "Advanced file processing"
 msgstr "Processamento avançado de arquivos"
 
-#: ../src/inkscape-application.cpp:790
+#: ../src/inkscape-application.cpp:788
 msgid "Remove unused definitions from the <defs> section(s) of document"
 msgstr "Remover definições não usodas da <defs>seção(s) do documento"
 
 #
 # File: ../src/inkscape-application.cpp, line: 590
-#: ../src/inkscape-application.cpp:791
+#: ../src/inkscape-application.cpp:789
 msgid "Select objects: comma-separated list of IDs"
 msgstr "Selecionar objetos: lista de IDs separada por vírgulas"
 
 #
 # File: ../src/inkscape-application.cpp, line: 594
-#: ../src/inkscape-application.cpp:795
+#: ../src/inkscape-application.cpp:793
 msgid "List of actions (with optional arguments) to execute"
 msgstr "Lista de ações (com argumentos opcionais) para executar"
 
-#: ../src/inkscape-application.cpp:795
+#: ../src/inkscape-application.cpp:793
 msgid "ACTION(:ARG)[;ACTION(:ARG)]*"
 msgstr "ACAO(:ARG)[;ACAO(:ARG)]*"
 
-#: ../src/inkscape-application.cpp:796
+#: ../src/inkscape-application.cpp:794
 msgid "List all available actions"
 msgstr "Listar todas as ações disponíveis"
 
-#: ../src/inkscape-application.cpp:797
+#: ../src/inkscape-application.cpp:795
 msgid "Use a file to input actions list"
 msgstr "Usar um arquivo para inserir a lista de ações"
 
-#: ../src/inkscape-application.cpp:800
+#: ../src/inkscape-application.cpp:798
 #: ../src/ui/dialog/inkscape-preferences.cpp:1508
 msgid "Interface"
 msgstr "Interface"
 
 #
 # File: ../src/inkscape-application.cpp, line: 605
-#: ../src/inkscape-application.cpp:801
+#: ../src/inkscape-application.cpp:799
 msgid "With graphical user interface (required by some actions)"
 msgstr "Com interface gráfica do usuário (exigido por algumas ações)"
 
 #
 # File: ../src/inkscape-application.cpp, line: 606
-#: ../src/inkscape-application.cpp:802
+#: ../src/inkscape-application.cpp:800
 msgid "Close GUI after executing all actions"
 msgstr "Feche a GUI após executar todas as ações"
 
-#: ../src/inkscape-application.cpp:804
+#: ../src/inkscape-application.cpp:802
 msgid "Start Inkscape in interactive shell mode"
 msgstr "Iniciar o Inkscape no modo shell interativo"
 
-#: ../src/inkscape-application.cpp:805
+#: ../src/inkscape-application.cpp:803
 msgid "Use active window from commandline"
 msgstr "Usar a janela ativa da linha de comando"
 
-#: ../src/inkscape-application.cpp:2029 ../src/inkscape-application.cpp:2034
+#: ../src/inkscape-application.cpp:2027 ../src/inkscape-application.cpp:2032
 msgid "(No preferences)"
 msgstr "(Sem preferências)"
 
-#: ../src/inkscape-application.cpp:2050
+#: ../src/inkscape-application.cpp:2048
 #, c-format
 msgid "%s..."
 msgstr "%s..."
@@ -22356,7 +22356,7 @@ msgstr "Criar objeto de preenchimento vinculado entre caminhos"
 msgid "root"
 msgstr "raiz"
 
-#: ../src/selection-describer.cpp:121 ../src/ui/dialog/symbols.cpp:1073
+#: ../src/selection-describer.cpp:121 ../src/ui/dialog/symbols.cpp:1071
 msgid "none"
 msgstr "nenhum"
 
@@ -24639,8 +24639,8 @@ msgid "Mesh gradients"
 msgstr "Malhas de gradiente"
 
 #: ../src/ui/dialog/document-resources.cpp:907
-#: ../src/ui/dialog/symbols.cpp:1070 ../src/ui/dialog/symbols.cpp:1073
-#: ../src/ui/dialog/symbols.cpp:1076
+#: ../src/ui/dialog/symbols.cpp:1068 ../src/ui/dialog/symbols.cpp:1071
+#: ../src/ui/dialog/symbols.cpp:1074
 #: ../share/ui/dialog-document-resources.glade:96
 #: ../share/extensions/render_barcode_qrcode.inx:87
 msgid "Symbols"
@@ -24694,40 +24694,40 @@ msgstr "Estilo "
 msgid "Edit object title"
 msgstr "Editar título do objeto"
 
-#: ../src/ui/dialog/export-batch.cpp:353
+#: ../src/ui/dialog/export-batch.cpp:354
 msgid "Color used to fill the image background"
 msgstr "Cor usada para preencher o fundo da imagem"
 
-#: ../src/ui/dialog/export-batch.cpp:459
+#: ../src/ui/dialog/export-batch.cpp:461
 #, c-format
 msgid "%d Item"
 msgid_plural "%d Items"
 msgstr[0] "%d Item"
 msgstr[1] "%d Itens"
 
-#: ../src/ui/dialog/export-batch.cpp:470
+#: ../src/ui/dialog/export-batch.cpp:472
 #, c-format
 msgid "%d Layer"
 msgid_plural "%d Layers"
 msgstr[0] "%d Camada"
 msgstr[1] "%d Camadas"
 
-#: ../src/ui/dialog/export-batch.cpp:479
+#: ../src/ui/dialog/export-batch.cpp:481
 #, c-format
 msgid "%d Page"
 msgid_plural "%d Pages"
 msgstr[0] "%d Página"
 msgstr[1] "%d Páginas"
 
-#: ../src/ui/dialog/export-batch.cpp:634
+#: ../src/ui/dialog/export-batch.cpp:636
 msgid "No items selected."
 msgstr "Nenhum item selecionado."
 
-#: ../src/ui/dialog/export-batch.cpp:646
+#: ../src/ui/dialog/export-batch.cpp:648
 msgid "Can not save to a directory that is actually a file."
 msgstr "Não é possível salvar em uma pasta que na verdade é um arquivo."
 
-#: ../src/ui/dialog/export-batch.cpp:650
+#: ../src/ui/dialog/export-batch.cpp:652
 #, c-format
 msgid ""
 "<span weight=\"bold\" size=\"larger\">Directory \"%s\" doesn't exist. Create "
@@ -24736,17 +24736,21 @@ msgstr ""
 "<span weight=\"bold\" size=\"larger\">A pasta \"%s\" não existe. Criar agora?"
 "</span>"
 
-#: ../src/ui/dialog/export-batch.cpp:662
+#: ../src/ui/dialog/export-batch.cpp:664
 msgid "Set Batch Export Options"
 msgstr "Definir Opções de Exportação em Lote"
 
-#: ../src/ui/dialog/export-batch.cpp:779 ../src/ui/dialog/export-single.cpp:640
+#: ../src/ui/dialog/export-batch.cpp:781 ../src/ui/dialog/export-single.cpp:640
 msgid "Exporting %1"
 msgstr "Exportando %1"
 
-#: ../src/ui/dialog/export-batch.cpp:780
+#: ../src/ui/dialog/export-batch.cpp:782
 msgid "Format %1, Selection %2"
 msgstr "Formato %1, Seleção %2"
+
+#: ../src/ui/dialog/export-batch.cpp:811
+msgid "Select where to save the exported files"
+msgstr "Selecione onde salvar os arquivos exportados"
 
 #: ../src/ui/dialog/export-single.cpp:119
 msgid "Color used to fill background"
@@ -30851,7 +30855,7 @@ msgstr "Editor de _SVG:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3042
 #: ../share/ui/dialog-document-resources.glade:181
-#: ../share/ui/dialog-export.glade:606 ../share/ui/dialog-export.glade:956
+#: ../share/ui/dialog-export.glade:606 ../share/ui/dialog-export.glade:954
 #: ../share/extensions/guillotine.inx:15 ../share/extensions/layer2png.inx:29
 #: ../share/extensions/plotter.inx:96
 #: ../share/extensions/print_win32_vector.inx:9
@@ -32413,11 +32417,11 @@ msgstr "Amostras de Cor do Documento"
 msgid "All symbol sets"
 msgstr "Todos os grupos de símbolos"
 
-#: ../src/ui/dialog/symbols.cpp:582 ../src/ui/dialog/symbols.cpp:585
+#: ../src/ui/dialog/symbols.cpp:580 ../src/ui/dialog/symbols.cpp:583
 msgid "No symbols found."
 msgstr "Nenhum símbolo encontrado."
 
-#: ../src/ui/dialog/symbols.cpp:583
+#: ../src/ui/dialog/symbols.cpp:581
 msgid ""
 "Try a different search term,\n"
 "or switch to a different symbol set."
@@ -32425,7 +32429,7 @@ msgstr ""
 "Tente um termo de pesquisa diferente,\n"
 "ou mude para um grupo de símbolos diferente."
 
-#: ../src/ui/dialog/symbols.cpp:586
+#: ../src/ui/dialog/symbols.cpp:584
 msgid ""
 "No symbols in current document.\n"
 "Choose a different symbol set\n"
@@ -32435,11 +32439,11 @@ msgstr ""
 "Escolha um grupo de símbolos diferente\n"
 "ou adicione um novo símbolo."
 
-#: ../src/ui/dialog/symbols.cpp:658
+#: ../src/ui/dialog/symbols.cpp:656
 msgid "Group from symbol"
 msgstr "Grupo de símbolo"
 
-#: ../src/ui/dialog/symbols.cpp:963 ../src/ui/dialog/symbols.cpp:982
+#: ../src/ui/dialog/symbols.cpp:961 ../src/ui/dialog/symbols.cpp:980
 msgid "Unnamed Symbols"
 msgstr "Símbolos Inemados"
 
@@ -38090,7 +38094,8 @@ msgstr "Exportar Apenas Selecionados"
 msgid "Background Color"
 msgstr "Cor de Fundo"
 
-#: ../share/ui/dialog-export.glade:583 ../share/ui/dialog-export.glade:946
+#: ../share/ui/dialog-export.glade:583 ../share/ui/dialog-export.glade:970
+#: ../share/ui/dialog-export.glade:971
 msgid "Browse export directory"
 msgstr "Navegue pelo diretório de exportação"
 
@@ -38098,7 +38103,7 @@ msgstr "Navegue pelo diretório de exportação"
 msgid "Select export format"
 msgstr "Selecionar o formato de exportação"
 
-#: ../share/ui/dialog-export.glade:673 ../share/ui/dialog-export.glade:1043
+#: ../share/ui/dialog-export.glade:673 ../share/ui/dialog-export.glade:1070
 msgid "Cancel Export"
 msgstr "Cancelar Exportação"
 
@@ -38138,11 +38143,25 @@ msgstr ""
 "Ao exportar cada uma das imagens do lote, os nomes de arquivos gerados que "
 "já existem serão substituídos sem confirmação."
 
-#: ../share/ui/dialog-export.glade:1074
+#: ../share/ui/dialog-export.glade:985
+msgid "Prefix:"
+msgstr "Prefixo:"
+
+#: ../share/ui/dialog-export.glade:999
+#: ../share/extensions/other/gcodetools/gcodetools_area.inx:80
+#: ../share/extensions/other/gcodetools/gcodetools_dxf_points.inx:27
+#: ../share/extensions/other/gcodetools/gcodetools_engraving.inx:39
+#: ../share/extensions/other/gcodetools/gcodetools_graffiti.inx:68
+#: ../share/extensions/other/gcodetools/gcodetools_lathe.inx:61
+#: ../share/extensions/other/gcodetools/gcodetools_path_to_gcode.inx:41
+msgid "Directory:"
+msgstr "Pasta:"
+
+#: ../share/ui/dialog-export.glade:1101
 msgid "Export to multiple files and file formats"
 msgstr "Exportar para vários arquivos e formatos de arquivo"
 
-#: ../share/ui/dialog-export.glade:1075
+#: ../share/ui/dialog-export.glade:1102
 msgid "Batch Export"
 msgstr "Arquivos Separados"
 
@@ -47522,15 +47541,6 @@ msgstr "Obtenha comentários adicionais das propriedades do objeto"
 #: ../share/extensions/other/gcodetools/gcodetools_path_to_gcode.inx:39
 msgid "Add numeric suffix to filename"
 msgstr "Adicionar sufixo numérico ao nome do arquivo"
-
-#: ../share/extensions/other/gcodetools/gcodetools_area.inx:80
-#: ../share/extensions/other/gcodetools/gcodetools_dxf_points.inx:27
-#: ../share/extensions/other/gcodetools/gcodetools_engraving.inx:39
-#: ../share/extensions/other/gcodetools/gcodetools_graffiti.inx:68
-#: ../share/extensions/other/gcodetools/gcodetools_lathe.inx:61
-#: ../share/extensions/other/gcodetools/gcodetools_path_to_gcode.inx:41
-msgid "Directory:"
-msgstr "Pasta:"
 
 #
 # File: ../share/extensions/gcodetools_area.inx, line: 84
@@ -63537,3 +63547,4 @@ msgstr "Metade da altura da fonte"
 
 #~ msgid "draw-geometry-inactive"
 #~ msgstr "desenho-geométrico-inativo"
+
