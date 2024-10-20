@@ -79,6 +79,38 @@ StarToolbar::StarToolbar(SPDesktop *desktop)
         {20, ""}
     });
 
+    _spoke_item.set_custom_numeric_menu_data({
+        {0.010, _("thin-ray star")},
+        {0.200, ""},
+        {0.382, _("pentagram")},
+        {0.577, _("hexagram")},
+        {0.692, _("heptagram")},
+        {0.765, _("octagram")},
+        {1.000, _("regular polygon")}
+    });
+
+    _roundedness_item.set_custom_numeric_menu_data({
+        {-1.0 , _("stretched")},
+        {-0.2 , _("twisted")},
+        {-0.03, _("slightly pinched")},
+        { 0.0 , _("NOT rounded")},
+        { 0.05, _("slightly rounded")},
+        { 0.1 , _("visibly rounded")},
+        { 0.2 , _("well rounded")},
+        { 0.3 , _("amply rounded")},
+        { 0.5 , ""},
+        { 1.0 , _("stretched")},
+        {10.0 , _("blown up")}
+    });
+
+    _randomization_item.set_custom_numeric_menu_data({
+        { 0.00, _("NOT randomized")},
+        { 0.01, _("slightly irregular")},
+        { 0.10, _("visibly randomized")},
+        { 0.50, _("strongly randomized")},
+        {10.00, _("blown up")}
+    });
+
     setup_derived_spin_button(_spoke_item, "proportion", 0.5, &StarToolbar::proportion_value_changed);
     setup_derived_spin_button(_roundedness_item, "rounded", 0.0, &StarToolbar::rounded_value_changed);
     setup_derived_spin_button(_randomization_item, "randomized", 0.0, &StarToolbar::randomized_value_changed);
@@ -104,7 +136,7 @@ StarToolbar::StarToolbar(SPDesktop *desktop)
         .signal_clicked()
         .connect(sigc::mem_fun(*this, &StarToolbar::defaults));
 
-    _spoke_item.set_visible(!is_flat_sided);
+    _spoke_box.set_visible(!is_flat_sided);
 }
 
 void StarToolbar::setup_derived_spin_button(UI::Widget::SpinButton &btn, Glib::ustring const &name,
@@ -324,7 +356,7 @@ void StarToolbar::defaults()
 
     _flat_item_buttons[flat ? 0 : 1]->set_active();
 
-    _spoke_item.set_visible(!flat);
+    _spoke_box.set_visible(!flat);
 
     if (_magnitude_item.get_adjustment()->get_value() == mag) {
         // Ensure handler runs even if value not changed, to reset inner handle.
@@ -404,7 +436,7 @@ void StarToolbar::notifyAttributeChanged(Inkscape::XML::Node &repr, GQuark name_
 
     bool isFlatSided = Preferences::get()->getBool("/tools/shapes/star/isflatsided", false);
     auto mag_adj = _magnitude_item.get_adjustment();
-    auto spoke_adj = _magnitude_item.get_adjustment();
+    auto spoke_adj = _spoke_item.get_adjustment();
 
     if (!strcmp(name, "inkscape:randomized")) {
         double randomized = repr.getAttributeDouble("inkscape:randomized", 0.0);
@@ -416,11 +448,11 @@ void StarToolbar::notifyAttributeChanged(Inkscape::XML::Node &repr, GQuark name_
         char const *flatsides = repr.attribute("inkscape:flatsided");
         if (flatsides && !strcmp(flatsides,"false")) {
             _flat_item_buttons[1]->set_active();
-            _spoke_item.set_visible(true);
+            _spoke_box.set_visible(true);
             mag_adj->set_lower(2);
         } else {
             _flat_item_buttons[0]->set_active();
-            _spoke_item.set_visible(false);
+            _spoke_box.set_visible(false);
             mag_adj->set_lower(3);
         }
     } else if (!strcmp(name, "sodipodi:r1") || !strcmp(name, "sodipodi:r2") && !isFlatSided) {

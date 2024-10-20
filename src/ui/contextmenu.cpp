@@ -37,6 +37,7 @@
 #include "desktop.h"
 #include "document.h"
 #include "document-undo.h"
+#include "inkscape-window.h"
 #include "layer-manager.h"
 #include "page-manager.h"
 #include "selection.h"
@@ -120,7 +121,7 @@ static bool childrenIncludedInSelection(SPItem *item, Inkscape::Selection &selec
     });
 }
 
-ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_and_objects_menu_item)
+ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, std::vector<SPItem*> const &items, bool hide_layers_and_objects_menu_item)
 {
     set_name("ContextMenu");
 
@@ -139,9 +140,9 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
     auto layer = Inkscape::LayerManager::asLayer(item);  // Layers have their own context menu in the Object and Layers dialog.
     auto root = desktop->layerManager().currentRoot();
 
-    // Get a list of items under the cursor, used for unhiding and unlocking.
-    auto point_win = desktop->point() * desktop->d2w();
-    items_under_cursor = document->getItemsAtPoints(desktop->dkey, {point_win}, true, false, 0, false);
+    // Save the items in context
+    items_under_cursor = items;
+
     bool has_hidden_below_cursor = false;
     bool has_locked_below_cursor = false;
     for (auto item : items_under_cursor) {
@@ -370,7 +371,7 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, bool hide_layers_
     bool const shift_icons = prefs->getInt("/theme/shiftIcons", true);
     set_tooltips_and_shift_icons(*this, shift_icons);
     // Set the style and icon theme of the new menu based on the desktop
-    if (Gtk::Window *window = desktop->getToplevel()) {
+    if (auto const window = desktop->getInkscapeWindow()) {
         if (window->has_css_class("dark")) {
             add_css_class("dark");
         } else {

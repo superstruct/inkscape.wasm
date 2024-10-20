@@ -15,6 +15,7 @@
 #ifndef SEEN_DIALOGS_SP_FILL_STYLE_H
 #define SEEN_DIALOGS_SP_FILL_STYLE_H
 
+#include "ui/operation-blocker.h"
 #include "ui/widget/paint-selector.h"
 
 #include <gtkmm/box.h>
@@ -36,11 +37,13 @@ namespace Widget {
 class FillNStroke : public Gtk::Box {
   private:
     FillOrStroke kind;
+    std::shared_ptr<Colors::ColorSet> _solid_colors;
     SPDesktop     *_desktop   = nullptr;
     PaintSelector *_psel      = nullptr;
     guint32        _last_drag = 0;
     guint          _drag_id   = 0;
     bool           _update    = false;
+    OperationBlocker _blocker;
 
     sigc::connection subselChangedConn;
     sigc::connection eventContextConn;

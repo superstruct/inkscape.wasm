@@ -18,7 +18,6 @@
 #include "actions-helper.h"
 #include "actions-object-align.h"
 
-//#include <iostream>
 #include <limits>
 
 #include <giomm.h>  // Not <gtkmm.h>! To eventually allow a headless version!
@@ -28,6 +27,7 @@
 #include "enums.h"                // Clones
 #include "filter-chemistry.h"     // LPE bool
 #include "inkscape-application.h"
+#include "preferences.h"
 #include "selection.h"
 #include "text-editing.h"
 
@@ -500,6 +500,10 @@ object_align_text(const Glib::VariantBase& value, InkscapeApplication *app)
     }
 
     auto selection = app->get_active_selection();
+
+    if (selection->items().empty()) {
+        return;
+    }
 
     // We should not have to do this!
     auto document  = app->get_active_document();

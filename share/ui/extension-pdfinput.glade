@@ -81,19 +81,19 @@
         <col id="1" translatable="yes">Draw missing fonts</col>
       </row>
       <row>
-        <col id="0">2</col>
+        <col id="0">1</col>
         <col id="1" translatable="yes">Substitute missing fonts</col>
       </row>
       <row>
-        <col id="0">3</col>
+        <col id="0">2</col>
         <col id="1" translatable="yes">Keep missing fonts' names</col>
       </row>
       <row>
-        <col id="0">4</col>
+        <col id="0">3</col>
         <col id="1" translatable="yes">Delete missing font text</col>
       </row>
       <row>
-        <col id="0">1</col>
+        <col id="0">4</col>
         <col id="1" translatable="yes">Draw all text</col>
       </row>
       <row>
@@ -290,6 +290,19 @@
                   </object>
                 </child>
                 <child>
+                  <object class="GtkCheckButton" id="import-pages">
+                    <property name="label" translatable="yes">Import Pages</property>
+                    <property name="can-focus">True</property>
+                    <property name="margin-start">8</property>
+                    <property name="active">True</property>
+                    <layout>
+                      <property name="column">0</property>
+                      <property name="row">8</property>
+                      <property name="column-span">2</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkLabel">
                     <property name="halign">start</property>
                     <property name="margin-start">8</property>
@@ -335,7 +348,7 @@
                     <property name="model">font-options</property>
                     <property name="active">0</property>
                     <property name="id-column">0</property>
-                    <property name="active-id">0</property>
+                    <property name="active-id">1</property>
                     <child>
                       <object class="GtkCellRendererText"/>
                       <attributes>
@@ -380,7 +393,7 @@
                     <property name="focusable">True</property>
                     <property name="tooltip-text" translatable="yes">Type in the page range you want to import using the format 1-4 or 1,2,3,4 or the keyword 'all' to specifiy all pages.</property>
                     <property name="hexpand">True</property>
-                    <property name="text" translatable="yes">all</property>
+                    <property name="text" translatable="no">all</property>
                     <layout>
                       <property name="column">1</property>
                       <property name="row">1</property>

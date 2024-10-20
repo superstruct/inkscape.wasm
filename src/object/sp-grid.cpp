@@ -19,6 +19,7 @@
 #include "sp-grid.h"
 #include "sp-namedview.h"
 
+#include "colors/manager.h"
 #include "display/control/canvas-item-grid.h"
 #include "display/control/canvas-item-ptr.h"
 
@@ -28,7 +29,6 @@
 #include "grid-snapper.h"
 #include "page-manager.h"
 #include "snapper.h"
-#include "svg/svg-color.h"
 #include "svg/svg-length.h"
 #include "util/units.h"
 
@@ -38,12 +38,18 @@
 
 using Inkscape::Util::UnitTable;
 
+// default colors
+static auto const GRID_DEFAULT_MAJOR_COLOR = Inkscape::Colors::Color{0x0099e54d};
+static auto const GRID_DEFAULT_MINOR_COLOR = Inkscape::Colors::Color{0x0099e526};
+
 SPGrid::SPGrid()
     : _visible(true)
     , _enabled(true)
     , _dotted(false)
     , _snap_to_visible_only(true)
     , _legacy(false)
+    , _major_color{GRID_DEFAULT_MAJOR_COLOR}
+    , _minor_color{GRID_DEFAULT_MINOR_COLOR}
     , _pixel(true)
     , _grid_type(GridType::RECTANGULAR)
 { }
@@ -69,7 +75,6 @@ void SPGrid::create_new(SPDocument *document, Inkscape::XML::Node *parent, GridT
 
     new_grid->setEnabled(true);
     new_grid->setVisible(true);
-    new_grid->setUnit(document->getDisplayUnit()->abbr);
     Inkscape::GC::release(new_node);
 }
 
@@ -95,8 +100,6 @@ void SPGrid::build(SPDocument *doc, Inkscape::XML::Node *repr)
     readAttr(SPAttr::EMPCOLOR);
     readAttr(SPAttr::VISIBLE);
     readAttr(SPAttr::ENABLED);
-    readAttr(SPAttr::OPACITY);
-    readAttr(SPAttr::EMPOPACITY);
     readAttr(SPAttr::MAJOR_LINE_INTERVAL);
     readAttr(SPAttr::DOTTED);
     readAttr(SPAttr::SNAP_TO_VISIBLE_ONLY);
@@ -199,14 +202,20 @@ void SPGrid::set(SPAttr key, const gchar* value)
             _margin_y.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
-        case SPAttr::COLOR:
-            _minor_color = (_minor_color & 0xff) | sp_svg_read_color(value, GRID_DEFAULT_MINOR_COLOR);
+        case SPAttr::COLOR: {
+            auto const old_opacity = _minor_color.getOpacity();
+            _minor_color = Inkscape::Colors::Color::parse(value).value_or(GRID_DEFAULT_MINOR_COLOR);
+            _minor_color.setOpacity(old_opacity);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
-        case SPAttr::EMPCOLOR:
-            _major_color = (_major_color & 0xff) | sp_svg_read_color(value, GRID_DEFAULT_MAJOR_COLOR);
+        }
+        case SPAttr::EMPCOLOR: {
+            auto const old_opacity = _major_color.getOpacity();
+            _major_color = Inkscape::Colors::Color::parse(value).value_or(GRID_DEFAULT_MAJOR_COLOR);
+            _major_color.setOpacity(old_opacity);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
+        }
         case SPAttr::VISIBLE:
             _visible.read(value);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
@@ -217,11 +226,11 @@ void SPGrid::set(SPAttr key, const gchar* value)
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::OPACITY:
-            sp_ink_read_opacity(value, &_minor_color, GRID_DEFAULT_MINOR_COLOR);
+            _minor_color.setOpacity(value ? g_ascii_strtod(value, nullptr) : 1.0);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::EMPOPACITY:
-            sp_ink_read_opacity(value, &_major_color, GRID_DEFAULT_MAJOR_COLOR);
+            _major_color.setOpacity(value ? g_ascii_strtod(value, nullptr) : 1.0);
             requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
             break;
         case SPAttr::MAJOR_LINE_INTERVAL:
@@ -244,57 +253,29 @@ void SPGrid::set(SPAttr key, const gchar* value)
 }
 
 /**
- * checks for old grid attriubte keys from version 0.46, and 
- * sets the old defaults to the newer attribute keys
+ * checks for old grid attriubte keys from version 0.46 to
+ * determine if there needs to be legacy attribute conversion
  */
 void SPGrid::_checkOldGrid(SPDocument *doc, Inkscape::XML::Node *repr)
 {
-    // set old settings
-    const char* gridspacingx    = "1px";
-    const char* gridspacingy    = "1px";
-    const char* gridoriginy     = "0px";
-    const char* gridoriginx     = "0px";
-    const char* gridempspacing  = "5";
-    const char* gridcolor       = "#3f3fff";
-    const char* gridempcolor    = "#3f3fff";
-    const char* gridopacity     = "0.15";
-    const char* gridempopacity  = "0.38";
+    // the old defaults
+    std::unordered_map<const char *, const char *> legacyattrs = {
+        { "gridoriginx", "0px" },
+        { "gridoriginy", "0px" },
+        { "gridspacingx", "1px" },
+        { "gridspacingy", "1px" },
+        { "gridcolor", "#3f3fff" },
+        { "gridempcolor", "#3f3fff" },
+        { "gridopacity", "0.15" },
+        { "gridempopacity", "0.38" },
+        { "gridempspacing", "5" },
+    };
 
-    if (auto originx = repr->attribute("gridoriginx")) {
-        gridoriginx = originx;
-        _legacy = true;
-    }
-    if (auto originy = repr->attribute("gridoriginy")) {
-        gridoriginy = originy;
-        _legacy = true;
-    }
-    if (auto spacingx = repr->attribute("gridspacingx")) {
-        gridspacingx = spacingx;
-        _legacy = true;
-    }
-    if (auto spacingy = repr->attribute("gridspacingy")) {
-        gridspacingy = spacingy;
-        _legacy = true;
-    }
-    if (auto minorcolor = repr->attribute("gridcolor")) {
-        gridcolor = minorcolor;
-        _legacy = true;
-    }
-    if (auto majorcolor = repr->attribute("gridempcolor")) {
-        gridempcolor = majorcolor;
-        _legacy = true;
-    }
-    if (auto majorinterval = repr->attribute("gridempspacing")) {
-        gridempspacing = majorinterval;
-        _legacy = true;
-    }
-    if (auto minoropacity = repr->attribute("gridopacity")) {
-        gridopacity = minoropacity;
-        _legacy = true;
-    }
-    if (auto majoropacity = repr->attribute("gridempopacity")) {
-        gridempopacity = majoropacity;
-        _legacy = true;
+    for (auto &iter : legacyattrs) {
+        if (auto attr = repr->attribute(iter.first)) {
+            _legacy = true;
+            iter.second = attr;
+        }
     }
 
     if (_legacy) {
@@ -304,15 +285,15 @@ void SPGrid::_checkOldGrid(SPDocument *doc, Inkscape::XML::Node *repr)
         Inkscape::XML::Node *newnode = xml_doc->createElement("inkscape:grid");
         newnode->setAttribute("id", "GridFromPre046Settings");
         newnode->setAttribute("type", getSVGType());
-        newnode->setAttribute("originx", gridoriginx);
-        newnode->setAttribute("originy", gridoriginy);
-        newnode->setAttribute("spacingx", gridspacingx);
-        newnode->setAttribute("spacingy", gridspacingy);
-        newnode->setAttribute("color", gridcolor);
-        newnode->setAttribute("empcolor", gridempcolor);
-        newnode->setAttribute("opacity", gridopacity);
-        newnode->setAttribute("empopacity", gridempopacity);
-        newnode->setAttribute("empspacing", gridempspacing);
+        newnode->setAttribute("originx", legacyattrs["gridoriginx"]);
+        newnode->setAttribute("originy", legacyattrs["gridoriginy"]);
+        newnode->setAttribute("spacingx", legacyattrs["gridspacingx"]);
+        newnode->setAttribute("spacingy", legacyattrs["gridspacingy"]);
+        newnode->setAttribute("color", legacyattrs["gridcolor"]);
+        newnode->setAttribute("empcolor", legacyattrs["gridempcolor"]);
+        newnode->setAttribute("opacity", legacyattrs["gridopacity"]);
+        newnode->setAttribute("empopacity", legacyattrs["gridempopacity"]);
+        newnode->setAttribute("empspacing", legacyattrs["gridempspacing"]);
 
         repr->appendChild(newnode);
         Inkscape::GC::release(newnode);
@@ -329,6 +310,7 @@ void SPGrid::_checkOldGrid(SPDocument *doc, Inkscape::XML::Node *repr)
         repr->removeAttribute("gridempspacing");
     }
     else if (repr->attribute("id")) {
+        // TODO(james): These need to come from preferences
         // fix v1.2 grids without spacing, units, origin defined
         auto fix = [&] (SPAttr attr, char const *value) {
             auto key = sp_attribute_name(attr);
@@ -337,13 +319,27 @@ void SPGrid::_checkOldGrid(SPDocument *doc, Inkscape::XML::Node *repr)
                 set(attr, value);
             }
         };
+        auto fix_double = [&] (SPAttr attr, double value) {
+            auto key = sp_attribute_name(attr);
+            if (!repr->attribute(key)) {
+                auto str = std::to_string(value);
+                repr->setAttribute(key, str.c_str());
+                set(attr, str.c_str());
+            }
+        };
 
-        fix(SPAttr::ORIGINX, "0");
-        fix(SPAttr::ORIGINY, "0");
-        fix(SPAttr::SPACINGY, "1");
-        switch (readGridType(repr->attribute("type")).value_or(GridType::RECTANGULAR)) {
+        Geom::Scale scale = document->getDocumentScale().inverse();
+        Geom::Point default_origin = Geom::Point(0, 0) * scale;
+        Geom::Point default_spacing = Geom::Point(1, 1) * scale;
+
+        fix_double(SPAttr::ORIGINX, default_origin[Geom::X]);
+        fix_double(SPAttr::ORIGINY, default_origin[Geom::Y]);
+        fix_double(SPAttr::SPACINGY, default_spacing[Geom::Y]);
+
+        GridType type = readGridType(repr->attribute("type")).value_or(GridType::RECTANGULAR);
+        switch (type) {
             case GridType::RECTANGULAR:
-                fix(SPAttr::SPACINGX, "1");
+                fix_double(SPAttr::SPACINGX, default_spacing[Geom::X]);
                 break;
             case GridType::AXONOMETRIC:
                 fix(SPAttr::ANGLE_X, "30");
@@ -355,18 +351,16 @@ void SPGrid::_checkOldGrid(SPDocument *doc, Inkscape::XML::Node *repr)
                 break;
         }
 
-        const char* unit = nullptr;
-        if (auto nv = repr->parent()) {
-            // check display unit from named view (parent)
-            unit = nv->attribute("units");
-            // check document units if there are no display units defined
-            if (!unit) {
-                unit = nv->attribute("inkscape:document-units");
-                auto display_units = sp_parse_document_units(unit);
-                unit = display_units->abbr.c_str();
-            }
+        auto prefs = Inkscape::Preferences::get();
+        std::string prefpath = "/options/grids/" + std::string(getSVGType()) + "/units";
+        Glib::ustring unit = prefs->getString(prefpath);
+        if (unit.empty()) {
+            setUnit("px");
+            fix(SPAttr::UNITS, "px");
+        } else {
+            setUnit(unit);
+            fix(SPAttr::UNITS, unit.c_str());
         }
-        fix(SPAttr::UNITS, unit ? unit : "px");
     }
 }
 
@@ -409,8 +403,8 @@ void SPGrid::setPrefValues()
                 Quantity::convert(prefs->getDouble(prefix + "/spacing_x", default_spacing), _display_unit, "px"),
                 Quantity::convert(prefs->getDouble(prefix + "/spacing_y", default_spacing), _display_unit, "px")) * scale);
 
-    setMajorColor(prefs->getColor(prefix + "/empcolor", modular ? GRID_DEFAULT_BLOCK_COLOR : GRID_DEFAULT_MAJOR_COLOR));
-    setMinorColor(prefs->getColor(prefix + "/color", modular ? GRID_DEFAULT_MINOR_BLOCK_COLOR : GRID_DEFAULT_MINOR_COLOR));
+    setMajorColor(prefs->getColor(prefix + "/empcolor", modular ? "#0047cb4d" : "#0099e54d"));
+    setMinorColor(prefs->getColor(prefix + "/color", modular ? "#0047cb26" : "#0099e526"));
     setMajorLineInterval(prefs->getInt(prefix + "/empspacing"));
 
     // these prefs are bound specifically to one type of grid
@@ -478,8 +472,8 @@ void SPGrid::update(SPCtx *ctx, unsigned int flags)
         if (_enabled) {
             view->set_origin(origin);
             view->set_spacing(spacing);
-            view->set_major_color(_major_color);
-            view->set_minor_color(_minor_color);
+            view->set_major_color(getMajorColor().toRGBA());
+            view->set_minor_color(getMinorColor().toRGBA());
             view->set_dotted(_dotted);
             view->set_major_line_interval(_major_line_interval);
 
@@ -687,30 +681,17 @@ void SPGrid::setOrigin(Geom::Point const &new_origin)
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-void SPGrid::setMajorColor(const guint32 color)
+void SPGrid::setMajorColor(Inkscape::Colors::Color const &color)
 {
-    char color_str[16];
-    sp_svg_write_color(color_str, 16, color);
-
-    getRepr()->setAttribute("empcolor", color_str);
-
-    double opacity = (color & 0xff) / 255.0; // convert to value between [0.0, 1.0]
-    getRepr()->setAttributeSvgDouble("empopacity", opacity);
-
+    getRepr()->setAttribute("empcolor", color.toString(false));
+    getRepr()->setAttributeSvgDouble("empopacity", color.getOpacity());
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
-void SPGrid::setMinorColor(const guint32 color)
+void SPGrid::setMinorColor(Inkscape::Colors::Color const &color)
 {
-    char color_str[16];
-    sp_svg_write_color(color_str, 16, color);
-
-
-    getRepr()->setAttribute("color", color_str);
-
-    double opacity = (color & 0xff) / 255.0; // convert to value between [0.0, 1.0]
-    getRepr()->setAttributeSvgDouble("opacity", opacity);
-
+    getRepr()->setAttribute("color", color.toString(false));
+    getRepr()->setAttributeSvgDouble("opacity", color.getOpacity());
     requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
@@ -784,9 +765,11 @@ void SPGrid::setUnit(const Glib::ustring &units)
 {
     if (units.empty()) return;
 
-    getRepr()->setAttribute("units", units.c_str());
-
-    requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+    if (auto new_unit = UnitTable::get().getUnit(units)) {
+        getRepr()->setAttribute("units", units.c_str());
+        _display_unit = new_unit;
+        requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
+    }
 }
 
 void SPGrid::setType(GridType type) {

@@ -33,6 +33,7 @@
 #include <gtkmm/dialog.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/eventcontrollerfocus.h>
+#include <gtkmm/eventcontrollerkey.h>
 #include <gtkmm/label.h>
 #include <gtkmm/liststore.h>
 #include <gtkmm/treemodel.h>
@@ -42,6 +43,8 @@
 #include <sigc++/adaptors/bind.h>
 #include <sigc++/functors/mem_fun.h>
 
+#include "colors/manager.h"
+#include "colors/color.h"
 #include "attribute-rel-svg.h"
 #include "attributes.h"
 #include "document.h"
@@ -54,7 +57,6 @@
 
 #include "io/resource.h"
 #include "object/sp-object.h"
-#include "svg/svg-color.h"
 #include "ui/builder-utils.h"
 #include "ui/controller.h"
 #include "ui/icon-loader.h"
@@ -735,15 +737,14 @@ void StyleDialog::readStyleElement()
                     break;
                 }
             }
-            guint32 r1 = 0; // if there's no color, return black
-            r1 = sp_svg_read_color(value.c_str(), r1);
-            guint32 r2 = 0; // if there's no color, return black
-            r2 = sp_svg_read_color(val.c_str(), r2);
-            if ((r1 == 0 || r1 != r2) && value != val || attr_prop.count(name)) {
+
+            auto r1 = Colors::Color::parse(value);
+            auto r2 = Colors::Color::parse(val);
+            if (((!r1 || *r1 != *r2) && value != val) || attr_prop.count(name)) {
                 row[_mColumns._colStrike] = true;
             } else {
                 row[_mColumns._colOwner] = _("Current value");
-                // Translators: %1 is a CSS selector.
+                // TRANSLATORS: %1 is a CSS selector.
                 _addOwnerStyle(name, Glib::ustring::compose(_("Used in %1"), selector));
             }
         }
@@ -1384,7 +1385,9 @@ void StyleDialog::_activeToggled(const Glib::ustring &path, Glib::RefPtr<Gtk::Tr
 void StyleDialog::_addTreeViewHandlers(Gtk::TreeView &treeview)
 {
     // This seems needed to get Tab to work as it usually does OotB, in e.g. AttrDialog. Unsure why
-    Controller::add_key<nullptr, &StyleDialog::_onTreeViewKeyReleased>(treeview, *this);
+    auto const key = Gtk::EventControllerKey::create();
+    key->signal_key_released().connect(sigc::mem_fun(*this, &StyleDialog::_onTreeViewKeyReleased));
+    treeview.add_controller(key);
 
     // and since the above somehow doesnʼt fire on focus-out of final cell, we have to do this too…
     auto focus = Gtk::EventControllerFocus::create();
@@ -1422,9 +1425,7 @@ void StyleDialog::_setEditingEntry(Gtk::Entry * const entry, Glib::ustring endCh
     entry->signal_editing_done().connect([this]{ _setEditingEntry(nullptr, {}); });
 }
 
-bool StyleDialog::_onTreeViewKeyReleased(GtkEventControllerKey const * /*controller*/,
-                                         unsigned keyval, unsigned /*keycode*/,
-                                         GdkModifierType /*state*/)
+void StyleDialog::_onTreeViewKeyReleased(unsigned keyval, unsigned /*keycode*/, Gdk::ModifierType /*state*/)
 {
     g_debug("StyleDialog::_onTreeViewKeyReleased");
 
@@ -1434,8 +1435,6 @@ bool StyleDialog::_onTreeViewKeyReleased(GtkEventControllerKey const * /*control
 
         _editingEntry->editing_done();
     }
-
-    return false;
 }
 
 void StyleDialog::_onTreeViewFocusLeave()

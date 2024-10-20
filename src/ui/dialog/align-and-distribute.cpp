@@ -16,23 +16,26 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "align-and-distribute.h"  // Widget
+#include "align-and-distribute.h" // Widget
 
-#include <iostream>
-#include <sigc++/adaptors/bind.h>
-#include <sigc++/functors/mem_fun.h>
 #include <giomm/application.h>
 #include <gtkmm/builder.h>
 #include <gtkmm/button.h>
 #include <gtkmm/combobox.h>
+#include <gtkmm/frame.h>
 #include <gtkmm/spinbutton.h>
 #include <gtkmm/togglebutton.h>
+#include <gtkmm/treemodelfilter.h>
+#include <iostream>
+#include <sigc++/adaptors/bind.h>
+#include <sigc++/functors/mem_fun.h>
 
+#include "actions/actions-tools.h" // Tool switching.
 #include "desktop.h"               // Tool switching.
 #include "inkscape-application.h"  // Access window.
 #include "inkscape-window.h"       // Activate window action.
-#include "actions/actions-tools.h" // Tool switching.
 #include "io/resource.h"
+#include "selection.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog/dialog-base.h" // Tool switching.
 #include "ui/util.h"
@@ -42,24 +45,25 @@ namespace Inkscape::UI::Dialog {
 using Inkscape::IO::Resource::get_filename;
 using Inkscape::IO::Resource::UIS;
 
-AlignAndDistribute::AlignAndDistribute(Inkscape::UI::Dialog::DialogBase* dlg)
+AlignAndDistribute::AlignAndDistribute(Inkscape::UI::Dialog::DialogBase *dlg)
     : Gtk::Box(Gtk::Orientation::VERTICAL)
     , builder(create_builder("align-and-distribute.ui"))
-    , align_and_distribute_box   (get_widget<Gtk::Box>         (builder, "align-and-distribute-box"))
-    , align_and_distribute_object(get_widget<Gtk::Box>         (builder, "align-and-distribute-object"))
-    , align_and_distribute_node  (get_widget<Gtk::Box>         (builder, "align-and-distribute-node"))
+    , align_and_distribute_box(get_widget<Gtk::Box>(builder, "align-and-distribute-box"))
+    , align_and_distribute_object(get_widget<Gtk::Box>(builder, "align-and-distribute-object"))
+    , remove_overlap_frame(get_widget<Gtk::Frame>(builder, "remove-overlap-frame"))
+    , align_and_distribute_node(get_widget<Gtk::Box>(builder, "align-and-distribute-node"))
 
-      // Object align
-    , align_relative_object      (get_widget<Gtk::ComboBox>    (builder, "align-relative-object"))
-    , align_move_as_group        (get_widget<Gtk::ToggleButton>(builder, "align-move-as-group"))
+    // Object align
+    , align_relative_object(get_widget<Gtk::ComboBox>(builder, "align-relative-object"))
+    , align_move_as_group(get_widget<Gtk::ToggleButton>(builder, "align-move-as-group"))
 
-      // Remove overlap
-    , remove_overlap_button      (get_widget<Gtk::Button>      (builder, "remove-overlap-button"))
-    , remove_overlap_hgap        (get_widget<Gtk::SpinButton>  (builder, "remove-overlap-hgap"))
-    , remove_overlap_vgap        (get_widget<Gtk::SpinButton>  (builder, "remove-overlap-vgap"))
+    // Remove overlap
+    , remove_overlap_button(get_widget<Gtk::Button>(builder, "remove-overlap-button"))
+    , remove_overlap_hgap(get_widget<Gtk::SpinButton>(builder, "remove-overlap-hgap"))
+    , remove_overlap_vgap(get_widget<Gtk::SpinButton>(builder, "remove-overlap-vgap"))
 
-      // Node
-    , align_relative_node        (get_widget<Gtk::ComboBox>    (builder, "align-relative-node"))
+    // Node
+    , align_relative_node(get_widget<Gtk::ComboBox>(builder, "align-relative-node"))
 
 {
     set_name("AlignAndDistribute");
@@ -71,7 +75,35 @@ AlignAndDistribute::AlignAndDistribute(Inkscape::UI::Dialog::DialogBase* dlg)
     // ------------  Object Align  -------------
 
     std::string align_to = prefs->getString("/dialogs/align/objects-align-to", "selection");
-    align_relative_object.set_active_id(align_to);
+    multi_selection_align_to = align_to;
+
+    auto filtered_store = Gtk::TreeModelFilter::create(align_relative_object.get_model());
+    filtered_store->set_visible_func([=, this](const Gtk::TreeModel::const_iterator &it) {
+        if (single_item) {
+            Glib::ustring name;
+            it->get_value(1, name);
+            return single_selection_relative_categories.contains(name);
+        }
+        return true;
+    });
+
+    if (auto win = InkscapeApplication::instance()->get_active_window()) {
+        if (auto desktop = win->get_desktop()) {
+            if (auto selection = desktop->getSelection()) {
+                single_item = selection->singleItem();
+                sel_changed = selection->connectChanged([this, filtered_store](Inkscape::Selection *selection) {
+                    single_item = selection->singleItem();
+                    auto active_id = single_item ? single_selection_align_to : multi_selection_align_to;
+                    filtered_store->refilter();
+                    align_relative_object.set_active_id(active_id);
+                });
+            }
+        }
+    }
+
+    align_relative_object.set_model(filtered_store);
+    auto active_id = single_item ? single_selection_align_to : multi_selection_align_to;
+    align_relative_object.set_active_id(active_id);
     align_relative_object.signal_changed().connect(sigc::mem_fun(*this, &AlignAndDistribute::on_align_relative_object_changed));
 
     bool sel_as_group = prefs->getBool("/dialogs/align/sel-as-groups");
@@ -131,7 +163,7 @@ AlignAndDistribute::AlignAndDistribute(Inkscape::UI::Dialog::DialogBase* dlg)
         desktop_changed(desktop);
     }
 
-    auto set_icon_size_prefs = [=]() {
+    auto set_icon_size_prefs = [prefs, this]() {
         int size = prefs->getIntLimited("/toolbox/tools/iconsize", -1, 16, 48);
         Inkscape::UI::set_icon_sizes(this, size);
     };
@@ -159,6 +191,7 @@ AlignAndDistribute::tool_changed(SPDesktop* desktop)
     bool const is_node = get_active_tool(desktop) == "Node";
     align_and_distribute_node  .set_visible( is_node);
     align_and_distribute_object.set_visible(!is_node);
+    remove_overlap_frame.set_visible(!is_node);
 }
 
 void
@@ -180,7 +213,20 @@ void
 AlignAndDistribute::on_align_relative_object_changed()
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    prefs->setString("/dialogs/align/objects-align-to", align_relative_object.get_active_id());
+    auto align_to = align_relative_object.get_active_id();
+    prefs->setString("/dialogs/align/objects-align-to", align_to);
+
+    if (auto win = InkscapeApplication::instance()->get_active_window()) {
+        if (auto desktop = win->get_desktop()) {
+            if (auto selection = desktop->getSelection()) {
+                if (selection->singleItem()) {
+                    single_selection_align_to = align_to;
+                } else {
+                    multi_selection_align_to = align_to;
+                }
+            }
+        }
+    }
 }
 
 void

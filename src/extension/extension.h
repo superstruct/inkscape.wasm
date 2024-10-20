@@ -29,6 +29,9 @@
 
 #include "util/hybrid-pointer.h"
 
+// Push color headers to all extensions
+#include "colors/color.h"
+
 namespace Glib {
 class ustring;
 } // namespace Glib
@@ -157,8 +160,6 @@ protected:
      *  and a non-owning pointer when the implementation is allocated in an external library.
      */
     ImplementationHolder imp;
-    ExecutionEnv * execution_env = nullptr;    /**< Execution environment of the extension
-                                                 *  (currently only used by Effects) */
     std::string _base_directory;               /**< Directory containing the .inx file,
                                                  *  relative paths in the extension should usually be relative to it */
     std::unique_ptr<ExpirationTimer> timer;    /**< Timeout to unload after a given time */
@@ -188,8 +189,6 @@ public:
     void          printFailure (Glib::ustring const &reason);
     std::string const &getErrorReason() { return _error_reason; };
     Implementation::Implementation *get_imp() { return imp.get(); }
-    void          set_execution_env (ExecutionEnv * env) { execution_env = env; };
-    ExecutionEnv *get_execution_env () { return execution_env; };
     auto const   &get_base_directory() const { return _base_directory; };
     void          set_base_directory(std::string const &base_directory) { _base_directory = base_directory; };
     std::string   get_dependency_location(char const *name);
@@ -262,7 +261,8 @@ public:
     char const *get_param_string        (char const *name) const;
     char const *get_param_optiongroup   (char const *name, char const *alt) const;
     char const *get_param_optiongroup   (char const *name) const;
-    std::uint32_t get_param_color       (char const *name) const;
+
+    Colors::Color get_param_color(char const *name) const;
 
     bool get_param_optiongroup_contains (char const *name, char const   *value) const;
 
@@ -271,7 +271,7 @@ public:
     double      set_param_float         (char const *name, double  value);
     char const *set_param_string        (char const *name, char const   *value);
     char const *set_param_optiongroup   (char const *name, char const   *value);
-    std::uint32_t set_param_color       (char const *name, std::uint32_t color);
+    void        set_param_color         (char const *name, Colors::Color const &color);
     void set_param_any(char const *name, std::string const &value);
     void set_param_hidden(char const *name, bool hidden);
 

@@ -26,6 +26,7 @@
 
 #include "desktop.h"
 #include "inkscape.h"
+#include "inkscape-window.h"
 #include "message-stack.h"
 #include "preferences.h"
 #include "selcue.h"
@@ -787,7 +788,7 @@ void PrefEntryFileButtonHBox::onRelatedButtonClickedCallback()
         if (!selectPrefsFileInstance) {
             selectPrefsFileInstance =
                 Inkscape::UI::Dialog::FileOpenDialog::create(
-                    *desktop->getToplevel(),
+                    *desktop->getInkscapeWindow(),
                     open_path,
                     Inkscape::UI::Dialog::EXE_TYPES,
                     _("Select a bitmap editor")).release();
@@ -918,20 +919,19 @@ void PrefMultiEntry::on_changed()
 }
 
 void PrefColorPicker::init(Glib::ustring const &label, Glib::ustring const &prefs_path,
-                           std::uint32_t const default_rgba)
+                           std::string const &default_color)
 {
     _prefs_path = prefs_path;
-    _title = label;
+    setTitle(label);
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    this->setRgba32( prefs->getInt(_prefs_path, (int)default_rgba) );
+    setColor(prefs->getColor(_prefs_path, default_color));
 }
 
-void PrefColorPicker::on_changed(std::uint32_t const rgba)
+void PrefColorPicker::on_changed(Inkscape::Colors::Color const &color)
 {
-    if (this->get_visible()) //only take action if the user toggled it
-    {
+    if (this->get_visible()) { //only take action if the user toggled it
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setInt(_prefs_path, static_cast<int>(rgba));
+        prefs->setColor(_prefs_path, color);
     }
 }
 

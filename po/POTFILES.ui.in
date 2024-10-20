@@ -1,4 +1,5 @@
 ../share/ui/attribute-edit-component.glade
+../share/ui/color-page.glade
 ../share/ui/color-palette.glade
 ../share/ui/command-palette-operation.glade
 ../share/ui/dialog-crash.glade
@@ -20,6 +21,7 @@
 ../share/ui/dialog-xml.glade
 ../share/ui/display-popup.glade
 ../share/ui/extension-pdfinput.glade
+../share/ui/font-list.glade
 ../share/ui/gradient-edit.glade
 ../share/ui/image-properties.glade
 ../share/ui/inkscape-about.glade
@@ -46,6 +48,7 @@
 ../share/ui/toolbar-measure.ui
 ../share/ui/toolbar-mesh.ui
 ../share/ui/toolbar-node.ui
+../share/ui/toolbar-objectpicker.ui
 ../share/ui/toolbar-page.ui
 ../share/ui/toolbar-paintbucket.ui
 ../share/ui/toolbar-pencil.ui

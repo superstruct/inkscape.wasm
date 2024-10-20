@@ -22,7 +22,9 @@ namespace Inkscape::Util {
 ActionAccel::ActionAccel(Glib::ustring action_name)
     : _action{std::move(action_name)}
 {
-    auto &shortcuts = Shortcuts::getInstance();
+    // We don't need shortcuts to be initalized in order to use the signals
+    // and initalizing them too early will cause errors.
+    auto &shortcuts = Shortcuts::getInstance(false);
     _query();
     _prefs_changed = shortcuts.connect_changed([this]() { _onShortcutsModified(); });
 }
@@ -69,6 +71,13 @@ bool ActionAccel::isTriggeredBy(KeyEvent const &key) const
 bool ActionAccel::isTriggeredBy(GtkEventControllerKey const * const controller,
                                 unsigned const keyval, unsigned const keycode,
                                 GdkModifierType const state) const
+{
+    auto const accelerator = Shortcuts::getInstance().get_from(controller, keyval, keycode, state);
+    return _accels.find(accelerator) != _accels.end();
+}
+
+bool ActionAccel::isTriggeredBy(Gtk::EventControllerKey const &controller,
+                                unsigned keyval, unsigned keycode, Gdk::ModifierType state) const
 {
     auto const accelerator = Shortcuts::getInstance().get_from(controller, keyval, keycode, state);
     return _accels.find(accelerator) != _accels.end();

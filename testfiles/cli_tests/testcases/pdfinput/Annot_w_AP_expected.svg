@@ -11,7 +11,10 @@
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
-   xmlns:svg="http://www.w3.org/2000/svg">
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:dc="http://purl.org/dc/elements/1.1/">
   <defs
      id="defs1">
     <clipPath
@@ -472,6 +475,16 @@
          clip-path="url(#clipPath14)" />
     </g>
   </g>
+  <metadata
+     id="metadata1">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:title>Print</dc:title>
+        <dc:date>D:20220613093906+02'00'</dc:date>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
   <g
      id="1 - Annotations"
      inkscape:groupmode="layer"
@@ -484,9 +497,8 @@
          clip-path="url(#clipPath15)"
          id="text20"><tspan
            style="font-variant:normal;font-weight:normal;font-size:9px;font-family:Helvetica;writing-mode:lr-tb;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none"
-           x="0 5.0040002 7.506 12.51 17.514 20.017 27.514"
+           x="0"
            y="0"
-           sodipodi:role="line"
            id="tspan20">2,00 mm</tspan></text>
       <path
          d="m 229.7797,368.6044 h -20 m 25.6701,0 h 20"
@@ -527,9 +539,8 @@
          clip-path="url(#clipPath26)"
          id="text31"><tspan
            style="font-variant:normal;font-weight:normal;font-size:9px;font-family:Helvetica;writing-mode:lr-tb;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none"
-           x="0 5.0040002 7.506 12.51 17.514 20.017 27.514"
+           x="0"
            y="0"
-           sodipodi:role="line"
            id="tspan31">3,00 mm</tspan></text>
       <path
          d="m 174.5412,349.1612 h -20 m 28.5037,0 h 20"
@@ -570,9 +581,8 @@
          clip-path="url(#clipPath37)"
          id="text43"><tspan
            style="font-variant:normal;font-weight:normal;font-size:9px;font-family:Helvetica;writing-mode:lr-tb;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none"
-           x="0 5.0040002 10.008 15.012 17.514 22.518 27.521999 30.028 37.525002"
+           x="0"
            y="0"
-           sodipodi:role="line"
            id="tspan43">135,00 mm</tspan></text>
       <path
          d="M 23.8507,666.4702 H 190.678"
@@ -619,9 +629,8 @@
          clip-path="url(#clipPath50)"
          id="text56"><tspan
            style="font-variant:normal;font-weight:normal;font-size:9px;font-family:Helvetica;writing-mode:lr-tb;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none"
-           x="0 5.0040002 10.008 15.012 17.514 22.518 27.521999 30.028 37.525002"
+           x="0"
            y="0"
-           sodipodi:role="line"
            id="tspan56">217,00 mm</tspan></text>
       <path
          d="M -292.5947,349.1612 H -9.5471"
@@ -668,9 +677,8 @@
          clip-path="url(#clipPath63)"
          id="text69"><tspan
            style="font-variant:normal;font-weight:normal;font-size:9px;font-family:Helvetica;writing-mode:lr-tb;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none"
-           x="0 5.0040002 10.008 12.51 17.514 22.518 25.021999 32.519001"
+           x="0"
            y="0"
-           sodipodi:role="line"
            id="tspan69">60,00 mm</tspan></text>
       <path
          d="M 236.4498,607.2856 H 299.481"
@@ -723,9 +731,8 @@
          clip-path="url(#clipPath77)"
          id="text83"><tspan
            style="font-variant:normal;font-weight:normal;font-size:9px;font-family:Helvetica;writing-mode:lr-tb;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none"
-           x="0 5.0040002 10.008 12.51 17.514 22.518 25.021999 32.519001"
+           x="0"
            y="0"
-           sodipodi:role="line"
            id="tspan83">73,00 mm</tspan></text>
       <path
          d="m 23.8507,605.9557 h 204.929"
@@ -766,9 +773,8 @@
          clip-path="url(#clipPath89)"
          id="text95"><tspan
            style="font-variant:normal;font-weight:normal;font-size:9px;font-family:Helvetica;writing-mode:lr-tb;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none"
-           x="0 5.0040002 10.008 15.012 17.514 22.518 27.521999 30.028 37.525002"
+           x="0"
            y="0"
-           sodipodi:role="line"
            id="tspan95">107,00 mm</tspan></text>
       <path
          d="M 200.8911,505.0666 H 328.0334"

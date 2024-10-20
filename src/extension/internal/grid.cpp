@@ -21,7 +21,7 @@
 #include "document.h"
 #include "layer-manager.h"
 #include "selection.h"
-#include "2geom/geom.h"
+#include <2geom/geom.h>
 
 #include "svg/path-string.h"
 
@@ -82,7 +82,8 @@ Glib::ustring build_lines(Geom::Rect bounding_area,
     \param  document What should be edited.
 */
 void
-Grid::effect (Inkscape::Extension::Effect *module, SPDesktop *desktop, Inkscape::Extension::Implementation::ImplementationDocumentCache * /*docCache*/)
+Grid::effect(Inkscape::Extension::Effect *module, ExecutionEnv * /*executionEnv*/, SPDesktop *desktop,
+             Inkscape::Extension::Implementation::ImplementationDocumentCache * /*docCache*/)
 {
     Inkscape::Selection *selection = desktop->getSelection();
     SPDocument *doc = desktop->doc();

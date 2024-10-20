@@ -49,7 +49,7 @@ public:
     ~ColorPalette() override;
 
     // set colors presented in a palette
-    void set_colors(std::vector<Dialog::ColorItem*> const &swatches);
+    void set_colors(std::vector<std::unique_ptr<Dialog::ColorItem>> coloritems);
     // list of palettes to present in the menu
     void set_palettes(const std::vector<palette_t>& palettes);
     // enable compact mode (true) with mini-scroll buttons, or normal mode (false) with regular scrollbars
@@ -94,9 +94,10 @@ public:
 private:
     void resize();
     void set_up_scrolling();
+    void update_scroll_arrows_sensitivity();
     void scroll(int dx, int dy, double snap, bool smooth);
     void do_scroll(int dx, int dy);
-    static gboolean scroll_cb(gpointer self);
+    bool scroll_cb(Glib::RefPtr<Gdk::FrameClock> const &);
     void _set_tile_size(int size_px);
     void _set_tile_border(int border_px);
     void _set_rows(int rows);
@@ -115,8 +116,8 @@ private:
     void rebuild_widgets();
     void refresh();
 
-    std::vector<Dialog::ColorItem *> _normal_items;
-    std::vector<Dialog::ColorItem *> _pinned_items;
+    std::vector<std::unique_ptr<Dialog::ColorItem>> _normal_items;
+    std::vector<std::unique_ptr<Dialog::ColorItem>> _pinned_items;
 
     Glib::RefPtr<Gtk::Builder> _builder;
     Gtk::FlowBox& _normal_box;
@@ -140,8 +141,8 @@ private:
     guint _active_timeout = 0;
     bool _force_scrollbar = false;
     bool _stretch_tiles = false;
-    double _scroll_step = 0.0; // smooth scrolling step
     double _scroll_final = 0.0; // smooth scroll final value
+    std::optional<gint64> _scroll_cb_last_time;
     bool _large_pinned_panel = false;
     bool _show_labels = false;
     int _page_size = 0;

@@ -21,6 +21,7 @@
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/combobox.h>
 #include <gtkmm/cssprovider.h>
+#include <gtkmm/eventcontrollerkey.h>
 #include <gtkmm/infobar.h>
 #include <gtkmm/liststore.h>
 #include <gtkmm/notebook.h>
@@ -34,8 +35,6 @@
 #include <gtkmm/togglebutton.h>
 #include <gtkmm/treeview.h>
 
-#include "color.h"
-#include "color-rgba.h"
 #include "inkscape-application.h"
 #include "inkscape.h"
 #include "inkscape-version.h"
@@ -136,19 +135,6 @@ class ThemeCols: public Gtk::TreeModel::ColumnRecord {
         Gtk::TreeModelColumn<bool> enabled;
 };
 
-/**
- * Color is store as a string in the form #RRGGBBAA, '0' means "unset"
- *
- * @param color - The string color from glade.
- */
-unsigned int get_color_value(const Glib::ustring color)
-{
-    Gdk::RGBA gdk_color = Gdk::RGBA(color);
-    ColorRGBA  sp_color(gdk_color.get_red(), gdk_color.get_green(),
-                        gdk_color.get_blue(), gdk_color.get_alpha());
-    return sp_color.getIntValue();
-}
-
 using Inkscape::UI::Widget::TemplateList;
 
 StartScreen::StartScreen()
@@ -188,8 +174,11 @@ StartScreen::StartScreen()
     // Add signals and setup things.
     auto prefs = Inkscape::Preferences::get();
 
-    Controller::add_key<&StartScreen::on_key_pressed>(*this, *this);
-    tabs.signal_switch_page().connect(sigc::mem_fun(*this, &StartScreen::notebook_switch));
+    auto const key = Gtk::EventControllerKey::create();
+    key->signal_key_pressed().connect(sigc::mem_fun(*this, &StartScreen::on_key_pressed), true);
+    add_controller(key);
+
+    _tabs_switch_page_conn = tabs.signal_switch_page().connect(sigc::mem_fun(*this, &StartScreen::notebook_switch));
 
     // Setup the lists of items
     enlist_recent_files();
@@ -229,14 +218,14 @@ StartScreen::StartScreen()
     // "Time to Draw" tab
     recent_treeview.signal_row_activated().connect(sigc::hide(sigc::hide((sigc::mem_fun(*this, &StartScreen::load_document)))));
     recent_treeview.get_selection()->signal_changed().connect(sigc::mem_fun(*this, &StartScreen::on_recent_changed));
-    templates.signal_switch_page().connect(sigc::mem_fun(*this, &StartScreen::on_kind_changed));
+    _templates_switch_page_conn = templates.signal_switch_page().connect(sigc::mem_fun(*this, &StartScreen::on_kind_changed));
     load_btn.set_sensitive(true);
 
     show_toggle->signal_toggled().connect(sigc::mem_fun(*this, &StartScreen::show_toggle));
     load_btn.signal_clicked().connect(sigc::mem_fun(*this, &StartScreen::load_document));
     templates.connectItemSelected(sigc::mem_fun(*this, &StartScreen::new_document));
     new_btn->signal_clicked().connect(sigc::mem_fun(*this, &StartScreen::new_document));
-    close_btn->signal_clicked().connect([this] { response(GTK_RESPONSE_CANCEL); });
+    close_btn->signal_clicked().connect([this] { response(GTK_RESPONSE_CLOSE); });
 
     // Parent to our dialog window
     set_titlebar(banners);
@@ -254,12 +243,12 @@ StartScreen::StartScreen()
         tabs.set_current_page(2);
         notebook_switch(nullptr, 2);
     }
-
+    // Refresh keyboard warning message
+    keyboard_changed();
     set_modal(true);
     // set_position(Gtk::WIN_POS_CENTER_ALWAYS); // Gone.
     property_resizable() = false;
     set_default_size(700, 360);
-    set_visible(true);
 }
 
 StartScreen::~StartScreen()
@@ -318,8 +307,7 @@ StartScreen::enlist_recent_files()
 {
     RecentCols cols;
 
-    // We're not sure why we have to ask C for the TreeStore object
-    auto store = Glib::wrap(GTK_LIST_STORE(gtk_tree_view_get_model(recent_treeview.gobj())));
+    auto store = &dynamic_cast<Gtk::ListStore &>(*recent_treeview.get_model());
     store->clear();
     // Now sort the result by visited time
     store->set_sort_column(cols.col_dt, Gtk::SortType::DESCENDING);
@@ -366,14 +354,9 @@ StartScreen::on_recent_changed()
 /**
  * Called when the left side tabs are changed.
  */
-void
-StartScreen::on_kind_changed(Gtk::Widget *tab, unsigned page_num)
+void StartScreen::on_kind_changed(Gtk::Widget *tab, unsigned page_num)
 {
-    if (page_num == 0) {
-        load_btn.set_visible(true);
-    } else {
-        load_btn.set_visible(false);
-    }
+    load_btn.set_visible(page_num == 0);
 }
 
 /**
@@ -454,13 +437,11 @@ StartScreen::notebook_next(Gtk::Widget *button)
 /**
  * When a key is pressed in the main window.
  */
-bool StartScreen::on_key_pressed(GtkEventControllerKey const * /*controller*/,
-                                 unsigned const keyval, unsigned /*keycode*/,
-                                 GdkModifierType const state)
+bool StartScreen::on_key_pressed(unsigned keyval, unsigned /*keycode*/, Gdk::ModifierType state)
 {
 #ifdef GDK_WINDOWING_QUARTZ
     // On macOS only, if user press Cmd+Q => exit
-    if (keyval == 'q' && state == (GDK_MOD2_MASK | GDK_META_MASK)) {
+    if (keyval == 'q' && static_cast<GdkModifierType>(state) == (GDK_MOD2_MASK | GDK_META_MASK)) {
         close();
         return false;
     }
@@ -482,7 +463,7 @@ bool StartScreen::on_key_pressed(GtkEventControllerKey const * /*controller*/,
 void
 StartScreen::on_response(int response_id)
 {
-    if (response_id == GTK_RESPONSE_DELETE_EVENT) {
+    if (response_id == GTK_RESPONSE_DELETE_EVENT || response_id == GTK_RESPONSE_CLOSE) {
         // Don't open a window for force closing.
         return;
     }
@@ -622,21 +603,18 @@ StartScreen::canvas_changed()
         prefs->setString("/options/boot/canvas", row[cols.id]);
 
         Gdk::RGBA gdk_color = Gdk::RGBA(row[cols.pagecolor]);
-        SPColor sp_color(gdk_color.get_red(), gdk_color.get_green(), gdk_color.get_blue());
-        prefs->setString("/template/base/pagecolor", sp_color.toString());
+        prefs->setString("/template/base/pagecolor", gdk_to_css_color(gdk_color));
         prefs->setDouble("/template/base/pageopacity", gdk_color.get_alpha());
 
         Gdk::RGBA gdk_border = Gdk::RGBA(row[cols.bordercolor]);
-        SPColor sp_border(gdk_border.get_red(), gdk_border.get_green(), gdk_border.get_blue());
-        prefs->setString("/template/base/bordercolor", sp_border.toString());
+        prefs->setString("/template/base/bordercolor", gdk_to_css_color(gdk_border));
         prefs->setDouble("/template/base/borderopacity", gdk_border.get_alpha());
 
         prefs->setBool("/template/base/pagecheckerboard", row[cols.checkered]);
         prefs->setInt("/template/base/pageshadow", row[cols.shadow] ? 2 : 0);
 
         Gdk::RGBA gdk_desk = Gdk::RGBA(row[cols.deskcolor]);
-        SPColor sp_desk(gdk_desk.get_red(), gdk_desk.get_green(), gdk_desk.get_blue());
-        prefs->setString("/template/base/deskcolor", sp_desk.toString());
+        prefs->setString("/template/base/deskcolor", gdk_to_css_color(gdk_desk));
     } catch(int e) {
         g_warning("Couldn't find canvas value.");
     }
@@ -647,7 +625,7 @@ StartScreen::filter_themes()
 {
     ThemeCols cols;
     // We need to disable themes which aren't available.
-    auto store = Glib::wrap(GTK_LIST_STORE(gtk_combo_box_get_model(themes.gobj())));
+    auto store = &dynamic_cast<Gtk::ListStore &>(*themes.get_model());
     auto available = INKSCAPE.themecontext->get_available_themes();
 
     // Detect use of custom theme here, detect defaults used in many systems.
@@ -683,7 +661,7 @@ StartScreen::enlist_keys()
     NameIdCols cols;
     auto &keys = get_widget<Gtk::ComboBox>(builder, "keys");
 
-    auto store = Glib::wrap(GTK_LIST_STORE(gtk_combo_box_get_model(keys.gobj())));
+    auto store = &dynamic_cast<Gtk::ListStore &>(*keys.get_model());
     store->clear();
 
     for (auto const &item : Inkscape::Shortcuts::get_file_names()) {
@@ -715,16 +693,15 @@ StartScreen::keyboard_changed()
 
     auto &keys_warning = get_widget<Gtk::InfoBar>(builder, "keys_warning");
     if (set_to != "inkscape.xml" && set_to != "default.xml") {
-        keys_warning.set_message_type(Gtk::MessageType::WARNING);
         keys_warning.set_visible(true);
     } else {
+        keys_warning.set_message_type(Gtk::MessageType::WARNING);
         keys_warning.set_visible(false);
     }
 }
 
 /**
- * Set Dark Switch based on current selected theme.
- * We will disable switch if current theme doesn't have prefer dark theme option.
+ * Set current state of Dark Switch based on current selected theme.
  */
 
 void StartScreen::refresh_dark_switch()
@@ -740,7 +717,6 @@ void StartScreen::refresh_dark_switch()
     Glib::ustring current_theme = prefs->getString("/theme/gtkTheme", prefs->getString("/theme/defaultGtkTheme", ""));
 
     auto &dark_toggle = get_widget<Gtk::Switch>(builder, "dark_toggle");
-    dark_toggle.set_sensitive(themes[current_theme]);
     dark_toggle.set_active(dark);
 }
 

@@ -4,446 +4,269 @@
  *//*
  * Authors:
  *   see git history
- *   Lauris Kaplinski <lauris@kaplinski.com>
- *   bulia byak <buliabyak@users.sf.net>
  *
- * Copyright (C) 2018 Authors
+ * Copyright (C) 2018-2024 Authors
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <utility>
-#include <sigc++/functors/mem_fun.h>
-#include <gdkmm/general.h>
-#include <gtkmm/adjustment.h>
-#include <gtkmm/drawingarea.h>
-#include <gtkmm/gestureclick.h>
+#include "color-slider.h"
 
-#include "ui/widget/color-slider.h"
+#include <cairomm/pattern.h>
+#include <gdkmm/general.h>
+#include <gtkmm/drawingarea.h>
+#include <gtkmm/eventcontrollermotion.h>
+#include <gtkmm/gestureclick.h>
+#include <sigc++/functors/mem_fun.h>
+#include <utility>
+
+#include "colors/color.h"
+#include "colors/color-set.h"
+#include "colors/spaces/base.h"
+#include "colors/spaces/components.h"
 #include "preferences.h"
 #include "ui/controller.h"
-#include "ui/widget/color-scales.h"
+#include "ui/util.h"
+#include "util/drawing-utils.h"
+#include "util/theme-utils.h"
 
-static const gint ARROW_SIZE = 8;
-
-static const guchar *sp_color_slider_render_gradient(gint x0, gint y0, gint width, gint height, gint c[], gint dc[],
-                                                     guint b0, guint b1, guint mask);
-static const guchar *sp_color_slider_render_map(gint x0, gint y0, gint width, gint height, guchar *map, gint start,
-                                                gint step, guint b0, guint b1, guint mask);
+static constexpr int THUMB_SPACE = 16;
+static constexpr int THUMB_SIZE = 10;
+constexpr uint32_t ERR_DARK = 0xff00ff00;    // Green
+constexpr uint32_t ERR_LIGHT = 0xffff00ff;   // Magenta
 
 namespace Inkscape::UI::Widget {
 
-ColorSlider::ColorSlider(Glib::RefPtr<Gtk::Adjustment> adjustment)
-    : _dragging(false)
-    , _value(0.0)
-    , _oldvalue(0.0)
-    , _map(nullptr)
+ColorSlider::ColorSlider(
+    BaseObjectType *cobject,
+    Glib::RefPtr<Gtk::Builder> const &builder,
+    std::shared_ptr<Colors::ColorSet> colors,
+    Colors::Space::Component component)
+    : Gtk::DrawingArea(cobject)
+    , _colors(std::move(colors))
+    , _component(std::move(component))
 {
     set_name("ColorSlider");
 
     set_draw_func(sigc::mem_fun(*this, &ColorSlider::draw_func));
 
-    _c0[0] = 0x00;
-    _c0[1] = 0x00;
-    _c0[2] = 0x00;
-    _c0[3] = 0xff;
+    auto const click = Gtk::GestureClick::create();
+    click->set_button(1); // left
+    click->signal_pressed().connect([this, &click = *click](auto &&...args) { on_click_pressed(click, args...); });
+    add_controller(click);
 
-    _cm[0] = 0xff;
-    _cm[1] = 0x00;
-    _cm[2] = 0x00;
-    _cm[3] = 0xff;
+    auto const motion = Gtk::EventControllerMotion::create();
+    motion->signal_motion().connect([this, &motion = *motion](auto &&...args) { on_motion(motion, args...); });
+    add_controller(motion);
 
-    _c0[0] = 0xff;
-    _c0[1] = 0xff;
-    _c0[2] = 0xff;
-    _c0[3] = 0xff;
-
-    _b0 = 0x5f;
-    _b1 = 0xa0;
-    _bmask = 0x08;
-
-    setAdjustment(std::move(adjustment));
-
-    Controller::add_click(*this,
-                          sigc::mem_fun(*this, &ColorSlider::on_click_pressed ),
-                          sigc::mem_fun(*this, &ColorSlider::on_click_released),
-                          Controller::Button::left);
-    Controller::add_motion<nullptr, &ColorSlider::on_motion, nullptr>
-                          (*this, *this);
+    _changed_connection = _colors->signal_changed.connect([this]() {
+        queue_draw();
+    });
 }
 
-ColorSlider::~ColorSlider()
-{
-    if (_adjustment) {
-        _adjustment_changed_connection.disconnect();
-        _adjustment_value_changed_connection.disconnect();
-        _adjustment.reset();
-    }
-}
+static Geom::OptIntRect get_active_area(int full_width, int full_height) {
+    int width = full_width - THUMB_SPACE;
+    if (width <= 0) return {};
 
-static bool get_constrained(Gdk::ModifierType const state)
-{
-    return Controller::has_flag(state, Gdk::ModifierType::CONTROL_MASK);
+    int left = THUMB_SPACE / 2;
+    int top = 0;
+    return Geom::IntRect::from_xywh(left, top, width, full_height);
 }
 
 static double get_value_at(Gtk::Widget const &self, double const x, double const y)
 {
-    constexpr auto cx = 0; // formerly held CSS padding, now Box handles that
-    auto const cw = self.get_width() - 2 * cx;
-    return CLAMP((x - cx) / cw, 0.0, 1.0);
+    auto area = get_active_area(self.get_width(), self.get_height());
+    if (!area) return 0.0;
+    return CLAMP((x - area->left()) / area->width(), 0.0, 1.0);
 }
 
-Gtk::EventSequenceState ColorSlider::on_click_pressed(Gtk::GestureClick const &click,
-                                                      int /*n_press*/, double const x, double const y)
+void ColorSlider::on_click_pressed(Gtk::GestureClick const &click,
+                                   int /*n_press*/, double const x, double const y)
 {
-    signal_grabbed.emit();
-    _dragging = true;
-    _oldvalue = _value;
-    auto const value = get_value_at(*this, x, y);
-    auto const state = click.get_current_event_state();
-    auto const constrained = get_constrained(state);
-    ColorScales<>::setScaled(_adjustment, value, constrained);
-    signal_dragged.emit();
-    return Gtk::EventSequenceState::NONE;
+    update_component(x, y, click.get_current_event_state());
 }
 
-Gtk::EventSequenceState ColorSlider::on_click_released(Gtk::GestureClick const & /*click*/,
-                                                       int /*n_press*/, double /*x*/, double /*y*/)
+void ColorSlider::on_motion(Gtk::EventControllerMotion const &motion, double x, double y)
 {
-    _dragging = false;
-    signal_released.emit();
-    if (_value != _oldvalue) {
+    auto const state = motion.get_current_event_state();
+    if (Controller::has_flag(state, Gdk::ModifierType::BUTTON1_MASK)) {
+        // only update color if user is dragging the slider;
+        // don't rely on any click/release events, as release event might be lost leading to unintended updates
+        update_component(x, y, state);
+    }
+}
+
+void ColorSlider::update_component(double x, double y, Gdk::ModifierType const state)
+{
+    auto const constrained = Controller::has_flag(state, Gdk::ModifierType::CONTROL_MASK);
+
+    // XXX We don't know how to deal with constraints yet.
+    if (_colors->isValid(_component) && _colors->setAll(_component, get_value_at(*this, x, y))) {
         signal_value_changed.emit();
     }
-    return Gtk::EventSequenceState::NONE;
 }
 
-void ColorSlider::on_motion(GtkEventControllerMotion const * const motion,
-                            double const x, double const y)
+/**
+ * Generate a checkerboard pattern with the given colors.
+ *
+ * @arg dark - The RGBA dark color
+ * @arg light - The RGBA light color
+ * @arg scale - The scale factor of the cairo surface
+ * @arg buffer - The memory to populate with this pattern
+ *
+ * @returns A Gdk::Pixbuf of the buffer memory.
+ */
+Glib::RefPtr<Gdk::Pixbuf> _make_checkerboard(uint32_t dark, uint32_t light, unsigned scale, std::vector<uint32_t> &buffer)
 {
-    if (_dragging) {
-        auto const value = get_value_at(*this, x, y);
-        auto const state = gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(motion));
-        auto const constrained = get_constrained((Gdk::ModifierType)state);
-        ColorScales<>::setScaled(_adjustment, value, constrained);
-        signal_dragged.emit();
-    }
-}
+    // A pattern of 2x2 blocks is enough for REPEAT mode to do the rest, this way we never need to recalculate the checkerboard
+    static auto block = 0x09 * scale;
+    static auto pattern = block * 2;
 
-void ColorSlider::setAdjustment(Glib::RefPtr<Gtk::Adjustment> adjustment)
-{
-    if (!adjustment) {
-        _adjustment = Gtk::Adjustment::create(0.0, 0.0, 1.0, 0.01, 0.0, 0.0);
-    }
-    else {
-        adjustment->set_page_increment(0.0);
-        adjustment->set_page_size(0.0);
-    }
-
-    if (_adjustment != adjustment) {
-        if (_adjustment) {
-            _adjustment_changed_connection.disconnect();
-            _adjustment_value_changed_connection.disconnect();
-        }
-
-        _adjustment = std::move(adjustment);
-        _adjustment_changed_connection =
-            _adjustment->signal_changed().connect(sigc::mem_fun(*this, &ColorSlider::_onAdjustmentChanged));
-        _adjustment_value_changed_connection =
-            _adjustment->signal_value_changed().connect(sigc::mem_fun(*this, &ColorSlider::_onAdjustmentValueChanged));
-
-        _value = ColorScales<>::getScaled(_adjustment);
-
-        _onAdjustmentChanged();
-    }
-}
-
-void ColorSlider::_onAdjustmentChanged() { queue_draw(); }
-
-void ColorSlider::_onAdjustmentValueChanged()
-{
-    if (_value != ColorScales<>::getScaled(_adjustment)) {
-        constexpr int cx = 0, cy = 0; // formerly held CSS padding, now Box handles that
-        auto const cw = get_width();
-        if ((gint)(ColorScales<>::getScaled(_adjustment) * cw) != (gint)(_value * cw)) {
-            gint ax, ay;
-            gfloat value;
-            value = _value;
-            _value = ColorScales<>::getScaled(_adjustment);
-            ax = (int)(cx + value * cw - ARROW_SIZE / 2 - 2);
-            ay = cy;
-            queue_draw();
-        }
-        else {
-            _value = ColorScales<>::getScaled(_adjustment);
+    buffer = std::vector<uint32_t>(pattern * pattern);
+    for (auto y = 0; y < pattern; y++) {
+        for (auto x = 0; x < pattern; x++) {
+            buffer[(y * pattern) + x] = ((x / block) & 1) != ((y / block) & 1) ? dark : light;
         }
     }
+    return Gdk::Pixbuf::create_from_data((guint8*)buffer.data(), Gdk::Colorspace::RGB, true, 8, pattern, pattern, pattern * 4);
 }
 
-void ColorSlider::setColors(guint32 start, guint32 mid, guint32 end)
-{
-    // Remove any map, if set
-    _map = nullptr;
-
-    _c0[0] = start >> 24;
-    _c0[1] = (start >> 16) & 0xff;
-    _c0[2] = (start >> 8) & 0xff;
-    _c0[3] = start & 0xff;
-
-    _cm[0] = mid >> 24;
-    _cm[1] = (mid >> 16) & 0xff;
-    _cm[2] = (mid >> 8) & 0xff;
-    _cm[3] = mid & 0xff;
-
-    _c1[0] = end >> 24;
-    _c1[1] = (end >> 16) & 0xff;
-    _c1[2] = (end >> 8) & 0xff;
-    _c1[3] = end & 0xff;
-
-    queue_draw();
-}
-
-void ColorSlider::setMap(const guchar *map)
-{
-    _map = const_cast<guchar *>(map);
-
-    queue_draw();
-}
-
-void ColorSlider::setBackground(guint dark, guint light, guint size)
-{
-    _b0 = dark;
-    _b1 = light;
-    _bmask = size;
-
-    queue_draw();
+static void draw_slider_thumb(const Cairo::RefPtr<Cairo::Context>& ctx, const Geom::Point& location, double size, const Gdk::RGBA& fill, const Gdk::RGBA& stroke, int device_scale) {
+    auto center = location.round(); //todo - verify pix grid fit + Geom::Point(0.5, 0.5);
+    auto radius = size / 2;
+    auto alpha = 0.06 / device_scale;
+    double step = 1.0 / device_scale;
+    for (int i = 2 * device_scale; i > 0; --i) {
+        ctx->set_source_rgba(0, 0, 0, alpha);
+        alpha *= 1.5;
+        auto offset = Geom::Point{1, 1} * step * i;
+        ctx->arc(center.x() + offset.x(), center.y() + offset.y(), radius+1, 0, 2 * M_PI);
+        ctx->fill();
+    }
+    // border/outline
+    ctx->arc(center.x(), center.y(), radius+1, 0, 2 * M_PI);
+    ctx->set_source_rgb(stroke.get_red(), stroke.get_green(), stroke.get_blue());
+    ctx->fill();
+    // fill
+    ctx->arc(center.x(), center.y(), radius, 0, 2 * M_PI);
+    ctx->set_source_rgb(fill.get_red(), fill.get_green(), fill.get_blue());
+    ctx->fill();
 }
 
 void ColorSlider::draw_func(Cairo::RefPtr<Cairo::Context> const &cr,
-                            int const width, int const height)
+                            int const full_width, int const full_height)
 {
-    auto const scale = get_scale_factor();
-    Gdk::Rectangle const carea{0, 0, width * scale, height * scale};
+    auto maybe_area = get_active_area(full_width, full_height);
+    if (!maybe_area) return;
 
-    // save before applying clipping
-    cr->save();
-    {
-        // round rect clipping path
-        double x = 0, y = 0, w = width, h = height;
-        double radius = 3;
-        cr->arc(x + w - radius, y + radius, radius, -M_PI_2, 0);
-        cr->arc(x + w - radius, y + h - radius, radius, 0, M_PI_2);
-        cr->arc(x + radius, y + h - radius, radius, M_PI_2, M_PI);
-        cr->arc(x + radius, y + radius, radius, M_PI, 3*M_PI_2);
-        cr->clip();
-    }
+    auto area = *maybe_area;
+    bool dark_theme = Util::is_current_theme_dark(*this);
+
+    // expand border past active area on both sides, so slider's thumb doesn't hang at any extreme, but looks confined
+    auto border = area;
+    border.expandBy(1, 0);
+    double radius = 3;
+    Util::rounded_rectangle(cr, border, radius);
+
+    auto const scale = get_scale_factor();
+    auto width = border.width() * scale;
+    // auto height = area->height() * scale;
+    auto left = border.left() * scale;
+    auto top = border.top() * scale;
+    bool const is_alpha = _component.id == "a";
 
     // changing scale to draw pixmap at display resolution
+    cr->save();
     cr->scale(1.0 / scale, 1.0 / scale);
 
-    if (_map) {
-        /* Render map pixelstore */
-        gint d = (1024 << 16) / carea.get_width();
-        gint s = 0;
+    // Color set is empty, this is not allowed, show warning colors
+    if (_colors->isEmpty()) {
+        static std::vector<uint32_t> err_buffer;
+        static Glib::RefPtr<Gdk::Pixbuf> error = _make_checkerboard(ERR_DARK, ERR_LIGHT, scale, err_buffer);
 
-        const guchar *b =
-            sp_color_slider_render_map(0, 0, carea.get_width(), carea.get_height(), _map, s, d, _b0, _b1, _bmask * scale);
+        Gdk::Cairo::set_source_pixbuf(cr, error, left, top);
+        cr->get_source()->set_extend(Cairo::Pattern::Extend::REPEAT);
+        cr->fill();
 
-        if (b != nullptr && carea.get_width() > 0) {
-            Glib::RefPtr<Gdk::Pixbuf> pb = Gdk::Pixbuf::create_from_data(
-                b, Gdk::Colorspace::RGB, false, 8, carea.get_width(), carea.get_height(), carea.get_width() * 3);
-
-            Gdk::Cairo::set_source_pixbuf(cr, pb, carea.get_x(), carea.get_y());
-            cr->paint();
-        }
+        // Don't try and paint any color (there isn't any)
+        cr->restore();
+        return;
     }
-    else {
-        gint c[4], dc[4];
 
-        /* Render gradient */
+    // The alpha background is a checkerboard pattern of light and dark pixels
+    if (is_alpha) {
+        std::vector<uint32_t> bg_buffer;
+        auto [col1, col2] = Util::get_checkerboard_colors(*this);
+        Glib::RefPtr<Gdk::Pixbuf> background = _make_checkerboard(col1, col2, scale, bg_buffer);
 
-        // part 1: from c0 to cm
-        if (carea.get_width() > 0) {
-            for (gint i = 0; i < 4; i++) {
-                c[i] = _c0[i] << 16;
-                dc[i] = ((_cm[i] << 16) - c[i]) / (carea.get_width() / 2);
-            }
-            guint wi = carea.get_width() / 2;
-            const guchar *b = sp_color_slider_render_gradient(0, 0, wi, carea.get_height(), c, dc, _b0, _b1, _bmask * scale);
-
-            /* Draw pixelstore 1 */
-            if (b != nullptr && wi > 0) {
-                Glib::RefPtr<Gdk::Pixbuf> pb =
-                    Gdk::Pixbuf::create_from_data(b, Gdk::Colorspace::RGB, false, 8, wi, carea.get_height(), wi * 3);
-
-                Gdk::Cairo::set_source_pixbuf(cr, pb, carea.get_x(), carea.get_y());
-                cr->paint();
-            }
-        }
-
-        // part 2: from cm to c1
-        if (carea.get_width() > 0) {
-            for (gint i = 0; i < 4; i++) {
-                c[i] = _cm[i] << 16;
-                dc[i] = ((_c1[i] << 16) - c[i]) / (carea.get_width() / 2);
-            }
-            guint wi = carea.get_width() / 2;
-            const guchar *b = sp_color_slider_render_gradient(carea.get_width() / 2, 0, wi, carea.get_height(), c, dc,
-                                                              _b0, _b1, _bmask * scale);
-
-            /* Draw pixelstore 2 */
-            if (b != nullptr && wi > 0) {
-                Glib::RefPtr<Gdk::Pixbuf> pb =
-                    Gdk::Pixbuf::create_from_data(b, Gdk::Colorspace::RGB, false, 8, wi, carea.get_height(), wi * 3);
-
-                Gdk::Cairo::set_source_pixbuf(cr, pb, carea.get_width() / 2 + carea.get_x(), carea.get_y());
-                cr->paint();
-            }
-        }
+        // Paint the alpha background
+        Gdk::Cairo::set_source_pixbuf(cr, background, left, top);
+        cr->get_source()->set_extend(Cairo::Pattern::Extend::REPEAT);
+        cr->fill_preserve();
     }
-    // unclip, unscale
+
+    // Draw row of colored pixels here
+    auto paint_color = _colors->getAverage();
+
+    if (!is_alpha) {
+        // Remove alpha channel from paint
+        paint_color.enableOpacity(false);
+    }
+
+    // When the widget is wider, we want a new color gradient buffer
+    if (!_gradient || _gr_buffer.size() < static_cast<size_t>(width)) {
+        _gr_buffer.resize(width);
+        _gradient = Gdk::Pixbuf::create_from_data((guint8*)&_gr_buffer.front(), Gdk::Colorspace::RGB, true, 8, width, 1, width * 4);
+    }
+
+    double lim = width > 1 ? width - 1.0 : 1.0;
+    for (int x = 0; x < width; x++) {
+        paint_color.set(_component.index, x / lim);
+        _gr_buffer[x] = paint_color.toABGR();
+    }
+
+    Gdk::Cairo::set_source_pixbuf(cr, _gradient, left, top);
+    cr->get_source()->set_extend(Cairo::Pattern::Extend::REPEAT);
+    cr->fill();
     cr->restore();
 
-    /* Draw arrow */
-    gint x = (int)(_value * (carea.get_width() / scale) - ARROW_SIZE / 2 + carea.get_x() / scale);
-    gint y1 = carea.get_y() / scale - 1;
-    gint y2 = carea.get_y() / scale + carea.get_height() / scale;
+    Util::draw_standard_border(cr, border, dark_theme, radius, scale);
 
-    // Define top arrow
-    auto top = [&](double dx){
-        cr->move_to(x - 0.5 - dx, y1 + 0.5);
-        cr->line_to(x + ARROW_SIZE - 0.5 + dx, y1 + 0.5);
-        cr->line_to(x + (ARROW_SIZE - 1) / 2.0, y1 + ARROW_SIZE / 2.0 + 0.5 + dx);
-        cr->close_path();
-    };
-    top(1.5);
-    cr->set_source_rgb(0.0, 0.0, 0.0);
-    cr->fill();
-    top(0);
-    cr->set_source_rgb(1.0, 1.0, 1.0);
-    cr->fill();
+    // draw slider thumb
+    auto style = get_style_context();
+    auto fill = Util::lookup_background_color(style);
+    if (!dark_theme || !fill) {
+        float x = dark_theme ? 0.3f : 1.0f;
+        fill = Gdk::RGBA(x, x, x);
+    }
+    auto stroke = Util::lookup_foreground_color(style);
+    if (!stroke) {
+        float x = dark_theme ? 0.9f : 0.3f;
+        stroke = Gdk::RGBA(x, x, x);
+    }
+    if (_colors->isValid(_component)) {
+        double value = _colors->getAverage(_component);
+        draw_slider_thumb(cr, Geom::Point(area.left() + value * area.width(), area.midpoint().y()), THUMB_SIZE, *fill, *stroke, get_scale_factor());
+    }
+}
 
-    // Define bottom arrow
-    auto down = [&](double dx){
-        cr->move_to(x - 0.5 - dx, y2 + 0.5);
-        cr->line_to(x + ARROW_SIZE - 0.5 + dx, y2 + 0.5);
-        cr->line_to(x + (ARROW_SIZE - 1) / 2.0, y2 - ARROW_SIZE / 2.0 + 0.5 - dx);
-        cr->close_path();
-    };
-    down(1.5);
-    cr->set_source_rgb(0.0, 0.0, 0.0);
-    cr->fill();
-    down(0);
-    cr->set_source_rgb(1.0, 1.0, 1.0);
-    cr->fill();
+double ColorSlider::getScaled() const
+{
+    if (_colors->isEmpty())
+        return 0.0;
+    return _colors->getAverage(_component) * _component.scale;
+}
+
+void ColorSlider::setScaled(double value)
+{
+    if (!_colors->isValid(_component)) {
+        g_message("ColorSlider - cannot set color channel, it is not valid.");
+        return;
+    }
+    // setAll replaces every color with the same value, setAverage moves them all by the same amount.
+    _colors->setAll(_component, value / _component.scale);
 }
 
 } // namespace Inkscape::UI::Widget
-
-/* Colors are << 16 */
-
-inline bool checkerboard(gint x, gint y, guint size) {
-	return ((x / size) & 1) != ((y / size) & 1);
-}
-
-static const guchar *sp_color_slider_render_gradient(gint x0, gint y0, gint width, gint height, gint c[], gint dc[],
-                                                     guint b0, guint b1, guint mask)
-{
-    static guchar *buf = nullptr;
-    static gint bs = 0;
-    guchar *dp;
-    gint x, y;
-    guint r, g, b, a;
-
-    if (buf && (bs < width * height)) {
-        g_free(buf);
-        buf = nullptr;
-    }
-    if (!buf) {
-        buf = g_new(guchar, width * height * 3);
-        bs = width * height;
-    }
-
-    dp = buf;
-    r = c[0];
-    g = c[1];
-    b = c[2];
-    a = c[3];
-    for (x = x0; x < x0 + width; x++) {
-        gint cr, cg, cb, ca;
-        guchar *d;
-        cr = r >> 16;
-        cg = g >> 16;
-        cb = b >> 16;
-        ca = a >> 16;
-        d = dp;
-        for (y = y0; y < y0 + height; y++) {
-            guint bg, fc;
-            /* Background value */
-            bg = checkerboard(x, y, mask) ? b0 : b1;
-            fc = (cr - bg) * ca;
-            d[0] = bg + ((fc + (fc >> 8) + 0x80) >> 8);
-            fc = (cg - bg) * ca;
-            d[1] = bg + ((fc + (fc >> 8) + 0x80) >> 8);
-            fc = (cb - bg) * ca;
-            d[2] = bg + ((fc + (fc >> 8) + 0x80) >> 8);
-            d += 3 * width;
-        }
-        r += dc[0];
-        g += dc[1];
-        b += dc[2];
-        a += dc[3];
-        dp += 3;
-    }
-
-    return buf;
-}
-
-/* Positions are << 16 */
-
-static const guchar *sp_color_slider_render_map(gint x0, gint y0, gint width, gint height, guchar *map, gint start,
-                                                gint step, guint b0, guint b1, guint mask)
-{
-    static guchar *buf = nullptr;
-    static gint bs = 0;
-    guchar *dp;
-    gint x, y;
-
-    if (buf && (bs < width * height)) {
-        g_free(buf);
-        buf = nullptr;
-    }
-    if (!buf) {
-        buf = g_new(guchar, width * height * 3);
-        bs = width * height;
-    }
-
-    dp = buf;
-    for (x = x0; x < x0 + width; x++) {
-        gint cr, cg, cb, ca;
-        guchar *d = dp;
-        guchar *sp = map + 4 * (start >> 16);
-        cr = *sp++;
-        cg = *sp++;
-        cb = *sp++;
-        ca = *sp++;
-        for (y = y0; y < y0 + height; y++) {
-            guint bg, fc;
-            /* Background value */
-            bg = checkerboard(x, y, mask) ? b0 : b1;
-            fc = (cr - bg) * ca;
-            d[0] = bg + ((fc + (fc >> 8) + 0x80) >> 8);
-            fc = (cg - bg) * ca;
-            d[1] = bg + ((fc + (fc >> 8) + 0x80) >> 8);
-            fc = (cb - bg) * ca;
-            d[2] = bg + ((fc + (fc >> 8) + 0x80) >> 8);
-            d += 3 * width;
-        }
-        dp += 3;
-        start += step;
-    }
-
-    return buf;
-}
 
 /*
   Local Variables:

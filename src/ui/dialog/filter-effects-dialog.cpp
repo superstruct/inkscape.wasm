@@ -35,15 +35,21 @@
 #include <gdkmm/seat.h>
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
+#include <gtkmm/dragsource.h>
 #include <gtkmm/enums.h>
+#include <gtkmm/eventcontrollermotion.h>
+#include <gtkmm/frame.h>
 #include <gtkmm/gestureclick.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
+#include <gtkmm/menubutton.h>
 #include <gtkmm/paned.h>
 #include <gtkmm/popover.h>
 #include <gtkmm/scrolledwindow.h>
+#include <gtkmm/searchentry2.h>
 #include <gtkmm/sizegroup.h>
+#include <gtkmm/snapshot.h>
 #include <gtkmm/textview.h>
 #include <gtkmm/treeviewcolumn.h>
 #include <gtkmm/treeview.h>
@@ -56,13 +62,12 @@
 #include "document.h"
 #include "filter-chemistry.h"
 #include "filter-enums.h"
-#include "inkscape.h"
+#include "inkscape-window.h"
 #include "layer-manager.h"
+#include "preferences.h"
 #include "selection.h"
 #include "style.h"
 #include "display/nr-filter-types.h"
-#include "include/gtkmm_version.h"
-#include "io/sys.h"
 #include "object/filters/blend.h"
 #include "object/filters/colormatrix.h"
 #include "object/filters/componenttransfer-funcnode.h"
@@ -74,7 +79,6 @@
 #include "object/filters/pointlight.h"
 #include "object/filters/spotlight.h"
 #include "selection-chemistry.h"
-#include "svg/svg-color.h"
 #include "ui/builder-utils.h"
 #include "ui/column-menu-builder.h"
 #include "ui/controller.h"
@@ -312,42 +316,29 @@ class ColorButton : public Widget::ColorPicker, public AttrWidget
 {
 public:
     ColorButton(unsigned int def, const SPAttr a, char* tip_text)
-        : ColorPicker(_("Select color"), tip_text ? tip_text : "", 0x000000ff, false),
+        : ColorPicker(_("Select color"), tip_text ? tip_text : "", Colors::Color(0x000000ff), false, false),
           AttrWidget(a, def)
     {
-        use_transparency(false);
-        connectChanged([this](unsigned const rgba){ signal_attr_changed().emit(); });
+        connectChanged([this](Colors::Color const &color){ signal_attr_changed().emit(); });
         if (tip_text) {
             set_tooltip_text(tip_text);
         }
-        setRgba32(0xffffffff);
+        setColor(Colors::Color(0xffffffff));
     }
 
-    // Returns the color in 'rgb(r,g,b)' form.
     Glib::ustring get_as_attribute() const override
     {
-        // no doubles here, so we can use the standard string stream.
-        std::ostringstream os;
-
-        const auto c = get_current_color();
-        int r = SP_RGBA32_R_U(c);
-        int g = SP_RGBA32_G_U(c);
-        int b = SP_RGBA32_B_U(c);
-        os << "rgb(" << r << "," << g << "," << b << ")";
-        return os.str();
+        return get_current_color().toString(false);
     }
-
 
     void set_from_attribute(SPObject* o) override
     {
         const gchar* val = attribute_value(o);
-        guint32 i = 0;
-        if(val) {
-            i = sp_svg_read_color(val, 0xFFFFFFFF);
+        if (auto color = Colors::Color::parse(val)) {
+            setColor(*color);
         } else {
-            i = (guint32) get_default()->as_uint();
+            setColor(Colors::Color(get_default()->as_uint()));
         }
-        setRgba32(i);
     }
 };
 
@@ -522,15 +513,11 @@ public:
           _matrix(SPAttr::VALUES, _("This matrix determines a linear transform on color space. Each line affects one of the color components. Each column determines how much of each color component from the input is passed to the output. The last column does not depend on input colors, so can be used to adjust a constant component value.")),
           _saturation("", 1, 0, 1, 0.1, 0.01, 2, SPAttr::VALUES),
           _angle("", 0, 0, 360, 0.1, 0.01, 1, SPAttr::VALUES),
-          _label(C_("Label", "None"), Gtk::Align::START),
-          _use_stored(false),
-          _saturation_store(1.0),
-          _angle_store(0)
+          _label(C_("Label", "None"), Gtk::Align::START)
     {
         _matrix.signal_attr_changed().connect(signal_attr_changed().make_slot());
         _saturation.signal_attr_changed().connect(signal_attr_changed().make_slot());
         _angle.signal_attr_changed().connect(signal_attr_changed().make_slot());
-        signal_attr_changed().connect(sigc::mem_fun(*this, &ColorMatrixValues::update_store));
 
         _label.set_sensitive(false);
 
@@ -539,7 +526,6 @@ public:
 
     void set_from_attribute(SPObject* o) override
     {
-        std::string values_string;
         if(is<SPFeColorMatrix>(o)) {
             auto col = cast<SPFeColorMatrix>(o);
             unset_child();
@@ -547,20 +533,12 @@ public:
             switch(col->get_type()) {
                 case COLORMATRIX_SATURATE:
                     set_child(_saturation);
-                    if(_use_stored)
-                        _saturation.set_value(_saturation_store);
-                    else
-                        _saturation.set_from_attribute(o);
-                    values_string = Glib::Ascii::dtostr(_saturation.get_value());
+                    _saturation.set_from_attribute(o);
                     break;
 
                 case COLORMATRIX_HUEROTATE:
                     set_child(_angle);
-                    if(_use_stored)
-                        _angle.set_value(_angle_store);
-                    else
-                        _angle.set_from_attribute(o);
-                    values_string = Glib::Ascii::dtostr(_angle.get_value());
+                    _angle.set_from_attribute(o);
                     break;
 
                 case COLORMATRIX_LUMINANCETOALPHA:
@@ -570,27 +548,9 @@ public:
                 case COLORMATRIX_MATRIX:
                 default:
                     set_child(_matrix);
-                    if(_use_stored)
-                        _matrix.set_values(_matrix_store);
-                    else
-                        _matrix.set_from_attribute(o);
-                    for (auto v : _matrix.get_values()) {
-                        values_string += Glib::Ascii::dtostr(v) + " ";
-                    }
-                    values_string.pop_back();
+                    _matrix.set_from_attribute(o);
+                    break;
             }
-
-            // The filter effects widgets derived from AttrWidget automatically update the
-            // attribute on use. In this case, however, we must also update "values" whenever
-            // "type" is changed.
-            auto repr = o->getRepr();
-            if (values_string.empty()) {
-                repr->removeAttribute("values");
-            } else {
-                repr->setAttribute("values", values_string);
-            }
-
-            _use_stored = true;
         }
     }
 
@@ -605,32 +565,11 @@ public:
         return "";
     }
 
-    void clear_store()
-    {
-        _use_stored = false;
-    }
 private:
-    void update_store()
-    {
-        const Widget* w = get_child();
-        if(w == &_matrix)
-            _matrix_store = _matrix.get_values();
-        else if(w == &_saturation)
-            _saturation_store = _saturation.get_value();
-        else if(w == &_angle)
-            _angle_store = _angle.get_value();
-    }
-
     MatrixAttr _matrix;
     SpinScale _saturation;
     SpinScale _angle;
     Gtk::Label _label;
-
-    // Store separate values for the different color modes
-    bool _use_stored;
-    std::vector<double> _matrix_store;
-    double _saturation_store;
-    double _angle_store;
 };
 
 static Inkscape::UI::Dialog::FileOpenDialog * selectFeImageFileInstance = nullptr;
@@ -704,7 +643,7 @@ private:
         if (!selectFeImageFileInstance) {
             selectFeImageFileInstance =
                 Inkscape::UI::Dialog::FileOpenDialog::create(
-                    *_dialog.getDesktop()->getToplevel(),
+                    *_dialog.getDesktop()->getInkscapeWindow(),
                     open_path,
                     Inkscape::UI::Dialog::SVG_TYPES, /* TODO: any image, not just svg */
                     (char const *)_("Select an image to be used as input.")).release();
@@ -1363,8 +1302,10 @@ FilterEffectsDialog::FilterModifier::FilterModifier(FilterEffectsDialog& d, Glib
 
     _cell_toggle.signal_toggled().connect(sigc::mem_fun(*this, &FilterModifier::on_selection_toggled));
 
-    Controller::add_click(_list, {}, // no pressed handler,
-        sigc::mem_fun(*this, &FilterModifier::filter_list_click_released), Controller::Button::right);
+    auto const click = Gtk::GestureClick::create();
+    click->set_button(3); // right
+    click->signal_released().connect(Controller::use_state(sigc::mem_fun(*this, &FilterModifier::filter_list_click_released), *click));
+    _list.add_controller(click);
 
     _list.get_selection()->signal_changed().connect(sigc::mem_fun(*this, &FilterModifier::on_filter_selection_changed));
     _observer->signal_changed().connect(signal_filter_changed().make_slot());
@@ -1772,21 +1713,25 @@ FilterEffectsDialog::PrimitiveList::PrimitiveList(FilterEffectsDialog& d)
 {
     _inputs_count = FPInputConverter._length;
 
-    Controller::add_click(*this,
-        sigc::mem_fun(*this, &PrimitiveList::on_click_pressed ),
-        sigc::mem_fun(*this, &PrimitiveList::on_click_released),
-        Controller::Button::any,
-        Gtk::PropagationPhase::TARGET);
+    auto const click = Gtk::GestureClick::create();
+    click->set_button(0); // any
+    click->set_propagation_phase(Gtk::PropagationPhase::TARGET);
+    click->signal_pressed().connect(Controller::use_state(sigc::mem_fun(*this, &PrimitiveList::on_click_pressed), *click));
+    click->signal_released().connect(Controller::use_state(sigc::mem_fun(*this, &PrimitiveList::on_click_released), *click));
+    add_controller(click);
 
-    Controller::add_motion<nullptr,
-                           &PrimitiveList::on_motion_motion,
-                           nullptr>
-                          (*this, *this, Gtk::PropagationPhase::TARGET);
+    auto const motion = Gtk::EventControllerMotion::create();
+    motion->set_propagation_phase(Gtk::PropagationPhase::TARGET);
+    motion->signal_motion().connect(sigc::mem_fun(*this, &PrimitiveList::on_motion_motion));
+    add_controller(motion);
 
     _model = Gtk::ListStore::create(_columns);
 
     set_reorderable(true);
-    Controller::add_drag_source(*this, {.end = sigc::mem_fun(*this, &PrimitiveList::on_drag_end)});
+
+    auto const drag = Gtk::DragSource::create();
+    drag->signal_drag_end().connect(sigc::mem_fun(*this, &PrimitiveList::on_drag_end));
+    add_controller(drag);
 
     set_model(_model);
     append_column(_("_Effect"), _columns.type);
@@ -1843,7 +1788,6 @@ void FilterEffectsDialog::PrimitiveList::on_primitive_selection_changed()
 {
     _observer->set(get_selected());
     signal_primitive_changed()();
-    _dialog._color_matrix_values->clear_store();
 }
 
 /* Add all filter primitives in the current to the list.
@@ -2121,11 +2065,18 @@ void FilterEffectsDialog::PrimitiveList::draw_connection(const Cairo::RefPtr<Cai
     cr->save();
 
     int src_id = 0;
-    Gtk::TreeModel::iterator res = find_result(input, attr, src_id, pos);
+    Gtk::TreeModel::iterator res = find_result(input, attr, src_id, pos); 
 
     const bool is_first = input == get_model()->children().begin();
+    const bool is_selected = input == get_selection()->get_selected();
     const bool is_merge = is<SPFeMerge>((SPFilterPrimitive*)(*input)[_columns.primitive]);
     const bool use_default = !res && !is_merge;
+    int arc_radius = 4;
+
+    if (is_selected) {
+        cr->set_line_width(2.5);
+        arc_radius = 6;
+    }
 
     if(res == input || (use_default && is_first)) {
         // Draw straight connection to a standard input
@@ -2144,7 +2095,7 @@ void FilterEffectsDialog::PrimitiveList::draw_connection(const Cairo::RefPtr<Cai
         cr->move_to(x1, y1);
         cr->line_to(end_x, y1);
         cr->stroke();
-        cr->arc(end_x, y1, 4, M_PI / 2, M_PI * 1.5);
+        cr->arc(end_x, y1, arc_radius, M_PI / 2, M_PI * 1.5);
         cr->fill();
     }
     else {
@@ -2337,8 +2288,7 @@ FilterEffectsDialog::PrimitiveList::on_click_pressed(Gtk::GestureClick const & /
     return Gtk::EventSequenceState::NONE;
 }
 
-void FilterEffectsDialog::PrimitiveList::on_motion_motion(GtkEventControllerMotion const * /*motion*/,
-                                                          double const wx, double const wy)
+void FilterEffectsDialog::PrimitiveList::on_motion_motion(double wx, double wy)
 {
     const int speed = 10;
     const int limit = 15;
@@ -2547,8 +2497,7 @@ void FilterEffectsDialog::PrimitiveList::sanitize_connections(const Gtk::TreeMod
 }
 
 // Reorder the filter primitives to match the list order
-void FilterEffectsDialog::PrimitiveList::on_drag_end(Gtk::DragSource const &/*source*/,
-                                                     Glib::RefPtr<Gdk::Drag> const &/*&drag*/,
+void FilterEffectsDialog::PrimitiveList::on_drag_end(Glib::RefPtr<Gdk::Drag> const &/*&drag*/,
                                                      bool /*delete_data*/)
 {
     SPFilter* filter = _dialog._filter_modifier.get_selected_filter();
@@ -2778,8 +2727,10 @@ FilterEffectsDialog::FilterEffectsDialog()
         [this](int const id){ add_filter_primitive(static_cast<FilterPrimitiveType>(id)); });
     UI::pack_start(_search_box, _effects_popup);
 
-    UI::pack_end(_params_box, _settings_effect);
+    _settings_effect.set_valign(Gtk::Align::FILL);
+    _params_box.append(_settings_effect);
 
+    _settings_filter.set_margin(5);
     get_widget<Gtk::Popover>(_builder, "gen-settings").set_child(_settings_filter);
 
     get_widget<Gtk::Popover>(_builder, "info-popover").signal_show().connect([this]{

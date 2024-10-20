@@ -14,8 +14,6 @@
 # include "config.h"  // only include where actually required!
 #endif
 
-#ifdef HAVE_POPPLER
-
 #include "pdf-parser.h"
 
 #ifdef USE_GCC_PRAGMAS
@@ -23,7 +21,6 @@
 #endif
 
 #include <cmath>
-#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,31 +29,30 @@
 #include <vector>
 #include <2geom/transforms.h>
 
-#include "Annot.h"
-#include "Array.h"
-#include "CharTypes.h"
-#include "Dict.h"
-#include "Error.h"
-#include "Gfx.h"
-#include "GfxFont.h"
-#include "GfxState.h"
-#include "GlobalParams.h"
-#include "Lexer.h"
-#include "Object.h"
-#include "OutputDev.h"
-#include "PDFDoc.h"
-#include "Page.h"
-#include "Parser.h"
-#include "Stream.h"
-#include "glib/poppler-features.h"
-#include "goo/GooString.h"
-#include "goo/gmem.h"
+#include <poppler/Annot.h>
+#include <poppler/Array.h>
+#include <poppler/CharTypes.h>
+#include <poppler/Dict.h>
+#include <poppler/Error.h>
+#include <poppler/Gfx.h>
+#include <poppler/GfxFont.h>
+#include <poppler/GfxState.h>
+#include <poppler/GlobalParams.h>
+#include <poppler/Lexer.h>
+#include <poppler/Object.h>
+#include <poppler/OutputDev.h>
+#include <poppler/PDFDoc.h>
+#include <poppler/Page.h>
+#include <poppler/Parser.h>
+#include <poppler/Stream.h>
+#include <poppler/glib/poppler-features.h>
+#include <poppler/goo/GooString.h>
+#include <poppler/goo/gmem.h>
 #include "pdf-utils.h"
 #include "poppler-cairo-font-engine.h"
 #include "poppler-transition-api.h"
 #include "poppler-utils.h"
 #include "svg-builder.h"
-#include "util/units.h"
 
 // the MSVC math.h doesn't define this
 #ifndef M_PI
@@ -311,6 +307,17 @@ PdfParser::PdfParser(std::shared_ptr<PDFDoc> pdf_doc, Inkscape::Extension::Inter
     if (cropBox && getRect(cropBox) != page_box) {
         builder->cropPage(getRect(cropBox) * scale);
     }
+
+    if (auto meta = pdf_doc->readMetadata()) {
+        // TODO: Parse this metadat RDF document and extract SVG RDF details from it.
+        // meta->getCString()
+    }
+
+    builder->setMetadata("title", getString(pdf_doc->getDocInfoStringEntry("Title")));
+    builder->setMetadata("description", getString(pdf_doc->getDocInfoStringEntry("Subject")));
+    builder->setMetadata("creator", getString(pdf_doc->getDocInfoStringEntry("Author")));
+    builder->setMetadata("subject", getString(pdf_doc->getDocInfoStringEntry("Keywords")));
+    builder->setMetadata("date", getString(pdf_doc->getDocInfoStringEntry("CreationDate")));
 
     saveState();
     formDepth = 0;
@@ -945,7 +952,7 @@ GfxColorSpace *PdfParser::lookupColorSpaceCopy(Object &arg)
     GfxColorSpace *colorSpace = nullptr;
 
     if (char const *name = arg.isName() ? arg.getName() : nullptr) {
-        auto const cache_name = std::to_string(formDepth) + "-" += name;
+        auto const cache_name = std::to_string(formDepth) + "-" + name;
         if ((colorSpace = colorSpacesCache[cache_name].get())) {
             return colorSpace->copy();
         }
@@ -2217,7 +2224,7 @@ void PdfParser::opShowSpaceText(Object args[], int /*numArgs*/)
 {
   Array *a = nullptr;
   Object obj;
-  int wMode = 0;
+  int wMode = 0; // Writing mode (horizontal/vertical).
 
   if (!state->getFont()) {
     error(errSyntaxError, getPos(), "No font in show/space");
@@ -2248,28 +2255,17 @@ void PdfParser::opShowSpaceText(Object args[], int /*numArgs*/)
   }
 }
 
+/*
+ * This adds a string from a PDF file that is contained in one command ('Tj', ''', '"')
+ * or is one string in ShowSpacetext ('TJ').
+ */
 #if POPPLER_CHECK_VERSION(0,64,0)
 void PdfParser::doShowText(const GooString *s) {
 #else
 void PdfParser::doShowText(GooString *s) {
 #endif
-    int wMode;
-    double riseX, riseY;
-    CharCode code;
-    Unicode _POPPLER_CONST_82 *u = nullptr;
-    double dx, dy, tdx, tdy;
-    double originX, originY, tOriginX, tOriginY;
-    Object charProc;
-#if POPPLER_CHECK_VERSION(0,64,0)
-    const char *p;
-#else
-    char *p;
-#endif
-
-    int len, n, uLen;
-
     auto font = state->getFont();
-    wMode = font->getWMode();
+    int wMode = font->getWMode(); // Vertical/Horizontal/Invalid
 
     builder->beginString(state, s->getLength());
 
@@ -2278,20 +2274,32 @@ void PdfParser::doShowText(GooString *s) {
         g_warning("PDF fontType3 information ignored.");
     }
 
+    double riseX, riseY;
     state->textTransformDelta(0, state->getRise(), &riseX, &riseY);
-    p = s->getCString();
-    len = s->getLength();
-    while (len > 0) {
-        /* TODO: This looks like a memory leak for u. */
-        n = font->getNextChar(p, len, &code, &u, &uLen, &dx, &dy, &originX, &originY);
 
-        if (wMode) {
+    auto p = s->getCString(); // char* or const char*
+    int len = s->getLength();
+
+    while (len > 0) {
+
+        CharCode code;                          // Font code (8-bit char code, 16 bit CID, etc.).
+        Unicode _POPPLER_CONST_82 *u = nullptr; // Unicode mapping of 'code' (if toUnicode table exists).
+        int uLen;
+        double dx, dy;           // Displacement vector (e.g. advance).
+        double originX, originY; // Origin offset.
+
+        // Get next unicode character, returning number of bytes used.
+        int n = font->getNextChar(p, len, &code, &u, &uLen, &dx, &dy, &originX, &originY);
+
+        if (wMode != 0) {
+            // Vertical text (or invalid value).
             dx *= state->getFontSize();
             dy = dy * state->getFontSize() + state->getCharSpace();
             if (n == 1 && *p == ' ') {
                 dy += state->getWordSpace();
             }
         } else {
+            // Horizontal text.
             dx = dx * state->getFontSize() + state->getCharSpace();
             if (n == 1 && *p == ' ') {
                 dx += state->getWordSpace();
@@ -2299,17 +2307,26 @@ void PdfParser::doShowText(GooString *s) {
             dx *= state->getHorizScaling();
             dy *= state->getFontSize();
         }
+
+        double tdx, tdy;
         state->textTransformDelta(dx, dy, &tdx, &tdy);
+
         originX *= state->getFontSize();
         originY *= state->getFontSize();
+
+        double tOriginX, tOriginY;
         state->textTransformDelta(originX, originY, &tOriginX, &tOriginY);
+
         // In Gfx.cc this is drawChar(...)
-        builder->addChar(state, state->getCurX() + riseX, state->getCurY() + riseY, dx, dy, tOriginX, tOriginY, code, n,
-                         u, uLen);
+        builder->addChar(state, state->getCurX() + riseX, state->getCurY() + riseY,
+                         dx, dy, tOriginX, tOriginY, code, n, u, uLen);
+
+        // Move onto next unicode character.
         state->shift(tdx, tdy);
         p += n;
         len -= n;
     }
+
     builder->endString(state);
 }
 
@@ -3174,8 +3191,6 @@ void PdfParser::loadColorProfile()
     builder->addColorProfile(profBuf, length);
 #endif
 }
-
-#endif /* HAVE_POPPLER */
 
 void PdfParser::build_annots(const Object &annot, int page_num)
 {

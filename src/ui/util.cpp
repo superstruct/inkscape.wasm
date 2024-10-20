@@ -18,6 +18,8 @@
 #include <cairomm/pattern.h>
 #include <glibmm/i18n.h>
 #include <glibmm/regex.h>
+#include <gtkmm/adjustment.h>
+#include <gtkmm/cssprovider.h>
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
 #include <gtkmm/messagedialog.h>
@@ -29,6 +31,10 @@
 #include <pangomm/context.h>
 #include <pangomm/fontdescription.h>
 #include <pangomm/layout.h>
+
+#include "colors/color.h"
+#include "colors/utils.h" // color to hex string
+#include "inkscape-window.h"
 #include "util/numeric/converters.h"
 
 #if (defined (_WIN32) || defined (_WIN64))
@@ -127,7 +133,7 @@ void gui_warning(const std::string &msg, Gtk::Window *parent_window) {
     g_warning("%s", msg.c_str());
     if (INKSCAPE.active_desktop()) {
         Gtk::MessageDialog warning(_(msg.c_str()), false, Gtk::MessageType::WARNING, Gtk::ButtonsType::OK, true);
-        warning.set_transient_for( parent_window ? *parent_window : *(INKSCAPE.active_desktop()->getToplevel()) );
+        warning.set_transient_for(parent_window ? *parent_window : *INKSCAPE.active_desktop()->getInkscapeWindow());
         dialog_run(warning);
     }
 }
@@ -171,10 +177,13 @@ Gtk::Widget &get_nth_child(Gtk::Widget &widget, std::size_t const index)
  *
  * \return The specified child widget, or nullptr if it cannot be found
  */
-Gtk::Widget *find_widget_by_name(Gtk::Widget &parent, Glib::ustring const &name)
+Gtk::Widget *find_widget_by_name(Gtk::Widget &parent, Glib::ustring const &name, bool visible_only)
 {
-    return for_each_descendant(parent, [&](auto const &widget)
-          { return widget.get_name() == name ? ForEachResult::_break : ForEachResult::_continue; });
+    return for_each_descendant(parent, [&](auto const &widget) {
+        if (visible_only && !widget.get_visible()) return ForEachResult::_skip;
+
+        return widget.get_name().raw() == name.raw() ? ForEachResult::_break : ForEachResult::_continue;
+    });
 }
 
 /**
@@ -254,6 +263,19 @@ void ellipsize(Gtk::Label &label, int const max_width_chars, Pango::EllipsizeMod
 
 } // namespace Inkscape::UI
 
+/**
+ * Color is store as a string in the form #RRGGBBAA, '0' means "unset"
+ *
+ * @param color - The string color from glade.
+ */
+unsigned int get_color_value(const Glib::ustring color)
+{
+    Gdk::RGBA gdk_color = Gdk::RGBA(color);
+    return SP_RGBA32_F_COMPOSE(gdk_color.get_red(), gdk_color.get_green(),
+                               gdk_color.get_blue(), gdk_color.get_alpha());
+}
+
+
 Gdk::RGBA mix_colors(const Gdk::RGBA& a, const Gdk::RGBA& b, float ratio) {
     auto lerp = [](double v0, double v1, double t){ return (1.0 - t) * v0 + t * v1; };
     Gdk::RGBA result;
@@ -291,6 +313,11 @@ guint32 to_guint32(Gdk::RGBA const &rgba)
                static_cast<guint32>(0xFF * rgba.get_alpha() + 0.5);
 }
 
+Gdk::RGBA color_to_rgba(Inkscape::Colors::Color const &color)
+{
+    return to_rgba(color.toRGBA());
+}
+
 Gdk::RGBA to_rgba(guint32 const u32)
 {
     auto rgba = Gdk::RGBA{};
@@ -299,6 +326,22 @@ Gdk::RGBA to_rgba(guint32 const u32)
     rgba.set_blue (((u32 & 0x0000FF00) >>  8) / 255.0);
     rgba.set_alpha(((u32 & 0x000000FF)      ) / 255.0);
     return rgba;
+}
+
+/**
+ * These GUI related color conversions allow us to convert from
+ * SVG xml attributes to Gdk colors, without needing the entire CMS
+ * framework, which would be excessive for widget painting.
+ */
+Glib::ustring gdk_to_css_color(const Gdk::RGBA& color) {
+    return Inkscape::Colors::rgba_to_hex(to_guint32(color), true);
+}
+Gdk::RGBA css_color_to_gdk(const char *value) {
+    try {
+        return to_rgba(value ? Inkscape::Colors::hex_to_rgba(value) : 0x0);
+    } catch (Inkscape::Colors::ColorError &e) {
+        return {};
+    }
 }
 
 // 2Geom <-> Cairo
@@ -485,6 +528,23 @@ Glib::RefPtr<Gdk::Texture> to_texture(Cairo::RefPtr<Cairo::Surface> const &surfa
     g_bytes_unref(bytes);
 
     return Glib::wrap(texture);
+}
+
+void restrict_minsize_to_square(Gtk::Widget& widget, int min_size_px) {
+    auto name = widget.get_name();
+    assert(!name.empty());
+    auto css = Gtk::CssProvider::create();
+    std::ostringstream ost;
+    ost << "#" << name << " {min-width:" << min_size_px << "px; min-height:" << min_size_px << "px;}";
+    css->load_from_string(ost.str());
+    auto style_context = widget.get_style_context();
+    // load with a priority higher than that of the "style.css"
+    style_context->add_provider(css, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 2);
+}
+
+char const *get_text(Gtk::Editable const &editable)
+{
+    return gtk_editable_get_text(const_cast<GtkEditable *>(editable.gobj())); // C API is const-incorrect
 }
 
 /*

@@ -18,14 +18,15 @@
 #include <algorithm>
 #include <glibmm/i18n.h>
 
+#include "colors/manager.h"
 #include "helper/geom.h"
 #include "path/path-util.h"
 #include "svg/svg.h"
-#include "svg/svg-color.h"
 #include "print.h"
 #include "display/drawing-item.h"
 #include "attributes.h"
 #include "document.h"
+#include "preferences.h"
 
 #include "inkscape.h"
 #include "desktop.h"
@@ -59,6 +60,7 @@
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject-reference.h"
 
+#include "ui/util.h"
 #include "util/units.h"
 
 #define noSP_ITEM_DEBUG_IDLE
@@ -75,7 +77,6 @@ SPItem::SPItem()
     sensitive = TRUE;
     bbox_valid = FALSE;
 
-    _highlightColor = 0;
     transform_center_x = 0;
     transform_center_y = 0;
 
@@ -251,27 +252,26 @@ bool SPItem::isHidden(unsigned display_key) const
     return true;
 }
 
-void SPItem::setHighlight(guint32 color) {
-    _highlightColor = color;
+void SPItem::setHighlight(Inkscape::Colors::Color color) {
+    _highlightColor = std::move(color);
     updateRepr();
 }
 
 bool SPItem::isHighlightSet() const {
-    return _highlightColor != 0;
+    return _highlightColor.has_value();
 }
 
-guint32 SPItem::highlight_color() const {
+Inkscape::Colors::Color SPItem::highlight_color() const {
     if (isHighlightSet()) {
-        return _highlightColor;
+        return *_highlightColor;
     }
 
     SPItem const *item = cast<SPItem>(parent);
     if (parent && (parent != this) && item) {
         return item->highlight_color();
-    } else {
-        static Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        return prefs->getInt("/tools/nodes/highlight_color", 0xaaaaaaff);
     }
+    auto prefs = Inkscape::Preferences::get();
+    return prefs->getColor("/tools/nodes/highlight_color", "#aaaaaaff");
 }
 
 void SPItem::setEvaluated(bool evaluated) {
@@ -341,6 +341,15 @@ void SPItem::setCenter(Geom::Point const &object_centre) {
     }
 }
 
+bool SPItem::updateCenterIfSet(Geom::Point const &center)
+{
+    if (isCenterSet()) {
+        setCenter(center);
+        return true;
+    }
+    return false;
+}
+
 void
 SPItem::unsetCenter() {
     transform_center_x = 0;
@@ -352,8 +361,12 @@ bool SPItem::isCenterSet() const {
 }
 
 // Get the item's transformation center in desktop coordinates (i.e. in pixels)
-Geom::Point SPItem::getCenter() const {
-    document->ensureUpToDate();
+Geom::Point SPItem::getCenter(bool ensure_uptodate) const {
+    // This call is very bad as it can cascade to thousands of calls
+    // it should be removed in future refactoring as document scale should be
+    // cached and controlled properly elsewhere.
+    if (ensure_uptodate)
+        document->ensureUpToDate();
 
     // Copied from DocumentProperties::onDocUnitChange()
     gdouble viewscale = 1.0;
@@ -573,10 +586,7 @@ void SPItem::set(SPAttr key, gchar const* value) {
         }
         case SPAttr::INKSCAPE_HIGHLIGHT_COLOR:
         {
-            item->_highlightColor = 0;
-            if (value) {
-                item->_highlightColor = sp_svg_read_color(value, 0x0) | 0xff;
-            }
+            item->_highlightColor = Inkscape::Colors::Color::parse(value);
             break;
         }
         case SPAttr::CONNECTOR_AVOID:
@@ -878,7 +888,7 @@ Inkscape::XML::Node* SPItem::write(Inkscape::XML::Document *xml_doc, Inkscape::X
         repr->setAttributeOrRemoveIfEmpty("mask", value);
     }
     if (item->isHighlightSet()) {
-        repr->setAttribute("inkscape:highlight-color", SPColor(item->_highlightColor).toString());
+        repr->setAttribute("inkscape:highlight-color", item->_highlightColor->toString());
     } else {
         repr->removeAttribute("inkscape:highlight-color");
     }
@@ -1454,7 +1464,7 @@ void SPItem::adjust_stroke( gdouble ex )
 
     SPStyle *style = this->style;
 
-    if (style && !Geom::are_near(ex, 1.0, Geom::EPSILON)) {
+    if (style && !Geom::are_near(ex, 1.0, Geom::EPSILON) && !style->stroke_extensions.hairline) {
         style->stroke_width.computed *= ex;
         style->stroke_width.set = TRUE;
 

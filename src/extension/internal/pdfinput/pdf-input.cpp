@@ -18,7 +18,6 @@
 
 #include "pdf-input.h"
 
-#ifdef HAVE_POPPLER
 #include <poppler/Catalog.h>
 #include <poppler/ErrorCodes.h>
 #include <poppler/FontInfo.h>
@@ -35,7 +34,6 @@
 #include <poppler/glib/poppler-page.h>
 #endif
 
-#include <utility>
 #include <gdkmm/general.h>
 #include <glibmm/convert.h>
 #include <glibmm/i18n.h>
@@ -52,15 +50,17 @@
 #include <gtkmm/liststore.h>
 #include <gtkmm/notebook.h>
 #include <gtkmm/scale.h>
+#include <utility>
 
 #include "async/async.h"
-#include "document.h"
 #include "document-undo.h"
+#include "document.h"
 #include "extension/input.h"
 #include "extension/system.h"
 #include "inkscape.h"
-#include "pdf-parser.h"
 #include "object/sp-root.h"
+#include "pdf-parser.h"
+#include "preferences.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog-events.h"
 #include "ui/dialog-run.h"
@@ -127,6 +127,7 @@ PdfImportDialog::PdfImportDialog(std::shared_ptr<PDFDoc> doc, const gchar * /*ur
     , _page_numbers(UI::get_widget<Gtk::Entry>(_builder, "page-numbers"))
     , _preview_area(UI::get_widget<Gtk::DrawingArea>(_builder, "preview-area"))
     , _embed_images(UI::get_widget<Gtk::CheckButton>(_builder, "embed-images"))
+    , _import_pages(UI::get_widget<Gtk::CheckButton>(_builder, "import-pages"))
     , _mesh_slider(UI::get_widget<Gtk::Scale>(_builder, "mesh-slider"))
     , _mesh_label(UI::get_widget<Gtk::Label>(_builder, "mesh-label"))
     , _next_page(UI::get_widget<Gtk::Button>(_builder, "next-page"))
@@ -206,6 +207,7 @@ PdfImportDialog::PdfImportDialog(std::shared_ptr<PDFDoc> doc, const gchar * /*ur
     });
 
     auto &font_render = UI::get_widget<Gtk::ComboBox>(_builder, "font-rendering");
+    font_render.set_active_id(Inkscape::Preferences::get()->getString("/import/pdf-import/font-render").c_str());
     font_render.signal_changed().connect(sigc::mem_fun(*this, &PdfImportDialog::_fontRenderChanged));
     _fontRenderChanged();
 }
@@ -230,7 +232,13 @@ bool PdfImportDialog::showDialog() {
     }
 }
 
-std::string PdfImportDialog::getSelectedPages() {
+bool PdfImportDialog::getImportPages()
+{
+    return _import_pages.get_active();
+}
+
+std::string PdfImportDialog::getSelectedPages()
+{
     if (_page_numbers.get_sensitive()) {
         return _current_pages;
     }
@@ -325,7 +333,9 @@ void PdfImportDialog::_setFonts(const FontList &fonts)
 void PdfImportDialog::_fontRenderChanged()
 {
     auto &font_render = UI::get_widget<Gtk::ComboBox>(_builder, "font-rendering");
-    FontStrategy choice = (FontStrategy)std::stoi(font_render.get_active_id().c_str());
+    auto active_id = font_render.get_active_id();
+    Inkscape::Preferences::get()->setString("/import/pdf-import/font-render", active_id);
+    FontStrategy choice = (FontStrategy)std::stoi(active_id.c_str());
     setFontStrategies(SvgBuilder::autoFontStrategies(choice, _font_list));
 }
 
@@ -539,7 +549,7 @@ void PdfImportDialog::_setPreviewPage(int page) {
             cairo_scale(cr, scale_factor, scale_factor);   // Use Cairo for resizing the image
             poppler_page_render(poppler_page.get(), cr);
             cairo_destroy(cr);
-            channel.run([=] {
+            channel.run([dialog, page] {
                 dialog->_preview_rendering_in_progress = false;
                 dialog->_preview_area.queue_draw();
                 if (dialog->_preview_page != page) {
@@ -574,7 +584,7 @@ static cairo_status_t
 /**
  * Parses the selected page of the given PDF document using PdfParser.
  */
-std::unique_ptr<SPDocument> PdfInput::open(Inkscape::Extension::Input *, char const *uri)
+std::unique_ptr<SPDocument> PdfInput::open(Inkscape::Extension::Input *, char const *uri, bool)
 {
     // Initialize the globalParams variable for poppler
     if (!globalParams) {
@@ -627,11 +637,13 @@ std::unique_ptr<SPDocument> PdfInput::open(Inkscape::Extension::Input *, char co
     }
 
     // Get options
+    bool import_pages = true;
     std::string page_nums = "1";
     PdfImportType import_method = PdfImportType::PDF_IMPORT_INTERNAL;
     FontStrategies font_strats;
     if (dlg) {
         page_nums = dlg->getSelectedPages();
+        import_pages = dlg->getImportPages();
         import_method = dlg->getImportMethod();
         font_strats = dlg->getFontStrategies();
     } else {
@@ -644,6 +656,7 @@ std::unique_ptr<SPDocument> PdfInput::open(Inkscape::Extension::Input *, char co
     }
     // Both poppler and poppler+cairo can get page num info from poppler.
     auto pages = parseIntRange(page_nums, 1, pdf_doc->getCatalog()->getNumPages());
+
     if (pages.empty()) {
         g_warning("No pages selected, getting first page only.");
         pages.insert(1);
@@ -666,6 +679,7 @@ std::unique_ptr<SPDocument> PdfInput::open(Inkscape::Extension::Input *, char co
         }
         SvgBuilder *builder = new SvgBuilder(doc.get(), docname, pdf_doc->getXRef());
         builder->setFontStrategies(font_strats);
+        builder->setPageMode(import_pages);
 
         // Get preferences
         Inkscape::XML::Node *prefs = builder->getPreferences();
@@ -858,8 +872,6 @@ void PdfInput::init() {
 } // init
 
 } } }  /* namespace Inkscape, Extension, Implementation */
-
-#endif /* HAVE_POPPLER */
 
 /*
   Local Variables:

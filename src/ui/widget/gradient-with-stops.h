@@ -21,6 +21,7 @@
 #include <gtkmm/gesture.h> // Gtk::EventSequenceState
 #include <sigc++/signal.h>
 
+#include "colors/color.h"
 #include "helper/auto-connection.h"
 #include "ui/svg-renderer.h"
 #include "ui/widget/widget-vfuncs-class-init.h"
@@ -72,13 +73,10 @@ public:
 private:
     void draw_func(Cairo::RefPtr<Cairo::Context> const &cr, int width, int height);
     void css_changed(GtkCssStyleChange *change) final;
-    Gtk::EventSequenceState on_click_pressed (Gtk::GestureClick const &click,
-                                              int n_press, double x, double y);
-    Gtk::EventSequenceState on_click_released(Gtk::GestureClick const &click,
-                                              int n_press, double x, double y);
-    void on_motion(GtkEventControllerMotion const *motion, double x, double y);
-    bool on_key_pressed(GtkEventControllerKey const *controller,
-                        unsigned keyval, unsigned keycode, GdkModifierType state);
+    void on_click_pressed(int n_press, double x, double y);
+    void on_click_released(int n_press, double x, double y);
+    void on_motion(double x, double y);
+    bool on_key_pressed(unsigned keyval, unsigned keycode, Gdk::ModifierType state);
     std::optional<bool> focus(Gtk::DirectionType direction) final;
 
     void modified();
@@ -116,7 +114,7 @@ private:
 
     struct stop_t {
         double offset;
-        SPColor color;
+        Inkscape::Colors::Color color;
         double opacity;
     };
     std::vector<stop_t> _stops;

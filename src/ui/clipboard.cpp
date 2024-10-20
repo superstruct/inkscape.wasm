@@ -34,6 +34,7 @@
 
 // TODO: reduce header bloat if possible
 
+#include "colors/manager.h"
 #include "context-fns.h"
 #include "desktop-style.h" // for sp_desktop_set_style, used in _pasteStyle
 #include "desktop.h"
@@ -82,7 +83,6 @@
 #include "object/sp-textpath.h"
 #include "object/sp-use.h"
 #include "svg/css-ostringstream.h" // used in copy
-#include "svg/svg-color.h"
 #include "svg/svg.h" // for sp_svg_transform_write, used in _copySelection
 #include "text-chemistry.h"
 #include "ui/tool/control-point-selection.h"
@@ -191,8 +191,8 @@ class ClipboardManagerImpl : public ClipboardManager
 public:
     void copy(ObjectSet *set) override;
     void copyPathParameter(Inkscape::LivePathEffect::PathParam *) override;
-    void copySymbol(Inkscape::XML::Node* symbol, gchar const* style, SPDocument *source, Geom::Rect const &bbox) override;
-    void insertSymbol(SPDesktop *desktop, Geom::Point const &shift_dt) override;
+    void copySymbol(Inkscape::XML::Node* symbol, gchar const* style, SPDocument *source, const char* symbol_set, Geom::Rect const &bbox, bool set_clipboard) override;
+    void insertSymbol(SPDesktop *desktop, Geom::Point const &shift_dt, bool read_clipboard) override;
     bool paste(SPDesktop *desktop, bool in_place, bool on_page) override;
     bool pasteStyle(ObjectSet *set) override;
     bool pasteSize(ObjectSet *set, bool separately, bool apply_x, bool apply_y) override;
@@ -234,7 +234,7 @@ private:
     Glib::ustring _getBestTarget(SPDesktop *desktop = nullptr);
     void _registerSerializers();
     void _setClipboardTargets();
-    void _setClipboardColor(uint32_t);
+    void _setClipboardColor(Colors::Color const &color);
     void _userWarn(SPDesktop *, char const *);
 
     // private properties
@@ -281,7 +281,7 @@ void ClipboardManagerImpl::copy(ObjectSet *set)
         if (auto const drag = desktop->getTool()->get_drag();
             drag && drag->hasSelection())
         {
-            guint32 col = drag->getColor();
+            Color col = drag->getColor();
 
             // set the color as clipboard content (text in RRGGBBAA format)
             _setClipboardColor(col);
@@ -294,16 +294,8 @@ void ClipboardManagerImpl::copy(ObjectSet *set)
             }
             _text_style = sp_repr_css_attr_new();
             // print and set properties
-            gchar color_str[16];
-            g_snprintf(color_str, 16, "#%06x", col >> 8);
-            sp_repr_css_set_property(_text_style, "fill", color_str);
-            float opacity = SP_RGBA32_A_F(col);
-            if (opacity > 1.0) {
-                opacity = 1.0; // safeguard
-            }
-            Inkscape::CSSOStringStream opcss;
-            opcss << opacity;
-            sp_repr_css_set_property(_text_style, "opacity", opcss.str().data());
+            sp_repr_css_set_property_string(_text_style, "fill", col.toString(false));
+            sp_repr_css_set_property_double(_text_style, "opacity", col.getOpacity());
 
             _discardInternalClipboard();
             return;
@@ -311,7 +303,7 @@ void ClipboardManagerImpl::copy(ObjectSet *set)
 
         // Special case for when the color picker ("dropper") is active - copies color under cursor
         if (auto const dt = dynamic_cast<Tools::DropperTool const *>(desktop->getTool())) {
-            _setClipboardColor(dt->get_color(false, true));
+            _setClipboardColor(*dt->get_color(false, true));
             _discardInternalClipboard();
             return;
         }
@@ -386,8 +378,8 @@ void ClipboardManagerImpl::copyPathParameter(Inkscape::LivePathEffect::PathParam
  * @param source The source document of the symbol.
  * @param bbox The bounding box of the symbol, in desktop coordinates.
  */
-void ClipboardManagerImpl::copySymbol(Inkscape::XML::Node* symbol, gchar const* style, SPDocument *source,
-                                      Geom::Rect const &bbox)
+void ClipboardManagerImpl::copySymbol(Inkscape::XML::Node* symbol, gchar const* style, SPDocument *source, const char* symbol_set,
+                                      Geom::Rect const &bbox, bool set_clipboard)
 {
     if (!symbol)
         return;
@@ -400,8 +392,14 @@ void ClipboardManagerImpl::copySymbol(Inkscape::XML::Node* symbol, gchar const* 
     auto original = cast<SPItem>(source->getObjectByRepr(symbol));
     _copyUsedDefs(original);
     Inkscape::XML::Node *repr = symbol->duplicate(_doc);
-    Glib::ustring symbol_name = repr->attribute("id");
-
+    Glib::ustring symbol_name;
+    // disambiguate symbols from various symbol sets
+    if (symbol_set && *symbol_set) {
+        symbol_name = symbol_set;
+        symbol_name += ":";
+        symbol_name = sanitize_id(symbol_name);
+    }
+    symbol_name += repr->attribute("id");
     symbol_name += "_inkscape_duplicate";
     repr->setAttribute("id", symbol_name);
     _defs->appendChild(repr);
@@ -453,7 +451,9 @@ void ClipboardManagerImpl::copySymbol(Inkscape::XML::Node* symbol, gchar const* 
         _clipnode->setAttributePoint("max", bbox.max());
         fit_canvas_to_drawing(_clipboardSPDoc.get());
     }
-    _setClipboardTargets();
+    if (set_clipboard) {
+        _setClipboardTargets();
+    }
 }
 
 /**
@@ -462,12 +462,14 @@ void ClipboardManagerImpl::copySymbol(Inkscape::XML::Node* symbol, gchar const* 
  * @param desktop The desktop onto which the symbol has been dropped.
  * @param shift_dt The vector by which the symbol position should be shifted, in desktop coordinates.
  */
-void ClipboardManagerImpl::insertSymbol(SPDesktop *desktop, Geom::Point const &shift_dt)
+void ClipboardManagerImpl::insertSymbol(SPDesktop *desktop, Geom::Point const &shift_dt, bool read_clipboard)
 {
-    if (!desktop || !Inkscape::have_viable_layer(desktop, desktop->getMessageStack())) {
+    if (!desktop || !Inkscape::have_viable_layer(desktop, desktop->messageStack())) {
         return;
     }
-    _retrieveClipboard("image/x-inkscape-svg");
+    if (read_clipboard) {
+        _retrieveClipboard("text/plain;charset=utf-8");
+    }
     auto &symbol = _clipboardSPDoc;
     if (!symbol) {
         return;
@@ -495,7 +497,7 @@ bool ClipboardManagerImpl::paste(SPDesktop *desktop, bool in_place, bool on_page
     if (!desktop) {
         return false;
     }
-    if (!Inkscape::have_viable_layer(desktop, desktop->getMessageStack())) {
+    if (!Inkscape::have_viable_layer(desktop, desktop->messageStack())) {
         return false;
     }
 
@@ -1547,12 +1549,10 @@ bool ClipboardManagerImpl::_pasteText(SPDesktop *desktop)
 
     if (clip_text.length() < 30) {
         // Zero makes it impossible to paste a 100% transparent black, but it's useful.
-        auto const rgb0 = sp_svg_read_color(clip_text.c_str(), 0x0);
-        if (rgb0) {
+        if (auto color = Colors::Color::parse(clip_text)) {
             auto color_css = sp_repr_css_attr_new();
-            sp_repr_css_set_property(color_css, "fill", SPColor(rgb0).toString().c_str());
-            // In the future this could parse opacity, but sp_svg_read_color lacks this.
-            sp_repr_css_set_property(color_css, "fill-opacity", "1.0");
+            sp_repr_css_set_property_string(color_css, "fill", color->toString(false));
+            sp_repr_css_set_property_double(color_css, "fill-opacity", color->getOpacity());
             sp_desktop_set_style(desktop, color_css);
             sp_repr_css_attr_unref(color_css);
             return true;
@@ -1666,7 +1666,7 @@ void ClipboardManagerImpl::_retrieveClipboard(Glib::ustring best_target)
         try {
             data = _clipboard->read_finish(result, best_target);
         } catch (Glib::Error const &err) {
-            std::cout << "Pasting failed: " << err.what() << std::endl;
+            std::cout << "Pasting failed: " << best_target << ' ' << err.what() << std::endl;
             return;
         }
 
@@ -1769,14 +1769,6 @@ void ClipboardManagerImpl::_onGet(char const *mime_type, Glib::RefPtr<Gio::Outpu
             auto height = static_cast<unsigned long>(area.height() + 0.5);
 
             // read from namedview
-            Inkscape::XML::Node *nv = _clipboardSPDoc->getReprNamedView();
-            if (nv && nv->attribute("pagecolor")) {
-                bgcolor = sp_svg_read_color(nv->attribute("pagecolor"), 0xffffff00);
-            }
-            if (nv && nv->attribute("inkscape:pageopacity")) {
-                double opacity = nv->getAttributeDouble("inkscape:pageopacity", 1.0);
-                bgcolor |= SP_COLOR_F_TO_U(opacity);
-            }
             auto const raster_file = get_tmp_filename("inkscape-clipboard-export-raster");
             sp_export_png_file(_clipboardSPDoc.get(), raster_file.c_str(), area, width, height, dpi, dpi, bgcolor, nullptr, nullptr, true, {});
             (*out)->export_raster(_clipboardSPDoc.get(), raster_file.c_str(), filename.c_str(), true);
@@ -1862,7 +1854,7 @@ Geom::Scale ClipboardManagerImpl::_getScale(SPDesktop *desktop, Geom::Point cons
     }
     // If the "lock aspect ratio" button is pressed and we paste only a single coordinate,
     // resize the second one by the same ratio too
-    if (desktop && desktop->isToolboxButtonActive("lock")) {
+    if (desktop && Inkscape::Preferences::get()->getBool("/tools/select/lock_aspect_ratio", false)) {
         if (apply_x && !apply_y) {
             scale_y = scale_x;
         }
@@ -2034,11 +2026,9 @@ void ClipboardManagerImpl::_setClipboardTargets()
 /**
  * Set the string representation of a 32-bit RGBA color as the clipboard contents.
  */
-void ClipboardManagerImpl::_setClipboardColor(uint32_t color)
+void ClipboardManagerImpl::_setClipboardColor(Colors::Color const &color)
 {
-    char colorstr[16];
-    g_snprintf(colorstr, 16, "%08x", color);
-    _clipboard->set_text(colorstr);
+    _clipboard->set_text(color.toString());
 }
 
 /**

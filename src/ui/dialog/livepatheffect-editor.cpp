@@ -27,6 +27,7 @@
 #include <gtkmm/dragsource.h>
 #include <gtkmm/droptarget.h>
 #include <gtkmm/expander.h>
+#include <gtkmm/gestureclick.h>
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
 #include <gtkmm/listbox.h>
@@ -157,11 +158,10 @@ LivePathEffectEditor::LivePathEffectEditor()
 {
     _LPEContainer.signal_map().connect(sigc::mem_fun(*this, &LivePathEffectEditor::map_handler) );
 
-    Controller::add_click(_LPEContainer, [this](Gtk::GestureClick const &, int, double, double)
-    {
-        dnd = false; // hack to fix DnD freezing expander
-        return Gtk::EventSequenceState::NONE;
-    });
+    // hack to fix DnD freezing expander
+    auto const click = Gtk::GestureClick::create();
+    click->signal_pressed().connect([this](auto &&...) { dnd = false; });
+    _LPEContainer.add_controller(click);
 
     setMenu();
     append(_LPEContainer);
@@ -345,7 +345,7 @@ void LivePathEffectEditor::add_lpes(Inkscape::UI::Widget::CompletionPopup &popup
         int const id = static_cast<int>(type);
         auto const menuitem = builder.add_item(lpe.label, lpe.category, lpe.tooltip, lpe.icon_name,
                                                lpe.sensitive, true, [=, this]{ onAdd(type); });
-        menuitem->signal_query_tooltip().connect([=](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
+        menuitem->signal_query_tooltip().connect([lpe, id, this](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
             return sp_query_custom_tooltip(this, x, y, kbd, tooltipw, id, lpe.tooltip, lpe.icon_name);
         }, false); // before
         if (builder.new_section()) {
@@ -378,7 +378,7 @@ Glib::ustring LivePathEffectEditor::get_tooltip(LivePathEffect::EffectType const
 {
     Glib::ustring tooltip = _(converter.get_description(type).c_str());
     if (tooltip != untranslated_label) {
-        // Translators: %1 is the untranslated label. %2 is the effect type description.
+        // TRANSLATORS: %1 is the untranslated label. %2 is the effect type description.
         tooltip = Glib::ustring::compose("[%1] %2", untranslated_label, tooltip);
     }
     return tooltip;
@@ -481,6 +481,7 @@ LivePathEffectEditor::selection_info()
     SPItem * selected = nullptr;
     _LPESelectionInfo.set_visible(false);
     if (selection && (selected = selection->singleItem()) ) {
+        auto highlight = selected->highlight_color().toRGBA();
         if (is<SPText>(selected) || is<SPFlowtext>(selected)) {
             _LPESelectionInfo.set_text(_("Text objects do not support Live Path Effects"));
             _LPESelectionInfo.set_visible(true);
@@ -489,7 +490,7 @@ LivePathEffectEditor::selection_info()
             auto const selectbutton = Gtk::make_managed<Gtk::Button>();
             auto const boxc = Gtk::make_managed<Gtk::Box>();
             auto const lbl = Gtk::make_managed<Gtk::Label>(labeltext);
-            auto const type = get_shape_image("group", selected->highlight_color());
+            auto const type = get_shape_image("group", highlight);
             UI::pack_start(*boxc, *type, false, false);
             UI::pack_start(*boxc, *lbl, false, false);
             type->set_margin_start(4);
@@ -504,7 +505,7 @@ LivePathEffectEditor::selection_info()
             auto const selectbutton2 = Gtk::make_managed<Gtk::Button>();
             auto const boxc2 = Gtk::make_managed<Gtk::Box>();
             auto const lbl2 = Gtk::make_managed<Gtk::Label>(labeltext2);
-            auto const type2 = get_shape_image("clone", selected->highlight_color());
+            auto const type2 = get_shape_image("clone", highlight);
             UI::pack_start(*boxc2, *type2, false, false);
             UI::pack_start(*boxc2, *lbl2, false, false);
             type2->set_margin_start(4);
@@ -523,7 +524,7 @@ LivePathEffectEditor::selection_info()
                 auto const boxc = Gtk::make_managed<Gtk::Box>();
                 auto const lbl = Gtk::make_managed<Gtk::Label>(labeltext);
                 lbl->set_ellipsize(Pango::EllipsizeMode::END);
-                auto const type = get_shape_image(selected->typeName(), selected->highlight_color());
+                auto const type = get_shape_image(selected->typeName(), highlight);
                 UI::pack_start(*boxc, *type, false, false);
                 UI::pack_start(*boxc, *lbl, false, false);
                 _LPECurrentItem.append(*boxc);
@@ -546,7 +547,7 @@ LivePathEffectEditor::selection_info()
                         auto const selectbutton = Gtk::make_managed<Gtk::Button>();
                         auto const boxc = Gtk::make_managed<Gtk::Box>();
                         auto const lbl = Gtk::make_managed<Gtk::Label>(labeltext);
-                        auto const type = get_shape_image(selected->typeName(), selected->highlight_color());
+                        auto const type = get_shape_image(selected->typeName(), highlight);
                         UI::pack_start(*boxc, *type, false, false);
                         UI::pack_start(*boxc, *lbl, false, false);
                         type->set_margin_start(4);
@@ -724,10 +725,10 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
     int const total = static_cast<int>(effectlist.size());
 
     if (total > 1) {
-        auto &target = Controller::add_drop_target(_LPEContainer,
-            { .actions = Gdk::DragAction::MOVE, .types = {G_TYPE_INT}});
+        auto const target = Gtk::DropTarget::create(Glib::Value<int>::value_type(), Gdk::DragAction::MOVE);
+        _LPEContainer.add_controller(target);
 
-        target.signal_drop().connect([this](Glib::ValueBase const &value, double /*x*/, double const y)
+        target->signal_drop().connect([this](Glib::ValueBase const &value, double /*x*/, double const y)
         {
             if (!dnd) return false;
 
@@ -737,7 +738,7 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
             return accepted;
         }, false); // before
 
-        target.signal_motion().connect([this](double /*x*/, double const y)
+        target->signal_motion().connect([this](double /*x*/, double const y)
         {
             update_before_after_classes(_LPEContainer, y < 90);
             return Gdk::DragAction::MOVE;
@@ -787,30 +788,32 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
 
         LPEDrag->set_name(Glib::ustring::compose("drag_%1", counter));
 
-        LPEExpanderBox->signal_query_tooltip().connect([=](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
+        LPEExpanderBox->signal_query_tooltip().connect([=, this](int x, int y, bool kbd, const Glib::RefPtr<Gtk::Tooltip>& tooltipw){
             return sp_query_custom_tooltip(this, x, y, kbd, tooltipw, id, tooltip, icon);
         }, false); // before
 
         // Add actions used by LPEEffectMenuButton
-        add_item_actions(lperef, untranslated_label, *LPEEffect,
+        add_item_actions(lperef, untranslated_label, get_widget<Gtk::MenuButton>(builder, "LPEEffectMenuButton"),
                          counter == 0, counter == total - 1);
 
         if (total > 1) {
-            auto &source = Controller::add_drag_source(*LPEDrag, {.actions = Gdk::DragAction::MOVE});
+            auto const source = Gtk::DragSource::create();
+            source->set_actions(Gdk::DragAction::MOVE);
+            LPEDrag->add_controller(source);
 
             // TODO: GTK4: Figure out how to replicate previous 50% transparency. CSS or Paintable?
             LPEEffect->add_css_class("drag-icon");
-            source.set_icon(Gtk::WidgetPaintable::create(*LPEEffect), 0, 0);
+            source->set_icon(Gtk::WidgetPaintable::create(*LPEEffect), 0, 0);
             LPEEffect->remove_css_class("drag-icon");
 
-            source.signal_drag_begin().connect([this](Glib::RefPtr<Gdk::Drag> const &){
+            source->signal_drag_begin().connect([this](Glib::RefPtr<Gdk::Drag> const &){
                 dnd = true;
             });
 
             auto row = dynamic_cast<Gtk::ListBoxRow *>(LPEEffect->get_parent());
             g_assert(row);
 
-            source.signal_prepare().connect([=](double, double)
+            source->signal_prepare().connect([=](double, double)
             {
                 Glib::Value<int> value;
                 value.init(G_TYPE_INT);
@@ -818,15 +821,15 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
                 return Gdk::ContentProvider::create(value);
             }, false); // before
 
-            source.signal_drag_end().connect([this](Glib::RefPtr<Gdk::Drag> const &, bool)
+            source->signal_drag_end().connect([this](Glib::RefPtr<Gdk::Drag> const &, bool)
             {
                 dnd = false;
             });
 
-            auto &target = Controller::add_drop_target(*row,
-                { .actions = Gdk::DragAction::MOVE, .types = {G_TYPE_INT}});
+            auto const target = Gtk::DropTarget::create(Glib::Value<int>::value_type(), Gdk::DragAction::MOVE);
+            row->add_controller(target);
 
-            target.signal_drop().connect([=, this](Glib::ValueBase const &value, double, double)
+            target->signal_drop().connect([=, this](Glib::ValueBase const &value, double, double)
             {
                 if (!dnd) return false;
 
@@ -835,7 +838,7 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
                 return accepted;
             }, false); // before
 
-            target.signal_motion().connect([=](double /*x*/, double const y)
+            target->signal_motion().connect([=](double /*x*/, double const y)
             {
                 int const half = row->get_allocated_height() / 2;
                 update_before_after_classes(*row, y < half);
@@ -850,21 +853,23 @@ LivePathEffectEditor::effect_list_reload(SPLPEItem *lpeitem)
         LPEExpander->property_expanded().signal_changed().connect(sigc::bind(
                 sigc::mem_fun(*this, &LivePathEffectEditor::expanded_notify), LPEExpander));
 
-        Controller::add_click(*LPEOpenExpander, [=, this](Gtk::GestureClick const &, int, double, double)
-        {
+        auto const expander_click = Gtk::GestureClick::create();
+        expander_click->set_button(1); // left
+        expander_click->signal_pressed().connect([this, LPEExpander, &expander_click = *expander_click](auto &&...) {
            LPEExpander->set_expanded(!LPEExpander->get_expanded());
-           return Gtk::EventSequenceState::CLAIMED;
-        }, {}, Controller::Button::left);
+           expander_click.set_state(Gtk::EventSequenceState::CLAIMED);
+        });
+        LPEOpenExpander->add_controller(expander_click);
 
         LPEHide->signal_clicked().connect(sigc::bind(sigc::mem_fun(*this, &LivePathEffectEditor::toggleVisible), lpe, LPEHide));
         LPEErase->signal_clicked().connect([=, this](){ removeEffect(LPEExpander);});
 
-        Controller::add_click(*LPEDrag, [this](Gtk::GestureClick const &, int, double const x, double const y)
-        {
+        auto const drag_click = Gtk::GestureClick::create();
+        drag_click->signal_pressed().connect([this](int, double x, double y) {
             dndx = x;
             dndy = y;
-            return Gtk::EventSequenceState::NONE;
         });
+        LPEDrag->add_controller(drag_click);
 
         if (total > 1) {
             LPEDrag->set_cursor("grab");
@@ -981,6 +986,9 @@ LivePathEffectEditor::clear_lpe_list()
     UI::remove_all_children( LPEListBox    );
     UI::remove_all_children(_LPEParentBox  );
     UI::remove_all_children(_LPECurrentItem);
+
+    _LPEExpanders.clear();
+    current_lperef = std::make_pair(nullptr, nullptr);
 }
 
 SPLPEItem * LivePathEffectEditor::clonetolpeitem()

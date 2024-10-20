@@ -30,7 +30,7 @@ std::unique_ptr<SPDocument> Implementation::new_from_template(Template *)
     return {};
 }
 
-std::unique_ptr<SPDocument> Implementation::open(Input *module, char const *filename)
+std::unique_ptr<SPDocument> Implementation::open(Input *module, char const *filename, bool is_importing)
 {
     return {};
 }
@@ -55,11 +55,10 @@ Gtk::Widget *Implementation::prefs_effect(Inkscape::Extension::Effect *module, S
 
 } // Implementation::prefs_effect
 
-void Implementation::effect(Inkscape::Extension::Effect *mod,
-                            SPDesktop *desktop,
+void Implementation::effect(Inkscape::Extension::Effect *mod, ExecutionEnv *executionEnv, SPDesktop *desktop,
                             ImplementationDocumentCache * /*docCache*/)
 {
-    effect(mod, desktop->getDocument());
+    effect(mod, executionEnv, desktop->getDocument());
 }
 
 }  /* namespace Implementation */

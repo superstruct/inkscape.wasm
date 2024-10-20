@@ -114,10 +114,9 @@ bool prepare_join(IterPair &join_iters)
 } // anonymous namespace
 
 
-MultiPathManipulator::MultiPathManipulator(PathSharedData &data, sigc::connection &chg)
+MultiPathManipulator::MultiPathManipulator(PathSharedData &data)
     : PointManipulator(data.node_data.desktop, *data.node_data.selection)
     , _path_data(data)
-    , _changed(chg)
 {
     _selection.signal_commit.connect(
         sigc::mem_fun(*this, &MultiPathManipulator::_commit));
@@ -134,10 +133,9 @@ MultiPathManipulator::~MultiPathManipulator()
 /** Remove empty manipulators. */
 void MultiPathManipulator::cleanup()
 {
-    for (MapType::iterator i = _mmap.begin(); i != _mmap.end(); ) {
-        if (i->second->empty()) i = _mmap.erase(i);
-        else ++i;
-    }
+    std::erase_if(_mmap, [] (auto const &i) {
+        return i.second->empty();
+    });
 }
 
 /**
@@ -182,7 +180,7 @@ void MultiPathManipulator::setItems(std::set<ShapeRecord> const &s)
         auto lpobj = cast<LivePathEffectObject>(r.object);
         if (!is<SPPath>(r.object) && !lpobj) continue;
         std::shared_ptr<PathManipulator> newpm(new PathManipulator(*this, (SPPath*) r.object,
-            r.edit_transform, _getOutlineColor(r.role, r.object), r.lpe_key));
+            r.edit_transform, _getOutlineColor(r.role, r.object).toRGBA(), r.lpe_key));
         newpm->showHandles(_show_handles);
         // always show outlines for clips and masks
         newpm->showOutline(_show_outline || r.role != SHAPE_ROLE_NORMAL);
@@ -515,6 +513,17 @@ void MultiPathManipulator::move(Geom::Point const &delta)
     if (_selection.empty()) return;
     _selection.transform(Geom::Translate(delta));
     _done("Move nodes");
+}
+
+void MultiPathManipulator::scale(Geom::Point const &center, Geom::Point const &scale)
+{
+    if (_selection.empty()) return;
+
+    Geom::Translate const n2d(-center);
+    Geom::Translate const d2n(center);
+    _selection.transform(n2d * Geom::Scale(scale) * d2n);
+
+    _done("Scale nodes");
 }
 
 void MultiPathManipulator::showOutline(bool show)
@@ -881,27 +890,25 @@ void MultiPathManipulator::_done(gchar const *reason, bool alert_LPE) {
 }
 
 /** Commits changes to XML, adds undo stack entry and removes empty manipulators. */
-void MultiPathManipulator::_doneWithCleanup(gchar const *reason, bool alert_LPE) {
-    _changed.block();
+void MultiPathManipulator::_doneWithCleanup(char const *reason, bool alert_LPE) {
     _done(reason, alert_LPE);
     cleanup();
-    _changed.unblock();
 }
 
 /** Get an outline color based on the shape's role (normal, mask, LPE parameter, etc.). */
-guint32 MultiPathManipulator::_getOutlineColor(ShapeRole role, SPObject *object)
+Colors::Color MultiPathManipulator::_getOutlineColor(ShapeRole role, SPObject *object)
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     switch(role) {
     case SHAPE_ROLE_CLIPPING_PATH:
-        return prefs->getColor("/tools/nodes/clipping_path_color", 0x00ff00ff);
+        return prefs->getColor("/tools/nodes/clipping_path_color", "#00ff00ff");
     case SHAPE_ROLE_MASK:
-        return prefs->getColor("/tools/nodes/mask_color", 0x0000ffff);
+        return prefs->getColor("/tools/nodes/mask_color", "#0000ffff");
     case SHAPE_ROLE_LPE_PARAM:
-        return prefs->getColor("/tools/nodes/lpe_param_color", 0x009000ff);
+        return prefs->getColor("/tools/nodes/lpe_param_color", "#009000ff");
     case SHAPE_ROLE_NORMAL:
     default:
-        return prefs->getColor("/tools/nodes/highlight_color", 0xff0000ff);;
+        return prefs->getColor("/tools/nodes/highlight_color", "#ff0000ff");;
     }
 }
 

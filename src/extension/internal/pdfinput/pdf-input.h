@@ -15,8 +15,6 @@
 # include "config.h"  // only include where actually required!
 #endif
 
-#ifdef HAVE_POPPLER
-
 #include <glibmm/refptr.h>
 #include <gtkmm/dialog.h>
 #include <unordered_map>
@@ -84,6 +82,7 @@ public:
     ~PdfImportDialog() override;
 
     bool showDialog();
+    bool getImportPages();
     std::string getSelectedPages();
     PdfImportType getImportMethod();
     void getImportSettings(Inkscape::XML::Node *prefs);
@@ -105,6 +104,7 @@ private:
     Gtk::Entry &_page_numbers;
     Gtk::DrawingArea &_preview_area;
     Gtk::CheckButton &_embed_images;
+    Gtk::CheckButton &_import_pages;
     Gtk::Scale &_mesh_slider;
     Gtk::Label &_mesh_label;
     Gtk::Button &_next_page;
@@ -135,7 +135,7 @@ private:
 class PdfInput : public Inkscape::Extension::Implementation::Implementation
 {
 public:
-    std::unique_ptr<SPDocument> open(Inkscape::Extension::Input *mod, char const *uri) override;
+    std::unique_ptr<SPDocument> open(Inkscape::Extension::Input *mod, char const *uri, bool is_importing) override;
     static void init();
 
 private:
@@ -148,8 +148,6 @@ private:
 } // namespace Inkscape::Extension::Internal
 
 } // namespace Inkscape
-
-#endif // HAVE_POPPLER
 
 #endif // SEEN_EXTENSION_INTERNAL_PDFINPUT_H
 

@@ -60,15 +60,39 @@ set(TEST_SOURCES
     async_channel-test
     async_funclog-test
     async_progress-test
+    colors/cms-test
+    colors/color-test
+    colors/document-cms-test
+    colors/dragndrop-test
+    colors/manager-test
+    colors/parser-test
+    colors/printer-test
+    colors/color-set-test
+    colors/spaces-cms-test
+    colors/spaces-cmyk-test
+    colors/spaces-gray-test
+    colors/spaces-hsl-test
+    colors/spaces-hsluv-test
+    colors/spaces-hsv-test
+    colors/spaces-lab-test
+    colors/spaces-lch-test
+    colors/spaces-linear-rgb-test
+    colors/spaces-luv-test
+    colors/spaces-named-test
+    colors/spaces-okhsl-test
+    colors/spaces-oklab-test
+    colors/spaces-oklch-test
+    colors/spaces-rgb-test
+    colors/spaces-xyz-test
+    colors/utils-test
+    colors/xml-color-test
     uri-test
     util-test
     drag-and-drop-svgz
     drawing-pattern-test
     extract-uri-test
     attributes-test
-    color-profile-test
     dir-util-test
-    oklab-color-test
     sp-item-test
     sp-object-test
     sp-object-tags-test
@@ -85,7 +109,6 @@ set(TEST_SOURCES
     style-test
     svg-affine-test
     svg-box-test
-    svg-color-test
     svg-length-test
     svg-stringstream-test
     sp-gradient-test
@@ -103,6 +126,7 @@ set(TEST_SOURCES
     sp-item-group-test
     store-test
     lpe-test
+    ui-util-test
     ${LPE_TESTS_64bit}
     )
 
@@ -112,6 +136,7 @@ target_link_libraries(cpp_test_static_library PUBLIC ${GTEST_LIBRARIES} inkscape
 add_custom_target(tests)
 foreach(test_source ${TEST_SOURCES})
     string(REPLACE "-test" "" testname "test_${test_source}")
+    string(REPLACE "/" "_" testname "${testname}")
     add_executable(${testname} src/${test_source}.cpp)
     target_include_directories(${testname} SYSTEM PRIVATE ${GTEST_INCLUDE_DIRS})
     target_link_libraries(${testname} cpp_test_static_library 2Geom::2geom)
@@ -123,6 +148,7 @@ include(${CMAKE_SOURCE_DIR}/CMakeScripts/UnitTest.cmake)
 
 ### Unit tests
 add_unit_test(version-test SOURCES version.cpp)
+add_dependencies(tests version-test)
 
 ### CLI rendering tests and LPE
 add_subdirectory(cli_tests)

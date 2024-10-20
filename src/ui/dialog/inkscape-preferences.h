@@ -132,7 +132,7 @@ protected:
     Gtk::Widget *_highlighted_widget = nullptr;
     Glib::RefPtr<Gtk::TreeModelFilter> _page_list_model_filter;
     Glib::RefPtr<Gtk::TreeModelSort> _page_list_model_sort;
-    std::vector<Gtk::Widget *> _search_results;
+    std::vector<Gtk::Label *> _search_results;
     Glib::RefPtr<Glib::Regex> _rx;
     int _num_results = 0;
     bool _show_all = false;
@@ -363,7 +363,6 @@ protected:
     UI::Widget::PrefCheckButton _canvas_developer_mode_enabled;
     UI::Widget::PrefSpinButton  _canvas_tile_size;
     UI::Widget::PrefSpinButton  _canvas_render_time_limit;
-    UI::Widget::PrefCheckButton _canvas_block_updates;
     UI::Widget::PrefCombo       _canvas_pixelstreamer_method;
     UI::Widget::PrefSpinButton  _canvas_padding;
     UI::Widget::PrefSpinButton  _canvas_prerender;
@@ -440,6 +439,8 @@ protected:
 
     // System page
     UI::Widget::PrefSpinButton  _misc_simpl;
+    UI::Widget::PrefSpinButton  _undo_size;
+    UI::Widget::PrefCheckButton _undo_limit;
     Gtk::Entry                  _sys_user_prefs;
     Gtk::Entry                  _sys_tmp_files;
     Gtk::Entry                  _sys_extension_dir;
@@ -666,8 +667,7 @@ protected:
     void add_highlight(Gtk::Label *label, Glib::ustring const &key);
 
     bool recursive_filter(Glib::ustring &key, Gtk::TreeModel::const_iterator const &row);
-    bool on_navigate_key_pressed(GtkEventControllerKey const *controller,
-                                 unsigned keyval, unsigned keycode, GdkModifierType state);
+    bool on_navigate_key_pressed(unsigned keyval, unsigned keycode, Gdk::ModifierType state);
 
     void initPageTools();
     void initPageUI();
@@ -692,8 +692,7 @@ protected:
     void onKBListKeyboardShortcuts();
     void onKBTreeEdited (const Glib::ustring& path, guint accel_key, Gdk::ModifierType accel_mods, guint hardware_keycode);
     void onKBTreeCleared(const Glib::ustring& path_string);
-    bool onKBSearchKeyReleased(GtkEventControllerKey const *controller,
-                               unsigned keyval, unsigned keycode, GdkModifierType state);
+    void onKBSearchKeyReleased();
     bool onKBSearchFilter(const Gtk::TreeModel::const_iterator& iter);
     static void onKBShortcutRenderer(Gtk::CellRenderer *renderer,
                                      Gtk::TreeModel::const_iterator const &iter);

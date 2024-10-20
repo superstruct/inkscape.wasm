@@ -159,8 +159,6 @@ StyleSwatch::StyleSwatch(SPCSSAttr *css, gchar const *main_tip, Gtk::Orientation
 
     setStyle (css);
 
-    Controller::add_click(*_table, sigc::mem_fun(*this, &StyleSwatch::on_click));
-
     if (main_tip) {
         _table->set_tooltip_text(main_tip);
     }
@@ -172,17 +170,6 @@ void StyleSwatch::setToolName(const Glib::ustring& tool_name) {
 
 void StyleSwatch::setDesktop(SPDesktop *desktop) {
     _desktop = desktop;
-}
-
-Gtk::EventSequenceState StyleSwatch::on_click(Gtk::GestureClick const & /*click*/,
-                                              int /*n_press*/, double /*x*/, double /*y*/)
-{
-    if (_desktop && !_tool_name.empty()) {
-        auto win = _desktop->getInkscapeWindow();
-        open_tool_preferences(win, _tool_name);
-        return Gtk::EventSequenceState::CLAIMED;
-    }
-    return Gtk::EventSequenceState::NONE;
 }
 
 StyleSwatch::~StyleSwatch()
@@ -265,14 +252,15 @@ void StyleSwatch::setStyle(SPStyle *query)
                 place->set_tooltip_text((i == SS_FILL)? (_("Pattern (fill)")) : (_("Pattern (stroke)")));
             }
         } else if (paint->set && paint->isColor()) {
-            guint32 color = paint->value.color.toRGBA32( SP_SCALE24_TO_FLOAT ((i == SS_FILL)? query->fill_opacity.value : query->stroke_opacity.value) );
-            _color_preview[i]->setRgba32(color);
+            auto color = paint->getColor();
+            color.addOpacity(i == SS_FILL ? query->fill_opacity : query->stroke_opacity);
+            _color_preview[i]->setRgba32(color.toRGBA());
             place->append(*_color_preview[i]);
             gchar *tip;
             if (i == SS_FILL) {
-                tip = g_strdup_printf (_("Fill: %06x/%.3g"), color >> 8, SP_RGBA32_A_F(color));
+                tip = g_strdup_printf (_("Fill: %s"), color.toString().c_str());
             } else {
-                tip = g_strdup_printf (_("Stroke: %06x/%.3g"), color >> 8, SP_RGBA32_A_F(color));
+                tip = g_strdup_printf (_("Stroke: %s"), color.toString().c_str());
             }
             place->set_tooltip_text(tip);
             g_free (tip);

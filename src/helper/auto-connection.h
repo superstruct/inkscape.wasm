@@ -8,6 +8,22 @@
 
 namespace Inkscape {
 
+class scoped_block {
+public:
+    scoped_block(sigc::connection& connection)
+        : _c(connection)
+    {
+        _c.block();
+    }
+
+    ~scoped_block() {
+        _c.unblock();
+    }
+
+private:
+    sigc::connection& _c;
+};
+
 // Class to simplify re-subscribing to connections; automates disconnecting
 // TODO: GTK4: Migrate to sigc++ 3.6ʼs scoped_connection, which I wrote! —dboles
 
@@ -74,6 +90,16 @@ public:
     inline bool unblock() noexcept { return _connection.unblock(); }
 
     void disconnect() { _connection.disconnect(); }
+
+    sigc::connection release() {
+        auto con = _connection;
+        _connection = sigc::connection{};
+        return con;
+    }
+
+    scoped_block block_here() {
+        return scoped_block{_connection};
+    }
 
 private:
     sigc::connection _connection;

@@ -154,9 +154,6 @@ inkscape:macos:
   stage: build
   tags:
     - saas-windows-medium-amd64
-  rules:
-    - *do_not_run_for_schedules
-    - *run_otherwise
   cache:
     key: "cache-windows"
     paths:
@@ -166,7 +163,8 @@ inkscape:macos:
     MSYSTEM: UCRT64
     CCACHE_DIR: $CI_PROJECT_DIR/ccache
     CCACHE_MAXSIZE: "1.0G"
-    IDW_VERSION: 42
+    # IDW = Inkscape Deps Windows, https://gitlab.com/inkscape/deps/windows
+    IDW_VERSION: 69
     IDW_NAME: ink$IDW_VERSION
     IDW_RELEASE_URL: $CI_API_V4_URL/projects/46863172/packages/generic/windows/r$IDW_VERSION/$IDW_NAME.7z
   before_script:
@@ -174,28 +172,9 @@ inkscape:macos:
     - 7z x -oC:/ "$Env:IDW_NAME.7z"
 
 
-inkscape:windows:build:
+inkscape:windows:
   extends: .windows
   retry: 2
-  script:
-    - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "cmake -Bbuild -G Ninja -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
-    # Kill the job before hitting runner's timeout. This way we can preserve the cache so the next retry
-    # will be able to advance the build further and eventually finish (after up to two retries, 3 jobs in total).
-    # Calculation is:  20 minutes for download and extraction of msys2
-    #                  80 minutes build (4800 seconds, see 'sleep' below)
-    #                  20 minutes as buffer and save cache
-    #                 --- --------------------------------
-    #                 120 minutes runner timeout
-    - Start-Job -ScriptBlock{sleep 4800; taskkill /t /F /IM "ninja.exe"}
-    - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "ninja -C build"
-    - 7z a build.7z build
-  artifacts:
-    paths:
-      - build.7z
-
-
-inkscape:windows:dist:
-  extends: .windows
   parallel:
     matrix:
       - DIST: [ "7z", "exe", "msi" ]
@@ -205,17 +184,20 @@ inkscape:windows:dist:
       when: manual
       allow_failure: true
     - *run_otherwise
-  dependencies:
-    - inkscape:windows:build
-  needs:
-    - inkscape:windows:build
   script:
-    - 7z x build.7z
+    - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "cmake -B build -G Ninja -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+    # Kill the job before hitting runner's timeout. This way we can preserve the cache so the next retry
+    # will be able to advance the build further and eventually finish (after up to two retries, 3 jobs in total).
+    # Calculation is:  20 minutes for download and extraction of msys2
+    #                  80 minutes build (4800 seconds, see 'sleep' below)
+    #                  20 minutes as buffer and save cache
+    #                 --- --------------------------------
+    #                 120 minutes runner timeout
+    - Start-Job -ScriptBlock{sleep 4800; taskkill /t /F /IM "ninja.exe"}
     - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "ninja -C build dist-win-${DIST}"
   artifacts:
     paths:
       - build/inkscape*.${DIST}
-
 
 #tests, always run after building
 test:linux:
@@ -328,6 +310,7 @@ translations:
   # update inkscape.pot and sync all .po files
   - rm -f inkscape.pot
   - cd ../build && make inkscape_pot && cd ../po || exit 1
+  - ../buildtools/post_translation_statistics.sh
   - ./update_po_files.sh
 
   # check if POTFILES.*.in should be updated in the repo (shall we automate this?)

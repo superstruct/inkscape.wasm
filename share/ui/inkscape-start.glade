@@ -362,6 +362,8 @@
                         <child>
                           <object class="GtkSeparator">
                             <property name="halign">center</property>
+                            <property name="margin-start">5</property>
+                            <property name="margin-end">5</property>
                           </object>
                         </child>
                         <child>
@@ -379,6 +381,8 @@
                         <child>
                           <object class="GtkSeparator">
                             <property name="halign">center</property>
+                            <property name="margin-start">5</property>
+                            <property name="margin-end">5</property>
                           </object>
                         </child>
                         <child>
@@ -666,7 +670,7 @@
                                     <property name="sensitive">False</property>
                                     <property name="alignment">right</property>
                                     <property name="scale">0.90</property>
-                                    <property name="text">Emergency Save</property>
+                                    <property name="text" translatable="yes" context="Welcome dialog">Emergency Save</property>
                                   </object>
                                   <attributes>
                                     <attribute name="visible">3</attribute>
@@ -676,6 +680,9 @@
                             </child>
                           </object>
                         </property>
+                        <style>
+                          <class name="inkscape-start-exception"/>
+                        </style>
                       </object>
                     </property>
                     <property name="tab">
@@ -690,6 +697,8 @@
             <child>
               <object class="GtkBox">
                 <property name="spacing">4</property>
+                <property name="margin-top">4</property>
+                <property name="margin-bottom">4</property>
                 <child>
                   <object class="GtkCheckButton" id="show_toggle">
                     <property name="label" translatable="yes">Show this every time</property>
@@ -698,8 +707,6 @@
                     <property name="hexpand">True</property>
                     <property name="margin-start">2</property>
                     <property name="margin-end">2</property>
-                    <property name="margin-top">2</property>
-                    <property name="margin-bottom">2</property>
                     <property name="active">True</property>
                   </object>
                 </child>

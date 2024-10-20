@@ -22,6 +22,7 @@
 #include "inkscape-window.h"
 #include "desktop.h"
 #include "file.h"
+#include "preferences.h"
 #include "ui/dialog/save-template-dialog.h"
 #include "ui/dialog/new-from-template.h"
 
@@ -83,9 +84,7 @@ document_import(InkscapeWindow* win)
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
-    prefs->setBool("/options/onimport", true);
     sp_file_import(*win);
-    prefs->setBool("/options/onimport", false);
 }
 
 void
