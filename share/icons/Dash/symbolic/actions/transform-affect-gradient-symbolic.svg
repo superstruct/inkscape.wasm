@@ -1,12 +1,23 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="transform-affect-gradient" clip-path="url(#clip0_241_9440)">
-<path id="rectangle" opacity="0.05" d="M0 8H8V16H4.75L0 8Z" fill="black"/>
-<path id="rectangle_2" opacity="0.15" d="M2 8H8V16H7L2 8Z" fill="black"/>
-<path id="rectangle_3" opacity="0.2" d="M4 8H8V14L4 8Z" fill="black"/>
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M10.3 1.00005C10.3 0.613449 10.6134 0.300049 11 0.300049H15H15.7V1.00005V5.00005C15.7 5.38665 15.3866 5.70005 15 5.70005C14.6134 5.70005 14.3 5.38665 14.3 5.00005V2.76071L11.5303 5.53038C11.2374 5.82327 10.7626 5.82327 10.4697 5.53038C10.1768 5.23749 10.1768 4.76261 10.4697 4.46972L13.2393 1.70005H11C10.6134 1.70005 10.3 1.38665 10.3 1.00005ZM0 7.25005H8.75V16H10.25V6.50005L9.5 5.75005H0V7.25005Z" fill="black"/>
+<g id="transform-affect-gradient">
+<g id="transform-property-gradient" clip-path="url(#clip0_1263_24883)">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M11 0H11.5H15.5H16V0.5V4.5V5H15V4.5V1.70711L11.3536 5.35355L11 5.70711V16H10V6H0V5H10.2929L10.6464 4.64645L14.2929 1H11.5H11V0Z" fill="black"/>
+<g id="Group 286">
+<path id="rectangle" opacity="0.25" d="M10 11.625L5.625 16H3.75L10 9.75V11.625Z" fill="black"/>
+<path id="rectangle_2" opacity="0.2" d="M10 13.5L7.5 16H5.625L10 11.625V13.5Z" fill="black"/>
+<path id="rectangle_3" opacity="0.3" d="M10 9.75L3.75 16H1.875L10 7.875V9.75Z" fill="black"/>
+<path id="rectangle_4" opacity="0.4" d="M10 7.875L1.875 16H0L10 6V7.875Z" fill="black"/>
+<path id="rectangle_5" opacity="0.5" d="M10 6L0 16V14.125L8.125 6H10Z" fill="black"/>
+<path id="rectangle_6" opacity="0.6" d="M8.125 6L0 14.125V12.25L6.25 6H8.125Z" fill="black"/>
+<path id="rectangle_7" opacity="0.7" d="M6.25 6L0 12.25V10.375L4.375 6H6.25Z" fill="black"/>
+<path id="rectangle_8" opacity="0.8" d="M4.375 6L0 10.375V8.5L2.5 6H4.375Z" fill="black"/>
+<path id="rectangle_9" opacity="0.9" d="M2.5 6L2.10734e-07 8.5L0 6L2.5 6Z" fill="black"/>
+<path id="rectangle_10" opacity="0.15" d="M7.5 16L10 13.5L10 16L7.5 16Z" fill="black"/>
+</g>
+</g>
 </g>
 <defs>
-<clipPath id="clip0_241_9440">
+<clipPath id="clip0_1263_24883">
 <rect width="16" height="16" fill="white"/>
 </clipPath>
 </defs>

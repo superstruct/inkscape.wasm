@@ -1,13 +1,7 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="bitmap-trace">
-<rect id="neutral" opacity="0.3" x="2.00098" y="5" width="3" height="3" fill="black"/>
-<path id="rectangle" opacity="0.5" d="M5.00098 5H7.50098V8H5.00098V5Z" fill="black"/>
-<path id="rectangle_2" opacity="0.6" d="M5.00098 8H7.50098V11H5.00098V8Z" fill="black"/>
-<rect id="rectangle_3" opacity="0.15" x="2.00098" y="2" width="3" height="3" fill="black"/>
-<path id="rectangle_4" opacity="0.4" d="M5.00098 2H7.50098V5H5.00098V2Z" fill="black"/>
-<rect id="rectangle_5" opacity="0.35" x="2.00098" y="8" width="3" height="3" fill="black"/>
-<rect id="rectangle_6" opacity="0.15" x="2.00098" y="11" width="3" height="3" fill="black"/>
-<path id="rectangle_7" opacity="0.4" d="M5.00098 11H7.50098V14H5.00098V11Z" fill="black"/>
-<path id="Intersect" fill-rule="evenodd" clip-rule="evenodd" d="M8.50098 2.02039C11.5807 2.27446 14.001 4.85452 14.001 7.99985C14.001 11.1452 11.5807 13.7252 8.50098 13.9793V2.02039Z" fill="black"/>
+<g id="transform-bitmap-trace">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M6 1H7.5H8C11.866 1 15 4.13401 15 8C15 11.866 11.866 15 8 15H7.5H6V13H8V14C11.3137 14 14 11.3137 14 8C14 4.68629 11.3137 2 8 2V3H6V1ZM6 5V3H5V2H4V3H3V4H4V5H2V7H1V9H2V11H4V12H3V13H4V14H5V13H6V11H8V9H6V7H8V5H6ZM4 7H6V5H4V7ZM4 9H2V7H4V9ZM4 9V11H6V9H4Z" fill="black"/>
+</g>
 </g>
 </svg>

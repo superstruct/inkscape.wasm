@@ -1,5 +1,8 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="stroke-join-round">
-<path id="Subtract" fill-rule="evenodd" clip-rule="evenodd" d="M15 8L15 2L11 2C6.02944 2 2 6.02944 2 11L2 15L8 15L8 8L15 8Z" fill="black"/>
+<g id="stroke-join-round_2">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M7 7H8H16V9H9V16H7V8V7Z" fill="black"/>
+<path id="Subtract" opacity="0.35" fill-rule="evenodd" clip-rule="evenodd" d="M16 7L16 0L10 -2.62268e-07C4.47715 -5.0368e-07 -1.95703e-07 4.47715 -4.37114e-07 10L-6.99382e-07 16L7 16L7 7L16 7Z" fill="black"/>
+</g>
 </g>
 </svg>

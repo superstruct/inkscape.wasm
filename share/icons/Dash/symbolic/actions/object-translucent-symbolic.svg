@@ -1,6 +1,8 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="object-translucent">
-<rect id="rectangle" opacity="0.15" x="3" y="3" width="10" height="10" rx="1" fill="black"/>
-<path id="Union" opacity="0.3" fill-rule="evenodd" clip-rule="evenodd" d="M12 4H4V12H12V4ZM4 3C3.44772 3 3 3.44772 3 4V12C3 12.5523 3.44772 13 4 13H12C12.5523 13 13 12.5523 13 12V4C13 3.44772 12.5523 3 12 3H4Z" fill="black"/>
+<g id="blend-translucent">
+<path id="Rectangle 555" opacity="0.3" d="M8 2L11.5355 5.51472C13.4882 7.45584 13.4882 10.603 11.5355 12.5442C9.58291 14.4853 6.41709 14.4853 4.46447 12.5442C2.51185 10.603 2.51184 7.45584 4.46447 5.51472L8 2Z" fill="black"/>
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M8 2L4.46447 5.51472C2.51184 7.45584 2.51185 10.603 4.46447 12.5442C6.41709 14.4853 9.58291 14.4853 11.5355 12.5442C13.4882 10.603 13.4882 7.45584 11.5355 5.51472L8 2ZM10.8305 6.22391L8 3.41006L5.16948 6.22391C3.61017 7.77404 3.61017 10.2848 5.16948 11.835C6.73206 13.3883 9.26794 13.3883 10.8305 11.835C12.3898 10.2848 12.3898 7.77404 10.8305 6.22391Z" fill="black"/>
+</g>
 </g>
 </svg>

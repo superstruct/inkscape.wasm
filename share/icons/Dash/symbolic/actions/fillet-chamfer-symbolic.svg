@@ -1,6 +1,13 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="fillet-chamfer">
-<path class="warning" fill-rule="evenodd" clip-rule="evenodd" d="M7.07187 1H14C14.5523 1 15 1.44772 15 2V8.92925C14.6737 8.97588 14.3402 9 14.001 9C10.135 9 7.00098 5.86599 7.00098 2C7.00098 1.66048 7.02515 1.3266 7.07187 1Z" fill="#9E9E9E"/>
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M14 9C10.1345 8.99947 7.00098 5.86567 7.00098 2H2V14H14V9ZM14.001 8C14.5262 8 15 8.39562 15 8.92081V14C15 14.5523 14.5523 15 14 15H2C1.44772 15 1 14.5523 1 14V2C1 1.44772 1.44772 1 2 1H7.07934C7.60502 1 8.00098 1.47433 8.00098 2C8.00098 5.31371 10.6873 8 14.001 8Z" fill="black"/>
+<g id="corner-type-chamfer">
+<path id="Rectangle 675" opacity="0.2" d="M8 1H15V8C11.134 8 8 4.86599 8 1Z" fill="black"/>
+<g id="Subtract">
+<mask id="path-2-inside-1_1263_24590" fill="white">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M15 8V15H1V1H8C8 4.86599 11.134 8 15 8Z"/>
+</mask>
+<path d="M15 8H16V7H15V8ZM15 15V16H16V15H15ZM1 15H0V16H1V15ZM1 1V0H0V1H1ZM8 1H9V0H8V1ZM14 8V15H16V8H14ZM15 14H1V16H15V14ZM2 15V1H0V15H2ZM1 2H8V0H1V2ZM15 7C11.6863 7 9 4.31371 9 1H7C7 5.41828 10.5817 9 15 9V7Z" fill="black" mask="url(#path-2-inside-1_1263_24590)"/>
+</g>
+</g>
 </g>
 </svg>

@@ -1,5 +1,7 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="object-tweak-duplicate">
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M4.50838 9.71223C4.65314 6.90373 6.9047 4.65217 9.7132 4.5074C9.12166 3.03757 7.68249 2 6.00098 2C3.79184 2 2.00098 3.79086 2.00098 6C2.00098 7.68151 3.03854 9.12069 4.50838 9.71223ZM10.001 14C12.2101 14 14.001 12.2091 14.001 10C14.001 7.79086 12.2101 6 10.001 6C7.79184 6 6.00098 7.79086 6.00098 10C6.00098 12.2091 7.79184 14 10.001 14Z" fill="black"/>
+<g id="copy">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M11 2H2V11H4V5V4H5H11V2ZM12 4V2V1H11H2H1V2V11V12H2H4V14V15H5H14H15V14V5V4H14H12ZM12 5H11H5V11V12V14H14V5H12Z" fill="black"/>
+</g>
 </g>
 </svg>

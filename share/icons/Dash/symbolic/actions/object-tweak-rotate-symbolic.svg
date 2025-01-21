@@ -1,18 +1,7 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="object-tweak-rotate" clip-path="url(#clip0_241_9699)">
-<rect id="rectangle" opacity="0.25" x="2.00098" y="1" width="2" height="4" rx="0.2" fill="black"/>
-<rect id="rectangle_2" opacity="0.37" x="2.84253" y="5.76953" width="2" height="4" rx="0.2" transform="rotate(22.5 2.84253 5.76953)" fill="black"/>
-<rect id="rectangle_3" opacity="0.5" x="3.70825" y="10.877" width="2" height="4" rx="0.2" transform="rotate(45 3.70825 10.877)" fill="black"/>
-<rect id="rectangle_4" opacity="0.37" x="7.84253" y="0.769531" width="2" height="4" rx="0.2" transform="rotate(22.5 7.84253 0.769531)" fill="black"/>
-<rect id="rectangle_5" opacity="0.5" x="8.70825" y="5.88086" width="2" height="4" rx="0.2" transform="rotate(45 8.70825 5.88086)" fill="black"/>
-<rect id="rectangle_6" opacity="0.75" x="9.46606" y="11.3105" width="2" height="4" rx="0.2" transform="rotate(67.5 9.46606 11.3105)" fill="black"/>
-<rect id="rectangle_7" opacity="0.5" x="13.708" y="0.878906" width="2" height="4" rx="0.2" transform="rotate(45 13.708 0.878906)" fill="black"/>
-<rect id="rectangle_8" opacity="0.75" x="14.4661" y="6.31055" width="2" height="4" rx="0.2" transform="rotate(67.5 14.4661 6.31055)" fill="black"/>
-<rect id="rectangle_9" x="15.001" y="11.998" width="2" height="4" rx="0.2" transform="rotate(90 15.001 11.998)" fill="black"/>
+<g id="object-tweak-rotate">
+<g id="transform-rotate-clockwise">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M10.0001 2H10.5001H11.5001C12.8808 2 14.0001 3.11929 14.0001 4.5V5.79289L14.6465 5.14645L15.0001 4.79289L15.7072 5.5L15.3536 5.85355L13.8536 7.35355L13.5001 7.70711L13.1465 7.35355L11.6465 5.85355L11.293 5.5L12.0001 4.79289L12.3536 5.14645L13.0001 5.79289V4.5C13.0001 3.67157 12.3285 3 11.5001 3H10.5001H10.0001V2ZM8.00008 4.29289L8.35363 4.64645L11.3536 7.64645L11.7072 8L11.3536 8.35355L8.35363 11.3536L8.00008 11.7071L7.64652 11.3536L4.64652 8.35355L4.29297 8L4.64652 7.64645L7.64652 4.64645L8.00008 4.29289ZM5.70718 8L8.00008 10.2929L10.293 8L8.00008 5.70711L5.70718 8ZM2.00008 10.7071L1.35363 11.3536L1.00008 11.7071L0.292969 11L0.646523 10.6464L2.14652 9.14645L2.50008 8.79289L2.85363 9.14645L4.35363 10.6464L4.70718 11L4.00008 11.7071L3.64652 11.3536L3.00008 10.7071L3.00008 11.5C3.00008 12.3284 3.67165 13 4.50008 13H5.50008H6.00008V14H5.50008H4.50008C3.11936 14 2.00008 12.8807 2.00008 11.5L2.00008 10.7071Z" fill="black"/>
 </g>
-<defs>
-<clipPath id="clip0_241_9699">
-<rect width="16" height="16" fill="white"/>
-</clipPath>
-</defs>
+</g>
 </svg>

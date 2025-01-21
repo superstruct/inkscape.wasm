@@ -1,6 +1,18 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="paint-pattern">
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M13.5 2H2.5C2.22386 2 2 2.22386 2 2.5V13.5C2 13.7761 2.22386 14 2.5 14H13.5C13.7761 14 14 13.7761 14 13.5V2.5C14 2.22386 13.7761 2 13.5 2ZM2.5 1C1.67157 1 1 1.67157 1 2.5V13.5C1 14.3284 1.67157 15 2.5 15H13.5C14.3284 15 15 14.3284 15 13.5V2.5C15 1.67157 14.3284 1 13.5 1H2.5Z" fill="black"/>
-<path id="Intersect" opacity="0.5" fill-rule="evenodd" clip-rule="evenodd" d="M2 2H5V5H2V2ZM8 5H5V8H2V11H5V14H8V11H11V14H14V11H11V8H14V5H11V2H8V5ZM8 8H11V5H8V8ZM8 8V11H5V8H8Z" fill="black"/>
+<g id="paint-pattern_2">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M14 2H2V14H14V2ZM2 1H1V2V14V15H2H14H15V14V2V1H14H2Z" fill="black"/>
+<g id="Vector" opacity="0.5">
+<path d="M11 2L8 5L5.00001 2L11 2Z" fill="black"/>
+<path d="M5.00001 2L2 2.00001L2 5L5.00001 2Z" fill="black"/>
+<path d="M8 5L11 8L8 11L5.00001 8L8 5Z" fill="black"/>
+<path d="M5.00001 8L2 5V11L5.00001 8Z" fill="black"/>
+<path d="M14 2L11 2L14 5L14 2Z" fill="black"/>
+<path d="M14 5L11 8L14 11L14 5Z" fill="black"/>
+<path d="M8 11L11 14H5.00001L8 11Z" fill="black"/>
+<path d="M5.00001 14L2 11V14L5.00001 14Z" fill="black"/>
+<path d="M14 11L11 14L14 14L14 11Z" fill="black"/>
+</g>
+</g>
 </g>
 </svg>
