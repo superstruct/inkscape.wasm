@@ -83,6 +83,12 @@ public:
     // are lazy-loaded but immutable once loaded. They are guaranteed to be in Cairo pixel format.
     Inkscape::Pixbuf const *PixBuf(unsigned int glyph_id);
 
+    // Return true if the glyph has SVG data.
+    bool isSvgGlyph(int glyph_id) const;
+
+    // Return the SVG document of a glyph is available as an SVG glyph.
+    std::optional<Glib::ustring> SvgGlyph(int glyph_id) const;
+
     // Horizontal advance if 'vertical' is false, vertical advance if true.
     double Advance(unsigned int glyph_id, bool vertical);
 
