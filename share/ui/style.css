@@ -246,7 +246,7 @@ notebook.blink > header > tabs > tab:checked {
  * makes it occupy less space and removes colored frame except in the bottom
 **/
 
-headerbar {
+headerbar.csd-main {
     min-height: 0px;
     background: transparent;
     border-left: 0;

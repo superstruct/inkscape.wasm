@@ -304,6 +304,7 @@ build_menu()
 
 Gtk::HeaderBar *build_csd_menu(std::shared_ptr<Gio::Menu> gmenu) {
     auto headerBar = Gtk::make_managed<Gtk::HeaderBar>();
+    headerBar->add_css_class("csd-main");
     headerBar->set_show_title_buttons(true);
 
     auto popoverMenuBar = Gtk::make_managed<Gtk::PopoverMenuBar>(gmenu);
