@@ -328,7 +328,7 @@ void update_menus() {
     std::optional<bool> merge_titlebar_menu = prefs->getOptionalBool("/window/mergeMenuTitlebar");
 
     // Whether default value should be true or false
-    auto default_value = Inkscape::Util::PlatformCheck::is_gnome();
+    auto default_value = Inkscape::Util::is_gnome();
 
     // If set to false, or undefined and platform is KDE or Windows
     if (!merge_titlebar_menu.value_or(default_value)) {

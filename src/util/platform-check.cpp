@@ -18,7 +18,7 @@
 
 namespace Inkscape::Util {
 
-bool PlatformCheck::is_gnome() {
+bool is_gnome() {
     auto desktop_session = getenv("DESKTOP_SESSION");
     return strcmp(desktop_session, "gnome") == 0 ||
            strcmp(desktop_session, "ubuntu-desktop") == 0 ||

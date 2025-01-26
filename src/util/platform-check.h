@@ -15,10 +15,7 @@
 
 namespace Inkscape::Util {
 
-class PlatformCheck {
-public:
-    static bool is_gnome();
-};
+bool is_gnome();
 
 } // namespace Inkscape::Util::PlatformCheck
 

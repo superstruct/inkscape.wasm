@@ -2109,7 +2109,7 @@ void InkscapePreferences::initPageUI()
     // This lambda toggles the value of /window/mergeMenuTitlebar, if it exists
     _page_windows.add_line( [] {
         std::optional<bool> pref_value = prefs->getOptionalBool();
-        auto default_value = Inkscape::Util::PlatformCheck::is_gnome();
+        auto default_value = Inkscape::Util::is_gnome();
 
         // If setting is defined, simply toggle it
         // else, toggle OS default value
