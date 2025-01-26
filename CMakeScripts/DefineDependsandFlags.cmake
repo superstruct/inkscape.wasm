@@ -121,6 +121,7 @@ endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(INKSCAPE_DEP REQUIRED
                   harfbuzz
+                  harfbuzz-cairo
                   pangocairo>=1.44
                   pangoft2
                   fontconfig
