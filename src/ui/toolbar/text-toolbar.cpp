@@ -520,7 +520,8 @@ void TextToolbar::fontfamily_value_changed()
 
         if (mergeDefaultStyle(css)) {
             // If there is a selection, update
-            DocumentUndo::done(_desktop->getDocument(), _("Text: Change font family"), INKSCAPE_ICON("draw-text"));
+            DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Text: Change font family"),
+                               INKSCAPE_ICON("draw-text"));
         }
         sp_repr_css_attr_unref(css);
     }
@@ -615,7 +616,8 @@ void TextToolbar::fontstyle_value_changed()
         sp_desktop_set_style(_desktop, css, true, true);
 
         if (mergeDefaultStyle(css)) {
-            DocumentUndo::done(_desktop->getDocument(), _("Text: Change font style"), INKSCAPE_ICON("draw-text"));
+            DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Text: Change font style"),
+                               INKSCAPE_ICON("draw-text"));
         }
 
         sp_repr_css_attr_unref(css);
@@ -819,7 +821,7 @@ void TextToolbar::align_mode_changed(int mode)
     }
 
     if (mergeDefaultStyle(css)) {
-        DocumentUndo::done(_desktop->getDocument(), _("Text: Change alignment"), INKSCAPE_ICON("draw-text"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Text: Change alignment"), INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref(css);
 
@@ -854,7 +856,8 @@ void TextToolbar::writing_mode_changed(int mode)
     }
 
     if (mergeDefaultStyle(css)) {
-        DocumentUndo::done(_desktop->getDocument(), _("Text: Change writing mode"), INKSCAPE_ICON("draw-text"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Text: Change writing mode"),
+                           INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref(css);
 
@@ -889,7 +892,7 @@ void TextToolbar::orientation_changed(int mode)
     }
 
     if (mergeDefaultStyle(css)) {
-        DocumentUndo::done(_desktop->getDocument(), _("Text: Change orientation"), INKSCAPE_ICON("draw-text"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Text: Change orientation"), INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref (css);
     onDefocus();
@@ -920,7 +923,7 @@ void TextToolbar::direction_changed(int mode)
     }
 
     if (mergeDefaultStyle(css)) {
-        DocumentUndo::done(_desktop->getDocument(), _("Text: Change direction"), INKSCAPE_ICON("draw-text"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Text: Change direction"), INKSCAPE_ICON("draw-text"));
     }
     sp_repr_css_attr_unref(css);
 

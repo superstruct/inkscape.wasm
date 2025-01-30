@@ -209,7 +209,7 @@ void SPAttributeTable::attribute_table_entry_changed(size_t index) {
     if (_object) {
         auto text = e.get_text();
         _object->getRepr()->setAttribute(_attributes[index], text);
-        DocumentUndo::done(_object->document, _("Set attribute"), "");
+        DocumentUndo::done(_object->document, C_("Undo", "Set attribute"), "");
     }
     blocked = false;
 }

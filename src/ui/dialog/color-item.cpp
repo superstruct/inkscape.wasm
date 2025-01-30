@@ -447,7 +447,7 @@ void ColorItem::action_delete()
     if (!grad) return;
 
     grad->setSwatch(false);
-    DocumentUndo::done(grad->document, _("Delete swatch"), INKSCAPE_ICON("color-gradient"));
+    DocumentUndo::done(grad->document, C_("Undo", "Delete swatch"), INKSCAPE_ICON("color-gradient"));
 }
 
 void ColorItem::action_edit()
@@ -483,7 +483,8 @@ void ColorItem::action_toggle_pin()
         if (!grad) return;
 
         grad->setPinned(!is_pinned());
-        DocumentUndo::done(grad->document, is_pinned() ? _("Pin swatch") : _("Unpin swatch"), INKSCAPE_ICON("color-gradient"));
+        DocumentUndo::done(grad->document, is_pinned() ? C_("Undo", "Pin swatch") : C_("Undo", "Unpin swatch"),
+                           INKSCAPE_ICON("color-gradient"));
     } else {
         Inkscape::Preferences::get()->setBool(pinned_pref, !is_pinned());
     }
@@ -502,7 +503,7 @@ void ColorItem::action_convert(Glib::ustring const &name)
 
     auto const grad = static_cast<SPGradient *>(*it);
     grad->setSwatch();
-    DocumentUndo::done(doc, _("Add gradient stop"), INKSCAPE_ICON("color-gradient"));
+    DocumentUndo::done(doc, C_("Undo", "Add gradient stop"), INKSCAPE_ICON("color-gradient"));
 }
 
 Glib::RefPtr<Gdk::ContentProvider> ColorItem::on_drag_prepare()

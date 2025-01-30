@@ -470,7 +470,7 @@ void GradientEditor::turn_gradient(double angle, bool relative) {
 
         _gradient->updateRepr();
 
-        DocumentUndo::done(_document, _("Rotate gradient"), INKSCAPE_ICON("color-gradient"));
+        DocumentUndo::done(_document, C_("Undo", "Rotate gradient"), INKSCAPE_ICON("color-gradient"));
     }
 }
 
@@ -481,7 +481,7 @@ void GradientEditor::reverse_gradient() {
 
         if (vector) {
             sp_gradient_reverse_vector(vector);
-            DocumentUndo::done(_document, _("Reverse gradient"), INKSCAPE_ICON("color-gradient"));
+            DocumentUndo::done(_document, C_("Undo", "Reverse gradient"), INKSCAPE_ICON("color-gradient"));
         }
     }
 }
@@ -496,7 +496,7 @@ void GradientEditor::set_repeat_mode(SPGradientSpread mode) {
         _gradient->setSpread(mode);
         _gradient->updateRepr();
 
-        DocumentUndo::done(_document, _("Set gradient repeat"), INKSCAPE_ICON("color-gradient"));
+        DocumentUndo::done(_document, C_("Undo", "Set gradient repeat"), INKSCAPE_ICON("color-gradient"));
 
         set_repeat_icon(mode);
     }

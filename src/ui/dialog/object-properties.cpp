@@ -431,7 +431,7 @@ void ObjectProperties::_labelChanged()
     } else {
         _label_id.set_markup_with_mnemonic(_("_ID:") + Glib::ustring(" "));
         item->setAttribute("id", id);
-        DocumentUndo::done(getDocument(), _("Set object ID"), INKSCAPE_ICON("dialog-object-properties"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Set object ID"), INKSCAPE_ICON("dialog-object-properties"));
     }
     g_free(id);
 
@@ -445,19 +445,19 @@ void ObjectProperties::_labelChanged()
     char const *currentlabel = obj->label();
     if (label.compare(currentlabel ? currentlabel : "")) {
         obj->setLabel(label.c_str());
-        DocumentUndo::done(getDocument(), _("Set object label"), INKSCAPE_ICON("dialog-object-properties"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Set object label"), INKSCAPE_ICON("dialog-object-properties"));
     }
 
     /* Retrieve the title */
     if (obj->setTitle(_entry_title.get_text().c_str())) {
-        DocumentUndo::done(getDocument(), _("Set object title"), INKSCAPE_ICON("dialog-object-properties"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Set object title"), INKSCAPE_ICON("dialog-object-properties"));
     }
 
     /* Retrieve the DPI */
     if (is<SPImage>(obj)) {
         Glib::ustring dpi_value = Inkscape::ustring::format_classic(_spin_dpi.get_value());
         obj->setAttribute("inkscape:svg-dpi", dpi_value);
-        DocumentUndo::done(getDocument(), _("Set image DPI"), INKSCAPE_ICON("dialog-object-properties"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Set image DPI"), INKSCAPE_ICON("dialog-object-properties"));
     }
 
     /* Retrieve the description */
@@ -465,7 +465,8 @@ void ObjectProperties::_labelChanged()
     _tv_description.get_buffer()->get_bounds(start, end);
     Glib::ustring desc = _tv_description.get_buffer()->get_text(start, end, TRUE);
     if (obj->setDesc(desc.c_str())) {
-        DocumentUndo::done(getDocument(), _("Set object description"), INKSCAPE_ICON("dialog-object-properties"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Set object description"),
+                           INKSCAPE_ICON("dialog-object-properties"));
     }
 
     _blocked = false;
@@ -478,7 +479,8 @@ void ObjectProperties::_highlightChanged(Colors::Color const &color)
     
     if (auto item = getSelection()->singleItem()) {
         item->setHighlight(color);
-        DocumentUndo::done(getDocument(), _("Set item highlight color"), INKSCAPE_ICON("dialog-object-properties"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Set item highlight color"),
+                           INKSCAPE_ICON("dialog-object-properties"));
     }
 }
 
@@ -493,7 +495,8 @@ void ObjectProperties::_sensitivityToggled()
 
     _blocked = true;
     item->setLocked(_cb_lock.get_active());
-    DocumentUndo::done(getDocument(), _cb_lock.get_active() ? _("Lock object") : _("Unlock object"), INKSCAPE_ICON("dialog-object-properties"));
+    DocumentUndo::done(getDocument(), _cb_lock.get_active() ? C_("Undo", "Lock object") : C_("Undo", "Unlock object"),
+                       INKSCAPE_ICON("dialog-object-properties"));
     _blocked = false;
 }
 
@@ -519,7 +522,7 @@ void ObjectProperties::_aspectRatioToggled()
     if (is<SPImage>(item)) {
         Glib::ustring dpi_value = Inkscape::ustring::format_classic(_spin_dpi.get_value());
         item->setAttribute("preserveAspectRatio", active);
-        DocumentUndo::done(getDocument(), _("Set preserve ratio"), INKSCAPE_ICON("dialog-object-properties"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Set preserve ratio"), INKSCAPE_ICON("dialog-object-properties"));
     }
     _blocked = false;
 }
@@ -535,7 +538,8 @@ void ObjectProperties::_hiddenToggled()
 
     _blocked = true;
     item->setExplicitlyHidden(_cb_hide.get_active());
-    DocumentUndo::done(getDocument(), _cb_hide.get_active() ? _("Hide object") : _("Unhide object"), INKSCAPE_ICON("dialog-object-properties"));
+    DocumentUndo::done(getDocument(), _cb_hide.get_active() ? C_("Undo", "Hide object") : C_("Undo", "Unhide object"),
+                       INKSCAPE_ICON("dialog-object-properties"));
     _blocked = false;
 }
 

@@ -244,7 +244,7 @@ void remove_lpeffect(SPLPEItem* item, LivePathEffect::EffectType type) {
         item->setCurrentPathEffect(effect);
         auto document = item->document;
         item->removeCurrentPathEffect(false);
-        DocumentUndo::done(document, _("Removed live path effect"), INKSCAPE_ICON("dialog-path-effects"));
+        DocumentUndo::done(document, C_("Undo", "Removed live path effect"), INKSCAPE_ICON("dialog-path-effects"));
     }
 }
 
@@ -316,7 +316,8 @@ void details::AttributesPanel::change_value_px(SPObject* object, const Glib::Ref
         object->removeAttribute(attr);
     }
 
-    DocumentUndo::done(object->document, _("Change object attribute"), ""); //TODO INKSCAPE_ICON("draw-rectangle"));
+    DocumentUndo::done(object->document, C_("Undo", "Change object attribute"),
+                       ""); // TODO INKSCAPE_ICON("draw-rectangle"));
 }
 
 void details::AttributesPanel::change_angle(SPObject* object, const Glib::RefPtr<Gtk::Adjustment>& adj, std::function<void (double)>&& setter) {
@@ -327,7 +328,8 @@ void details::AttributesPanel::change_angle(SPObject* object, const Glib::RefPtr
     auto value = degree_to_radians_mod2pi(adj->get_value());
     setter(value);
 
-    DocumentUndo::done(object->document, _("Change object attribute"), ""); //TODO INKSCAPE_ICON("draw-rectangle"));
+    DocumentUndo::done(object->document, C_("Undo", "Change object attribute"),
+                       ""); // TODO INKSCAPE_ICON("draw-rectangle"));
 }
 
 void details::AttributesPanel::change_value(SPObject* object, const Glib::RefPtr<Gtk::Adjustment>& adj, std::function<void (double)>&& setter) {
@@ -338,7 +340,8 @@ void details::AttributesPanel::change_value(SPObject* object, const Glib::RefPtr
     auto value = adj ? adj->get_value() : 0;
     setter(value);
 
-    DocumentUndo::done(object->document, _("Change object attribute"), ""); //TODO INKSCAPE_ICON("draw-rectangle"));
+    DocumentUndo::done(object->document, C_("Undo", "Change object attribute"),
+                       ""); // TODO INKSCAPE_ICON("draw-rectangle"));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -514,7 +517,8 @@ public:
             // add flexible corners effect if not yet present
             if (!find_lpeffect(_rect, LivePathEffect::FILLET_CHAMFER)) {
                 LivePathEffect::Effect::createAndApply("fillet_chamfer", _rect->document, _rect);
-                DocumentUndo::done(_rect->document, _("Add fillet/chamfer effect"), INKSCAPE_ICON("dialog-path-effects"));
+                DocumentUndo::done(_rect->document, C_("Undo", "Add fillet/chamfer effect"),
+                                   INKSCAPE_ICON("dialog-path-effects"));
             }
         });
     }
@@ -657,7 +661,7 @@ public:
         _ellipse->setAttribute("sodipodi:open", open ? "true" : nullptr);
         _ellipse->setAttribute("sodipodi:arc-type", arc_type.c_str());
         _ellipse->updateRepr();
-        DocumentUndo::done(_ellipse->document, _("Change arc type"), INKSCAPE_ICON("draw-ellipse"));
+        DocumentUndo::done(_ellipse->document, C_("Undo", "Change arc type"), INKSCAPE_ICON("draw-ellipse"));
     }
 
 private:

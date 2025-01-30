@@ -530,7 +530,7 @@ void TextEdit::apply_changes(bool continuous) {
         DocumentUndo::maybeDone(desktop->getDocument(), "text-style", _("Set text style"), INKSCAPE_ICON("draw-text"));
     }
     else {
-        DocumentUndo::done(desktop->getDocument(), _("Set text style"), INKSCAPE_ICON("draw-text"));
+        DocumentUndo::done(desktop->getDocument(), C_("Undo", "Set text style"), INKSCAPE_ICON("draw-text"));
         apply_button.set_sensitive(false);
     }
 

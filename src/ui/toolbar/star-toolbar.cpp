@@ -237,7 +237,8 @@ void StarToolbar::side_mode_changed(int mode)
     }
 
     if (!_batchundo) {
-        DocumentUndo::done(_desktop->getDocument(), flat ? _("Make polygon") : _("Make star"), INKSCAPE_ICON("draw-polygon-star"));
+        DocumentUndo::done(_desktop->getDocument(), flat ? C_("Undo", "Make polygon") : C_("Undo", "Make star"),
+                           INKSCAPE_ICON("draw-polygon-star"));
     }
 }
 
@@ -416,7 +417,8 @@ void StarToolbar::_setDefaults()
     _roundedness_item.get_adjustment()->set_value(rounded);
     _randomization_item.get_adjustment()->set_value(randomized);
 
-    DocumentUndo::done(_desktop->getDocument(), _("Star: Reset to defaults"), INKSCAPE_ICON("draw-polygon-star"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Star: Reset to defaults"),
+                       INKSCAPE_ICON("draw-polygon-star"));
     _batchundo = false;
 }
 

@@ -189,7 +189,7 @@ SelectedStyle::SelectedStyle()
             sp_desktop_set_style(tracker.parent->_desktop, css);
             sp_repr_css_attr_unref(css);
 
-            DocumentUndo::done(tracker.parent->_desktop->getDocument(), _("Drop color"), "");
+            DocumentUndo::done(tracker.parent->_desktop->getDocument(), C_("Undo", "Drop color"), "");
             return true;
         }, true);
         swatch[i]->add_controller(target);
@@ -283,7 +283,7 @@ void SelectedStyle::on_fill_remove() {
     sp_repr_css_set_property (css, "fill", "none");
     sp_desktop_set_style (_desktop, css, true, true);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Remove fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Remove fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_remove() {
@@ -291,7 +291,7 @@ void SelectedStyle::on_stroke_remove() {
     sp_repr_css_set_property (css, "stroke", "none");
     sp_desktop_set_style (_desktop, css, true, true);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Remove stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Remove stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_unset() {
@@ -299,8 +299,7 @@ void SelectedStyle::on_fill_unset() {
     sp_repr_css_unset_property (css, "fill");
     sp_desktop_set_style (_desktop, css, true, true);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Unset fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
-
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Unset fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_unset() {
@@ -315,7 +314,7 @@ void SelectedStyle::on_stroke_unset() {
     sp_repr_css_unset_property (css, "stroke-dasharray");
     sp_desktop_set_style (_desktop, css, true, true);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Unset stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Unset stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_opaque() {
@@ -323,7 +322,8 @@ void SelectedStyle::on_fill_opaque() {
     sp_repr_css_set_property (css, "fill-opacity", "1");
     sp_desktop_set_style (_desktop, css, true);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Make fill opaque"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Make fill opaque"),
+                       INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_opaque() {
@@ -331,7 +331,8 @@ void SelectedStyle::on_stroke_opaque() {
     sp_repr_css_set_property (css, "stroke-opacity", "1");
     sp_desktop_set_style (_desktop, css, true);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Make fill opaque"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Make fill opaque"),
+                       INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_lastused() {
@@ -340,7 +341,8 @@ void SelectedStyle::on_fill_lastused() {
     sp_repr_css_set_property_string(css, "fill", color ? color->toString() : "none");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Apply last set color to fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Apply last set color to fill"),
+                       INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_lastused() {
@@ -349,7 +351,8 @@ void SelectedStyle::on_stroke_lastused() {
     sp_repr_css_set_property_string(css, "fill", color ? color->toString() : "none");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Apply last set color to stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Apply last set color to stroke"),
+                       INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_lastselected() {
@@ -357,7 +360,8 @@ void SelectedStyle::on_fill_lastselected() {
     sp_repr_css_set_property_string(css, "fill", _lastselected[SS_FILL] ? _lastselected[SS_FILL]->toString() : "");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Apply last selected color to fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Apply last selected color to fill"),
+                       INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_lastselected() {
@@ -365,7 +369,8 @@ void SelectedStyle::on_stroke_lastselected() {
     sp_repr_css_set_property_string(css, "stroke", _lastselected[SS_STROKE] ? _lastselected[SS_STROKE]->toString() : "");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Apply last selected color to stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Apply last selected color to stroke"),
+                       INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_invert() {
@@ -382,7 +387,7 @@ void SelectedStyle::on_fill_invert() {
     sp_repr_css_set_property_string(css, "fill", color->toString());
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Invert fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Invert fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_invert() {
@@ -397,7 +402,7 @@ void SelectedStyle::on_stroke_invert() {
     sp_repr_css_set_property_string(css, "stroke", color->toString());
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Invert stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Invert stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_white() {
@@ -406,7 +411,7 @@ void SelectedStyle::on_fill_white() {
     sp_repr_css_set_property (css, "fill-opacity", "1");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("White fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "White fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_white() {
@@ -415,7 +420,7 @@ void SelectedStyle::on_stroke_white() {
     sp_repr_css_set_property (css, "stroke-opacity", "1");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("White stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "White stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_black() {
@@ -424,7 +429,7 @@ void SelectedStyle::on_fill_black() {
     sp_repr_css_set_property (css, "fill-opacity", "1.0");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Black fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Black fill"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_stroke_black() {
@@ -433,7 +438,7 @@ void SelectedStyle::on_stroke_black() {
     sp_repr_css_set_property (css, "stroke-opacity", "1.0");
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Black stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Black stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
 }
 
 void SelectedStyle::on_fill_copy() {
@@ -473,7 +478,9 @@ void SelectedStyle::_on_paste_callback(Glib::RefPtr<Gio::AsyncResult>& result, G
         sp_repr_css_set_property_string(css, "fill", color->toString());
         sp_desktop_set_style (_desktop, css);
         sp_repr_css_attr_unref (css);
-        DocumentUndo::done(_desktop->getDocument(), typepaste == "fill" ? _("Paste fill") : _("Paste stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+        DocumentUndo::done(_desktop->getDocument(),
+                           typepaste == "fill" ? C_("Undo", "Paste fill") : C_("Undo", "Paste stroke"),
+                           INKSCAPE_ICON("dialog-fill-and-stroke"));
     }
 }
 
@@ -572,7 +579,7 @@ SelectedStyle::on_opacity_click(Gtk::GestureClick const & /*click*/,
     sp_repr_css_set_property (css, "opacity", opacity);
     sp_desktop_set_style (_desktop, css);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Change opacity"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Change opacity"), INKSCAPE_ICON("dialog-fill-and-stroke"));
     return Gtk::EventSequenceState::CLAIMED;
 }
 
@@ -706,7 +713,7 @@ void SelectedStyle::on_popup_preset(int i) {
     // FIXME: update dash patterns!
     sp_desktop_set_style (_desktop, css, true);
     sp_repr_css_attr_unref (css);
-    DocumentUndo::done(_desktop->getDocument(), _("Change stroke width"), INKSCAPE_ICON("swatches"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Change stroke width"), INKSCAPE_ICON("swatches"));
 }
 
 void SelectedStyle::onDefocus()

@@ -383,7 +383,7 @@ void PageToolbar::sizeChanged()
         double height = _unit_to_size(match.fetch(4), height_unit, width_unit);
         if (width > 0 && height > 0) {
             _document->getPageManager().resizePage(width, height);
-            DocumentUndo::done(_document, _("Set page size"), INKSCAPE_ICON("tool-pages"));
+            DocumentUndo::done(_document, C_("Undo", "Set page size"), INKSCAPE_ICON("tool-pages"));
         }
     }
     setSizeText();

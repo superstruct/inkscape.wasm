@@ -379,7 +379,7 @@ void ObjectSet::deleteItems(bool skip_undo)
     }
 
     if(document()) {
-        DocumentUndo::done(document(), _("Delete"), INKSCAPE_ICON("edit-delete"));
+        DocumentUndo::done(document(), C_("Undo", "Delete"), INKSCAPE_ICON("edit-delete"));
     }
 }
 
@@ -596,11 +596,11 @@ void ObjectSet::duplicate(bool suppressDone, bool duplicateLayer)
     if (!duplicateLayer) {
         setReprList(newsel);
         if ( !suppressDone ) {
-            DocumentUndo::done(document(), _("Duplicate"), INKSCAPE_ICON("edit-duplicate"));
+            DocumentUndo::done(document(), C_("Undo", "Duplicate"), INKSCAPE_ICON("edit-duplicate"));
         }
     } else {
         if ( !suppressDone ) {
-            DocumentUndo::done(document(), _("Duplicate"), INKSCAPE_ICON("edit-duplicate"));
+            DocumentUndo::done(document(), C_("Undo", "Duplicate"), INKSCAPE_ICON("edit-duplicate"));
         }
         SPObject* new_layer = doc->getObjectByRepr(copies[0]);
 
@@ -632,7 +632,7 @@ void sp_edit_clear_all(Inkscape::Selection *selection)
         item->deleteObject();
     }
 
-    DocumentUndo::done(doc, _("Delete all"), "");
+    DocumentUndo::done(doc, C_("Undo", "Delete all"), "");
 }
 
 /*
@@ -865,8 +865,8 @@ void ObjectSet::popFromGroup(){
     toLayer(*grandparents.begin());
 
     if(document())
-        DocumentUndo::done(document(), _("Pop selection from group"), INKSCAPE_ICON("object-ungroup-pop-selection"));
-
+        DocumentUndo::done(document(), C_("Undo", "Pop selection from group"),
+                           INKSCAPE_ICON("object-ungroup-pop-selection"));
 }
 
 /**
@@ -942,7 +942,7 @@ void ObjectSet::ungroup(bool skip_undo)
 
     ungroup_impl(this);
     if(document() && !skip_undo)
-        DocumentUndo::done(document(), _("Ungroup"), INKSCAPE_ICON("object-ungroup"));
+        DocumentUndo::done(document(), C_("Undo", "Ungroup"), INKSCAPE_ICON("object-ungroup"));
 }
 
 /**
@@ -1073,7 +1073,7 @@ void ObjectSet::raiseToTop(bool skip_undo) {
         repr->setPosition(-1);
     }
     if (document() && !skip_undo) {
-        DocumentUndo::done(document(), _("Raise to top"), INKSCAPE_ICON("selection-top"));
+        DocumentUndo::done(document(), C_("Undo", "Raise to top"), INKSCAPE_ICON("selection-top"));
     }
 }
 
@@ -1163,7 +1163,7 @@ void ObjectSet::lowerToBottom(bool skip_undo){
         repr->setPosition(minpos);
     }
     if (document() && !skip_undo) {
-        DocumentUndo::done(document(), _("Lower to bottom"), INKSCAPE_ICON("selection-bottom"));
+        DocumentUndo::done(document(), C_("Undo", "Lower to bottom"), INKSCAPE_ICON("selection-bottom"));
     }
 }
 
@@ -1241,7 +1241,7 @@ void ObjectSet::cut()
     // Text and Node tools have their own CUT responses instead of deleteItems
     if (auto text_tool = dynamic_cast<TextTool*>(_desktop->getTool())) {
         if (text_tool->deleteSelection()) {
-            DocumentUndo::done(desktop()->getDocument(), _("Cut text"), INKSCAPE_ICON("draw-text"));
+            DocumentUndo::done(desktop()->getDocument(), C_("Undo", "Cut text"), INKSCAPE_ICON("draw-text"));
             return;
         }
     }
@@ -1319,7 +1319,7 @@ void sp_selection_paste(SPDesktop *desktop, bool in_place, bool on_page)
 {
     Inkscape::UI::ClipboardManager *cm = Inkscape::UI::ClipboardManager::get();
     if (cm->paste(desktop, in_place, on_page)) {
-        DocumentUndo::done(desktop->getDocument(), _("Paste"), INKSCAPE_ICON("edit-paste"));
+        DocumentUndo::done(desktop->getDocument(), C_("Undo", "Paste"), INKSCAPE_ICON("edit-paste"));
     }
 }
 
@@ -1327,7 +1327,7 @@ void ObjectSet::pasteStyle()
 {
     Inkscape::UI::ClipboardManager *cm = Inkscape::UI::ClipboardManager::get();
     if (cm->pasteStyle(this)) {
-        DocumentUndo::done(document(), _("Paste style"), INKSCAPE_ICON("edit-paste-style"));
+        DocumentUndo::done(document(), C_("Undo", "Paste style"), INKSCAPE_ICON("edit-paste-style"));
     }
 }
 
@@ -1335,7 +1335,7 @@ void ObjectSet::pastePathEffect()
 {
     Inkscape::UI::ClipboardManager *cm = Inkscape::UI::ClipboardManager::get();
     if (cm->pastePathEffect(this)) {
-        DocumentUndo::done(document(), _("Paste live path effect"), "");
+        DocumentUndo::done(document(), C_("Undo", "Paste live path effect"), "");
     }
 }
 
@@ -1367,7 +1367,7 @@ void ObjectSet::removeLPE()
     }
 
     if (document()) {
-        DocumentUndo::done(document(), _("Remove live path effect"), "");
+        DocumentUndo::done(document(), C_("Undo", "Remove live path effect"), "");
     }
 }
 
@@ -1396,7 +1396,7 @@ void ObjectSet::removeFilter()
     }
     sp_repr_css_attr_unref(css);
     if (document()) {
-        DocumentUndo::done(document(), _("Remove filter"), "");
+        DocumentUndo::done(document(), C_("Undo", "Remove filter"), "");
     }
 }
 
@@ -1405,7 +1405,7 @@ void ObjectSet::pasteSize(bool apply_x, bool apply_y)
 {
     Inkscape::UI::ClipboardManager *cm = Inkscape::UI::ClipboardManager::get();
     if (cm->pasteSize(this, false, apply_x, apply_y)) {
-        DocumentUndo::done(document(), _("Paste size"), INKSCAPE_ICON("edit-paste-size"));
+        DocumentUndo::done(document(), C_("Undo", "Paste size"), INKSCAPE_ICON("edit-paste-size"));
     }
 }
 
@@ -1413,7 +1413,8 @@ void ObjectSet::pasteSizeSeparately(bool apply_x, bool apply_y)
 {
     Inkscape::UI::ClipboardManager *cm = Inkscape::UI::ClipboardManager::get();
     if (cm->pasteSize(this, true, apply_x, apply_y)) {
-        DocumentUndo::done(document(), _("Paste size separately"), INKSCAPE_ICON("edit-paste-size-separately"));
+        DocumentUndo::done(document(), C_("Undo", "Paste size separately"),
+                           INKSCAPE_ICON("edit-paste-size-separately"));
     }
 }
 
@@ -1468,7 +1469,8 @@ void ObjectSet::toNextLayer(bool skip_undo)
         setReprList(copied);
         if (next) dt->layerManager().setCurrentLayer(next);
         if ( !skip_undo ) {
-            DocumentUndo::done(dt->getDocument(), _("Raise to next layer"), INKSCAPE_ICON("selection-move-to-layer-above"));
+            DocumentUndo::done(dt->getDocument(), C_("Undo", "Raise to next layer"),
+                               INKSCAPE_ICON("selection-move-to-layer-above"));
         }
     } else {
         no_more = true;
@@ -1514,7 +1516,8 @@ void ObjectSet::toPrevLayer(bool skip_undo)
         setReprList( copied);
         if (next) dt->layerManager().setCurrentLayer(next);
         if ( !skip_undo ) {
-            DocumentUndo::done(dt->getDocument(), _("Lower to previous layer"), INKSCAPE_ICON("selection-move-to-layer-below"));
+            DocumentUndo::done(dt->getDocument(), C_("Undo", "Lower to previous layer"),
+                               INKSCAPE_ICON("selection-move-to-layer-below"));
         }
     } else {
         no_more = true;
@@ -1855,7 +1858,7 @@ void ObjectSet::removeTransform()
     }
 
     if (document()) {
-        DocumentUndo::done(document(), _("Remove transform"), "");
+        DocumentUndo::done(document(), C_("Undo", "Remove transform"), "");
     }
 }
 
@@ -2265,7 +2268,7 @@ void ObjectSet::move(double dx, double dy)
         } else if (dy == 0) {
             DocumentUndo::maybeDone(document(), "selector:move:horizontal", _("Move horizontally"), INKSCAPE_ICON("tool-pointer"));
         } else {
-            DocumentUndo::done(document(), _("Move"), INKSCAPE_ICON("tool-pointer"));
+            DocumentUndo::done(document(), C_("Undo", "Move"), INKSCAPE_ICON("tool-pointer"));
         }
     }
 }
@@ -2310,7 +2313,7 @@ void ObjectSet::moveScreen(double dx, double dy)
     } else if (dy == 0) {
         DocumentUndo::maybeDone(doc, "selector:move:horizontal", _("Move horizontally by pixels"), INKSCAPE_ICON("tool-pointer"));
     } else {
-        DocumentUndo::done(doc, _("Move"), INKSCAPE_ICON("tool-pointer"));
+        DocumentUndo::done(doc, C_("Undo", "Move"), INKSCAPE_ICON("tool-pointer"));
     }
 }
 
@@ -2684,7 +2687,7 @@ void ObjectSet::relink()
         if(desktop())
             desktop()->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No clones to relink</b> in the selection."));
     } else {
-        DocumentUndo::done(document(), _("Relink clone"), INKSCAPE_ICON("edit-clone-unlink"));
+        DocumentUndo::done(document(), C_("Undo", "Relink clone"), INKSCAPE_ICON("edit-clone-unlink"));
     }
 }
 
@@ -2777,7 +2780,7 @@ bool ObjectSet::unlink(const bool skip_undo, const bool silent)
     }
 
     if (!skip_undo) {
-        DocumentUndo::done(document(), _("Unlink clone"), INKSCAPE_ICON("edit-clone-unlink"));
+        DocumentUndo::done(document(), C_("Undo", "Unlink clone"), INKSCAPE_ICON("edit-clone-unlink"));
     }
     return unlinked;
 }
@@ -2814,7 +2817,7 @@ bool ObjectSet::unlinkRecursive(const bool skip_undo, const bool force, const bo
             desktop()->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No clones to unlink</b> in the selection."));
     }
     if (!skip_undo) {
-        DocumentUndo::done(document(), _("Unlink clone recursively"), INKSCAPE_ICON("edit-clone-unlink"));
+        DocumentUndo::done(document(), C_("Undo", "Unlink clone recursively"), INKSCAPE_ICON("edit-clone-unlink"));
     }
     setList(items_);
     return unlinked;
@@ -3016,9 +3019,10 @@ void ObjectSet::cloneOriginalPathLPE(bool allow_transforms, bool sync, bool skip
             }
             if (!skip_undo) {
                 if (multiple) {
-                    DocumentUndo::done(document(), _("Fill between many"), INKSCAPE_ICON("edit-clone-link-lpe"));
+                    DocumentUndo::done(document(), C_("Undo", "Fill between many"),
+                                       INKSCAPE_ICON("edit-clone-link-lpe"));
                 } else {
-                    DocumentUndo::done(document(), _("Clone original"), INKSCAPE_ICON("edit-clone-link-lpe"));
+                    DocumentUndo::done(document(), C_("Undo", "Clone original"), INKSCAPE_ICON("edit-clone-link-lpe"));
                 }
             }
         }
@@ -3100,9 +3104,7 @@ void ObjectSet::toMarker(bool apply)
     // restore compensation setting
     prefs->setInt("/options/clonecompensation/value", saved_compensation);
 
-
-
-    DocumentUndo::done(doc, _("Objects to marker"), "");
+    DocumentUndo::done(doc, C_("Undo", "Objects to marker"), "");
 }
 
 static void sp_selection_to_guides_recursive(SPItem *item, bool wholegroups) {
@@ -3146,7 +3148,7 @@ void ObjectSet::toGuides()
         sp_selection_delete_impl(items_);
     }
 
-    DocumentUndo::done(doc, _("Objects to guides"), "");
+    DocumentUndo::done(doc, C_("Undo", "Objects to guides"), "");
 }
 
 /*
@@ -3294,7 +3296,7 @@ void ObjectSet::toSymbol()
     // Clean up
     Inkscape::GC::release(symbol_repr);
 
-    DocumentUndo::done(doc, _("Group to symbol"), "");
+    DocumentUndo::done(doc, C_("Undo", "Group to symbol"), "");
 }
 
 /*
@@ -3311,7 +3313,7 @@ void ObjectSet::unSymbol()
             }
         }
     }
-    DocumentUndo::done(document(), _("unSymbol all selected symbols"), "");
+    DocumentUndo::done(document(), C_("Undo", "unSymbol all selected symbols"), "");
 }
 
 void ObjectSet::tile(bool apply)
@@ -3410,8 +3412,7 @@ void ObjectSet::tile(bool apply)
         set(rectangle);
     }
 
-
-    DocumentUndo::done(doc, _("Objects to pattern"), "");
+    DocumentUndo::done(doc, C_("Undo", "Objects to pattern"), "");
 }
 
 void ObjectSet::untile()
@@ -3485,7 +3486,7 @@ void ObjectSet::untile()
         if(desktop())
             desktop()->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No pattern fills</b> in the selection."));
     } else {
-        DocumentUndo::done(document(), _("Pattern to objects"), "");
+        DocumentUndo::done(document(), C_("Undo", "Pattern to objects"), "");
         setList(new_select);
     }
 }
@@ -3600,7 +3601,7 @@ void ObjectSet::createBitmapCopy()
         delete pb;
 
         // Complete undoable transaction
-        DocumentUndo::done(doc, _("Create bitmap"), INKSCAPE_ICON("selection-make-bitmap-copy"));
+        DocumentUndo::done(doc, C_("Undo", "Create bitmap"), INKSCAPE_ICON("selection-make-bitmap-copy"));
     }
 
     if(desktop()) {
@@ -3704,7 +3705,7 @@ void ObjectSet::setClipGroup()
     Inkscape::GC::release(clone);
 
     set(outer);
-    DocumentUndo::done(doc, _("Create Clip Group"), "");
+    DocumentUndo::done(doc, C_("Undo", "Create Clip Group"), "");
 }
 
 void ObjectSet::chameleonFill()
@@ -3743,7 +3744,7 @@ void ObjectSet::chameleonFill()
 
     doc->getRoot()->invoke_hide(dkey);
 
-    DocumentUndo::done(doc, _("Chameleon Fill"), "");
+    DocumentUndo::done(doc, C_("Undo", "Chameleon Fill"), "");
 }
 
 /**
@@ -4064,7 +4065,7 @@ bool ObjectSet::fitCanvas(bool with_margins, bool skip_undo)
     if (bbox) {
         document()->fitToRect(*bbox, with_margins);
         if(!skip_undo)
-            DocumentUndo::done(document(), _("Fit Page to Selection"), "");
+            DocumentUndo::done(document(), C_("Undo", "Fit Page to Selection"), "");
         return true;
     } else {
         return false;
@@ -4139,7 +4140,7 @@ void ObjectSet::swapFillStroke()
         sp_repr_css_attr_unref (css);
     }
 
-    DocumentUndo::done(document(), _("Swap fill and stroke of an object"), "");
+    DocumentUndo::done(document(), C_("Undo", "Swap fill and stroke of an object"), "");
 }
 
 /**
@@ -4212,7 +4213,7 @@ void ObjectSet::fillBetweenMany()
     clear();
     add(fillRepr);
 
-    DocumentUndo::done(doc, _("Create linked fill object between paths"), "");
+    DocumentUndo::done(doc, C_("Undo", "Create linked fill object between paths"), "");
 }
 
 /**
@@ -4293,7 +4294,7 @@ void
 fit_canvas_to_drawing(SPDesktop *desktop)
 {
     if (fit_canvas_to_drawing(desktop->getDocument())) {
-        DocumentUndo::done(desktop->getDocument(), _("Fit Page to Drawing"), "");
+        DocumentUndo::done(desktop->getDocument(), C_("Undo", "Fit Page to Drawing"), "");
     }
 }
 

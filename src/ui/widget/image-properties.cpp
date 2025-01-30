@@ -84,7 +84,7 @@ void link_image(Gtk::Window* window, SPImage* image) {
     // SPImage modifies size when href changes; trigger it now before undo concludes
     // TODO: this needs to be fixed in SPImage
     image->document->_updateDocument(0);
-    DocumentUndo::done(image->document, _("Change image"), INKSCAPE_ICON("shape-image"));
+    DocumentUndo::done(image->document, C_("Undo", "Change image"), INKSCAPE_ICON("shape-image"));
 }
 
 void set_rendering_mode(SPImage* image, int index) {
@@ -98,7 +98,7 @@ void set_rendering_mode(SPImage* image, int index) {
     sp_repr_css_set_property(css, "image-rendering", render[index]);
     if (auto image_node = image->getRepr()) {
         sp_repr_css_change(image_node, css, "style");
-        DocumentUndo::done(image->document, _("Set image rendering option"), INKSCAPE_ICON("shape-image"));
+        DocumentUndo::done(image->document, C_("Undo", "Set image rendering option"), INKSCAPE_ICON("shape-image"));
     }
     sp_repr_css_attr_unref(css);
 }
@@ -106,7 +106,7 @@ void set_rendering_mode(SPImage* image, int index) {
 void set_aspect_ratio(SPImage* image, bool preserve_aspect_ratio) {
     if (!image) return;
     image->setAttribute("preserveAspectRatio", preserve_aspect_ratio ? "xMidYMid" : "none");
-    DocumentUndo::done(image->document, _("Preserve image aspect ratio"), INKSCAPE_ICON("shape-image"));
+    DocumentUndo::done(image->document, C_("Undo", "Preserve image aspect ratio"), INKSCAPE_ICON("shape-image"));
 }
 
 } // unnamed namespace
@@ -154,7 +154,7 @@ ImageProperties::ImageProperties() :
         // embed image in the current document
         Inkscape::Pixbuf copy(*_image->pixbuf);
         sp_embed_image(_image->getRepr(), &copy);
-        DocumentUndo::done(_image->document, _("Embed image"), INKSCAPE_ICON("selection-make-bitmap-copy"));
+        DocumentUndo::done(_image->document, C_("Undo", "Embed image"), INKSCAPE_ICON("selection-make-bitmap-copy"));
     });
 
     _rendering.signal_changed().connect([this](){

@@ -731,7 +731,7 @@ void Transformation::applyPageMove(Inkscape::Selection *selection)
         }
     }
 
-    DocumentUndo::done( selection->desktop()->getDocument(), _("Move"), INKSCAPE_ICON("dialog-transform"));
+    DocumentUndo::done(selection->desktop()->getDocument(), C_("Undo", "Move"), INKSCAPE_ICON("dialog-transform"));
 }
 
 void Transformation::applyPageScale(Inkscape::Selection *selection)
@@ -793,7 +793,7 @@ void Transformation::applyPageScale(Inkscape::Selection *selection)
         }
     }
 
-    DocumentUndo::done(selection->desktop()->getDocument(), _("Scale"), INKSCAPE_ICON("dialog-transform"));
+    DocumentUndo::done(selection->desktop()->getDocument(), C_("Undo", "Scale"), INKSCAPE_ICON("dialog-transform"));
 }
 
 void Transformation::applyPageRotate(Inkscape::Selection *selection)
@@ -818,7 +818,7 @@ void Transformation::applyPageRotate(Inkscape::Selection *selection)
         }
     }
 
-    DocumentUndo::done(selection->desktop()->getDocument(), _("Rotate"), INKSCAPE_ICON("dialog-transform"));
+    DocumentUndo::done(selection->desktop()->getDocument(), C_("Undo", "Rotate"), INKSCAPE_ICON("dialog-transform"));
 }
 
 void Transformation::applyPageSkew(Inkscape::Selection *selection)
@@ -914,7 +914,7 @@ void Transformation::applyPageSkew(Inkscape::Selection *selection)
         }
     }
 
-    DocumentUndo::done(selection->desktop()->getDocument(), _("Skew"), INKSCAPE_ICON("dialog-transform"));
+    DocumentUndo::done(selection->desktop()->getDocument(), C_("Undo", "Skew"), INKSCAPE_ICON("dialog-transform"));
 }
 
 void Transformation::applyPageTransform(Inkscape::Selection *selection)
@@ -943,7 +943,8 @@ void Transformation::applyPageTransform(Inkscape::Selection *selection)
         selection->applyAffine(displayed); // post-multiply each object's transform
     }
 
-    DocumentUndo::done(selection->desktop()->getDocument(), _("Edit transformation matrix"), INKSCAPE_ICON("dialog-transform"));
+    DocumentUndo::done(selection->desktop()->getDocument(), C_("Undo", "Edit transformation matrix"),
+                       INKSCAPE_ICON("dialog-transform"));
 }
 
 /*########################################################################

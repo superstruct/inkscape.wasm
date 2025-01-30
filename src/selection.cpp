@@ -243,9 +243,9 @@ void Selection::rotateAnchored(double angle_degrees, double zoom)
         rotateRelative(center, angle_degrees);
 
         if (angle_degrees == 90.0) {
-            DocumentUndo::done(document(), _("Rotate 90\xc2\xb0 CW"), INKSCAPE_ICON("object-rotate-right"));
+            DocumentUndo::done(document(), C_("Undo", "Rotate 90\xc2\xb0 CW"), INKSCAPE_ICON("object-rotate-right"));
         } else if (angle_degrees == -90.0) {
-            DocumentUndo::done(document(), _("Rotate 90\xc2\xb0 CCW"), INKSCAPE_ICON("object-rotate-left"));
+            DocumentUndo::done(document(), C_("Undo", "Rotate 90\xc2\xb0 CCW"), INKSCAPE_ICON("object-rotate-left"));
         } else {
             DocumentUndo::maybeDone(document(),
                                 ( ( angle_degrees > 0 )? "selector:rotate:ccw": "selector:rotate:cw" ),

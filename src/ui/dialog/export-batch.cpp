@@ -748,7 +748,7 @@ void BatchExport::onExport()
 
     setBatchPath(path);
     setBatchName(name);
-    DocumentUndo::done(_document, _("Set Batch Export Options"), INKSCAPE_ICON("export"));
+    DocumentUndo::done(_document, C_("Undo", "Set Batch Export Options"), INKSCAPE_ICON("export"));
 
     // create vector of exports
     int num_rows = export_list.get_rows();

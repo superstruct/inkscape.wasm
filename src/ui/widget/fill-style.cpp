@@ -291,7 +291,7 @@ void FillNStroke::setFillrule(UI::Widget::PaintSelector::FillRule mode)
         sp_repr_css_attr_unref(css);
         css = nullptr;
 
-        DocumentUndo::done(_desktop->doc(), _("Change fill rule"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+        DocumentUndo::done(_desktop->doc(), C_("Undo", "Change fill rule"), INKSCAPE_ICON("dialog-fill-and-stroke"));
     }
 }
 
@@ -434,7 +434,8 @@ void FillNStroke::updateFromPaint(bool switch_style)
             sp_repr_css_attr_unref(css);
             css = nullptr;
 
-            DocumentUndo::done(document, (kind == FILL) ? _("Remove fill") : _("Remove stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+            DocumentUndo::done(document, (kind == FILL) ? C_("Undo", "Remove fill") : C_("Undo", "Remove stroke"),
+                               INKSCAPE_ICON("dialog-fill-and-stroke"));
             break;
         }
 
@@ -517,7 +518,10 @@ void FillNStroke::updateFromPaint(bool switch_style)
                     // these are controlled by the gradient stops themselves.
                     item->style->clear(kind == FILL ? SPAttr::FILL_OPACITY : SPAttr::STROKE_OPACITY);
                 }
-                DocumentUndo::done(document, (kind == FILL) ? _("Set gradient on fill") : _("Set gradient on stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+                DocumentUndo::done(document,
+                                   (kind == FILL) ? C_("Undo", "Set gradient on fill")
+                                                  : C_("Undo", "Set gradient on stroke"),
+                                   INKSCAPE_ICON("dialog-fill-and-stroke"));
             }
             break;
 
@@ -610,7 +614,9 @@ void FillNStroke::updateFromPaint(bool switch_style)
                     css = nullptr;
                 }
 
-                DocumentUndo::done(document, (kind == FILL) ? _("Set mesh on fill") : _("Set mesh on stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+                DocumentUndo::done(document,
+                                   (kind == FILL) ? C_("Undo", "Set mesh on fill") : C_("Undo", "Set mesh on stroke"),
+                                   INKSCAPE_ICON("dialog-fill-and-stroke"));
             }
             break;
 #endif
@@ -692,7 +698,9 @@ void FillNStroke::updateFromPaint(bool switch_style)
                     g_free(urltext);
                 } // end if
 
-                DocumentUndo::done(document, (kind == FILL) ? _("Set pattern on fill") : _("Set pattern on stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+                DocumentUndo::done(
+                    document, (kind == FILL) ? C_("Undo", "Set pattern on fill") : C_("Undo", "Set pattern on stroke"),
+                    INKSCAPE_ICON("dialog-fill-and-stroke"));
             } // end if
 
             break;
@@ -722,7 +730,8 @@ void FillNStroke::updateFromPaint(bool switch_style)
                 sp_repr_css_attr_unref(css);
                 css = nullptr;
 
-                DocumentUndo::done(document,  (kind == FILL) ? _("Unset fill") : _("Unset stroke"), INKSCAPE_ICON("dialog-fill-and-stroke"));
+                DocumentUndo::done(document, (kind == FILL) ? C_("Undo", "Unset fill") : C_("Undo", "Unset stroke"),
+                                   INKSCAPE_ICON("dialog-fill-and-stroke"));
             }
             break;
 

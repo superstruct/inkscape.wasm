@@ -556,7 +556,8 @@ void GradientToolbar::gradient_changed(int active)
 
     gr_apply_gradient(selection, ev ? ev->get_drag() : nullptr, gr);
 
-    DocumentUndo::done(_desktop->getDocument(), _("Assign gradient to object"), INKSCAPE_ICON("color-gradient"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Assign gradient to object"),
+                       INKSCAPE_ICON("color-gradient"));
 }
 
 /**
@@ -598,7 +599,7 @@ void GradientToolbar::spread_changed(int active)
             item->setSpread(spread);
             item->updateRepr();
         }
-        DocumentUndo::done(_desktop->getDocument(), _("Set gradient repeat"), INKSCAPE_ICON("color-gradient"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Set gradient repeat"), INKSCAPE_ICON("color-gradient"));
     }
 }
 

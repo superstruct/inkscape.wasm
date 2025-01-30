@@ -212,7 +212,7 @@ void sp_file_vacuum(SPDocument *doc)
 {
     unsigned int diff = doc->vacuumDocument();
 
-    DocumentUndo::done(doc, _("Clean up document"), INKSCAPE_ICON("document-cleanup"));
+    DocumentUndo::done(doc, C_("Undo", "Clean up document"), INKSCAPE_ICON("document-cleanup"));
 
     SPDesktop *dt = SP_ACTIVE_DESKTOP;
     if (dt != nullptr) {
@@ -843,7 +843,7 @@ file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Ex
         // in order to indicate if pages are being imported or if objects are.
         if (doc->getPageManager().hasPages()) {
             file_import_pages(in_doc, doc.get());
-            DocumentUndo::done(in_doc, _("Import Pages"), INKSCAPE_ICON("document-import"));
+            DocumentUndo::done(in_doc, C_("Undo", "Import Pages"), INKSCAPE_ICON("document-import"));
             // This return is only used by dbus in document-interface.cpp (now removed).
             return nullptr;
         }
@@ -940,7 +940,7 @@ file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Ex
             }
         }
         
-        DocumentUndo::done(in_doc, _("Import"), INKSCAPE_ICON("document-import"));
+        DocumentUndo::done(in_doc, C_("Undo", "Import"), INKSCAPE_ICON("document-import"));
         return new_obj;
     } else if (!cancelled) {
         gchar *text = g_strdup_printf(_("Failed to load the requested file %s"), path.c_str());

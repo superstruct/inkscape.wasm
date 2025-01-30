@@ -874,7 +874,7 @@ ObjectsPanel::ObjectsPanel()
                     for (auto const &btn : _blend_items) {
                         btn.second->property_active().set_value(btn.first == data.id);
                     }
-                    DocumentUndo::done(getDocument(), "set-blend-mode", _("Change blend mode"));
+                    DocumentUndo::done(getDocument(), "set-blend-mode", C_("Undo", "Change blend mode"));
                 }
             });
             _blend_items[data.id] = check;
@@ -1264,7 +1264,7 @@ bool ObjectsPanel::toggleVisible(Gdk::ModifierType const state, Gtk::TreeModel::
             // Toggle Visible for layers (hide all other layers)
             if (desktop->layerManager().isLayer(item)) {
                 desktop->layerManager().toggleLayerSolo(item);
-                DocumentUndo::done(getDocument(), _("Hide other layers"), "");
+                DocumentUndo::done(getDocument(), C_("Undo", "Hide other layers"), "");
             }
             return true;
         }
@@ -1334,7 +1334,7 @@ bool ObjectsPanel::toggleLocked(Gdk::ModifierType const state, Gtk::TreeModel::R
             // Toggle lock for layers (lock all other layers)
             if (desktop->layerManager().isLayer(item)) {
                 desktop->layerManager().toggleLockOtherLayers(item);
-                DocumentUndo::done(getDocument(), _("Lock other layers"), "");
+                DocumentUndo::done(getDocument(), C_("Undo", "Lock other layers"), "");
             }
             return true;
         }
@@ -1737,7 +1737,7 @@ void ObjectsPanel::_handleEdited(const Glib::ustring& path, const Glib::ustring&
                     obj->setHighlight(obj->highlight_color());
                 }
                 item->setLabel(new_text.c_str());
-                DocumentUndo::done(getDocument(), _("Rename object"), "");
+                DocumentUndo::done(getDocument(), C_("Undo", "Rename object"), "");
             }
         }
     }
@@ -1925,7 +1925,7 @@ bool ObjectsPanel::on_drag_drop(Glib::ValueBase const &/*value*/, double x, doub
                 ? drop_repr : drop_repr->prev();
             selection->toLayer(item->parent, after);
         }
-        DocumentUndo::done(document, _("Move items"), INKSCAPE_ICON("selection-move-to-layer"));
+        DocumentUndo::done(document, C_("Undo", "Move items"), INKSCAPE_ICON("selection-move-to-layer"));
     }
 
     drag_end_impl();

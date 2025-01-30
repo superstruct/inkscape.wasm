@@ -185,10 +185,8 @@ void sp_selected_path_create_offset_object(SPDesktop *desktop, int expand, bool 
         // pas vraiment de points sur le resultat
         // donc il ne reste rien
         DocumentUndo::done(desktop->getDocument(),
-                           (updating ? _("Create linked offset")
-                            : _("Create dynamic offset")),
-                           (updating ? INKSCAPE_ICON("path-offset-linked")
-                            : INKSCAPE_ICON("path-offset-dynamic")));
+                           (updating ? C_("Undo", "Create linked offset") : _("Create dynamic offset")),
+                           (updating ? INKSCAPE_ICON("path-offset-linked") : INKSCAPE_ICON("path-offset-dynamic")));
         selection->clear();
 
         delete res;
@@ -250,10 +248,8 @@ void sp_selected_path_create_offset_object(SPDesktop *desktop, int expand, bool 
     }
 
     DocumentUndo::done(desktop->getDocument(),
-                       (updating ? _("Create linked offset")
-                        : _("Create dynamic offset")),
-                       (updating ? INKSCAPE_ICON("path-offset-linked")
-                        : INKSCAPE_ICON("path-offset-dynamic")));
+                       (updating ? C_("Undo", "Create linked offset") : _("Create dynamic offset")),
+                       (updating ? INKSCAPE_ICON("path-offset-linked") : INKSCAPE_ICON("path-offset-dynamic")));
 
     delete res;
 }
@@ -440,8 +436,7 @@ sp_selected_path_do_offset(SPDesktop *desktop, bool expand, double prefOffset)
     }
 
     if (did) {
-        DocumentUndo::done(desktop->getDocument(),
-                           (expand ? _("Outset path") : _("Inset path")),
+        DocumentUndo::done(desktop->getDocument(), (expand ? C_("Undo", "Outset path") : C_("Undo", "Inset path")),
                            (expand ? INKSCAPE_ICON("path-outset") : INKSCAPE_ICON("path-inset")));
     } else {
         desktop->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("<b>No paths</b> to inset/outset in the selection."));
