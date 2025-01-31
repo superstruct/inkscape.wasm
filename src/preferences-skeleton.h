@@ -222,6 +222,7 @@ static char const preferences_skeleton[] =
     <group id="filtereffects"/>
     <group id="textandfont"/>
     <group id="transformation" applyseparately="0"/>
+    <group id="transformation" makecopy="0"/>
     <group id="align"/>
     <group id="xml" h="500" w="300" />
     <group id="find"/>

@@ -80,6 +80,7 @@ Transformation::Transformation()
       _check_move_relative     (_("Rela_tive move")),
       _check_scale_proportional(_("_Scale proportionally")),
       _check_apply_separately  (_("Apply to each _object separately")),
+      _check_make_copy  (_("Make a _copy")),
       _check_replace_matrix    (_("Edit c_urrent matrix")),
 
       resetButton{Gtk::make_managed<Gtk::Button>()},
@@ -100,7 +101,8 @@ Transformation::Transformation()
 
     _check_apply_separately.set_use_underline();
     _check_apply_separately.set_tooltip_text(_("Apply the scale/rotate/skew to each selected object separately; otherwise, transform the selection as a whole"));
-
+    _check_make_copy.set_use_underline();
+    _check_make_copy.set_tooltip_text(_("Apply transformation to a copy of the selection"));
     _check_replace_matrix.set_use_underline();
     _check_replace_matrix.set_tooltip_text(_("Edit the current transform= matrix; otherwise, post-multiply transform= by this matrix"));
 
@@ -134,6 +136,11 @@ Transformation::Transformation()
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     _check_apply_separately.set_active(prefs->getBool("/dialogs/transformation/applyseparately"));
     _check_apply_separately.signal_toggled().connect(sigc::mem_fun(*this, &Transformation::onApplySeparatelyToggled));
+
+    // Make copy
+    UI::pack_start(*this, _check_make_copy, false, false);
+    _check_make_copy.set_active(prefs->getBool("/dialogs/transformation/makecopy"));
+    _check_make_copy.signal_toggled().connect(sigc::mem_fun(*this, &Transformation::onMakeCopyToggled));
 
 #if GTKMM_CHECK_VERSION(4, 14, 0)
     // make sure all spinbuttons activate Apply on pressing Enter
@@ -623,6 +630,10 @@ void Transformation::_apply()
     auto selection = getSelection();
     if (!selection || selection->isEmpty())
         return;
+
+    if (_check_make_copy.get_active()) {
+        selection->duplicate();
+    }
 
     int const page = _notebook.get_current_page();
 
@@ -1153,6 +1164,12 @@ void Transformation::onApplySeparatelyToggled()
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     prefs->setBool("/dialogs/transformation/applyseparately", _check_apply_separately.get_active());
+}
+
+void Transformation::onMakeCopyToggled()
+{
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    prefs->setBool("/dialogs/transformation/makecopy", _check_make_copy.get_active());
 }
 
 void Transformation::desktopReplaced()
