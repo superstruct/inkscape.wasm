@@ -321,6 +321,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/dialog/save-template-dialog.cpp
 ../src/ui/dialog/save-template-dialog.h
 ../src/ui/dialog/selectorsdialog.cpp
+../src/ui/dialog/settings-dialog.cpp
 ../src/ui/dialog/spellcheck.cpp
 ../src/ui/dialog/startup.cpp
 ../src/ui/dialog/styledialog.cpp
