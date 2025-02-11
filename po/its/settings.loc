@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<locatingRules>
+  <locatingRule name="rule1" pattern="settings.xml">
+    <documentRule localName="ui" target="settings.its"/>
+  </locatingRule>
+</locatingRules>
