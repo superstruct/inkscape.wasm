@@ -80,7 +80,7 @@ Transformation::Transformation()
       _check_move_relative     (_("Rela_tive move")),
       _check_scale_proportional(_("_Scale proportionally")),
       _check_apply_separately  (_("Apply to each _object separately")),
-      _check_make_copy  (_("Make a _copy")),
+      _check_make_copy  (_("_Duplicate before transforming")),
       _check_replace_matrix    (_("Edit c_urrent matrix")),
 
       resetButton{Gtk::make_managed<Gtk::Button>()},
@@ -102,7 +102,7 @@ Transformation::Transformation()
     _check_apply_separately.set_use_underline();
     _check_apply_separately.set_tooltip_text(_("Apply the scale/rotate/skew to each selected object separately; otherwise, transform the selection as a whole"));
     _check_make_copy.set_use_underline();
-    _check_make_copy.set_tooltip_text(_("Apply transformation to a copy of the selection"));
+    _check_make_copy.set_tooltip_text(_("Duplicate selection and apply transformation to the copy"));
     _check_replace_matrix.set_use_underline();
     _check_replace_matrix.set_tooltip_text(_("Edit the current transform= matrix; otherwise, post-multiply transform= by this matrix"));
 
