@@ -1606,7 +1606,21 @@ listview row.top-separator {
     -gtk-icon-size: 8px;
 }
 #Settings .error {
-    color: red; /* mark invalid settings, so it possible to spot them */
+    color: red; /* mark invalid settings, so it's possible to spot them */
     outline: solid 1px red;
     outline-offset: 0px;
+}
+
+.key-pillbox {
+    min-width: 10px;
+    padding: 1px 2.5px;
+    border-radius: 2px;
+    margin: 0 1px;
+    background-color: alpha(@theme_fg_color, 0.04);
+    box-shadow: 1px 1px 2px alpha(black, 0.5);
+}
+
+.dark .key-pillbox {
+    background-color: alpha(@theme_fg_color, 0.15);
+    box-shadow: 1px 1px 2px alpha(black, 0.6);
 }
