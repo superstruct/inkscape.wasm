@@ -183,7 +183,7 @@ void LayerSelector::_lockLayer()
     bool lock = _lock_toggle.get_active();
     if (auto layer = _desktop->layerManager().currentLayer()) {
         layer->setLocked(lock);
-        DocumentUndo::done(_desktop->getDocument(), lock ? _("Lock layer") : _("Unlock layer"), "");
+        DocumentUndo::done(_desktop->getDocument(), lock ? C_("Undo", "Lock layer") : C_("Undo", "Unlock layer"), "");
     }
 }
 
@@ -192,7 +192,7 @@ void LayerSelector::_hideLayer()
     bool hide = _eye_toggle.get_active();
     if (auto layer = _desktop->layerManager().currentLayer()) {
         layer->setHidden(hide);
-        DocumentUndo::done(_desktop->getDocument(), hide ? _("Hide layer") : _("Unhide layer"), "");
+        DocumentUndo::done(_desktop->getDocument(), hide ? C_("Undo", "Hide layer") : C_("Undo", "Unhide layer"), "");
     }
 }
 

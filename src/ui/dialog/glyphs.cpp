@@ -587,7 +587,7 @@ void GlyphsPanel::insertText()
             Glib::ustring combined = sp_te_get_string_multiline(textItem);
             combined += glyphs;
             sp_te_set_repr_text_multiline(textItem, combined.c_str());
-            DocumentUndo::done(getDocument(), _("Append text"), INKSCAPE_ICON("draw-text"));
+            DocumentUndo::done(getDocument(), C_("Undo", "Append text"), INKSCAPE_ICON("draw-text"));
         }
     }
 }

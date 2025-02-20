@@ -61,8 +61,8 @@ layer_new_above(InkscapeWindow* win)
     desktop->layerManager().renameLayer(new_layer, current_layer->label(), true);
     desktop->getSelection()->clear();
     desktop->layerManager().setCurrentLayer(new_layer);
-    Inkscape::DocumentUndo::done(document, _("Add layer"), INKSCAPE_ICON("layer-new"));
-    desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("New layer created."));
+    Inkscape::DocumentUndo::done(document, C_("Undo", "Add layer"), INKSCAPE_ICON("layer-new"));
+    desktop->messageStack()->flash(Inkscape::NORMAL_MESSAGE, C_("Undo", "New layer created."));
 }
 
 void
@@ -73,8 +73,9 @@ layer_duplicate (InkscapeWindow* win)
     if (!dt->layerManager().isRoot()) {
 
         dt->getSelection()->duplicate(true, true); // This requires the selection to be a layer!
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Duplicate layer"), INKSCAPE_ICON("layer-duplicate"));
-        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Duplicated layer."));
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Duplicate layer"),
+                                     INKSCAPE_ICON("layer-duplicate"));
+        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, C_("Undo", "Duplicated layer."));
 
     } else {
         dt->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("No current layer."));
@@ -125,8 +126,8 @@ layer_delete (InkscapeWindow* win)
             dt->layerManager().setCurrentLayer(survivor);
         }
 
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Delete layer"), INKSCAPE_ICON("layer-delete"));
-        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Deleted layer."));
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Delete layer"), INKSCAPE_ICON("layer-delete"));
+        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, C_("Undo", "Deleted layer."));
 
     } else {
         dt->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("No current layer."));
@@ -181,7 +182,7 @@ layer_hide_toggle_others (InkscapeWindow* win)
         dt->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("No current layer."));
     } else {
         dt->layerManager().toggleLayerSolo( layer ); // Weird name!
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Hide other layers"), "");
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Hide other layers"), "");
     }
 }
 
@@ -224,7 +225,7 @@ layer_lock_toggle_others (InkscapeWindow* win)
         dt->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("No current layer."));
     } else {
         dt->layerManager().toggleLockOtherLayers( layer );
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Lock other layers"), "");
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Lock other layers"), "");
     }
 }
 
@@ -236,8 +237,9 @@ layer_previous (InkscapeWindow* win)
     SPObject *next = Inkscape::next_layer(dt->layerManager().currentRoot(), dt->layerManager().currentLayer());
     if (next) {
         dt->layerManager().setCurrentLayer(next);
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Switch to next layer"), INKSCAPE_ICON("layer-previous"));
-        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Switched to next layer."));
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Switch to next layer"),
+                                     INKSCAPE_ICON("layer-previous"));
+        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, C_("Undo", "Switched to next layer."));
     } else {
         dt->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("Cannot go past last layer."));
     }
@@ -251,8 +253,9 @@ layer_next (InkscapeWindow* win)
     SPObject *prev=Inkscape::previous_layer(dt->layerManager().currentRoot(), dt->layerManager().currentLayer());
     if (prev) {
         dt->layerManager().setCurrentLayer(prev);
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Switch to previous layer") ,INKSCAPE_ICON("layer-next"));
-        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, _("Switched to previous layer."));
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Switch to previous layer"),
+                                     INKSCAPE_ICON("layer-next"));
+        dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, C_("Undo", "Switched to previous layer."));
     } else {
         dt->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("Cannot go before first layer."));
     }
@@ -303,7 +306,7 @@ layer_top (InkscapeWindow* win)
         if (layer->getNext() != old_pos) {
 
             char const * message = g_strdup_printf(_("Raised layer <b>%s</b>."), layer->defaultLabel());
-            Inkscape::DocumentUndo::done(dt->getDocument(), _("Layer to top"), INKSCAPE_ICON("layer-top"));
+            Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Layer to top"), INKSCAPE_ICON("layer-top"));
             dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, message);
             g_free((void *) message);
 
@@ -334,7 +337,7 @@ layer_raise (InkscapeWindow* win)
     if (layer->getNext() != old_pos) {
 
         char const * message = g_strdup_printf(_("Raised layer <b>%s</b>."), layer->defaultLabel());
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Raise layer"), INKSCAPE_ICON("layer-raise"));
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Raise layer"), INKSCAPE_ICON("layer-raise"));
         dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, message);
         g_free((void *) message);
 
@@ -361,7 +364,7 @@ layer_lower (InkscapeWindow* win)
     if (layer->getNext() != old_pos) {
 
         char const * message = g_strdup_printf(_("Lowered layer <b>%s</b>."), layer->defaultLabel());
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Lower layer"), INKSCAPE_ICON("layer-lower"));
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Lower layer"), INKSCAPE_ICON("layer-lower"));
         dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, message);
         g_free((void *) message);
 
@@ -388,7 +391,7 @@ layer_bottom (InkscapeWindow* win)
     if (layer->getNext() != old_pos) {
 
         char const * message = g_strdup_printf(_("Lowered layer <b>%s</b>."), layer->defaultLabel());
-        Inkscape::DocumentUndo::done(dt->getDocument(), _("Layer to bottom"), INKSCAPE_ICON("layer-bottom"));
+        Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Layer to bottom"), INKSCAPE_ICON("layer-bottom"));
         dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE, message);
         g_free((void *) message);
 
@@ -411,7 +414,7 @@ layer_to_group (InkscapeWindow* win)
     layer->setLayerMode(SPGroup::GROUP);
     layer->updateRepr(SP_OBJECT_WRITE_NO_CHILDREN | SP_OBJECT_WRITE_EXT);
     dt->getSelection()->set(layer);
-    Inkscape::DocumentUndo::done(dt->getDocument(), _("Layer to group"), INKSCAPE_ICON("dialog-objects"));
+    Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Layer to group"), INKSCAPE_ICON("dialog-objects"));
 }
 
 void
@@ -431,7 +434,8 @@ layer_from_group (InkscapeWindow* win)
             group->setLayerMode(SPGroup::LAYER);
             group->updateRepr(SP_OBJECT_WRITE_NO_CHILDREN | SP_OBJECT_WRITE_EXT);
             selection->set(group);
-            Inkscape::DocumentUndo::done(dt->getDocument(), _("Group to layer"), INKSCAPE_ICON("dialog-objects"));
+            Inkscape::DocumentUndo::done(dt->getDocument(), C_("Undo", "Group to layer"),
+                                         INKSCAPE_ICON("dialog-objects"));
         } else {
             dt->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Group already layer."));
         }

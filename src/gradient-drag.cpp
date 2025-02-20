@@ -533,7 +533,8 @@ SPStop *GrDrag::addStopNearPoint(SPItem *item, Geom::Point mouse_p, double toler
             mg->array.built = false;
             mg->ensureArray();
             // How do we do this?
-            DocumentUndo::done(desktop->getDocument(), _("Added patch row or column"), INKSCAPE_ICON("mesh-gradient"));
+            DocumentUndo::done(desktop->getDocument(), C_("Undo", "Added patch row or column"),
+                               INKSCAPE_ICON("mesh-gradient"));
 
         } // Mesh
     }
@@ -839,7 +840,8 @@ static void gr_knot_moved_handler(SPKnot *knot, Geom::Point const &ppointer, gui
                 d_new->updateKnotShape ();
                 d_new->updateTip ();
                 d_new->updateDependencies(true);
-                DocumentUndo::done(d_new->parent->desktop->getDocument(), _("Merge gradient handles"), INKSCAPE_ICON("color-gradient"));
+                DocumentUndo::done(d_new->parent->desktop->getDocument(), C_("Undo", "Merge gradient handles"),
+                                   INKSCAPE_ICON("color-gradient"));
                 return;
             }
         }
@@ -1150,7 +1152,8 @@ static void gr_knot_ungrabbed_handler(SPKnot *knot, unsigned int state, gpointer
     dragger->updateDependencies(true);
 
     // we did an undoable action
-    DocumentUndo::done(dragger->parent->desktop->getDocument(), _("Move gradient handle"), INKSCAPE_ICON("color-gradient"));
+    DocumentUndo::done(dragger->parent->desktop->getDocument(), C_("Undo", "Move gradient handle"),
+                       INKSCAPE_ICON("color-gradient"));
 }
 
 /**
@@ -1208,7 +1211,7 @@ static void gr_knot_clicked_handler(SPKnot */*knot*/, guint state, gpointer data
             }
 
             gradient->getRepr()->removeChild(stop->getRepr());
-            DocumentUndo::done(gradient->document, _("Delete gradient stop"), INKSCAPE_ICON("color-gradient"));
+            DocumentUndo::done(gradient->document, C_("Undo", "Delete gradient stop"), INKSCAPE_ICON("color-gradient"));
         }
     } else {
     // select the dragger
@@ -1256,7 +1259,7 @@ static void gr_knot_doubleclicked_handler(SPKnot */*knot*/, guint /*state*/, gpo
             drag->updateDraggers();
             drag->local_change = true;
             drag->selectByStop(newstop);
-            DocumentUndo::done(gradient->document, _("Add gradient stop"), INKSCAPE_ICON("color-gradient"));
+            DocumentUndo::done(gradient->document, C_("Undo", "Add gradient stop"), INKSCAPE_ICON("color-gradient"));
         }
     }
 }
@@ -3140,7 +3143,7 @@ void GrDrag::deleteSelected(bool just_one)
     }
 
     if (document) {
-        DocumentUndo::done( document, _("Delete gradient stop(s)"), INKSCAPE_ICON("color-gradient"));
+        DocumentUndo::done(document, C_("Undo", "Delete gradient stop(s)"), INKSCAPE_ICON("color-gradient"));
     }
 }
 

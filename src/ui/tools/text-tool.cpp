@@ -178,7 +178,7 @@ TextTool::~TextTool()
 void TextTool::deleteSelected()
 {
     deleteSelection();
-    DocumentUndo::done(_desktop->getDocument(), _("Delete text"), INKSCAPE_ICON("draw-text"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Delete text"), INKSCAPE_ICON("draw-text"));
 }
 
 bool TextTool::item_handler(SPItem *item, CanvasEvent const &event)
@@ -286,7 +286,7 @@ void TextTool::_setupText()
 
     text_item->updateRepr();
     text_item->doWriteTransform(text_item->transform, nullptr, true);
-    DocumentUndo::done(_desktop->getDocument(), _("Create text"), INKSCAPE_ICON("draw-text"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Create text"), INKSCAPE_ICON("draw-text"));
 }
 
 /**
@@ -323,7 +323,7 @@ void TextTool::_insertUnichar()
         text_sel_start = text_sel_end = sp_te_replace(text, text_sel_start, text_sel_end, u);
         _updateCursor();
         _updateTextSelection();
-        DocumentUndo::done(_desktop->getDocument(), _("Insert Unicode character"), INKSCAPE_ICON("draw-text"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Insert Unicode character"), INKSCAPE_ICON("draw-text"));
     }
 }
 
@@ -572,8 +572,9 @@ bool TextTool::root_handler(CanvasEvent const &event)
                         _desktop->getSelection()->set(ft);
                     }
 
-                    _desktop->messageStack()->flash(NORMAL_MESSAGE, _("Flowed text is created."));
-                    DocumentUndo::done(_desktop->getDocument(),  _("Create flowed text"), INKSCAPE_ICON("draw-text"));
+                    _desktop->messageStack()->flash(NORMAL_MESSAGE, C_("Undo", "Flowed text is created."));
+                    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Create flowed text"),
+                                       INKSCAPE_ICON("draw-text"));
 
                 } else {
                     _desktop->messageStack()->flash(ERROR_MESSAGE, _("The frame is <b>too small</b> for the current font size. Flowed text not created."));
@@ -718,8 +719,9 @@ bool TextTool::root_handler(CanvasEvent const &event)
                                 text_sel_start = text_sel_end = sp_te_replace(text, text_sel_start, text_sel_end, "\302\240");
                                 _updateCursor();
                                 _updateTextSelection();
-                                _desktop->messageStack()->flash(NORMAL_MESSAGE, _("No-break space"));
-                                DocumentUndo::done(_desktop->getDocument(),  _("Insert no-break space"), INKSCAPE_ICON("draw-text"));
+                                _desktop->messageStack()->flash(NORMAL_MESSAGE, C_("Undo", "No-break space"));
+                                DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Insert no-break space"),
+                                                   INKSCAPE_ICON("draw-text"));
                                 ret = true;
                                 return;
                             }
@@ -757,7 +759,8 @@ bool TextTool::root_handler(CanvasEvent const &event)
                                 }
                                 sp_te_apply_style(text, text_sel_start, text_sel_end, css);
                                 sp_repr_css_attr_unref(css);
-                                DocumentUndo::done(_desktop->getDocument(),  _("Make bold"), INKSCAPE_ICON("draw-text"));
+                                DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Make bold"),
+                                                   INKSCAPE_ICON("draw-text"));
                                 _updateCursor();
                                 _updateTextSelection();
                                 ret = true;
@@ -776,7 +779,8 @@ bool TextTool::root_handler(CanvasEvent const &event)
                                 }
                                 sp_te_apply_style(text, text_sel_start, text_sel_end, css);
                                 sp_repr_css_attr_unref(css);
-                                DocumentUndo::done(_desktop->getDocument(),  _("Make italic"), INKSCAPE_ICON("draw-text"));
+                                DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Make italic"),
+                                                   INKSCAPE_ICON("draw-text"));
                                 _updateCursor();
                                 _updateTextSelection();
                                 ret = true;
@@ -819,7 +823,8 @@ bool TextTool::root_handler(CanvasEvent const &event)
 
                             _updateCursor();
                             _updateTextSelection();
-                            DocumentUndo::done(_desktop->getDocument(),  _("New line"), INKSCAPE_ICON("draw-text"));
+                            DocumentUndo::done(_desktop->getDocument(), C_("Undo", "New line"),
+                                               INKSCAPE_ICON("draw-text"));
                             ret = true;
                             return;
                         }
@@ -861,7 +866,8 @@ bool TextTool::root_handler(CanvasEvent const &event)
 
                                 _updateCursor();
                                 _updateTextSelection();
-                                DocumentUndo::done(_desktop->getDocument(),  _("Backspace"), INKSCAPE_ICON("draw-text"));
+                                DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Backspace"),
+                                                   INKSCAPE_ICON("draw-text"));
                             }
                             ret = true;
                             return;
@@ -899,7 +905,8 @@ bool TextTool::root_handler(CanvasEvent const &event)
 
                                 _updateCursor();
                                 _updateTextSelection();
-                                DocumentUndo::done(_desktop->getDocument(),  _("Delete"), INKSCAPE_ICON("draw-text"));
+                                DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Delete"),
+                                                   INKSCAPE_ICON("draw-text"));
                             }
                             ret = true;
                             return;
@@ -1282,7 +1289,7 @@ bool TextTool::pasteInline(Glib::ustring const clip_text)
             if (flowtext) {
                 flowtext->fix_overflow_flowregion(true);
             }
-            DocumentUndo::done(_desktop->getDocument(), _("Paste text"), INKSCAPE_ICON("draw-text"));
+            DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Paste text"), INKSCAPE_ICON("draw-text"));
 
             return true;
         }
@@ -1407,7 +1414,7 @@ bool TextTool::_styleSet(SPCSSAttr const *css)
         sptext->updateRepr();
     }
 
-    DocumentUndo::done(_desktop->getDocument(), _("Set text style"), INKSCAPE_ICON("draw-text"));
+    DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Set text style"), INKSCAPE_ICON("draw-text"));
     _updateCursor();
     _updateTextSelection();
     return true;
@@ -1720,19 +1727,20 @@ void TextTool::_forgetText()
 /* FIXME: this automatic deletion when nothing is inputted crashes the XML editor and also crashes when duplicating an empty flowtext.
     So don't create an empty flowtext in the first place? Create it when first character is typed.
     */
-/*
-    if ((is<SPText>(ti) || is<SPFlowtext>(ti)) && sp_te_input_is_empty(ti)) {
-        auto text_repr = ti->getRepr();
-        // the repr may already have been unparented
-        // if we were called e.g. as the result of
-        // an undo or the element being removed from
-        // the XML editor
-        if (text_repr && text_repr->parent()) {
-            sp_repr_unparent(text_repr);
-            DocumentUndo::done(_desktop->getDocument(), _("Remove empty text"), INKSCAPE_ICON("draw-text"));
+    /*
+        if ((is<SPText>(ti) || is<SPFlowtext>(ti)) && sp_te_input_is_empty(ti)) {
+            auto text_repr = ti->getRepr();
+            // the repr may already have been unparented
+            // if we were called e.g. as the result of
+            // an undo or the element being removed from
+            // the XML editor
+            if (text_repr && text_repr->parent()) {
+                sp_repr_unparent(text_repr);
+                DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Remove empty text"),
+       INKSCAPE_ICON("draw-text"));
+            }
         }
-    }
-*/
+    */
 }
 
 void TextTool::_commit(GtkIMContext *, char *string)
@@ -1746,7 +1754,7 @@ void TextTool::_commit(GtkIMContext *, char *string)
     _updateCursor();
     _updateTextSelection();
 
-    DocumentUndo::done(text->document, _("Type text"), INKSCAPE_ICON("draw-text"));
+    DocumentUndo::done(text->document, C_("Undo", "Type text"), INKSCAPE_ICON("draw-text"));
 }
 
 void TextTool::placeCursor(SPObject *other_text, Text::Layout::iterator where)

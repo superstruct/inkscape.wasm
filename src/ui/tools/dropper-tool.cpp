@@ -275,7 +275,8 @@ bool DropperTool::root_handler(CanvasEvent const &event)
 
             // REJON: set aux. toolbar input to hex color!
             if (!_desktop->getSelection()->isEmpty()) {
-                DocumentUndo::done(_desktop->getDocument(), _("Set picked color"), INKSCAPE_ICON("color-picker"));
+                DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Set picked color"),
+                                   INKSCAPE_ICON("color-picker"));
             }
 
             if (dropping) {

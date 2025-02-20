@@ -337,7 +337,7 @@ void set_document_dimensions(SPDesktop* desktop, double width, double height, co
     // }
     doc->setWidthAndHeight(new_width_q, new_height_q, true);
 
-    DocumentUndo::done(doc, _("Set page size"), "");
+    DocumentUndo::done(doc, C_("Undo", "Set page size"), "");
 }
 
 void DocumentProperties::set_viewbox_pos(SPDesktop* desktop, double x, double y) {
@@ -348,7 +348,7 @@ void DocumentProperties::set_viewbox_pos(SPDesktop* desktop, double x, double y)
 
     auto box = document->getViewBox();
     document->setViewBox(Geom::Rect::from_xywh(x, y, box.width(), box.height()));
-    DocumentUndo::done(document, _("Set viewbox position"), "");
+    DocumentUndo::done(document, C_("Undo", "Set viewbox position"), "");
     update_scale_ui(desktop);
 }
 
@@ -360,7 +360,7 @@ void DocumentProperties::set_viewbox_size(SPDesktop* desktop, double width, doub
 
     auto box = document->getViewBox();
     document->setViewBox(Geom::Rect::from_xywh(box.min()[Geom::X], box.min()[Geom::Y], width, height));
-    DocumentUndo::done(document, _("Set viewbox size"), "");
+    DocumentUndo::done(document, C_("Undo", "Set viewbox size"), "");
     update_scale_ui(desktop);
 }
 
@@ -412,7 +412,7 @@ void DocumentProperties::set_document_scale(SPDesktop* desktop, double scale) {
         set_document_scale_helper(*document, scale);
         update_viewbox_ui(desktop);
         update_scale_ui(desktop);
-        DocumentUndo::done(document, _("Set page scale"), "");
+        DocumentUndo::done(document, C_("Undo", "Set page scale"), "");
     }
 }
 
@@ -591,7 +591,7 @@ void DocumentProperties::build_page()
             page_manager.selectPage(0);
             // fit page to selection or content, if there's no selection
             page_manager.fitToSelection(_wr.desktop()->getSelection());
-            DocumentUndo::done(document, _("Resize page to fit"), INKSCAPE_ICON("tool-pages"));
+            DocumentUndo::done(document, C_("Undo", "Resize page to fit"), INKSCAPE_ICON("tool-pages"));
             update_widgets();
         }
     });
@@ -714,7 +714,7 @@ void DocumentProperties::linkSelectedProfile()
         auto filename = Glib::filename_to_uri(Glib::filename_from_utf8(file));
         document->getDocumentCMS().attachProfileToDoc(filename, ColorProfileStorage::HREF_FILE, Colors::RenderingIntent::AUTO, name);
         // inform the document, so we can undo
-        DocumentUndo::done(document, _("Link Color Profile"), "");
+        DocumentUndo::done(document, C_("Undo", "Link Color Profile"), "");
 
         populate_linked_profiles_box();
     }
@@ -764,7 +764,7 @@ void DocumentProperties::removeSelectedProfile(){
     if (auto document = getDocument()) {
         if (auto colorprofile = document->getDocumentCMS().getColorProfileForSpace(name)) {
             colorprofile->deleteObject(true, false);
-            DocumentUndo::done(document, _("Remove linked color profile"), "");
+            DocumentUndo::done(document, C_("Undo", "Remove linked color profile"), "");
         }
     }
 
@@ -1116,7 +1116,7 @@ void DocumentProperties::addExternalScript(){
         xml_doc->root()->addChild(scriptRepr, nullptr);
 
         // inform the document, so we can undo
-        DocumentUndo::done(document, _("Add external script..."), "");
+        DocumentUndo::done(document, C_("Undo", "Add external script..."), "");
 
         populate_script_lists();
     }
@@ -1176,7 +1176,7 @@ void DocumentProperties::addEmbeddedScript(){
         xml_doc->root()->addChild(scriptRepr, nullptr);
 
         // inform the document, so we can undo
-        DocumentUndo::done(document, _("Add embedded script..."), "");
+        DocumentUndo::done(document, C_("Undo", "Add embedded script..."), "");
         populate_script_lists();
     }
 }
@@ -1208,7 +1208,7 @@ void DocumentProperties::removeExternalScript(){
                     sp_repr_unparent(repr);
 
                     // inform the document, so we can undo
-                    DocumentUndo::done(document, _("Remove external script"), "");
+                    DocumentUndo::done(document, C_("Undo", "Remove external script"), "");
                 }
             }
         }
@@ -1236,7 +1236,7 @@ void DocumentProperties::removeEmbeddedScript(){
                 sp_repr_unparent(repr);
 
                 // inform the document, so we can undo
-                DocumentUndo::done(document, _("Remove embedded script"), "");
+                DocumentUndo::done(document, C_("Undo", "Remove embedded script"), "");
             }
         }
     }
@@ -1333,7 +1333,7 @@ void DocumentProperties::editEmbeddedScript(){
                 //TODO repr->set_content(_EmbeddedContent.get_buffer()->get_text());
 
                 // inform the document, so we can undo
-                DocumentUndo::done(document, _("Edit embedded script"), "");
+                DocumentUndo::done(document, C_("Undo", "Edit embedded script"), "");
             }
         }
     }
@@ -1670,7 +1670,7 @@ void DocumentProperties::onNewGrid(GridType grid_type)
     // flip global switch, so snapping to grid works
     desktop->getNamedView()->newGridCreated();
 
-    DocumentUndo::done(document, _("Create new grid"), INKSCAPE_ICON("document-properties"));
+    DocumentUndo::done(document, C_("Undo", "Create new grid"), INKSCAPE_ICON("document-properties"));
 
     // scroll to the last (newly added) grid, so we can see it; postponed till idle time, since scrolling
     // range is not yet updated, despite new grid UI being in place already
@@ -1912,7 +1912,7 @@ GridWidget::GridWidget(SPGrid *grid)
     _delete->signal_clicked().connect([this](){
         auto doc = getGrid()->document;
         getGrid()->deleteObject();
-        DocumentUndo::done(doc, _("Remove grid"), INKSCAPE_ICON("document-properties"));
+        DocumentUndo::done(doc, C_("Undo", "Remove grid"), INKSCAPE_ICON("document-properties"));
     });
     _delete->set_hexpand();
     _delete->set_halign(Gtk::Align::END);

@@ -630,7 +630,7 @@ void sp_file_convert_dpi(SPDocument *doc)
     } // Look for SPNamedView and SPDefs loop
 
     // desktop->getDocument()->ensureUpToDate();  // Does not update box3d!
-    DocumentUndo::done(doc, _("Update Document"), "");
+    DocumentUndo::done(doc, C_("Undo", "Update Document"), "");
 }
 
 // pre-1.1:

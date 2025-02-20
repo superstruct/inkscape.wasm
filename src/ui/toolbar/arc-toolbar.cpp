@@ -234,7 +234,8 @@ void ArcToolbar::_valueChanged(Glib::RefPtr<Gtk::Adjustment> const &adj, Glib::u
     }
 
     if (modified) {
-        DocumentUndo::done(_desktop->getDocument(), _("Ellipse: Change radius"), INKSCAPE_ICON("draw-ellipse"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Ellipse: Change radius"),
+                           INKSCAPE_ICON("draw-ellipse"));
     }
 }
 
@@ -319,7 +320,7 @@ void ArcToolbar::_typeChanged(int type)
     }
 
     if (modified) {
-        DocumentUndo::done(_desktop->getDocument(), _("Arc: Change arc type"), INKSCAPE_ICON("draw-ellipse"));
+        DocumentUndo::done(_desktop->getDocument(), C_("Undo", "Arc: Change arc type"), INKSCAPE_ICON("draw-ellipse"));
     }
 }
 

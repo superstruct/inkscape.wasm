@@ -298,7 +298,7 @@ LivePathEffectEditor::toggleVisible(Inkscape::LivePathEffect::Effect *lpe , Gtk:
     lpe->doOnVisibilityToggled(current_lpeitem);
 
     DocumentUndo::done(getDocument(),
-                       !visible ? _("Deactivate path effect") :  _("Activate path effect"),
+                       !visible ? C_("Undo", "Deactivate path effect") : C_("Undo", "Activate path effect"),
                        INKSCAPE_ICON("dialog-path-effects"));
 }
 
@@ -455,7 +455,8 @@ void LivePathEffectEditor::onAdd(LivePathEffect::EffectType etype)
         if (key == "clone_original") {
             current_lpeitem->getCurrentLPE()->refresh_widgets = true;
             selection_changed_lock = false;
-            DocumentUndo::done(getDocument(), _("Create and apply path effect"), INKSCAPE_ICON("dialog-path-effects"));
+            DocumentUndo::done(getDocument(), C_("Undo", "Create and apply path effect"),
+                               INKSCAPE_ICON("dialog-path-effects"));
             return;
         }
     }
@@ -463,7 +464,8 @@ void LivePathEffectEditor::onAdd(LivePathEffect::EffectType etype)
     if (current_lpeitem) {
         LivePathEffect::Effect::createAndApply(key.c_str(), getDocument(), current_lpeitem);
         current_lpeitem->getCurrentLPE()->refresh_widgets = true;
-        DocumentUndo::done(getDocument(), _("Create and apply path effect"), INKSCAPE_ICON("dialog-path-effects"));
+        DocumentUndo::done(getDocument(), C_("Undo", "Create and apply path effect"),
+                           INKSCAPE_ICON("dialog-path-effects"));
     }
 }
 
@@ -943,7 +945,7 @@ LivePathEffectEditor::lpeFlatten(PathEffectSharedPtr const &lperef)
     if (selection && selection->isEmpty() ) {
         selection->add(current_lpeitem);
     }
-    DocumentUndo::done(getDocument(), _("Flatten path effect(s)"), INKSCAPE_ICON("dialog-path-effects"));
+    DocumentUndo::done(getDocument(), C_("Undo", "Flatten path effect(s)"), INKSCAPE_ICON("dialog-path-effects"));
     return false;
 }
 
@@ -965,7 +967,7 @@ LivePathEffectEditor::removeEffect(Gtk::Expander * expander) {
         }
         effect_list_reload(current_lpeitem);
     }
-    DocumentUndo::done(getDocument(), _("Remove path effect"), INKSCAPE_ICON("dialog-path-effects"));
+    DocumentUndo::done(getDocument(), C_("Undo", "Remove path effect"), INKSCAPE_ICON("dialog-path-effects"));
 }
 
 /*

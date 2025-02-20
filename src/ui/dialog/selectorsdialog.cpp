@@ -586,7 +586,7 @@ void SelectorsDialog::_writeStyleElement()
     }
     textNode->setContent(styleContent.c_str());
 
-    DocumentUndo::done(SP_ACTIVE_DOCUMENT, _("Edited style element."), INKSCAPE_ICON("dialog-selectors"));
+    DocumentUndo::done(SP_ACTIVE_DOCUMENT, C_("Undo", "Edited style element."), INKSCAPE_ICON("dialog-selectors"));
 
     _updating = false;
     _scrollock = false;
