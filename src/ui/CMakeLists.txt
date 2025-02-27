@@ -159,6 +159,8 @@ set(ui_SRC
 	dialog/print.cpp
 	dialog/prototype.cpp
 	dialog/selectorsdialog.cpp
+	dialog/settings-dialog.cpp
+	dialog/settings-helpers.cpp
 	dialog/startup.cpp
 	dialog/styledialog.cpp
 	dialog/svg-fonts-dialog.cpp
@@ -373,6 +375,8 @@ set(ui_SRC
 	dialog/print.h
 	dialog/prototype.h
 	dialog/selectorsdialog.h
+	dialog/settings-dialog.h
+	dialog/settings-helpers.h
 	dialog/startup.h
 	dialog/styledialog.h
 	dialog/svg-fonts-dialog.h

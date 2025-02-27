@@ -54,6 +54,8 @@ add_custom_target(inkscape_pot BYPRODUCTS ${_potFile}
     COMMAND ${its_workaround} ${GETTEXT_XGETTEXT_EXECUTABLE} ${xgettext_options} ../share/ui/menus.ui
     # the following uses po/its/units.{loc, its}
     COMMAND ${its_workaround} ${GETTEXT_XGETTEXT_EXECUTABLE} ${xgettext_options} ../share/ui/units.xml
+    # settings dialog
+    COMMAND ${its_workaround} ${GETTEXT_XGETTEXT_EXECUTABLE} ${xgettext_options} ../share/ui/settings-dialog.xml
 
     COMMENT "Extract translatable messages to ${_potFile}"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}

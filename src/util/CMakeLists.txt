@@ -10,6 +10,7 @@ set(util_SRC
 	font-discovery.cpp
 	font-tags.cpp
 	funclog.cpp
+	key-helpers.cpp
 	share.cpp
 	object-renderer.cpp
     object-modified-tags.cpp
@@ -44,6 +45,7 @@ set(util_SRC
 	forward-pointer-iterator.h
 	funclog.h
 	hybrid-pointer.h
+	key-helpers.h
 	longest-common-suffix.h
     object-renderer.h
     object-modified-tags.h
