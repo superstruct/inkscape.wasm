@@ -80,7 +80,7 @@ Transformation::Transformation()
       _check_move_relative     (_("Rela_tive move")),
       _check_scale_proportional(_("_Scale proportionally")),
       _check_apply_separately  (_("Apply to each _object separately")),
-      _check_make_copy  (_("_Duplicate before transforming")),
+      _check_make_copy  (_("Apply to _duplicate")),
       _check_replace_matrix    (_("Edit c_urrent matrix")),
 
       resetButton{Gtk::make_managed<Gtk::Button>()},
