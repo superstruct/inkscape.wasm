@@ -582,4 +582,9 @@ Glib::RefPtr<Gdk::Texture> ExtensionsGallery::get_image(const std::string& key, 
     }
 }
 
+void ExtensionsGallery::focus_dialog() {
+    DialogBase::focus_dialog();
+    _search.grab_focus();
+}
+
 } // namespace Inkscape::UI::Dialog

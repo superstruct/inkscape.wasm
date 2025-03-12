@@ -1131,6 +1131,11 @@ void LivePathEffectEditor::do_item_action_favorite(PathEffectSharedPtr const &,
     _item_type = ""; // here we force reload even with the same tipe item selected
 }
 
+void LivePathEffectEditor::focus_dialog() {
+    DialogBase::focus_dialog();
+    _lpes_popup.get_entry().grab_focus();
+}
+
 } // namespace Inkscape::UI::Dialog
 
 /*

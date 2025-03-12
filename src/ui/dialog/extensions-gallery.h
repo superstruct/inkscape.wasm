@@ -54,6 +54,7 @@ class ExtensionsGallery : public DialogBase
 {
 public:
     enum Type { Filters, Effects };
+    void focus_dialog() override;
     ExtensionsGallery(Type type);
 
 private:
