@@ -138,109 +138,6 @@ ColorItem::ColorItem(Glib::ustring name)
 
 ColorItem::~ColorItem() = default;
 
-void ColorItem::snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot)
-{
-    std::visit(VariantVisitor{
-    [&] (Undefined) {
-        // there's no color to paint; indicate clearly that there is nothing to select:
-
-        // Calculate the position and size for the rectangle
-        auto const y = get_allocated_height() / 2 + 0.5;
-        auto const w = get_allocated_width() / 4;
-        auto const x = (get_allocated_width() - w) / 2 - 0.5;
-        auto const h = get_allocated_height();
-
-        // Get the foreground color and Set the color with 50% opacity
-        auto const fg = get_color();
-        auto const color = Gdk::RGBA(fg.get_red(), fg.get_green(), fg.get_blue(), 0.5);
-
-        // Append a rectangle of the specified color to the snapshot
-        snapshot->append_color(color, Gdk::Graphene::Rect(x, y, w, 1));
-
-        // Create a graphene rectangle for the border
-        graphene_rect_t rect = GRAPHENE_RECT_INIT(0.5f, 0.5f, static_cast<float>(w - 1), static_cast<float>(h - 1));
-
-        // Create a gsk path builder for the border
-        auto const builder = gsk_path_builder_new ();
-        gsk_path_builder_move_to (builder, 0.5, 0.5);
-        gsk_path_builder_line_to (builder, w - 1.5, 0.5);
-        gsk_path_builder_line_to (builder, w - 1.5, h - 1.5);
-        gsk_path_builder_line_to (builder, 0.5, h - 1.5);
-        gsk_path_builder_close (builder);
-
-        // Create a gsk path
-        auto path = gsk_path_builder_free_to_path (builder);
-
-        // Create a gsk stroke
-        auto const stroke = gsk_stroke_new (1.0f);
-
-        // Append the stroke to the snapshot
-        gtk_snapshot_append_stroke(snapshot->gobj(), path, stroke, color.gobj());
-
-        // Release resources
-        gsk_stroke_free (stroke);
-        gsk_path_unref (path);
-    },
-    [&] (PaintNone) {
-        if (auto const pixbuf = get_removecolor()) {
-            auto texture = Gdk::Texture::create_for_pixbuf(pixbuf);
-            Gdk::Graphene::Rect rect (0, 0, get_allocated_width(), get_allocated_height());
-            snapshot->append_texture(texture, rect);
-        }
-    },
-    [&] (Colors::Color const &color) {
-        // Convert color to Gdk::RGBA
-        const Gdk::RGBA gdk_color{static_cast<float>(color.get(0)), static_cast<float>(color.get(1)), static_cast<float>(color.get(2)), color.hasOpacity() ? static_cast<float>(color.getOpacity()) : 1.0f};
-    
-        // Create GTK Graphene Rect with the widget's size
-        Gdk::Graphene::Rect rect (0, 0, get_allocated_width(), get_allocated_height());
-
-        snapshot->append_color(gdk_color, rect);
-    },
-    [&] (GradientData graddata) {
-        // Gradient pointer may be null if the gradient was destroyed.
-        auto grad = graddata.gradient;
-        if (!grad) return;
-
-        // Create the rectangle of the widget's size
-        Gdk::Graphene::Rect rect(0, 0, get_allocated_width(), get_allocated_height());
-
-        auto const y = get_allocated_height() / 2 + 0.5;
-        auto const w = get_allocated_width() / 4;
-        auto const x = (get_allocated_width() - w) / 2 - 0.5;
-        auto const h = get_allocated_height();
-
-        // Starting point of the gradient
-        auto const start = Gdk::Graphene::Point(x, y);
-
-        // Ending point of the gradient
-        auto const end = Gdk::Graphene::Point(x + w, y);
-
-        // Create the gradient pattern
-        auto pat_gradient = Cairo::RefPtr<Cairo::Pattern>(new Cairo::Pattern(grad->create_preview_pattern(w), true));
-
-        // Define the gradient stops (example with black to white)
-        GskColorStop stops[] = {
-            {0.0f, {0.0f, 0.0f, 0.0f, 1.0f}},  // Black at the start
-            {1.0f, {1.0f, 1.0f, 1.0f, 1.0f}}   // White at the end
-        };
-
-        // Initialize the rectangle for the gradient
-        graphene_rect_t graphene_rect = GRAPHENE_RECT_INIT(0.5f, 0.5f, static_cast<float>(w - 1), static_cast<float>(h - 1));
-
-        // Add the linear gradient to the snapshot
-        gtk_snapshot_append_linear_gradient(
-            snapshot->gobj(),
-            &graphene_rect,
-            start.gobj(),
-            end.gobj(),
-            stops,
-            G_N_ELEMENTS(stops)
-        );
-    }}, data);
-}
-
-
 bool ColorItem::is_group() const {
     return !dialog && color_id == "-" && !description.empty();
 }
@@ -331,56 +228,106 @@ void ColorItem::draw_color(Cairo::RefPtr<Cairo::Context> const &cr, int w, int h
     }}, data);
 }
 
-void ColorItem::draw_func(Cairo::RefPtr<Cairo::Context> const &cr, int const w, int const h)
+void ColorItem::snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot)
 {
-    // Only using caching for none and gradients. None is included because the image is huge.
-    bool const use_cache = std::holds_alternative<PaintNone>(data) || std::holds_alternative<GradientData>(data);
+    std::visit(VariantVisitor{
+    [&] (Undefined) {
+        // there's no color to paint; indicate clearly that there is nothing to select:
 
-    if (use_cache) {
-        auto scale = get_scale_factor();
-        // Ensure cache exists and has correct size.
-        if (!cache || cache->get_width() != w * scale || cache->get_height() != h * scale) {
-            cache = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, w * scale, h * scale);
-            cairo_surface_set_device_scale(cache->cobj(), scale, scale);
-            cache_dirty = true;
+        // Calculate the position and size for the rectangle
+        auto const y = get_allocated_height() / 2 + 0.5;
+        auto const w = get_allocated_width() / 4;
+        auto const x = (get_allocated_width() - w) / 2 - 0.5;
+        auto const h = get_allocated_height();
+
+        // Get the foreground color and Set the color with 50% opacity
+        auto const fg = get_color();
+        auto const color = Gdk::RGBA(fg.get_red(), fg.get_green(), fg.get_blue(), 0.5);
+
+        // Append a rectangle of the specified color to the snapshot
+        snapshot->append_color(color, Gdk::Graphene::Rect(x, y, w, 1));
+
+        // Create a graphene rectangle for the border
+        graphene_rect_t rect = GRAPHENE_RECT_INIT(0.5f, 0.5f, static_cast<float>(w - 1), static_cast<float>(h - 1));
+
+        // Create a gsk path builder for the border
+        auto const builder = gsk_path_builder_new ();
+        gsk_path_builder_move_to (builder, 0.5, 0.5);
+        gsk_path_builder_line_to (builder, w - 1.5, 0.5);
+        gsk_path_builder_line_to (builder, w - 1.5, h - 1.5);
+        gsk_path_builder_line_to (builder, 0.5, h - 1.5);
+        gsk_path_builder_close (builder);
+
+        // Create a gsk path
+        auto path = gsk_path_builder_free_to_path (builder);
+
+        // Create a gsk stroke
+        auto const stroke = gsk_stroke_new (1.0f);
+
+        // Append the stroke to the snapshot
+        gtk_snapshot_append_stroke(snapshot->gobj(), path, stroke, color.gobj());
+
+        // Release resources
+        gsk_stroke_free (stroke);
+        gsk_path_unref (path);
+    },
+    [&] (PaintNone) {
+        if (auto const pixbuf = get_removecolor()) {
+            auto texture = Gdk::Texture::create_for_pixbuf(pixbuf);
+            Gdk::Graphene::Rect rect (0, 0, get_allocated_width(), get_allocated_height());
+            snapshot->append_texture(texture, rect);
         }
-        // Ensure cache contents is up-to-date.
-        if (cache_dirty) {
-            draw_color(Cairo::Context::create(cache), w * scale, h * scale);
-            cache_dirty = false;
-        }
-        // Paint from cache.
-        cr->set_source(cache, 0, 0);
-        cr->paint();
-    } else {
-        // Paint directly.
-        draw_color(cr, w, h);
-    }
+    },
+    [&] (Colors::Color const &color) {
+        // Convert color to Gdk::RGBA
+        auto const gdk_color = color_to_rgba(color);
+    
+        // Create GTK Graphene Rect with the widget's size
+        Gdk::Graphene::Rect rect (0, 0, get_allocated_width(), get_allocated_height());
 
-    // Draw fill/stroke indicators.
-    if (is_fill || is_stroke) {
-        double const lightness = Colors::get_perceptual_lightness(getColor());
-        auto [gray, alpha] = Colors::get_contrasting_color(lightness);
-        cr->set_source_rgba(gray, gray, gray, alpha);
+        snapshot->append_color(gdk_color, rect);
+    },
+    [&] (GradientData graddata) {
+        // Gradient pointer may be null if the gradient was destroyed.
+        auto grad = graddata.gradient;
+        if (!grad) return;
 
-        // Scale so that the square -1...1 is the biggest possible square centred in the widget.
-        auto minwh = std::min(w, h);
-        cr->translate((w - minwh) / 2.0, (h - minwh) / 2.0);
-        cr->scale(minwh / 2.0, minwh / 2.0);
-        cr->translate(1.0, 1.0);
+        // Create the rectangle of the widget's size
+        Gdk::Graphene::Rect rect(0, 0, get_allocated_width(), get_allocated_height());
 
-        if (is_fill) {
-            cr->arc(0.0, 0.0, 0.35, 0.0, 2 * M_PI);
-            cr->fill();
-        }
+        auto const y = get_allocated_height() / 2 + 0.5;
+        auto const w = get_allocated_width() / 4;
+        auto const x = (get_allocated_width() - w) / 2 - 0.5;
+        auto const h = get_allocated_height();
 
-        if (is_stroke) {
-            cr->set_fill_rule(Cairo::Context::FillRule::EVEN_ODD);
-            cr->arc(0.0, 0.0, 0.65, 0.0, 2 * M_PI);
-            cr->arc(0.0, 0.0, 0.5, 0.0, 2 * M_PI);
-            cr->fill();
-        }
-    }
+        // Starting point of the gradient
+        auto const start = Gdk::Graphene::Point(x, y);
+
+        // Ending point of the gradient
+        auto const end = Gdk::Graphene::Point(x + w, y);
+
+        // Create the gradient pattern
+        auto pat_gradient = Cairo::RefPtr<Cairo::Pattern>(new Cairo::Pattern(grad->create_preview_pattern(w), true));
+
+        // Define the gradient stops (example with black to white)
+        GskColorStop stops[] = {
+            {0.0f, {0.0f, 0.0f, 0.0f, 1.0f}},  // Black at the start
+            {1.0f, {1.0f, 1.0f, 1.0f, 1.0f}}   // White at the end
+        };
+
+        // Initialize the rectangle for the gradient
+        graphene_rect_t graphene_rect = GRAPHENE_RECT_INIT(0.5f, 0.5f, static_cast<float>(w - 1), static_cast<float>(h - 1));
+
+        // Add the linear gradient to the snapshot
+        gtk_snapshot_append_linear_gradient(
+            snapshot->gobj(),
+            &graphene_rect,
+            start.gobj(),
+            end.gobj(),
+            stops,
+            G_N_ELEMENTS(stops)
+        );
+    }}, data);
 }
 
 void ColorItem::size_allocate_vfunc(int width, int height, int baseline)

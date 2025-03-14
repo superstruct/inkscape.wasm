@@ -59,8 +59,6 @@ public:
     ColorItem(Glib::ustring name);
     ~ColorItem() override;
 
-    void snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot) override;
-
     // Returns true if this is group heading rather than a color
     bool is_group() const;
     // Returns true if this is alignment filler item, not a color
@@ -90,7 +88,7 @@ public:
     sigc::signal<void ()>& signal_pinned() { return _signal_pinned; };
 
 private:
-    void draw_func(Cairo::RefPtr<Cairo::Context> const&, int width, int height);
+    void snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot) override;
     void size_allocate_vfunc(int width, int height, int baseline) override;
 
     Glib::RefPtr<Gdk::ContentProvider> on_drag_prepare();
