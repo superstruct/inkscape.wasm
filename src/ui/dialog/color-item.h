@@ -48,7 +48,7 @@ class DialogBase;
  *
  * Note: This widget must be outlived by its parent dialog, passed in the constructor.
  */
-class ColorItem : public Gtk::DrawingArea
+class ColorItem : public Gtk::Widget
 {
 public:
     // No fill option
@@ -58,6 +58,8 @@ public:
     /// Add new group or filler element.
     ColorItem(Glib::ustring name);
     ~ColorItem() override;
+
+    void snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot) override;
 
     // Returns true if this is group heading rather than a color
     bool is_group() const;
