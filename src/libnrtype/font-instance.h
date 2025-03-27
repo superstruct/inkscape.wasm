@@ -68,11 +68,23 @@ public:
 
     // Various bounding boxes. Color fonts complicate this as some types don't have paths.
     Geom::Rect BBoxExact(unsigned int glyph_id); // Bounding box of glyph. From Harfbuzz.
-    Geom::Rect BBoxPick( unsigned int glyph_id); // For picking. (Height: embox, Width: glyph advance.)
-    Geom::Rect BBoxDraw( unsigned int glyph_id); // Contains all inked areas including possible text decorations.
+    Geom::Rect BBoxPick(unsigned int glyph_id);  // For picking. (Height: embox, Width: glyph advance.)
+    Geom::Rect BBoxDraw(unsigned int glyph_id);  // Contains all inked areas including possible text decorations.
 
+#if HB_VERSION_ATLEAST(7,0,0)
+    // For drawing bitmap color fonts.
+    cairo_font_face_t *CairoFontFace() { return data->cairo_font_face; }
+#endif
     // Return if font has various tables.
-    bool                  FontHasSVG() const { return has_svg; };
+    bool FontHasSVG()    const { return has_svg; };
+    bool FontHasPNG()    const { return has_png; }
+    bool FontHasLayers() const { return has_layers; } // COLORv0
+    bool FontHasPaint()  const { return has_paint; }  // COLORv1 HB 7.0.0
+    bool GlyphHasSVG(   unsigned int glyph_id);
+    bool GlyphHasPNG(   unsigned int glyph_id);
+    bool GlyphHasLayers(unsigned int glyph_id);  // COLORv0
+    bool GlyphHasPaint( unsigned int glyph_id);  // COLORv1 HB 7.0.0
+    std::string UnicodeName(unsigned int glyph_id);
 
     auto const &get_opentype_varaxes() const { return data->openTypeVarAxes; }
 
@@ -142,7 +154,10 @@ private:
     // as long as p_font is valid, face is too.
     FT_Face face;
 
-    bool has_svg = false;   // SVG glyphs
+    bool has_svg    = false; // SVG glyphs
+    bool has_png    = false; // Color png glyphs (either CBDT or sbix tables)
+    bool has_layers = false; // Color vector glyphs (COLRv0 table)
+    bool has_paint  = false; // Color vector glyphs (COLRv1 table) (HB 7.0.0)
 
     /*
      * Metrics
@@ -168,6 +183,9 @@ private:
 
     struct Data
     {
+        // Used for color glyphs.
+        cairo_font_face_t *cairo_font_face;
+
         /*
          * Tables
          */
