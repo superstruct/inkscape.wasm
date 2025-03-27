@@ -90,6 +90,9 @@
 #include "ui/tools/pen-tool.h"
 #include "xml/sp-css-attr.h"
 #include "helper/geom.h"
+#include "live_effects/zigzag.h"
+
+
 
 namespace Inkscape {
 namespace LivePathEffect {
