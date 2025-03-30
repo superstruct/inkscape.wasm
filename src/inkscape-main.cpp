@@ -24,6 +24,7 @@
 #include "path-prefix.h"
 #include "io/resource.h"
 #include "util/statics.h"
+#include "visibility.h"
 
 static void set_extensions_env()
 {
@@ -163,7 +164,7 @@ static void convert_legacy_options(int &argc, char **&argv)
     argv = argv_new.data();
 }
 
-int main(int argc, char *argv[])
+INK_EXPORT int inkscape_main(int argc, char *argv[])
 {
     Gtk::Application::wrap_in_search_entry2();
 

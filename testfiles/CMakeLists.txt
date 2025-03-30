@@ -3,7 +3,6 @@
 
 # custom "check" target with proper dependencies (builds inkscape and tests)
 file(TO_NATIVE_PATH "/" _separator)
-ADD_DEFINITIONS(-DINKSCAPE_TESTS_DIR="${CMAKE_SOURCE_DIR}/testfiles")
 add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
                         DEPENDS tests unit_tests
                         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -11,7 +10,7 @@ add_dependencies(check inkscape)
 
 # create symlink "inkscape_datadir" to use as INKSCAPE_DATADIR
 # - ensures tests can be run without installing the project
-# - also helpful for running Inkscape uninstalled: 'INKSVAPE_DATADIR=inkscape_datadir bin/inkscape'
+# - also helpful for running Inkscape uninstalled: 'INKSCAPE_DATADIR=inkscape_datadir bin/inkscape'
 set(INKSCAPE_DATADIR ${CMAKE_BINARY_DIR}/inkscape_datadir)
 if(NOT EXISTS ${INKSCAPE_DATADIR}/inkscape)
     set(link_source ${INKSCAPE_DATADIR}/inkscape)
@@ -42,9 +41,6 @@ endif()
 set(INKSCAPE_TEST_PROFILE_DIR ${CMAKE_CURRENT_BINARY_DIR}/test_profile_dir)
 set(INKSCAPE_TEST_PROFILE_DIR_ENV INKSCAPE_PROFILE_DIR=${INKSCAPE_TEST_PROFILE_DIR})
 configure_file(CTestCustom.cmake.in ${CMAKE_BINARY_DIR}/CTestCustom.cmake)
-
-### tests using gtest
-include_directories("${CMAKE_SOURCE_DIR}/src/3rdparty/adaptagrams") # TODO: remove this hack
 
 if(${CMAKE_SIZEOF_VOID_P} EQUAL 8)
     set(LPE_TESTS_64bit
@@ -135,11 +131,14 @@ set(TEST_SOURCES
 set(TEST_SRC "${TEST_SOURCES}")
 list(TRANSFORM TEST_SRC PREPEND "src/")
 list(TRANSFORM TEST_SRC APPEND ".cpp")
-list(APPEND TEST_SRC inkscape-test.cpp doc-per-case-test.cpp compare-paths-test.h lpespaths-test.h store-integrity-test.h test-with-svg-object-pairs.cpp src/colors/spaces-testbase.cpp)
+list(APPEND TEST_SRC test-main.cpp doc-per-case-test.cpp compare-paths-test.h lpespaths-test.h store-integrity-test.h test-with-svg-object-pairs.cpp src/colors/spaces-testbase.cpp)
+add_inkscape_source("${TEST_SRC}")
+set_property(SOURCE ${TEST_SRC} TARGET_DIRECTORY inkscape_base APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}" "${GTEST_INCLUDE_DIRS}")
+set_property(SOURCE ${TEST_SRC} TARGET_DIRECTORY inkscape_base APPEND PROPERTY COMPILE_DEFINITIONS -DINKSCAPE_TESTS_DIR="${CMAKE_SOURCE_DIR}/testfiles")
+target_link_libraries(inkscape_base PRIVATE ${GTEST_LIBRARIES})
 
-add_executable(test_executable ${TEST_SRC})
-target_include_directories(test_executable SYSTEM PRIVATE ${GTEST_INCLUDE_DIRS})
-target_link_libraries(test_executable ${GTEST_LIBRARIES} 2Geom::2geom inkscape_base)
+add_executable(test_executable test-executable.cpp)
+target_link_libraries(test_executable inkscape_base)
 
 add_custom_target(tests)
 add_dependencies(tests test_executable)

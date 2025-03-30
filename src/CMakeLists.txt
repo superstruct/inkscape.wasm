@@ -37,6 +37,8 @@ set(inkscape_SRC
   grid-snapper.cpp
   id-clash.cpp
   inkscape.cpp
+  inkscape-main.cpp
+  inkview-main.cpp
   inkscape-version-info.cpp
   layer-manager.cpp
   line-geometry.cpp
@@ -172,6 +174,7 @@ set(inkscape_SRC
   unicoderange.h
   vanishing-point.h
   version.h
+  visibility.h
 
   # TEMP  Need to detangle inkscape-view from ui/interface.cpp
   inkscape-window.h
@@ -245,15 +248,18 @@ add_subdirectory(xml)
 add_subdirectory(3rdparty)
 include_directories("3rdparty/adaptagrams")
 
+if(BUILD_TESTING)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../testfiles ${CMAKE_CURRENT_BINARY_DIR}/testfiles EXCLUDE_FROM_ALL)
+endif()
 
 # -----------------------------------------------------------------------------
 # Setup the executable
 # -----------------------------------------------------------------------------
 set(main_SRC
-  inkscape-main.cpp
+  inkscape-executable.cpp
 )
 set(view_SRC
-  inkview-main.cpp
+  inkview-executable.cpp
 )
 
 if(WIN32)
