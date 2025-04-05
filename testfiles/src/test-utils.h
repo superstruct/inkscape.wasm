@@ -11,8 +11,6 @@
 #include <iomanip>
 #include <gtest/gtest.h>
 
-namespace {
-
 /**
  * Allow the correct tracing of the file and line where data came from when using P_TESTs.
  */
@@ -34,7 +32,7 @@ struct traced_data
 /**
  * Print a vector of doubles for debugging
  */
-std::string print_values(const std::vector<double> &v) 
+inline std::string print_values(const std::vector<double> &v)
 {
     std::ostringstream oo; 
     oo << "{";
@@ -53,7 +51,7 @@ std::string print_values(const std::vector<double> &v)
 /**
  * Test each value in a values list is within a certain distance from each other.
  */
-::testing::AssertionResult VectorIsNear(std::vector<double> const &A, std::vector<double> const &B, double epsilon)
+inline ::testing::AssertionResult VectorIsNear(std::vector<double> const &A, std::vector<double> const &B, double epsilon)
 {
     bool is_same = A.size() == B.size();
     for (size_t i = 0; is_same && i < A.size(); i++) {
@@ -71,7 +69,7 @@ std::string print_values(const std::vector<double> &v)
  *
  * Randomly appends an extra value for optional opacity.
  */
-inline static std::vector<double> random_values(unsigned ccount)
+inline std::vector<double> random_values(unsigned ccount)
 {
     std::vector<double> values;
     for (unsigned j = 0; j < ccount; j++) {
@@ -83,8 +81,6 @@ inline static std::vector<double> random_values(unsigned ccount)
     }
     return values;
 }
-
-} // namespace
 
 /*
   Local Variables:

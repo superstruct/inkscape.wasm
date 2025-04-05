@@ -15,11 +15,7 @@ namespace {
 using Space::Type::LUV;
 using Space::Type::RGB;
 
-// clang-format off
 // There is no CSS string for Luv colors
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(fromString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(badColorString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(toString);
 
 INSTANTIATE_TEST_SUITE_P(ColorsSpacesLuv, convertColorSpace, testing::Values(
     // No conversion

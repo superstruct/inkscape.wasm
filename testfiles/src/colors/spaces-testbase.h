@@ -19,12 +19,10 @@
 
 using namespace Inkscape::Colors;
 
-namespace {
-
 /**
  * Test that a color space actually exists, to catch test writing mistakes instead of crashing.
  */
-void testSpaceName(Space::Type const &type)
+inline void testSpaceName(Space::Type const &type)
 {
     auto &manager = Manager::get();
     ASSERT_TRUE(manager.find(type)) << "Unknown Color Space";
@@ -45,7 +43,7 @@ public:
     bool operator!=(unsigned int const &other) const { return other != _number; }
     unsigned int _number;
 };
-void PrintTo(const Hex &obj, std::ostream *oo)
+inline void PrintTo(const Hex &obj, std::ostream *oo)
 {
     oo->imbue(std::locale("C"));
     *oo << "0x" << std::setfill('0') << std::setw(8) << std::hex << obj._number << "'";
@@ -59,7 +57,7 @@ struct in : traced_data
     const std::vector<double> out;
     const unsigned int rgba;
 };
-void PrintTo(const in &obj, std::ostream *oo)
+inline void PrintTo(const in &obj, std::ostream *oo)
 {
     *oo << "'" << obj.val << "'";
 }
@@ -68,32 +66,9 @@ class fromString : public testing::TestWithParam<in>
 {
 };
 
-TEST_P(fromString, hasValues)
-{
-    in test = GetParam();
-    auto color = Color::parse(test.val);
-    ASSERT_TRUE(color);
-    auto scope = test.enable_scope();
-    EXPECT_TRUE(VectorIsNear(color->getValues(), test.out, 0.001));
-}
-
-TEST_P(fromString, hasRGBA)
-{
-    in test = GetParam();
-    auto scope = test.enable_scope();
-    auto color = Color::parse(test.val);
-    ASSERT_TRUE(color);
-    EXPECT_EQ(Hex(color->toRGBA(true)), Hex(test.rgba));
-}
-
 class badColorString : public testing::TestWithParam<std::string>
 {
 };
-
-TEST_P(badColorString, returnsNone)
-{
-    EXPECT_FALSE(Color::parse(GetParam()));
-}
 
 /* ===== Out test ===== */
 
@@ -104,20 +79,13 @@ struct out : traced_data
     const std::string out;
     const bool opacity = true;
 };
-void PrintTo(const out &obj, std::ostream *oo)
+inline void PrintTo(const out &obj, std::ostream *oo)
 {
     *oo << "'" << obj.out << "'";
 }
 class toString : public testing::TestWithParam<out>
 {
 };
-TEST_P(toString, hasValue)
-{
-    out test = GetParam();
-    auto scope = test.enable_scope();
-    testSpaceName(test.space);
-    EXPECT_EQ(Color(test.space, test.val).toString(test.opacity), test.out);
-}
 
 /* ====== Convert test ===== */
 
@@ -194,7 +162,7 @@ struct inb : traced_data
         return inb{_file, _line, space_out, result.getValues(), space_in, in}.forward_test(inplace, notnorm);
     }
 };
-void PrintTo(const inb &obj, std::ostream *oo)
+inline void PrintTo(const inb &obj, std::ostream *oo)
 {
     *oo << (int)obj.space_in << print_values(obj.in);
     *oo << "<->";
@@ -204,28 +172,6 @@ void PrintTo(const inb &obj, std::ostream *oo)
 class convertColorSpace : public testing::TestWithParam<inb>
 {
 };
-TEST_P(convertColorSpace, copy)
-{
-    auto test = GetParam();
-    auto scope = test.enable_scope();
-    testSpaceName(test.space_in);
-    testSpaceName(test.space_out);
-    EXPECT_TRUE(test.forward_test(false)) << " " << (int)test.space_in << " copy to " << (int)test.space_out;
-    if (test.both_directions) {
-        EXPECT_TRUE(test.backward_test(false)) << " " << (int)test.space_in << " copy from " << (int)test.space_out;
-    }
-}
-TEST_P(convertColorSpace, inPlace)
-{
-    auto test = GetParam();
-    auto scope = test.enable_scope();
-    testSpaceName(test.space_in);
-    testSpaceName(test.space_out);
-    EXPECT_TRUE(test.forward_test(true)) << " in place " << (int)test.space_in << " to " << (int)test.space_out;
-    if (test.both_directions) {
-        EXPECT_TRUE(test.backward_test(true)) << " in place " << (int)test.space_in << " from " << (int)test.space_out;
-    }
-}
 
 /**
  * Manually test a conversion function, both ways.
@@ -235,7 +181,7 @@ TEST_P(convertColorSpace, inPlace)
  * @arg to_func - The reverse function
  * @arg to_values - The values to pass to to_func and to compare to the output from from_func
  */
-::testing::AssertionResult ManualPassFunc(std::function<void(std::vector<double> &)> from_func,
+inline ::testing::AssertionResult ManualPassFunc(std::function<void(std::vector<double> &)> from_func,
                                           std::vector<double> from_values,
                                           std::function<void(std::vector<double> &)> to_func,
                                           std::vector<double> to_values, double epsilon = 0.005)
@@ -260,7 +206,7 @@ TEST_P(convertColorSpace, inPlace)
  * @arg to_func - The reverse function
  * @arg count - The number of tests to create
  */
-::testing::AssertionResult RandomPassFunc(std::function<void(std::vector<double> &)> from_func,
+inline ::testing::AssertionResult RandomPassFunc(std::function<void(std::vector<double> &)> from_func,
                                           std::function<void(std::vector<double> &)> to_func, unsigned count = 1000)
 {
     (void)&RandomPassFunc; // Avoid compile warning
@@ -304,7 +250,7 @@ TEST_P(convertColorSpace, inPlace)
  * @arg to_func - A color space to convert in the oposite direction
  * @arg count - The number of tests to create
  */
-::testing::AssertionResult RandomPassthrough(
+inline ::testing::AssertionResult RandomPassthrough(
     Space::Type const &from,
     Space::Type const &to,
     unsigned count = 1000,
@@ -339,24 +285,12 @@ TEST_P(convertColorSpace, inPlace)
 
 /* ===== Normalization tests ===== */
 
-class normalize : public testing::TestWithParam<inb>
-{
-};
-
 /**
  * Test that the normalization functions as expected for this color space.
  */
-TEST_P(normalize, values)
+class normalize : public testing::TestWithParam<inb>
 {
-    inb test = GetParam();
-    testSpaceName(test.space_in);
-    auto color = Color(test.space_in, test.in);
-    color.normalize();
-    auto scope = test.enable_scope();
-    EXPECT_TRUE(VectorIsNear(color.getValues(), test.out, 0.001));
-}
-
-} // namespace
+};
 
 /*
   Local Variables:

@@ -130,21 +130,24 @@ set(TEST_SOURCES
     lpe-test
     ui-util-test
     ${LPE_TESTS_64bit}
-    )
+)
 
-add_library(cpp_test_static_library SHARED inkscape-test.cpp doc-per-case-test.cpp compare-paths-test.h lpespaths-test.h store-integrity-test.h test-with-svg-object-pairs.cpp)
-target_link_libraries(cpp_test_static_library PUBLIC ${GTEST_LIBRARIES} inkscape_base)
+set(TEST_SRC "${TEST_SOURCES}")
+list(TRANSFORM TEST_SRC PREPEND "src/")
+list(TRANSFORM TEST_SRC APPEND ".cpp")
+list(APPEND TEST_SRC inkscape-test.cpp doc-per-case-test.cpp compare-paths-test.h lpespaths-test.h store-integrity-test.h test-with-svg-object-pairs.cpp src/colors/spaces-testbase.cpp)
+
+add_executable(test_executable ${TEST_SRC})
+target_include_directories(test_executable SYSTEM PRIVATE ${GTEST_INCLUDE_DIRS})
+target_link_libraries(test_executable ${GTEST_LIBRARIES} 2Geom::2geom inkscape_base)
 
 add_custom_target(tests)
+add_dependencies(tests test_executable)
 foreach(test_source ${TEST_SOURCES})
     string(REPLACE "-test" "" testname "test_${test_source}")
     string(REPLACE "/" "_" testname "${testname}")
-    add_executable(${testname} src/${test_source}.cpp)
-    target_include_directories(${testname} SYSTEM PRIVATE ${GTEST_INCLUDE_DIRS})
-    target_link_libraries(${testname} cpp_test_static_library 2Geom::2geom)
-    add_test(NAME ${testname} COMMAND ${testname})
+    add_test(NAME ${testname} COMMAND test_executable --gtest_filter=${testname})
     set_tests_properties(${testname} PROPERTIES ENVIRONMENT "${INKSCAPE_TEST_PROFILE_DIR_ENV}/${testname};${CMAKE_CTEST_ENV}")
-    add_dependencies(tests ${testname})
 endforeach()
 include(${CMAKE_SOURCE_DIR}/CMakeScripts/UnitTest.cmake)
 

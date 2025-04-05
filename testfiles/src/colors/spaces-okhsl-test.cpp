@@ -15,11 +15,7 @@ namespace {
 using Space::Type::RGB;
 using Space::Type::OKHSL;
 
-// clang-format off
 // There is no CSS for OkHsl
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(fromString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(badColorString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(toString);
 
 INSTANTIATE_TEST_SUITE_P(ColorsSpacesOkHSL, convertColorSpace, testing::Values(
     // No conversion
