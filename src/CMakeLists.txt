@@ -314,6 +314,11 @@ if(NOT GTKMM4_FOUND)
     SET(CMAKE_EXE_LINKER_FLAGS "-Wl,--disable-new-dtags")
 endif()
 
+if(BUILD_SHARED_LIBS)
+    foreach(_LIB ${INKSCAPE_TARGET_LIBS})
+        set_property(TARGET ${_LIB} PROPERTY POSITION_INDEPENDENT_CODE ON)
+    endforeach()
+endif()
 
 # added so that locally installed inkscape can find lib2geom if it's not installed systemwide
 if(NOT APPLE)

@@ -136,17 +136,6 @@ include(CMakeScripts/DefineDependsandFlags.cmake) # Includes, Compiler Flags, an
 include(CMakeScripts/HelperMacros.cmake) # Misc Utility Macros
 
 # -----------------------------------------------------------------------------
-# BAD HACKS, NEED TO INVESTIGATE MAKING THESE LESS BAD
-if(BUILD_SHARED_LIBS AND NOT WIN32)
-    add_definitions(-fPIC)
-endif()
-#
-# end badness
-# -----------------------------------------------------------------------------
-
-
-
-# -----------------------------------------------------------------------------
 # Subdirectories
 # -----------------------------------------------------------------------------
 add_subdirectory(src)
