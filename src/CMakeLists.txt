@@ -288,6 +288,8 @@ list(APPEND inkscape_SRC
   ${CMAKE_BINARY_DIR}/src/inkscape-version.cpp
 )
 
+# Define main shared library
+add_library(inkscape_base ${inkscape_SRC})
 
 # -----------------------------------------------------------------------------
 # Load in subdirectories
@@ -322,12 +324,6 @@ add_subdirectory(livarot)
 add_subdirectory(libnrtype)
 include_directories("3rdparty/adaptagrams")
 
-get_property(inkscape_global_SRC GLOBAL PROPERTY inkscape_global_SRC)
-
-set(inkscape_SRC
-  ${inkscape_global_SRC}
-  ${inkscape_SRC}
-)
 
 # -----------------------------------------------------------------------------
 # Setup the executable
@@ -396,7 +392,6 @@ set(INKSCAPE_TARGET_LIBS
 )
 
 # Build everything except main and inkview.c in a shared library.
-add_library(inkscape_base ${inkscape_SRC} ${sp_SRC})
 set_target_properties(inkscape_base PROPERTIES SOVERSION "${INKSCAPE_VERSION_MAJOR}.${INKSCAPE_VERSION_MINOR}.${INKSCAPE_VERSION_PATCH}.0")
 if(NOT GTKMM4_FOUND)
     add_dependencies(util_LIB gtkmm)
