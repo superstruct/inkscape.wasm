@@ -226,7 +226,10 @@ add_subdirectory(display)
 add_subdirectory(extension)
 add_subdirectory(helper)
 add_subdirectory(include)
+add_subdirectory(inkgc)
 add_subdirectory(io)
+add_subdirectory(libnrtype)
+add_subdirectory(livarot)
 add_subdirectory(live_effects)
 add_subdirectory(object)
 add_subdirectory(path)
@@ -240,9 +243,6 @@ add_subdirectory(xml)
 
 # Directories containing lists files that describe building internal libraries
 add_subdirectory(3rdparty)
-add_subdirectory(inkgc)
-add_subdirectory(livarot)
-add_subdirectory(libnrtype)
 include_directories("3rdparty/adaptagrams")
 
 
@@ -296,27 +296,18 @@ endif()
 
 
 set(INKSCAPE_TARGET_LIBS
-        # order from automake
-        #sp_LIB
-        #inkscape_LIB
-        #sp_LIB # annoying, we need both!
         croco_LIB
         avoid_LIB
         cola_LIB
         vpsc_LIB
-        livarot_LIB
         uemf_LIB
         depixelize_LIB
         autotrace_LIB
-        util_LIB
-        gc_LIB
 )
 
 # Build everything except main and inkview.c in a shared library.
 set_target_properties(inkscape_base PROPERTIES SOVERSION "${INKSCAPE_VERSION_MAJOR}.${INKSCAPE_VERSION_MINOR}.${INKSCAPE_VERSION_PATCH}.0")
 if(NOT GTKMM4_FOUND)
-    add_dependencies(util_LIB gtkmm)
-    add_dependencies(util_LIB glibmm)
     add_dependencies(depixelize_LIB gtkmm)
     add_dependencies(depixelize_LIB glibmm)
     target_link_directories(inkscape_base PUBLIC ${CMAKE_BINARY_DIR}/deps/lib)

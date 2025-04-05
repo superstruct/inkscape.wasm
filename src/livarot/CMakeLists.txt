@@ -34,5 +34,4 @@ set(livarot_SRC
 	sweep-tree.h
 )
 
-add_inkscape_lib(livarot_LIB "${livarot_SRC}")
-target_link_libraries(livarot_LIB PUBLIC 2Geom::2geom)
+add_inkscape_source("${livarot_SRC}")
