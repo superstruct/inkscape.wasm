@@ -230,7 +230,7 @@ const EnumEffectData<EffectType> LPETypeData[] = {
         NC_("path effect", "Interpolate Sub-Paths") ,//label
         "interpolate" ,//key
         "interpolate" ,//icon
-        N_("Create a stepwise transition between the 2 subpaths of a path") ,//description
+        N_("Create a smooth transition between the two subpaths of a path, blending their shapes together in steps.") ,//description
         LPECategory::Generate ,//category
         true  ,//on_path
         false ,//on_shape
