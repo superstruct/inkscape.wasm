@@ -358,7 +358,7 @@ const EnumEffectData<EffectType> LPETypeData[] = {
         NC_("path effect", "Interpolate points") ,//label
         "interpolate_points" ,//key
         "interpolate-points" ,//icon
-        N_("Connect the nodes of the object (e.g. corresponding to data points) by different types of lines.") ,//description
+        N_("Change the type of all nodes on the path. Useful for smoothing the shape or making it sharp.") ,//description 
         LPECategory::Convert ,//category
         true  ,//on_path
         true  ,//on_shape
