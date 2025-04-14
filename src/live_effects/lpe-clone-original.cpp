@@ -49,14 +49,14 @@ static const Util::EnumDataConverter<Clonelpemethod> CLMConverter(Clonelpemethod
 
 LPECloneOriginal::LPECloneOriginal(LivePathEffectObject *lpeobject)
     : Effect(lpeobject)
-    , linkeditem(_("Linked Object:"), _("Object from which to take the original data"), "linkeditem", &wr, this)
-    , method(_("Shape"), _("Linked shape"), "method", CLMConverter, &wr, this, CLM_D)
+    , linkeditem(_("Linked Object:"), _("Select the object to use as the source for original data."), "linkeditem", &wr, this)
+    , method(_("Shape"), _("Chose how path geometry is synchronized from the original object: position only, original path data, path with Live Path Effects, or Spiro/BSpline shapes only."), "method", CLMConverter, &wr, this, CLM_D)
+    , allow_transforms(_("Allow Transformations"), _("This allows you to change the position, scale, and rotation of the clone."), "allow_transforms", &wr, this, true)
     , attributes(_("Attributes"), _("Attributes of the original that the clone should copy, written as a comma-separated list e.g. 'transform, style, clip-path, X, Y'."),
                  "attributes", &wr, this, "")
     , css_properties(_("CSS Properties"),
                        _("Specify which CSS properties the clone should copy from the original object, using a comma-separated list (for example: 'fill, filter, opacity')."),
                        "css_properties", &wr, this, "")
-    , allow_transforms(_("Allow Transformations"), _("This allows you to change the position, scale, and rotation of the clone."), "allow_transforms", &wr, this, true)
 {
     //0.92 compatibility
     const gchar *linkedpath = getLPEObj()->getAttribute("linkedpath");
@@ -74,9 +74,9 @@ LPECloneOriginal::LPECloneOriginal(LivePathEffectObject *lpeobject)
     }
     registerParameter(&linkeditem);
     registerParameter(&method);
+    registerParameter(&allow_transforms);
     registerParameter(&attributes);
     registerParameter(&css_properties);
-    registerParameter(&allow_transforms);
     attributes.param_hide_canvas_text();
     css_properties.param_hide_canvas_text();
 }
