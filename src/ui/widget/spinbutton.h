@@ -52,12 +52,19 @@ class SpinButton : public Gtk::SpinButton
 {
 public:
     using NumericMenuData = std::map<double, Glib::ustring>;
-    // We canʼt inherit ctors as if we declare SpinButton(), inherited ctors donʼt call it. Really!
-    template <typename ...Args>
-    SpinButton(Args &&...args)
-        : Gtk::SpinButton(std::forward<Args>(args)...)
-    { _construct(); } // Do the non-templated stuff
-
+    explicit SpinButton(const Glib::RefPtr<Gtk::Adjustment>& adjustment, double climb_rate =  0.0, guint digits =  0):
+        Gtk::SpinButton(adjustment, climb_rate, digits),
+        _adjustment(adjustment) {
+        _construct();
+    }
+    explicit SpinButton(double climb_rate = 0.0, guint digits = 0):
+        Gtk::SpinButton(climb_rate, digits) {
+        _construct();
+    }
+    explicit SpinButton(GtkSpinButton* castitem):
+        Gtk::SpinButton(castitem) {
+        _construct();
+    }
     SpinButton(BaseObjectType *cobject, Glib::RefPtr<Gtk::Builder> const &)
         : Gtk::SpinButton(cobject)
     { _construct(); }
@@ -80,6 +87,7 @@ public:
     void set_increment(double delta);
 
 private:
+    Glib::RefPtr<Gtk::Adjustment> _adjustment;
     UnitMenu    *_unit_menu    = nullptr; ///< Linked unit menu for unit conversion in entered expressions.
     UnitTracker *_unit_tracker = nullptr; ///< Linked unit tracker for unit conversion in entered expressions.
     double _on_focus_in_value  = 0.;
