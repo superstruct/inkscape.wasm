@@ -40,7 +40,7 @@ namespace Inkscape {
 namespace LivePathEffect {
 
 static const Util::EnumData<Clonelpemethod> ClonelpemethodData[] = {
-    { CLM_NONE,          N_("Just Trasformation"),      "none" },
+    { CLM_NONE,          N_("Transformation Only"),      "none" },
     { CLM_D,             N_("Original Shape + LPEs"),   "d" },
     { CLM_ORIGINALD,     N_("Original Shape Only"),     "originald" },
     { CLM_BSPLINESPIRO,  N_("Spiro or BSpline Only"),   "bsplinespiro" },
@@ -50,9 +50,9 @@ static const Util::EnumDataConverter<Clonelpemethod> CLMConverter(Clonelpemethod
 LPECloneOriginal::LPECloneOriginal(LivePathEffectObject *lpeobject)
     : Effect(lpeobject)
     , linkeditem(_("Linked Object:"), _("Select the object to use as the source for original data."), "linkeditem", &wr, this)
-    , method(_("Shape"), _("Chose how path geometry is synchronized from the original object: position only, original path data, path with Live Path Effects, or Spiro/BSpline shapes only."), "method", CLMConverter, &wr, this, CLM_D)
+    , method(_("Shape"), _("Choose how path geometry is synchronized from the original object: Transformations only, original path data, path with Live Path Effects, or Spiro/BSpline shapes only."), "method", CLMConverter, &wr, this, CLM_D)
     , allow_transforms(_("Allow Transformations"), _("This allows you to change the position, scale, and rotation of the clone."), "allow_transforms", &wr, this, true)
-    , attributes(_("Attributes"), _("Attributes of the original that the clone should copy, written as a comma-separated list e.g. 'transform, style, clip-path, X, Y'."),
+    , attributes(_("Attributes"), _("Attributes of the original object that the clone should copy, written as a comma-separated list e.g. 'transform, style, clip-path, X, Y'."),
                  "attributes", &wr, this, "")
     , css_properties(_("CSS Properties"),
                        _("Specify which CSS properties the clone should copy from the original object, using a comma-separated list (for example: 'fill, filter, opacity')."),
@@ -136,7 +136,7 @@ LPECloneOriginal::newWidget()
         }
         ++it;
     }
-    auto const sync_button = Gtk::make_managed<Gtk::Button>(Glib::ustring(_("Unlink Shape keep just Transformations")));
+    auto const sync_button = Gtk::make_managed<Gtk::Button>(Glib::ustring(_("Unlink Shape - Transformation Only")));
     sync_button->signal_clicked().connect(sigc::mem_fun (*this,&LPECloneOriginal::syncOriginal));
     UI::pack_start(*vbox, *sync_button, true, true, 2);
     return vbox;
