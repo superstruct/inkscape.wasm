@@ -259,12 +259,8 @@ private:
      */
     SPIPaint _findContextPaint(bool is_fill) const
     {
-        if (auto *clone = cast<SPUse>(_origin); clone && clone->child) {
-            // Copy the paint of the child and merge with the parent's. This is similar
-            // to style merge operations performed when unlinking a clone, but here it's
-            // done only for a paint.
-            SPIPaint paint = *clone->child->style->getFillOrStroke(is_fill);
-            paint.merge(clone->style->getFillOrStroke(is_fill));
+        if (auto *clone = cast<SPUse>(_origin); clone) {
+            SPIPaint paint = *clone->style->getFillOrStroke(is_fill);
             return paint;
         }
         return *_origin->style->getFillOrStroke(is_fill);
@@ -314,9 +310,9 @@ static void sp_shape_render(SPShape const *shape, CairoRenderContext *ctx, SPIte
 
     if (origin) {
         // If the shape is a child of a marker, we must set styles from the origin.
-        auto parentobj = shape->parent;
+        const SPObject* parentobj = shape;
         while (parentobj) {
-            if (is<SPMarker>(parentobj)) {
+            if (is<SPMarker>(parentobj) || is<SPUse>(parentobj)) {
                 // Create a manager to temporarily rewrite any fill/stroke properties
                 // set to context-fill/context-stroke with usable values.
                 context_fs_manager = std::make_unique<ContextPaintManager>(style, origin);

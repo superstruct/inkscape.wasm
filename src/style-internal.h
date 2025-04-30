@@ -748,6 +748,7 @@ public:
     SPIPaint& operator=(const SPIPaint& rhs) {
         SPIBase::operator=(rhs);
         paintOrigin     = rhs.paintOrigin;
+        paintSource     = rhs.paintSource;
         colorSet        = rhs.colorSet;
         noneSet         = rhs.noneSet;
         value.color     = rhs.value.color;
@@ -758,7 +759,11 @@ public:
     bool equals(const SPIBase& rhs) const override;
 
     bool isSameType( SPIPaint const & other ) const {
-        return (isPaintserver() == other.isPaintserver()) && (colorSet == other.colorSet) && (paintOrigin == other.paintOrigin);
+        return
+            (isPaintserver() == other.isPaintserver()) &&
+            (colorSet == other.colorSet) &&
+            (paintOrigin == other.paintOrigin) &&
+            (paintSource == other.paintSource);
     }
 
     bool isNoneSet() const {
@@ -796,7 +801,8 @@ public:
 
   // To do: make private
 public:
-    SPPaintOrigin paintOrigin : 2;
+    SPPaintOrigin paintOrigin : 2; // Inherited value
+    SPPaintOrigin paintSource:  2; // Set value
     bool colorSet : 1;
     bool noneSet : 1;
     struct {
