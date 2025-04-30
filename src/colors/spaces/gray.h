@@ -17,10 +17,8 @@ namespace Inkscape::Colors::Space {
 
 class Gray : public RGB
 {
-    Type getType() const override { return Type::Gray; }
-    std::string const getName() const override { return "Gray"; }
-    std::string const getIcon() const override { return "color-selector-gray"; }
-    unsigned int getComponentCount() const override { return 1; }
+public:
+    Gray(): RGB(Type::Gray, 1, "Gray", "Gray", "color-selector-gray") {}
 
 protected:
     friend class Inkscape::Colors::Color;
