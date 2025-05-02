@@ -152,7 +152,7 @@ sp_desktop_apply_css_recursive(SPObject *o, SPCSSAttr *css, bool skip_lines)
     }
 
     for (auto& child: o->children) {
-        if (sp_repr_css_property(css, "opacity", nullptr) != nullptr) {
+        if (sp_repr_css_property(css, "opacity", nullptr) != nullptr && !isTextualItem(o)) {
             // Unset properties which are accumulating and thus should not be set recursively.
             // For example, setting opacity 0.5 on a group recursively would result in the visible opacity of 0.25 for an item in the group.
             SPCSSAttr *css_recurse = sp_repr_css_attr_new();
