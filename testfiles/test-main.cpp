@@ -17,8 +17,9 @@
 
 #include "inkgc/gc-core.h"
 #include "util/statics.h"
+#include "visibility.h"
 
-int main(int argc, char **argv)
+INK_EXPORT int test_main(int argc, char *argv[])
 {
     // setup general environment
 #if !GLIB_CHECK_VERSION(2,36,0)

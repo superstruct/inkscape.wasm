@@ -37,6 +37,8 @@ set(inkscape_SRC
   grid-snapper.cpp
   id-clash.cpp
   inkscape.cpp
+  inkscape-main.cpp
+  inkview-main.cpp
   inkscape-version-info.cpp
   layer-manager.cpp
   line-geometry.cpp
@@ -172,6 +174,7 @@ set(inkscape_SRC
   unicoderange.h
   vanishing-point.h
   version.h
+  visibility.h
 
   # TEMP  Need to detangle inkscape-view from ui/interface.cpp
   inkscape-window.h
@@ -179,85 +182,6 @@ set(inkscape_SRC
 
   inkscape-application.h
   inkscape-application.cpp
-  actions/actions-effect-data.h
-  actions/actions-effect-data.cpp
-  actions/actions-extra-data.h
-  actions/actions-extra-data.cpp
-  actions/actions-hint-data.h
-  actions/actions-hint-data.cpp
-
-  actions/actions-base.h
-  actions/actions-base.cpp
-  actions/actions-canvas-mode.h
-  actions/actions-canvas-mode.cpp
-  actions/actions-canvas-snapping.h
-  actions/actions-canvas-snapping.cpp
-  actions/actions-canvas-transform.h
-  actions/actions-canvas-transform.cpp
-  actions/actions-dialogs.cpp
-  actions/actions-dialogs.h
-  actions/actions-edit-document.h
-  actions/actions-edit-document.cpp
-  actions/actions-edit-window.h
-  actions/actions-edit-window.cpp
-  actions/actions-edit.h
-  actions/actions-edit.cpp
-  actions/actions-effect.h
-  actions/actions-effect.cpp
-  actions/actions-element-a.h
-  actions/actions-element-a.cpp
-  actions/actions-element-image.h
-  actions/actions-element-image.cpp
-  actions/actions-file-window.h
-  actions/actions-file-window.cpp
-  actions/actions-file.h
-  actions/actions-file.cpp
-  actions/actions-helper.h
-  actions/actions-helper.cpp
-  actions/actions-helper-gui.h
-  actions/actions-helper-gui.cpp
-  actions/actions-help-url.h
-  actions/actions-help-url.cpp
-  actions/actions-hide-lock.h
-  actions/actions-hide-lock.cpp
-  actions/actions-layer.h
-  actions/actions-layer.cpp
-  actions/actions-node-align.h
-  actions/actions-node-align.cpp
-  actions/actions-object.h
-  actions/actions-object.cpp
-  actions/actions-object-align.h
-  actions/actions-object-align.cpp
-  actions/actions-output.h
-  actions/actions-output.cpp
-  actions/actions-paths.h
-  actions/actions-paths.cpp
-  actions/actions-selection-object.h
-  actions/actions-selection-object.cpp
-  actions/actions-selection-window.h
-  actions/actions-selection-window.cpp
-  actions/actions-selection.h
-  actions/actions-selection.cpp
-  actions/actions-text.h
-  actions/actions-text.cpp
-  actions/actions-tools.h
-  actions/actions-tools.cpp
-  actions/actions-tutorial.h
-  actions/actions-tutorial.cpp
-  actions/actions-transform.h
-  actions/actions-transform.cpp
-  actions/actions-undo-document.h
-  actions/actions-undo-document.cpp
-  actions/actions-view-mode.h
-  actions/actions-view-mode.cpp
-  actions/actions-view-window.h
-  actions/actions-view-window.cpp
-  actions/actions-window.h
-  actions/actions-window.cpp
-  actions/actions-pages.h
-  actions/actions-pages.cpp
-  actions/actions-svg-processing.h
-  actions/actions-svg-processing.cpp
 
   inkview-application.h
   inkview-application.cpp
@@ -267,7 +191,7 @@ set(inkscape_SRC
   manipulation/copy-resource.h
   manipulation/copy-resource.cpp
 )
-  
+
 # -----------------------------------------------------------------------------
 # Generate version file
 # -----------------------------------------------------------------------------
@@ -288,6 +212,8 @@ list(APPEND inkscape_SRC
   ${CMAKE_BINARY_DIR}/src/inkscape-version.cpp
 )
 
+# Define main shared library
+add_library(inkscape_base ${inkscape_SRC})
 
 # -----------------------------------------------------------------------------
 # Load in subdirectories
@@ -304,7 +230,10 @@ add_subdirectory(display)
 add_subdirectory(extension)
 add_subdirectory(helper)
 add_subdirectory(include)
+add_subdirectory(inkgc)
 add_subdirectory(io)
+add_subdirectory(libnrtype)
+add_subdirectory(livarot)
 add_subdirectory(live_effects)
 add_subdirectory(object)
 add_subdirectory(path)
@@ -318,26 +247,20 @@ add_subdirectory(xml)
 
 # Directories containing lists files that describe building internal libraries
 add_subdirectory(3rdparty)
-add_subdirectory(inkgc)
-add_subdirectory(livarot)
-add_subdirectory(libnrtype)
 include_directories("3rdparty/adaptagrams")
 
-get_property(inkscape_global_SRC GLOBAL PROPERTY inkscape_global_SRC)
-
-set(inkscape_SRC
-  ${inkscape_global_SRC}
-  ${inkscape_SRC}
-)
+if(BUILD_TESTING)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../testfiles ${CMAKE_CURRENT_BINARY_DIR}/testfiles EXCLUDE_FROM_ALL)
+endif()
 
 # -----------------------------------------------------------------------------
 # Setup the executable
 # -----------------------------------------------------------------------------
 set(main_SRC
-  inkscape-main.cpp
+  inkscape-executable.cpp
 )
 set(view_SRC
-  inkview-main.cpp
+  inkview-executable.cpp
 )
 
 if(WIN32)
@@ -380,34 +303,31 @@ endif()
 
 
 set(INKSCAPE_TARGET_LIBS
-        # order from automake
-        #sp_LIB
-        #inkscape_LIB
-        #sp_LIB # annoying, we need both!
         croco_LIB
         avoid_LIB
         cola_LIB
         vpsc_LIB
-        livarot_LIB
         uemf_LIB
         depixelize_LIB
         autotrace_LIB
-        util_LIB
-        gc_LIB
 )
 
 # Build everything except main and inkview.c in a shared library.
-add_library(inkscape_base ${inkscape_SRC} ${sp_SRC})
 set_target_properties(inkscape_base PROPERTIES SOVERSION "${INKSCAPE_VERSION_MAJOR}.${INKSCAPE_VERSION_MINOR}.${INKSCAPE_VERSION_PATCH}.0")
 if(NOT GTKMM4_FOUND)
-    add_dependencies(util_LIB gtkmm)
-    add_dependencies(util_LIB glibmm)
     add_dependencies(depixelize_LIB gtkmm)
     add_dependencies(depixelize_LIB glibmm)
     target_link_directories(inkscape_base PUBLIC ${CMAKE_BINARY_DIR}/deps/lib)
     SET(CMAKE_EXE_LINKER_FLAGS "-Wl,--disable-new-dtags")
 endif()
 
+if(BUILD_SHARED_LIBS)
+    target_compile_options(inkscape_base PRIVATE "-fvisibility=hidden")
+    foreach(_LIB ${INKSCAPE_TARGET_LIBS})
+        target_compile_options(${_LIB} PRIVATE "-fvisibility=hidden")
+        set_property(TARGET ${_LIB} PROPERTY POSITION_INDEPENDENT_CODE ON)
+    endforeach()
+endif()
 
 # added so that locally installed inkscape can find lib2geom if it's not installed systemwide
 if(NOT APPLE)

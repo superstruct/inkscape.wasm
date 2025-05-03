@@ -22,8 +22,9 @@
 
 #include "inkview-application.h"
 #include "util/statics.h"
+#include "visibility.h"
 
-int main(int argc, char *argv[])
+INK_EXPORT int inkview_main(int argc, char *argv[])
 {
     Gtk::Application::wrap_in_search_entry2();
 

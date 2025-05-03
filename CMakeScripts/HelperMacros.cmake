@@ -36,28 +36,11 @@ macro(add_inkscape_lib
     inkscape_source_group("${sources}")
 endmacro()
 
-
-# A macro to append to the global source property
-set_property(GLOBAL PROPERTY inkscape_global_SRC "")
-
-macro (add_inkscape_source
-	sources)
-
-    foreach(_SRC ${ARGV})
-	get_filename_component(_ABS_SRC ${_SRC} ABSOLUTE)
-	set_property(GLOBAL APPEND PROPERTY inkscape_global_SRC ${_ABS_SRC})
-    endforeach()
-    unset(_SRC)
-    unset(_ABS_SRC)
-endmacro()
-
-# A macro to append to the global source property
-macro (add_inkscape_library
-	sources)
-
-    foreach(_SRC ${ARGV})
-	get_filename_component(_ABS_SRC ${_SRC} ABSOLUTE)
-	set_property(GLOBAL APPEND PROPERTY inkscape_global_SRC ${_ABS_SRC})
+# A macro to add sources to the main shared library.
+macro(add_inkscape_source sources)
+    foreach(_SRC ${sources})
+        get_filename_component(_ABS_SRC ${_SRC} ABSOLUTE)
+        target_sources(inkscape_base PRIVATE ${_ABS_SRC})
     endforeach()
     unset(_SRC)
     unset(_ABS_SRC)

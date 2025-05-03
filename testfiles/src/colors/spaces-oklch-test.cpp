@@ -15,11 +15,7 @@ namespace {
 using Space::Type::OKLCH;
 using Space::Type::RGB;
 
-// clang-format off
 // Run out of time before the rest of the features could be done
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(fromString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(badColorString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(toString);
 
 /*INSTANTIATE_TEST_SUITE_P(ColorsSpacesOkLCH, fromString, testing::Values(
     _P(in, "oklch(50% 0.1 180)",      { 0.5,  0.133, 0.5        }, 0x557f79ff),

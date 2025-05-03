@@ -20,6 +20,8 @@
 #include "svg/svg.h"
 #include "test-with-svg-object-pairs.h"
 
+namespace {
+
 class GeomPathstrokeTest : public Inkscape::TestWithSvgObjectPairs
 {
 protected:
@@ -43,6 +45,8 @@ double approximate_directed_hausdorff_distance(const Geom::Path *path1, const Ge
 
     return dist_max;
 }
+
+} // namespace
 
 TEST_F(GeomPathstrokeTest, BoundedHausdorffDistance)
 {

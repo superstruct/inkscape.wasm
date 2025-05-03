@@ -9,5 +9,4 @@ set(libgc_SRC
 	gc-managed.h
 )
 
-add_inkscape_lib(gc_LIB "${libgc_SRC}")
-# add_inkscape_source("${libgc_SRC}")
+add_inkscape_source("${libgc_SRC}")

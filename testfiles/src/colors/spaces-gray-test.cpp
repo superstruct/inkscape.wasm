@@ -15,9 +15,6 @@ using Space::Type::Gray;
 using Space::Type::RGB;
 
 // There is no CSS for Gray, it was remoed from css color module 4 draft in 2018
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(fromString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(badColorString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(toString);
 
 // clang-format off
 INSTANTIATE_TEST_SUITE_P(ColorsSpacesGray, convertColorSpace, testing::Values(

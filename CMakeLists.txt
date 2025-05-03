@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-cmake_minimum_required(VERSION 3.12.0)
+cmake_minimum_required(VERSION 3.13.0)
 
 if(POLICY CMP0167)
     cmake_policy(SET CMP0167 NEW) # use FindBoost from boost 1.70+ (cmake 3.30+)
@@ -136,15 +136,20 @@ include(CMakeScripts/DefineDependsandFlags.cmake) # Includes, Compiler Flags, an
 include(CMakeScripts/HelperMacros.cmake) # Misc Utility Macros
 
 # -----------------------------------------------------------------------------
-# BAD HACKS, NEED TO INVESTIGATE MAKING THESE LESS BAD
-if(BUILD_SHARED_LIBS AND NOT WIN32)
-    add_definitions(-fPIC)
-endif()
-#
-# end badness
+# Test Harness
 # -----------------------------------------------------------------------------
 
-
+if(BUILD_TESTING OR NOT DEFINED BUILD_TESTING)
+    find_package(GTest)
+    if(GTEST_FOUND)
+        set(DART_TESTING_TIMEOUT 180 CACHE STRING "Test timeout") # if running for > 180 s something must be wrong)
+        include(CTest)
+    else()
+        set(BUILD_TESTING OFF)
+        message(WARNING "No gtest found! Disabling testing...\n"
+                        "Consider installing it via package manager (install 'libgtest-dev' or equivalent).")
+    endif()
+endif()
 
 # -----------------------------------------------------------------------------
 # Subdirectories
@@ -166,24 +171,6 @@ endif()
 # Check License Headers
 # -----------------------------------------------------------------------------
 add_custom_target(check-license-headers WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} COMMAND ./buildtools/check_license_headers.py)
-
-
-# -----------------------------------------------------------------------------
-# Test Harness
-# -----------------------------------------------------------------------------
-
-if(BUILD_TESTING OR NOT DEFINED BUILD_TESTING)
-    find_package(GTest)
-    if(GTEST_FOUND)
-        set(DART_TESTING_TIMEOUT 180 CACHE STRING "Test timeout") # if running for > 180 s something must be wrong)
-        include(CTest)
-        add_subdirectory(testfiles EXCLUDE_FROM_ALL)
-    else()
-        set(BUILD_TESTING OFF)
-        message(WARNING "No gtest found! Disabling testing...\n"
-                        "Consider installing it via package manager (install 'libgtest-dev' or equivalent).")
-    endif()
-endif()
 
 
 # -----------------------------------------------------------------------------

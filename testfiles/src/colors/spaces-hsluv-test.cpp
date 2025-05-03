@@ -15,11 +15,7 @@ using Space::Type::HSLUV;
 using Space::Type::RGB;
 using Space::Type::LUV;
 
-// clang-format off
 // There is no CSS string for HSLuv colors
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(fromString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(badColorString);
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(toString);
 
 INSTANTIATE_TEST_SUITE_P(ColorsSpacesHSLuv, convertColorSpace, testing::Values(
     // No conversion
