@@ -785,8 +785,8 @@ public:
     Colors::DocumentCMS const &getCMS() const;
   // To do: make private
 public:
-    SPPaintOrigin paintOrigin : 2; // Inherited value
-    SPPaintOrigin paintSource:  2; // Set value
+    SPPaintOrigin paintOrigin : 2; // Inherited value (from cascade)
+    SPPaintOrigin paintSource:  2; // Set value (from XML)
     bool noneSet : 1;
     std::shared_ptr<SPPaintServerReference> href;
     SPObject *tag = nullptr;
