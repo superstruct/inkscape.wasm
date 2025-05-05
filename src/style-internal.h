@@ -801,8 +801,8 @@ public:
 
   // To do: make private
 public:
-    SPPaintOrigin paintOrigin : 2; // Inherited value
-    SPPaintOrigin paintSource:  2; // Set value
+    SPPaintOrigin paintOrigin : 2; // Inherited value (from cascade)
+    SPPaintOrigin paintSource:  2; // Set value (from XML)
     bool colorSet : 1;
     bool noneSet : 1;
     struct {

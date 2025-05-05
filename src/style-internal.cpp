@@ -1615,6 +1615,7 @@ SPIPaint::read( gchar const *str ) {
         if (streq(str, "currentColor")) {
             set = true;
             paintOrigin = SP_CSS_PAINT_ORIGIN_CURRENT_COLOR;
+            paintSource = paintOrigin;
             if (style) {
                 setColor( style->color.value.color );
             } else {
@@ -1627,7 +1628,7 @@ SPIPaint::read( gchar const *str ) {
             }
         } else if (streq(str, "context-fill")) {
             set = true;
-            paintOrigin  = SP_CSS_PAINT_ORIGIN_CONTEXT_FILL;
+            paintOrigin = SP_CSS_PAINT_ORIGIN_CONTEXT_FILL;
             paintSource = paintOrigin;
         } else if (streq(str, "context-stroke")) {
             set = true;
