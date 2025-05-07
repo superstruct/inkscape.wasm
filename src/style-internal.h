@@ -770,6 +770,12 @@ public:
         return href && href->getObject() != nullptr;
     }
 
+    bool isContext() const {
+        return
+            paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_FILL ||
+            paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_STROKE;
+    }
+
     void setNone() {
         noneSet = true;
         _color.reset();
