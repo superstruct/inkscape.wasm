@@ -796,6 +796,12 @@ public:
 
     void setNone() {noneSet = true; colorSet=false;}
 
+    bool isContext() const {
+        return
+            paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_FILL ||
+            paintOrigin == SP_CSS_PAINT_ORIGIN_CONTEXT_STROKE;
+    }
+
     void setTag(SPObject* tag) { this->tag = tag; }
     SPObject* getTag() { return tag; }
 
