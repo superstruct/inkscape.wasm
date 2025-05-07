@@ -23,8 +23,8 @@ msgstr ""
 "Project-Id-Version: inkscape 0.47+devel\n"
 "Report-Msgid-Bugs-To: inkscape-translator@lists.inkscape.org\n"
 "POT-Creation-Date: 2024-09-04 12:31+0300\n"
-"PO-Revision-Date: 2025-02-01 13:49\n"
-"Last-Translator: Ubuntu Belarusian Translators Team <ubuntu@i18n.be>\n"
+"PO-Revision-Date: 2025-05-07 11:49\n"
+"Last-Translator: Ubuntu Belarusian Translators Team <ubuntu-belarusian-translators@yandex.by>\n"
 "Language-Team: Belarusian <i18n@mova.org>\n"
 "Language: be\n"
 "MIME-Version: 1.0\n"
@@ -914,7 +914,7 @@ msgstr "Лінза з мяккім фокусам"
 
 #: ../build/share/filters/filters.svg.h:300
 msgid "Glowing image content without blurring it"
-msgstr "Падсвечванне змесціва відарыса, без размытасці"
+msgstr "Падсвечванне змесціва відарыса без яго размытасці"
 
 #: ../build/share/filters/filters.svg.h:302
 msgid "Stained Glass"
@@ -1440,7 +1440,7 @@ msgstr "Маляванне вадкасцю"
 #: ../build/share/filters/filters.svg.h:508
 msgid "Gives a fluid and wavy expressionist drawing effect to images"
 msgstr ""
-"Дадае да відарысу эфект размытага і хвалістага экспрэсіяністычнага малюнка"
+"Дадае відарысу эфект цякучага і хвалістага экспрэсіяністычнага малюнка"
 
 #: ../build/share/filters/filters.svg.h:510
 msgid "Marbled Ink"
@@ -1448,9 +1448,7 @@ msgstr "Мармуровыя чарніла"
 
 #: ../build/share/filters/filters.svg.h:512
 msgid "Marbled transparency effect which conforms to image detected edges"
-msgstr ""
-"Эфект мармуровай празрыстасці, які прыстасоўваецца да вызначаных краёў "
-"відарыса"
+msgstr "Эфект мармуровай празрыстасці, які адпавядае выяўленым краям відарыса"
 
 #: ../build/share/filters/filters.svg.h:514
 msgid "Thick Acrylic"
@@ -2087,7 +2085,7 @@ msgstr "Гумка асвятлення колерамі як на плакац�
 
 #: ../build/share/filters/filters.svg.h:828
 msgid "Create a semi transparent posterized image"
-msgstr "Стварыць паўпразрысты відарыс з колерамі плаката"
+msgstr "Стварыць паўпразрысты відарыс з эфектам плаката"
 
 #: ../build/share/filters/filters.svg.h:830
 msgid "Trichrome"
@@ -6921,7 +6919,7 @@ msgstr "Адкрыць дыялог экспарту"
 
 #: ../src/actions/actions-dialogs.cpp:39
 msgid "Export this document or a selection as a PNG image"
-msgstr "Экспарціраваць гэты дакумент альбо вылучанае як PNG відарыс"
+msgstr "Экспартаваць гэты дакумент або вылучэнне як відарыс PNG"
 
 #: ../src/actions/actions-dialogs.cpp:40
 msgid "Open Fill and Stroke"
@@ -7518,12 +7516,12 @@ msgid ""
 "Failed to edit external image.\n"
 "<small>Note: Path to editor can be set in Preferences dialog.</small>"
 msgstr ""
-"Збой рэдагавання знешняга відарыса.\n"
-"<small>Нататка: Шлях да рэдактара можа быць зададзены ў дыялогавым акне Параметры.</small>"
+"Не ўдалося адрэдагаваць знешні відарыс.\n"
+"<small>Нататка: шлях да рэдактара можна задаць у дыялогавым акне параметраў праграмы.</small>"
 
 #: ../src/actions/actions-element-image.cpp:118
 msgid "System error message: %1"
-msgstr "Сістэмная памылка: %1"
+msgstr "Паведамленне аб сістэмнай памылцы: %1"
 
 #: ../src/actions/actions-element-image.cpp:123
 msgid "External Edit Image:"
@@ -7553,9 +7551,9 @@ msgstr[2] "%s байтаў выдалены"
 #, c-format
 msgid "%s byte added!"
 msgid_plural "%s bytes added!"
-msgstr[0] "%s байт дададзены!"
-msgstr[1] "%s байта дададзена!"
-msgstr[2] "%s байтаў дададзена!"
+msgstr[0] "Дададзены %s байт!"
+msgstr[1] "Дададзена %s байты!"
+msgstr[2] "Дададзена %s байтаў!"
 
 #: ../src/actions/actions-element-image.cpp:203
 msgid "No images cropped!"
@@ -7567,17 +7565,17 @@ msgstr "Абрэзаць відарыс да абрэзкі"
 
 #: ../src/actions/actions-element-image.cpp:210
 msgid "Remove parts of the image outside the applied clipping area."
-msgstr "Выдаліць часткі відарыса за межамі ўжытай вобласці адсячэння."
+msgstr "Выдаліць часткі відарыса па-за межамі ўжытай вобласці адсячэння."
 
 #: ../src/actions/actions-element-image.cpp:211
 msgid "Edit externally"
-msgstr "Рэдагаваць знешняй праграмай"
+msgstr "Рэдагаваць у знешняй праграме"
 
 #: ../src/actions/actions-element-image.cpp:211
 msgid "Edit image externally (image must be selected and not embedded)."
 msgstr ""
-"Рэдагаваць відарыс знешняй праграмай (відарыс павінен быць выбраным і не "
-"ўбудаваным)."
+"Рэдагаваць відарыс у знешняй праграме (відарыс павінен быць выбраны і не "
+"ўбудаваны)."
 
 #: ../src/actions/actions-file-window.cpp:115
 #: ../src/ui/dialog/document-properties.cpp:977
@@ -7658,7 +7656,7 @@ msgstr "Імпарт"
 
 #: ../src/actions/actions-file-window.cpp:123
 msgid "Import a bitmap or SVG image into this document"
-msgstr "Імпартаваць растравы ці SVG відарыс у дакумент"
+msgstr "Імпартаваць растравы або відарыс SVG у гэты дакумент"
 
 #: ../src/actions/actions-file-window.cpp:124
 msgid "Print document"
@@ -13333,7 +13331,7 @@ msgstr "Інвертаваць колеры"
 
 #: ../src/extension/internal/filter/image.h:67
 msgid "Detect color edges in object"
-msgstr "Вызначыць межы колераў у аб'екце"
+msgstr "Выявіць краі колераў у аб'екце"
 
 #: ../src/extension/internal/filter/morphology.h:60
 msgid "Cross-smooth"
@@ -13530,7 +13528,7 @@ msgstr "Шчарбаты"
 #: ../src/extension/internal/filter/paint.h:90
 #: ../src/extension/internal/filter/paint.h:721
 msgid "Noise reduction"
-msgstr "Шумападаўленне"
+msgstr "Змяншэнне шуму"
 
 #: ../src/extension/internal/filter/paint.h:93
 msgid "Grain"
@@ -13673,7 +13671,7 @@ msgstr "Колер кропак"
 
 #: ../src/extension/internal/filter/paint.h:740
 msgid "Image on points"
-msgstr "Відарыс на кропках"
+msgstr "Відарыс на пунктах"
 
 #: ../src/extension/internal/filter/paint.h:750
 msgid "Convert image to a transparent point engraving"
@@ -13908,7 +13906,7 @@ msgstr "Перамаляваць усё бачнае адным колерам"
 #: ../src/extension/internal/gdkpixbuf-input.cpp:187
 #, c-format
 msgid "%s bitmap image import"
-msgstr "Імпарт растравага відарыса %s"
+msgstr "Імпартаванне растравага відарыса %s"
 
 #: ../src/extension/internal/gdkpixbuf-input.cpp:195
 msgid "Image Import Type:"
@@ -13919,8 +13917,8 @@ msgid ""
 "Embed results in stand-alone, larger SVG files. Link references a file "
 "outside this SVG document and all files must be moved together."
 msgstr ""
-"Убудаваць вынікі ў асобным большым файле SVG. Лучыва спасылаецца на файл па-"
-"за гэтым дакумэнтам SVG і ўсе файлы трэба перамяшчаць разам."
+"Убудаваць вынікі ў асобным, большым файле SVG. Спасылка на файл па-за гэтым "
+"дакументам SVG і ўсе файлы павінны перамяшчацца разам."
 
 #: ../src/extension/internal/gdkpixbuf-input.cpp:196
 #: ../src/ui/dialog/inkscape-preferences.cpp:3070
@@ -13959,7 +13957,7 @@ msgstr "Прадвызначаная раздзяляльнасць пры ім�
 #: ../src/extension/internal/gdkpixbuf-input.cpp:206
 #: ../src/extension/internal/svg.h:31
 msgid "Image Rendering Mode:"
-msgstr "Рэжым адмалёўкі відарысу:"
+msgstr "Рэжым адмалёўкі відарыса:"
 
 #: ../src/extension/internal/gdkpixbuf-input.cpp:206
 #: ../src/extension/internal/svg.h:31
@@ -13968,7 +13966,7 @@ msgid ""
 " not work in all browsers.)"
 msgstr ""
 "Ужываць згладжванне або пакідаць ступеньчатасць (пікселізацыю) пры "
-"павелічэнні маштабу відарыса. (Працуе не ва ўсіх браўзерах.)"
+"павелічэнні маштабу відарыса (падтрымліваецца толькі некаторымі браўзерамі)"
 
 #: ../src/extension/internal/gdkpixbuf-input.cpp:207
 #: ../src/extension/internal/svg.h:32
@@ -14286,11 +14284,11 @@ msgstr ""
 
 #: ../src/extension/internal/svg.h:23
 msgid "SVG Image Import Type:"
-msgstr "Тып імпарту відарыса SVG:"
+msgstr "Тып імпартавання відарыса SVG:"
 
 #: ../src/extension/internal/svg.h:24
 msgid "Include SVG image as editable object(s) in the current file"
-msgstr "Уключыць SVG відарыс як аб'ект, які можна рэдагаваць у бягучы файл"
+msgstr "Уключыць відарыс SVG як аб'ект, які можна рэдагаваць у бягучы файл"
 
 #: ../src/extension/internal/svg.h:25
 msgid "Add SVG as new page(s) in the current file"
@@ -14304,11 +14302,12 @@ msgstr ""
 #: ../src/extension/internal/svg.h:27
 msgid "Link the SVG file in an image tag (not editable in this document)."
 msgstr ""
-"Звязаць SVG файл з тэгам відарыса (нельга рэдагаваць у гэтым дакуменце)."
+"Звязаць файл SVG файл у тэгу відарыса (непрыдатны для рэдагавання ў гэтым "
+"дакуменце)."
 
 #: ../src/extension/internal/svg.h:28
 msgid "Open SVG image as separate document"
-msgstr "Адкрыць SVG відарыс як асобны дакумент"
+msgstr "Адкрыць відарыс SVG як асобны дакумент"
 
 #: ../src/extension/internal/svg.h:30
 msgid "DPI for rendered SVG"
@@ -14835,7 +14834,7 @@ msgstr "Загаловак Twitter"
 
 #: ../src/extension/internal/template-social.cpp:56
 msgid "Twitter post image"
-msgstr "Відарыс публікацыі Twitter"
+msgstr "Відарыс допісу Twitter"
 
 #: ../src/extension/internal/template-social.cpp:57
 msgid "Twitter profile picture"
@@ -15634,6 +15633,8 @@ msgid ""
 "Create a unique instance of Inkscape with the application ID "
 "'org.inkscape.Inkscape.TAG'"
 msgstr ""
+"Стварыць унікальны экзэмпляр Inkscape з ідэнтыфікатарам праграмы "
+"'org.inkscape.Inkscape.TAG'"
 
 #: ../src/inkscape-application.cpp:729
 msgid "File import"
@@ -15642,30 +15643,33 @@ msgstr "Імпарт файла"
 # File: ../src/inkscape-application.cpp, line: 541
 #: ../src/inkscape-application.cpp:730
 msgid "Read input file from standard input (stdin)"
-msgstr ""
+msgstr "Чытаць уваходны файл з стандартнага патоку ўводу (stdin)"
 
 #: ../src/inkscape-application.cpp:731
 msgid "Page numbers to import from multi-page document, i.e. PDF"
 msgstr ""
+"Нумары старонак для імпарту з шматстаронкавага дакумента, напрыклад PDF"
 
 #: ../src/inkscape-application.cpp:731
 msgid "PAGE[,PAGE]"
-msgstr ""
+msgstr "СТАРОНКА[,СТАРОНКА]"
 
 # File: ../src/inkscape-application.cpp, line: 495
 #: ../src/inkscape-application.cpp:732
 msgid "Use poppler when importing via commandline"
-msgstr ""
+msgstr "Выкарыстоўваць poppler пры імпарце праз камандны радок"
 
 #: ../src/inkscape-application.cpp:733
 msgid ""
 "How fonts are parsed in the internal PDF importer [draw-missing|draw-"
 "all|delete-missing|delete-all|substitute|keep]"
 msgstr ""
+"Як апрацоўваюцца шрыфты ў унутраным імпарту PDF [draw-missing|draw-"
+"all|delete-missing|delete-all|substitute|keep]"
 
 #: ../src/inkscape-application.cpp:733
 msgid "STRATEGY"
-msgstr ""
+msgstr "СТРАТЭГІЯ"
 
 # File: ../src/inkscape-application.cpp, line: 544
 #: ../src/inkscape-application.cpp:734
@@ -15673,15 +15677,19 @@ msgid ""
 "Method used to convert pre-0.92 document dpi, if needed: [none|scale-"
 "viewbox|scale-document]"
 msgstr ""
+"Спосаб канвертацыі dpi для састарэлых версій дакументаў да 0.92, калі гэта "
+"патрэбна: [none|scale-viewbox|scale-document]"
 
 #: ../src/inkscape-application.cpp:734
 msgid "METHOD"
-msgstr ""
+msgstr "СПОСАБ"
 
 # File: ../src/inkscape-application.cpp, line: 545
 #: ../src/inkscape-application.cpp:735
 msgid "Do not fix pre-0.92 document's text baseline spacing on opening"
 msgstr ""
+"Не выпраўляць інтэрвалы па базавай лініі тэксту пры адкрыцці дакументаў "
+"састарэлых версій да 0.92"
 
 #: ../src/inkscape-application.cpp:738
 msgid "File export"
@@ -15692,10 +15700,13 @@ msgid ""
 "Output file name (defaults to input filename; file type is guessed from "
 "extension if present; use '-' to write to stdout)"
 msgstr ""
+"Назва файла вываду (прадвызначана гэта назва ўваходнага файла; тып файла "
+"вызначаецца з пашырэння, калі яно прысутнічае; выкарыстоўвайце '-' каб "
+"вывесці ў stdout)"
 
 #: ../src/inkscape-application.cpp:739 ../src/inkscape-application.cpp:795
 msgid "FILENAME"
-msgstr ""
+msgstr "НАЗВА_ФАЙЛА"
 
 #: ../src/inkscape-application.cpp:740
 msgid ""
@@ -15706,48 +15717,53 @@ msgstr ""
 
 #: ../src/inkscape-application.cpp:741
 msgid "File type(s) to export: [svg,png,ps,eps,pdf,emf,wmf,xaml]"
-msgstr "Тыпы файла для экспарту: [svg,png,ps,eps,pdf,emf,wmf,xaml]"
+msgstr "Тыпы файла(-ў) для экспарту: [svg,png,ps,eps,pdf,emf,wmf,xaml]"
 
 #: ../src/inkscape-application.cpp:741
 msgid "TYPE[,TYPE]*"
-msgstr ""
+msgstr "ТЫП[,ТЫП]*"
 
 #: ../src/inkscape-application.cpp:742
 msgid "Extension ID to use for exporting"
-msgstr ""
+msgstr "Ідэнтыфікатар пашырэння для экспарту"
 
 #: ../src/inkscape-application.cpp:742
 msgid "EXTENSION-ID"
-msgstr ""
+msgstr "ID-ПАШЫРЭННЯ"
 
 #: ../src/inkscape-application.cpp:745
 msgid "Export geometry"
-msgstr ""
+msgstr "Экспарт геаметрыі"
 
 #: ../src/inkscape-application.cpp:746
 msgid "Area to export is page"
-msgstr ""
+msgstr "Вобласць для экспарту, гэта старонка"
 
 #: ../src/inkscape-application.cpp:747
 msgid "Area to export is whole drawing (ignoring page size)"
 msgstr ""
+"Вобласць для экспарту, гэта ўвесь малюнак (ігнараваць памеры старонкі)"
 
 # File: ../src/inkscape-application.cpp, line: 557
 #: ../src/inkscape-application.cpp:748
 msgid "Area to export in SVG user units"
-msgstr ""
+msgstr "Вобласць для экспарту ў карыстальніцкіх адзінках SVG"
 
 #: ../src/inkscape-application.cpp:748
 msgid "x0:y0:x1:y1"
-msgstr ""
+msgstr "x0:y0:x1:y1"
 
 #: ../src/inkscape-application.cpp:749
 msgid "Snap the bitmap export area outwards to the nearest integer values"
 msgstr ""
+"Прывязаць вобласць экспарту растравага відарыса да найбліжэйшых цэлых "
+"значэнняў"
 
 #: ../src/inkscape-application.cpp:750
 msgid "Resolution for bitmaps and rasterized filters; default is 96"
 msgstr ""
+"Раздзяляльнасць для растравых відарысаў і растравых фільтраў; прадвызначана "
+"96"
 
 #: ../src/inkscape-application.cpp:750 ../src/ui/widget/export-lists.cpp:174
 #: ../src/ui/widget/rendering-options.cpp:32
@@ -15757,7 +15773,7 @@ msgstr "DPI"
 
 #: ../src/inkscape-application.cpp:751
 msgid "Bitmap width in pixels (overrides --export-dpi)"
-msgstr ""
+msgstr "Шырыня растравага відарысу ў пікселях (перавызначэнне --export-dpi)"
 
 #: ../src/inkscape-application.cpp:751
 msgid "WIDTH"
@@ -15765,7 +15781,7 @@ msgstr "ШЫРЫНЯ"
 
 #: ../src/inkscape-application.cpp:752
 msgid "Bitmap height in pixels (overrides --export-dpi)"
-msgstr ""
+msgstr "Вышыня растравага відарысу ў пікселях (перавызначэнне --export-dpi)"
 
 #: ../src/inkscape-application.cpp:752
 msgid "HEIGHT"
@@ -15774,6 +15790,8 @@ msgstr "ВЫШЫНЯ"
 #: ../src/inkscape-application.cpp:753
 msgid "Margin around export area: units of page size for SVG, mm for PS/PDF"
 msgstr ""
+"Палі вакол вобласці экспарту: адзінкі памеру старонкі для SVG, міліметры для"
+" PS/PDF"
 
 #: ../src/inkscape-application.cpp:753
 msgid "MARGIN"
@@ -15789,29 +15807,30 @@ msgstr "Нумар старонкі для экспарту"
 
 #: ../src/inkscape-application.cpp:757
 msgid "all|n[,a-b]"
-msgstr ""
+msgstr "усе|n[,a-b]"
 
 #: ../src/inkscape-application.cpp:758
 msgid "ID(s) of object(s) to export"
-msgstr ""
+msgstr "Ідэнтыфікатар(-ы) аб'екту(-аў) для экспарту"
 
 #: ../src/inkscape-application.cpp:758
 msgid "OBJECT-ID[;OBJECT-ID]*"
-msgstr ""
+msgstr "ID-АБ'ЕКТА[;ID-АБ'ЕКТА]*"
 
 #: ../src/inkscape-application.cpp:759
 msgid "Hide all objects except object with ID selected by export-id"
 msgstr ""
+"Хаваць усе аб'екты акрамя аб'екту з выбраным ідэнтыфікатарам export-id"
 
 # File: ../src/inkscape-application.cpp, line: 568
 #: ../src/inkscape-application.cpp:760
 msgid "Remove Inkscape-specific SVG attributes/properties"
-msgstr ""
+msgstr "Выдаліць усе асаблівыя для Inkscape SVG атрыбуты/уласцівасці"
 
 # File: ../src/inkscape-application.cpp, line: 569
 #: ../src/inkscape-application.cpp:761
 msgid "Postscript level (2 or 3); default is 3"
-msgstr ""
+msgstr "Узровень Postscript (2 або 3); прадвызначана 3"
 
 #: ../src/inkscape-application.cpp:761 ../src/inkscape-application.cpp:773
 #: ../src/inkscape-application.cpp:775
@@ -15820,33 +15839,36 @@ msgstr "УЗРОВЕНЬ"
 
 #: ../src/inkscape-application.cpp:762
 msgid "PDF version (1.4 or 1.5); default is 1.5"
-msgstr ""
+msgstr "Версія PDF (1.4 або 1.5); прадвызначана 1.5"
 
 #: ../src/inkscape-application.cpp:762
 msgid "VERSION"
-msgstr ""
+msgstr "ВЕРСІЯ"
 
 #: ../src/inkscape-application.cpp:763
 msgid "Convert text to paths (PS/EPS/PDF/SVG)"
-msgstr ""
+msgstr "Пераўтварыць тэкст у контуры (PS/EPS/PDF/SVG)"
 
 #: ../src/inkscape-application.cpp:764
 msgid "Export text separately to LaTeX file (PS/EPS/PDF)"
-msgstr ""
+msgstr "Экспартаваць тэкст асобна ў файл LaTeX (PS/EPS/PDF)"
 
 #: ../src/inkscape-application.cpp:765
 msgid "Render objects without filters instead of rasterizing (PS/EPS/PDF)"
-msgstr ""
+msgstr "Адмалёўваць аб'екты без фільтраў замест растэрызаціі (PS/EPS/PDF)"
 
 #: ../src/inkscape-application.cpp:766
 msgid ""
 "Use stored filename and DPI hints when exporting object selected by "
 "--export-id"
 msgstr ""
+"Выкарыстоўваць захаваныя назву файла і DPI пры экспарту аб'екта выбранага па"
+" --export-id"
 
 #: ../src/inkscape-application.cpp:767
 msgid "Background color for exported bitmaps (any SVG color string)"
 msgstr ""
+"Колер фону для экспартаваных растравых відарысаў (любы SVG радок колеру)"
 
 #: ../src/inkscape-application.cpp:767
 msgid "COLOR"
@@ -15855,10 +15877,12 @@ msgstr "КОЛЕР"
 #: ../src/inkscape-application.cpp:769
 msgid "Background opacity for exported bitmaps (0.0 to 1.0, or 1 to 255)"
 msgstr ""
+"Непразрыстасць фону для экспартаваных растравых відарысаў (ад 0.0 да 1.0, "
+"або з 1 да 255)"
 
 #: ../src/inkscape-application.cpp:769
 msgid "VALUE"
-msgstr "ЗНАЧЭНЬНЕ"
+msgstr "ЗНАЧЭННЕ"
 
 #: ../src/inkscape-application.cpp:770
 msgid ""
@@ -15871,83 +15895,85 @@ msgstr ""
 
 #: ../src/inkscape-application.cpp:770
 msgid "COLOR-MODE"
-msgstr ""
+msgstr "РЭЖЫМ-КОЛЕРАЎ"
 
 #: ../src/inkscape-application.cpp:771
 msgid "Force dithering or disables it"
-msgstr ""
+msgstr "Прымусова ўключыць згладжванне або выключыць яго"
 
 #: ../src/inkscape-application.cpp:773
 msgid "Compression level for PNG export (0 to 9); default is 6"
-msgstr ""
+msgstr "Узровень сціскання для экспарту PNG (з 0 да 9); прадвызначана 6"
 
 #: ../src/inkscape-application.cpp:775
 msgid "Antialias level for PNG export (0 to 3); default is 2"
-msgstr ""
+msgstr "Узровень згладжвання для экспарту PNG (з 0 да 3); прадвызначана 2"
 
 # File: ../src/inkscape-application.cpp, line: 579
 #: ../src/inkscape-application.cpp:778
 msgid "Query object/document geometry"
-msgstr ""
+msgstr "Запыт геаметрыі аб'екта/дакумента"
 
 #: ../src/inkscape-application.cpp:779
 msgid "ID(s) of object(s) to be queried"
-msgstr ""
+msgstr "Ідэнтыфікатар(-ы) аб'екту(-аў) для запыту"
 
 #: ../src/inkscape-application.cpp:779 ../src/inkscape-application.cpp:789
 msgid "OBJECT-ID[,OBJECT-ID]*"
-msgstr ""
+msgstr "ID-АБ'ЕКТА[,ID-АБ'ЕКТА]*"
 
 #: ../src/inkscape-application.cpp:780
 msgid "Print bounding boxes of all objects"
-msgstr ""
+msgstr "Друкаваць абмежавальныя прамавугольнікі ўсіх аб'ектаў"
 
 #: ../src/inkscape-application.cpp:781
 msgid "X coordinate of drawing or object (if specified by --query-id)"
 msgstr ""
+"Каардыната X малюнка або аб'екта (калі пазначана з дапамогай --query-id)"
 
 #: ../src/inkscape-application.cpp:782
 msgid "Y coordinate of drawing or object (if specified by --query-id)"
 msgstr ""
+"Каардыната Y малюнка або аб'екта (калі пазначана з дапамогай --query-id)"
 
 #: ../src/inkscape-application.cpp:783
 msgid "Width of drawing or object (if specified by --query-id)"
-msgstr ""
+msgstr "Шырыня малюнка або аб'екта (калі пазначана з дапамогай --query-id)"
 
 #: ../src/inkscape-application.cpp:784
 msgid "Height of drawing or object (if specified by --query-id)"
-msgstr ""
+msgstr "Вышыня малюнка або аб'екта (калі пазначана з дапамогай --query-id)"
 
 # File: ../src/inkscape-application.cpp, line: 588
 #: ../src/inkscape-application.cpp:787
 msgid "Advanced file processing"
-msgstr ""
+msgstr "Палепшаная апрацоўка файлаў"
 
 #: ../src/inkscape-application.cpp:788
 msgid "Remove unused definitions from the <defs> section(s) of document"
-msgstr ""
+msgstr "Выдаліць нявыкарыстаныя вызначэнні з <defs> сецыі(-й) дакументу"
 
 # File: ../src/inkscape-application.cpp, line: 590
 #: ../src/inkscape-application.cpp:789
 msgid "Select objects: comma-separated list of IDs"
-msgstr ""
+msgstr "Выбар аб'ектаў: спіс ідэнтыфікатараў раздзеленых коскамі"
 
 # File: ../src/inkscape-application.cpp, line: 594
 #: ../src/inkscape-application.cpp:793
 msgid "List of actions (with optional arguments) to execute"
-msgstr ""
+msgstr "Спіс дзеянняў (з неабавязковымі аргументамі) для выканання"
 
 #: ../src/inkscape-application.cpp:793
 msgid "ACTION(:ARG)[;ACTION(:ARG)]*"
-msgstr ""
+msgstr "ДЗЕЯННЕ(:АРГУМЕНТЫ)[;ДЗЕЯННЕ(:АРГУМЕНТЫ)]*"
 
 #: ../src/inkscape-application.cpp:794
 msgid "List all available actions"
-msgstr ""
+msgstr "Спіс усіх даступных дзеянняў"
 
 #: ../src/inkscape-application.cpp:795
 msgid "Use a file to input actions list"
-msgstr ""
+msgstr "Выкарыстанне файла для ўводу спіса дзеянняў"
 
 #: ../src/inkscape-application.cpp:798
 #: ../src/ui/dialog/inkscape-preferences.cpp:1508
@@ -15957,18 +15983,20 @@ msgstr "Інтэрфейс"
 #: ../src/inkscape-application.cpp:799
 msgid "With graphical user interface (required by some actions)"
 msgstr ""
+"З графічным інтэрфейсам карыстальніка (патрабуецца для некаторых дзеянняў)"
 
 #: ../src/inkscape-application.cpp:800
 msgid "Close GUI after executing all actions"
 msgstr ""
+"Закрыць графічны інтэрфейс карыстальніка пасля выканання ўсіх дзеянняў"
 
 #: ../src/inkscape-application.cpp:802
 msgid "Start Inkscape in interactive shell mode"
-msgstr ""
+msgstr "Запусціць Inkscape у інтэрактыўным рэжыме каманднага радку"
 
 #: ../src/inkscape-application.cpp:803
 msgid "Use active window from commandline"
-msgstr ""
+msgstr "Выкарыстоўваць актыўнае акно з каманднага радка"
 
 #: ../src/inkscape-application.cpp:2027 ../src/inkscape-application.cpp:2032
 msgid "(No preferences)"
@@ -15977,23 +16005,23 @@ msgstr "(Няма параметраў)"
 #: ../src/inkscape-application.cpp:2048
 #, c-format
 msgid "%s..."
-msgstr ""
+msgstr "%s..."
 
 #: ../src/inkscape.cpp:454
 msgid "Untitled document"
-msgstr "Дакумэнт бяз назвы"
+msgstr "Дакумент без назвы"
 
 #: ../src/inkscape.cpp:484
 msgid ""
 "Automatic backups of unsaved documents were done to the following "
 "locations:\n"
 msgstr ""
-"Аўтаматычнае рэзэрваваньне незахаваных дакумэнтаў выканана ў наступныя "
+"Аўтаматычнае рэзерваванне незахаваных дакументаў будзе рабіцца ў наступныя "
 "месцы:\n"
 
 #: ../src/inkscape.cpp:485
 msgid "Automatic backup of the following documents failed:\n"
-msgstr "Аўтаматычнае рэзэрваваньне наступных дакумэнтаў не атрымалася:\n"
+msgstr "Збой аўтаматычнага рэзервавання наступных дакументаў:\n"
 
 #: ../src/inkview-application.cpp:64
 msgid "Inkview - An SVG File Viewer"
@@ -16001,40 +16029,42 @@ msgstr "Inkview - сродак прагляду SVG файлаў"
 
 #: ../src/inkview-application.cpp:69
 msgid "path1 [path2 [pathN]]"
-msgstr ""
+msgstr "шлях1 [шлях2 [шляхN]]"
 
 #: ../src/inkview-application.cpp:70
 msgid ""
 "Open one or more SVG files (or folders containing SVG files) for viewing."
 msgstr ""
+"Адкрыць адзін або больш файлаў SVG (або папак якія змяшчаюць SVG файлы) для "
+"прагляду."
 
 #: ../src/inkview-application.cpp:77
 msgid "Print Inkview version"
-msgstr ""
+msgstr "Вывесці версію Inkview"
 
 #: ../src/inkview-application.cpp:78
 msgid "Launch in fullscreen mode"
-msgstr ""
+msgstr "Запусціць у поўнаэкранным рэжыме"
 
 #: ../src/inkview-application.cpp:79
 msgid "Search folders recursively"
-msgstr ""
+msgstr "Шукаць рэкурсіўна ў папках"
 
 #: ../src/inkview-application.cpp:80
 msgid "Change image every NUMBER seconds"
-msgstr ""
+msgstr "Змяняць відарыс кожны ЛІК секунд"
 
 #: ../src/inkview-application.cpp:80 ../src/inkview-application.cpp:81
 msgid "NUMBER"
-msgstr ""
+msgstr "ЛІК"
 
 #: ../src/inkview-application.cpp:81
 msgid "Scale image by factor NUMBER"
-msgstr ""
+msgstr "Маштабаваць відарыс на каэфіцыент ЛІК"
 
 #: ../src/inkview-application.cpp:82
 msgid "Preload files"
-msgstr ""
+msgstr "Папярэдне загружаць файлы"
 
 #: ../src/inkview-application.cpp:114
 msgid "Select Files or Folders to view"
@@ -16042,7 +16072,7 @@ msgstr "Выбраць файлы або папкі для прагляду"
 
 #: ../src/inkview-application.cpp:122
 msgid "Scalable Vector Graphics"
-msgstr "Прыдатная да зьмяненьня памеру вэктарная ґрафіка"
+msgstr "Маштабаваная вектарная графіка"
 
 #: ../src/inkview-application.cpp:140
 msgid "Error"
@@ -16050,15 +16080,15 @@ msgstr "Памылка"
 
 #: ../src/inkview-application.cpp:140
 msgid "No (valid) files to open."
-msgstr ""
+msgstr "Няма (правільных) файлаў каб адкрыць."
 
 #: ../src/io/fix-broken-links.cpp:352
 msgid "Fixup broken links"
-msgstr ""
+msgstr "Выправіць зламаныя спасылкі"
 
 #: ../src/libnrtype/font-factory.cpp:666
 msgid "Ignoring font without family that will crash Pango"
-msgstr "Праіґнараваны шрыфт без сям'і, бо ён парушыць Pango"
+msgstr "Ігнараваць шрыфт без сямейства шрыфтоў, бо ён прывядзе да збою Pango"
 
 #: ../src/libnrtype/font-lister.cpp:153
 msgid "All Fonts"
@@ -16085,90 +16115,98 @@ msgstr "Шасцярні"
 #: ../src/live_effects/effect.cpp:119
 msgid "Create interlocking, configurable gears based on the nodes of a path"
 msgstr ""
+"Стварыць узаемазвязаныя, наладжваемыя шасцярні, на аснове вузлоў контуру"
 
 #: ../src/live_effects/effect.cpp:130
 msgctxt "path effect"
 msgid "Pattern Along Path"
-msgstr ""
+msgstr "Узор уздоўж контуру"
 
 #: ../src/live_effects/effect.cpp:133
 msgid "Place one or more copies of another path along the path"
 msgstr ""
+"Размясціць адзін або больш копій іншага контуру ўздоўж бягучага контуру"
 
 #: ../src/live_effects/effect.cpp:144
 msgctxt "path effect"
 msgid "Stitch Sub-Paths"
-msgstr ""
+msgstr "Сшыць пад-контуры"
 
 #: ../src/live_effects/effect.cpp:147
 msgid ""
 "Draw perpendicular lines between subpaths of a path, like rungs of a ladder"
 msgstr ""
+"Намаляваць перпендыкулярныя лініі паміж пад-контурамі контуру, як прыступкі "
+"лесвіцы"
 
 #: ../src/live_effects/effect.cpp:159
 msgctxt "path effect"
 msgid "VonKoch"
-msgstr ""
+msgstr "ВонКох"
 
 #: ../src/live_effects/effect.cpp:162
 msgid "Create VonKoch fractal"
-msgstr ""
+msgstr "Стварыць ВонКох фрактал"
 
 #: ../src/live_effects/effect.cpp:173
 msgctxt "path effect"
 msgid "Knot"
-msgstr ""
+msgstr "Кельцкі вузел"
 
 #: ../src/live_effects/effect.cpp:176
 msgid "Create gaps in self-intersections, as in Celtic knots"
-msgstr ""
+msgstr "Стварыць прабелы ў самаперасячэннях, як у Кельцкіх вузлах"
 
 #: ../src/live_effects/effect.cpp:187
 msgctxt "path effect"
 msgid "Construct grid"
-msgstr ""
+msgstr "Стварыць сетку"
 
 #: ../src/live_effects/effect.cpp:190
 msgid "Create a (perspective) grid from a 3-node path"
-msgstr ""
+msgstr "Стварыць (з перспектывай) сетку з 3-х вузлавога контуру"
 
 #: ../src/live_effects/effect.cpp:201
 msgctxt "path effect"
 msgid "Spiro spline"
-msgstr ""
+msgstr "Спіро сплайн"
 
 #: ../src/live_effects/effect.cpp:204
 msgid ""
 "Make the path curl like wire, using Spiro B-Splines. This effect is usually "
 "used directly on the canvas with the Spiro mode of the drawing tools."
 msgstr ""
+"Стварыць контур з загібам як у спіралі, выкарыстоўваючы B-сплайны Спіро. "
+"Гэты эфект звычайна выкарыстоўваецца непасрэдна ў рэжыме Спіро інструментаў "
+"малявання."
 
 #: ../src/live_effects/effect.cpp:215
 msgctxt "path effect"
 msgid "Envelope Deformation"
-msgstr ""
+msgstr "Дэфармацыя абмежавальнай рамкай"
 
 #: ../src/live_effects/effect.cpp:218
 msgid "Adjust the shape of an object by transforming paths on its four sides"
 msgstr ""
+"Рэгуляваць форму аб'екту праз пераўтварэнне контураў яго чатырох краёў"
 
 #: ../src/live_effects/effect.cpp:229
 msgctxt "path effect"
 msgid "Interpolate Sub-Paths"
-msgstr ""
+msgstr "Інтэрпаліраваць пад-контуры"
 
 #: ../src/live_effects/effect.cpp:232
 msgid "Create a stepwise transition between the 2 subpaths of a path"
-msgstr ""
+msgstr "Стварыць ступеньчаты пераход паміж двума пад-контурамі контуру"
 
 #: ../src/live_effects/effect.cpp:243
 msgctxt "path effect"
 msgid "Hatches (rough)"
-msgstr ""
+msgstr "Штрыхоўка (груба)"
 
 #: ../src/live_effects/effect.cpp:246
 msgid "Fill the object with adjustable hatching"
-msgstr ""
+msgstr "Запоўніць аб'ект выраўнаванай штрыхоўкай"
 
 #: ../src/live_effects/effect.cpp:257
 msgctxt "path effect"
@@ -16178,6 +16216,7 @@ msgstr "Эскіз"
 #: ../src/live_effects/effect.cpp:260
 msgid "Draw multiple short strokes along the path, as in a pencil sketch"
 msgstr ""
+"Намаляваць некалькі кароткіх штрыхоў уздоўж контуру, як у замалёўцы алоўкам"
 
 #: ../src/live_effects/effect.cpp:271
 msgctxt "path effect"
@@ -16190,11 +16229,13 @@ msgid ""
 "Add ruler marks to the object in adjustable intervals, using the object's "
 "stroke style."
 msgstr ""
+"Дадаць пазнакі лінейкі на аб'ект праз наладжаныя інтэрвалы, выкарыстоўваючы "
+"стыль абвядзення аб'екту."
 
 #: ../src/live_effects/effect.cpp:286
 msgctxt "path effect"
 msgid "Power stroke"
-msgstr ""
+msgstr "Вялікія штрыхі"
 
 #: ../src/live_effects/effect.cpp:289
 msgid ""
@@ -16202,6 +16243,9 @@ msgid ""
 "This effect can also be used directly on the canvas with a pressure "
 "sensitive stylus and the Pencil tool."
 msgstr ""
+"Стварыць каліграфічныя штрыхі і кантраляваць іх пераменную шырыню і "
+"крывізну. Гэты эфект можа быць таксама выкарыстаны наўпрост на палатне з "
+"дапамогай адчувальнага да націску пяра і інструмента «Аловак»."
 
 #: ../src/live_effects/effect.cpp:300
 msgctxt "path effect"
@@ -16213,6 +16257,8 @@ msgid ""
 "Let an object take on the shape, fill, stroke and/or other attributes of "
 "another object."
 msgstr ""
+"Дазволіць аб'екту ўзяць форму, запаўненне, абвядзенне і/або іншыя атрыбуты "
+"іншага аб'екту."
 
 #: ../src/live_effects/effect.cpp:315
 msgctxt "path effect"
@@ -16225,31 +16271,35 @@ msgid ""
 "Smoothen and simplify a object. This effect is also available in the Pencil "
 "tool's tool controls."
 msgstr ""
+"Згладзіць і спрасціць аб'ект. Гэты эфект таксама даступны ў наладах "
+"кіравання інструменту «Аловак»."
 
 #: ../src/live_effects/effect.cpp:329
 msgctxt "path effect"
 msgid "Lattice Deformation"
-msgstr ""
+msgstr "Дэфармацыя рашоткай"
 
 #: ../src/live_effects/effect.cpp:332
 msgid "Warp an object's shape based on a 5x5 grid"
-msgstr ""
+msgstr "Скрыўленне формы аб'екту на аснове скрыўлення сеткі 5x5"
 
 #: ../src/live_effects/effect.cpp:343
 msgctxt "path effect"
 msgid "Perspective/Envelope"
-msgstr ""
+msgstr "Перспектыва/Абмежавальная рамка"
 
 #: ../src/live_effects/effect.cpp:346
 msgid ""
 "Transform the object to fit into a shape with four corners, either by "
 "stretching it or creating the illusion of a 3D-perspective"
 msgstr ""
+"Ператварыць аб'ект так, каб дапасаваць яго ў форму з чатырма вугламі, або "
+"расцягнуўшы яго, або стварыўшы ілюзію 3D перспектывы"
 
 #: ../src/live_effects/effect.cpp:357
 msgctxt "path effect"
 msgid "Interpolate points"
-msgstr ""
+msgstr "Інтэрпаляцыя кропак"
 
 # File: ../src/live_effects/effect.cpp, line: 361
 #: ../src/live_effects/effect.cpp:360
@@ -16257,15 +16307,17 @@ msgid ""
 "Connect the nodes of the object (e.g. corresponding to data points) by "
 "different types of lines."
 msgstr ""
+"Злучыць вузлы аб'екту (напрыклад адпаведныя кропкі даных) рознымі тыпамі "
+"ліній."
 
 #: ../src/live_effects/effect.cpp:371
 msgctxt "path effect"
 msgid "Transform by 2 points"
-msgstr ""
+msgstr "Пераўтварэнне 2 кропкамі"
 
 #: ../src/live_effects/effect.cpp:374
 msgid "Scale, stretch and rotate an object by two handles"
-msgstr ""
+msgstr "Маштабаваць, расцягнуць і павярнуць аб'ект двума апорнымі пунктамі"
 
 #: ../src/live_effects/effect.cpp:385
 msgctxt "path effect"
@@ -16277,6 +16329,8 @@ msgid ""
 "Draw the handles and nodes of objects (replaces the original styling with a "
 "black stroke)"
 msgstr ""
+"Маляваць апорныя пункты і вузлы аб'ектаў (замяняе зыходны стыль з чорнай "
+"абводкай)"
 
 #: ../src/live_effects/effect.cpp:399
 msgctxt "path effect"
@@ -16285,23 +16339,26 @@ msgstr ""
 
 #: ../src/live_effects/effect.cpp:402
 msgid "Roughen an object by adding and randomly shifting new nodes"
-msgstr ""
+msgstr "Зрабіць аб'ект шурпатым пра дабаўленне і выпадковы зрух новых вузлоў"
 
 #: ../src/live_effects/effect.cpp:413
 msgctxt "path effect"
 msgid "BSpline"
-msgstr ""
+msgstr "B-сплайн"
 
 #: ../src/live_effects/effect.cpp:416
 msgid ""
 "Create a BSpline that molds into the path's corners. This effect is usually "
 "used directly on the canvas with the BSpline mode of the drawing tools."
 msgstr ""
+"Стварыць B-сплайн, які ўпісваецца ў вуглы шляху. Гэты эфект звычайна "
+"выкарыстоўваецца наўпрост на палатне з інструментамі малявання ў рэжыме "
+"B-сплайна."
 
 #: ../src/live_effects/effect.cpp:427
 msgctxt "path effect"
 msgid "Join type"
-msgstr ""
+msgstr "Тып аб'яднання"
 
 # File: ../src/live_effects/effect.cpp, line: 431
 #: ../src/live_effects/effect.cpp:430
@@ -16309,15 +16366,17 @@ msgid ""
 "Select among various join types for a object's corner nodes (mitre, rounded,"
 " extrapolated arc, ...)"
 msgstr ""
+"Выбраць сярод розных тыпаў аб'яднання для вузлоў вуглоў аб'ектаў (востры "
+"вугал, закруглены, экстрапаліраваная дуга, ...)"
 
 #: ../src/live_effects/effect.cpp:441
 msgctxt "path effect"
 msgid "Taper stroke"
-msgstr ""
+msgstr "Вострыя штрыхі"
 
 #: ../src/live_effects/effect.cpp:444
 msgid "Let the path's ends narrow down to a tip"
-msgstr ""
+msgstr "Завузіць канцы контуру да наканечніка"
 
 #: ../src/live_effects/effect.cpp:455
 msgctxt "path effect"
@@ -16329,28 +16388,34 @@ msgid ""
 "Mirror an object along a movable axis, or around the page center. The "
 "mirrored copy can be styled independently."
 msgstr ""
+"Адлюстраваць аб'ект уздоўж рухомай восі або вакол цэнтра старонкі. "
+"Адлюстраваную копію можа стылізаваць незалежна."
 
 #: ../src/live_effects/effect.cpp:469
 msgctxt "path effect"
 msgid "Rotate copies"
-msgstr ""
+msgstr "Павярнуць копіі"
 
 #: ../src/live_effects/effect.cpp:472
 msgid ""
 "Create multiple rotated copies of an object, as in a kaleidoscope. The "
 "copies can be styled independently."
 msgstr ""
+"Стварыць некалькі павернутых копій аб'екту як у калейдаскопе. Адлюстраваныя "
+"копіі можа стылізаваць незалежна."
 
 #: ../src/live_effects/effect.cpp:484
 msgctxt "path effect"
 msgid "Attach path"
-msgstr ""
+msgstr "Далучыць контур"
 
 #: ../src/live_effects/effect.cpp:487
 msgid ""
 "Glue the current path's ends to a specific position on one or two other "
 "paths"
 msgstr ""
+"Прымацаваць канцы бягучага контуру да пэўнай пазіцыі на адным або двух іншых"
+" контураў"
 
 #: ../src/live_effects/effect.cpp:499
 msgctxt "path effect"
@@ -16362,36 +16427,42 @@ msgid ""
 "Turn the path into a fill between multiple other open paths (e.g. between "
 "paths with PowerStroke applied to them)"
 msgstr ""
+"Ператварыць контур у запаўненне паміж некалькімі іншымі адкрытымі контурамі "
+"(напрыклад паміж контурамі з прымененым да іх эфектам «Вялікія штрыхі»)"
 
 #: ../src/live_effects/effect.cpp:513
 msgctxt "path effect"
 msgid "Ellipse by 5 points"
-msgstr ""
+msgstr "Эліпс па 5 кропках"
 
 #: ../src/live_effects/effect.cpp:516
 msgid "Create an ellipse from 5 nodes on its circumference"
-msgstr ""
+msgstr "Стварыць эліпс з 5 вузлоў на яго акружнасці"
 
 #: ../src/live_effects/effect.cpp:527
 msgctxt "path effect"
 msgid "Bounding Box"
-msgstr ""
+msgstr "Абмежавальны прамавугольнік"
 
 #: ../src/live_effects/effect.cpp:530
 msgid ""
 "Turn the path into a bounding box that entirely encompasses another path"
 msgstr ""
+"Ператварыць контур у абмежавальны прамавугольнік, які цалкам ахоплівае іншы "
+"контур"
 
 #: ../src/live_effects/effect.cpp:542
 msgctxt "path effect"
 msgid "Measure Segments"
-msgstr ""
+msgstr "Вымярэнне сегментаў"
 
 #: ../src/live_effects/effect.cpp:545
 msgid ""
 "Add dimensioning for distances between nodes, optionally with projection and"
 " many other configuration options"
 msgstr ""
+"Дадаць памеры для адлегласцей паміж вузламі, з магчымасцю выкарыстання "
+"праекцый і многіх іншых параметраў"
 
 #: ../src/live_effects/effect.cpp:556
 msgctxt "path effect"
@@ -16403,33 +16474,37 @@ msgid ""
 "Fillet/Chamfer: Adjust the shape of a path's corners, rounding them to a "
 "specified radius, or cutting them off"
 msgstr ""
+"Закругленне/фаска: Рэгуляваць форму вуглоў контуру, закругліць іх да "
+"пазначанага радыуса або абрэзаць"
 
 #: ../src/live_effects/effect.cpp:570
 msgctxt "path effect"
 msgid "Power clip"
-msgstr ""
+msgstr "Моцнае адсячэнне"
 
 #: ../src/live_effects/effect.cpp:573
 msgid "Invert, hide or flatten a clip (apply like a Boolean operation)"
 msgstr ""
+"Інвертаваць, схаваць або выканаць звядзенне адсячэння (ужыць як булевая "
+"аперацыя)"
 
 #: ../src/live_effects/effect.cpp:584
 msgctxt "path effect"
 msgid "Power mask"
-msgstr ""
+msgstr "Моцная маска"
 
 #: ../src/live_effects/effect.cpp:587
 msgid "Invert or hide a mask, or use its negative"
-msgstr ""
+msgstr "Інвертаваць або скрыць маску, або выкарыстаць яе як негатыў"
 
 #: ../src/live_effects/effect.cpp:598
 msgctxt "path effect"
 msgid "Ellipse from points"
-msgstr ""
+msgstr "Эліпс з кропак"
 
 #: ../src/live_effects/effect.cpp:601
 msgid "Draw a circle, ellipse, arc or slice based on the nodes of a path"
-msgstr ""
+msgstr "Нарысаваць акружнасць, эліпс, дугу або зрэз на аснове вузлоў контуру"
 
 #: ../src/live_effects/effect.cpp:612
 msgctxt "path effect"
@@ -16438,29 +16513,33 @@ msgstr ""
 
 #: ../src/live_effects/effect.cpp:615
 msgid "Offset the path, optionally keeping cusp corners cusp"
-msgstr ""
+msgstr "Зрух контуру, з магчымасцю захаваць вострыя вуглы вострымі"
 
 #: ../src/live_effects/effect.cpp:626
 msgctxt "path effect"
 msgid "Dashed Stroke"
-msgstr ""
+msgstr "Штрыхі"
 
 #: ../src/live_effects/effect.cpp:629
 msgid ""
 "Add a dashed stroke whose dashes end exactly on a node, optionally with the "
 "same number of dashes per path segment"
 msgstr ""
+"Дадаць штрыхавую лінію, у якой штрыхі заканчваюцца менавіта на вузлах, "
+"апцыянальна з аднолькавай колькасцю штрыхоў на сегмент контуру"
 
 #: ../src/live_effects/effect.cpp:641
 msgctxt "path effect"
 msgid "Boolean operation"
-msgstr ""
+msgstr "Булева аперацыя"
 
 #: ../src/live_effects/effect.cpp:644
 msgid ""
 "Cut, union, subtract, intersect and divide a path non-destructively with "
 "another path"
 msgstr ""
+"Разрэзаць, аб'яднаць, адняць, перасячэнне або раздзяліць контур з іншым "
+"контурам без разбурэння"
 
 #: ../src/live_effects/effect.cpp:655
 msgctxt "path effect"
@@ -16469,7 +16548,7 @@ msgstr ""
 
 #: ../src/live_effects/effect.cpp:658
 msgid "Slices the item into parts. It can also be applied multiple times."
-msgstr ""
+msgstr "Разрэзаць элемент на часткі. Можа быць прыменены некалькі разоў."
 
 #: ../src/live_effects/effect.cpp:670
 msgctxt "path effect"
@@ -16481,16 +16560,20 @@ msgid ""
 "Create multiple copies of an object following a grid layout. Customize size,"
 " rotation, distances, style and tiling symmetry."
 msgstr ""
+"Стварыць некалькі копій аб'екта размешчаных па сетцы. Наладзіць памер, "
+"паварот, адлегласці, стыль і сіметрыю разбіцця на пліткі."
 
 #: ../src/live_effects/effect.cpp:685
 msgctxt "path effect"
 msgid "Angle bisector"
-msgstr ""
+msgstr "Бісектрыса вугла"
 
 #: ../src/live_effects/effect.cpp:688
 msgid ""
 "Draw a line that halves the angle between the first three nodes of the path"
 msgstr ""
+"Намаляваць лінію, якая раздзяляе вугал паміж першымі трыма вузламі контуру "
+"напалову"
 
 #: ../src/live_effects/effect.cpp:699
 msgctxt "path effect"
@@ -16502,6 +16585,8 @@ msgid ""
 "Draw a circle by center and radius, where the first node of the path is the "
 "center, and the last determines its radius"
 msgstr ""
+"Намаляваць круг, цэнтрам якога з'яўляецца першы вузел, а апошні вузел "
+"вызначае яго радыус"
 
 #: ../src/live_effects/effect.cpp:713
 msgctxt "path effect"
@@ -16513,15 +16598,17 @@ msgid ""
 "Draw a circle whose circumference passes through the first three nodes of "
 "the path"
 msgstr ""
+"Намаляваць круг, акружнасць якога будзе праходзіць праз першыя тры вузлы "
+"контуру"
 
 #: ../src/live_effects/effect.cpp:727
 msgctxt "path effect"
 msgid "Extrude"
-msgstr ""
+msgstr "Выдушванне"
 
 #: ../src/live_effects/effect.cpp:730
 msgid "Extrude the path, creating a face for each path segment"
-msgstr ""
+msgstr "Выдушваць контур, ствараючы паверхню для кожнага сегменту контуру"
 
 #: ../src/live_effects/effect.cpp:741
 msgctxt "path effect"
@@ -16531,6 +16618,7 @@ msgstr ""
 #: ../src/live_effects/effect.cpp:744
 msgid "Draw a straight line that connects the first and last node of a path"
 msgstr ""
+"Намаляваць прамую лінію, якая аб'ядноўвае першы і апошні вузлы контуру"
 
 #: ../src/live_effects/effect.cpp:755
 msgctxt "path effect"
@@ -16540,7 +16628,7 @@ msgstr ""
 #: ../src/live_effects/effect.cpp:758
 msgid ""
 "Create a draggable line that will always be parallel to a two-node path"
-msgstr ""
+msgstr "Стварыць лінію, якая будзе заўсёды паралельна двух вузлавому контуру"
 
 #: ../src/live_effects/effect.cpp:769
 msgctxt "path effect"
@@ -16552,57 +16640,66 @@ msgid ""
 "Draw a perpendicular line in the middle of the (imaginary) line that "
 "connects the start and end nodes"
 msgstr ""
+"Намаляваць перпендыкулярную лінію ў сярэдзіне лініі (уяўнай), якая "
+"аб'ядноўвае першы і апошні вузлы"
 
 #: ../src/live_effects/effect.cpp:783
 msgctxt "path effect"
 msgid "Tangent to curve"
-msgstr ""
+msgstr "Датычная да крывой"
 
 #: ../src/live_effects/effect.cpp:786
 msgid ""
 "Draw a tangent with variable length and additional angle that can be moved "
 "along the path"
 msgstr ""
+"Намаляваць датычную з пераменнай даўжынёй і дадатковым вуглом, якую можа "
+"перамяшчаць уздоўж контуру"
 
 #: ../src/live_effects/effect.cpp:798
 msgctxt "path effect"
 msgid "Fill between strokes"
-msgstr ""
+msgstr "Запоўніць паміж штрыхамі"
 
 #: ../src/live_effects/effect.cpp:801
 msgid ""
 "Turn the path into a fill between two other open paths (e.g. between two "
 "paths with PowerStroke applied to them)"
 msgstr ""
+"Ператварыць контур у запаўненне паміж двума іншымі адкрытымі контурамі "
+"(напрыклад паміж двума контурамі з прымененым да іх эфектам «Вялікія "
+"штрыхі»)"
 
 #: ../src/live_effects/effect.cpp:813
 msgctxt "path effect"
 msgid "doEffect stack test"
-msgstr ""
+msgstr "тэст стэка doEffect"
 
 #: ../src/live_effects/effect.cpp:816
 msgid "Test LPE"
-msgstr ""
+msgstr "Тэсціраванне LPE"
 
 #: ../src/live_effects/effect.cpp:827
 msgctxt "path effect"
 msgid "Dynamic stroke"
-msgstr ""
+msgstr "Дынамічныя штрыхі"
 
 #: ../src/live_effects/effect.cpp:830
 msgid ""
 "Create calligraphic strokes with variably shaped ends, making use of a "
 "parameter for the brush angle"
 msgstr ""
+"Стварыць каліграфічныя штрыхі з пераменнай формай канцоў выкарыстоўваючы "
+"параметр для вугла пэндзля"
 
 #: ../src/live_effects/effect.cpp:841
 msgctxt "path effect"
 msgid "Lattice Deformation Legacy"
-msgstr ""
+msgstr "Дэфармацыя рашоткай састарэлая"
 
 #: ../src/live_effects/effect.cpp:844
 msgid "Deform an object using a 4x4 grid"
-msgstr ""
+msgstr "Змяніць аб'ект выкарыстоўваючы сетку 4x4"
 
 #: ../src/live_effects/effect.cpp:855
 msgctxt "path effect"
@@ -16611,25 +16708,25 @@ msgstr "Даўжыня контуру"
 
 #: ../src/live_effects/effect.cpp:858
 msgid "Display the total length of a (curved) path"
-msgstr ""
+msgstr "Паказаць поўную даўжыню (крывалінейнага) контуру"
 
 #: ../src/live_effects/effect.cpp:869
 msgctxt "path effect"
 msgid "Recursive skeleton"
-msgstr ""
+msgstr "Рэкурсіўны каркас"
 
 #: ../src/live_effects/effect.cpp:872
 msgid "Draw a path recursively"
-msgstr ""
+msgstr "Намаляваць контур рэкурсіўна"
 
 #: ../src/live_effects/effect.cpp:883
 msgctxt "path effect"
 msgid "Text label"
-msgstr ""
+msgstr "Тэкставая метка"
 
 #: ../src/live_effects/effect.cpp:886
 msgid "Add a label for the object"
-msgstr ""
+msgstr "Дадаць метку да аб'екту"
 
 #: ../src/live_effects/effect.cpp:897
 msgctxt "path effect"
@@ -16638,7 +16735,7 @@ msgstr ""
 
 #: ../src/live_effects/effect.cpp:900
 msgid "Embroidery stitch"
-msgstr ""
+msgstr "Вышывальнае шво"
 
 #: ../src/live_effects/effect.cpp:1143
 msgid "Is visible?"
@@ -16649,8 +16746,8 @@ msgid ""
 "If unchecked, the effect remains applied to the object but is temporarily "
 "disabled on canvas"
 msgstr ""
-"Калі не пастаўлена птушка, то эфэкт застаецца ўжыты да абʼекта, але часова "
-"абязьдзейнены на палатне"
+"Калі не выбрана, эфект застаецца ўжытым да аб'екту але часова адключаным на "
+"палатне"
 
 #: ../src/live_effects/effect.cpp:1144
 msgid "Version"
@@ -16662,51 +16759,51 @@ msgstr "Версія LPE"
 
 #: ../src/live_effects/effect.cpp:1177
 msgid "No effect"
-msgstr "Няма эфэкту"
+msgstr "Няма эфекту"
 
 #: ../src/live_effects/effect.cpp:1981
 #, c-format
 msgid "Editing parameter <b>%s</b>."
-msgstr "Зьмяненьне парамэтра <b>%s</b>."
+msgstr "Рэдагаванне параметра <b>%s</b>."
 
 #: ../src/live_effects/effect.cpp:1986
 msgid "None of the applied path effect's parameters can be edited on-canvas."
 msgstr ""
-"Ніякі з парамэтраў ужытага эфэкту шляха не мажліва правіць на палатне."
+"Ніякі з ужытых параметраў эфектаў контуру не можа рэдагавацца на палатне."
 
 #: ../src/live_effects/lpe-angle_bisector.cpp:46
 #: ../src/live_effects/lpe-parallel.cpp:52
 #: ../src/live_effects/lpe-perp_bisector.cpp:97
 #: ../src/live_effects/lpe-tangent_to_curve.cpp:62
 msgid "Length left:"
-msgstr ""
+msgstr "Даўжыня злева:"
 
 #: ../src/live_effects/lpe-angle_bisector.cpp:46
 #: ../src/live_effects/lpe-perp_bisector.cpp:97
 msgid "Specifies the left end of the bisector"
-msgstr ""
+msgstr "Вызначае левы канец бісектрысы"
 
 #: ../src/live_effects/lpe-angle_bisector.cpp:47
 #: ../src/live_effects/lpe-parallel.cpp:53
 #: ../src/live_effects/lpe-perp_bisector.cpp:98
 #: ../src/live_effects/lpe-tangent_to_curve.cpp:63
 msgid "Length right:"
-msgstr ""
+msgstr "Даўжыня справа:"
 
 #: ../src/live_effects/lpe-angle_bisector.cpp:47
 #: ../src/live_effects/lpe-perp_bisector.cpp:98
 msgid "Specifies the right end of the bisector"
-msgstr ""
+msgstr "Вызначае правы канец бісектрысы"
 
 #: ../src/live_effects/lpe-angle_bisector.cpp:85
 #: ../src/live_effects/lpe-perp_bisector.cpp:157
 msgid "Adjust the \"left\" end of the bisector"
-msgstr ""
+msgstr "Дапасаваць \"левы\" канец бісектрысы"
 
 #: ../src/live_effects/lpe-angle_bisector.cpp:91
 #: ../src/live_effects/lpe-perp_bisector.cpp:163
 msgid "Adjust the \"right\" end of the bisector"
-msgstr ""
+msgstr "Дапасаваць \"правы\" канец бісектрысы"
 
 #: ../src/live_effects/lpe-attach-path.cpp:26
 msgid "Start path:"
@@ -16714,11 +16811,11 @@ msgstr "Пачатковы контур:"
 
 #: ../src/live_effects/lpe-attach-path.cpp:26
 msgid "Path to attach to the start of this path"
-msgstr ""
+msgstr "Контур, далучаны да пачатку гэтага контуру"
 
 #: ../src/live_effects/lpe-attach-path.cpp:27
 msgid "Start path position:"
-msgstr ""
+msgstr "Пазіцыя пачатку контуру:"
 
 #: ../src/live_effects/lpe-attach-path.cpp:27
 msgid "Position to attach path start to"
@@ -16772,7 +16869,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-bendpath.cpp:64
 msgid "Path along which to bend the original path"
-msgstr "Контур, уздоўж якога згінаць зыходны шлях"
+msgstr "Контур, уздоўж якога згінаць зыходны контур"
 
 #: ../src/live_effects/lpe-bendpath.cpp:66
 #: ../src/live_effects/lpe-patternalongpath.cpp:75
@@ -16904,7 +17001,7 @@ msgstr ""
 #: ../src/live_effects/lpe-fill-between-many.cpp:34
 #: ../src/live_effects/lpe-fill-between-strokes.cpp:23
 msgid "Linked path:"
-msgstr ""
+msgstr "Звязаны контур:"
 
 #: ../src/live_effects/lpe-bounding-box.cpp:20
 #: ../src/live_effects/lpe-fill-between-strokes.cpp:23
@@ -16994,11 +17091,11 @@ msgstr ""
 
 #: ../src/live_effects/lpe-clone-original.cpp:44
 msgid "With LPE's"
-msgstr ""
+msgstr "З «LPE»"
 
 #: ../src/live_effects/lpe-clone-original.cpp:45
 msgid "Without LPE's"
-msgstr ""
+msgstr "Без «LPE»"
 
 #: ../src/live_effects/lpe-clone-original.cpp:46
 msgid "Spiro or BSpline Only"
@@ -17034,7 +17131,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-clone-original.cpp:56
 msgid "CSS Properties"
-msgstr ""
+msgstr "Уласцівасці CSS"
 
 #: ../src/live_effects/lpe-clone-original.cpp:57
 msgid ""
@@ -17045,12 +17142,12 @@ msgstr ""
 #: ../src/live_effects/lpe-clone-original.cpp:59
 #: ../src/live_effects/lpe-slice.cpp:55
 msgid "Allow Transforms"
-msgstr ""
+msgstr "Дазволіць пераўтварэнні"
 
 #: ../src/live_effects/lpe-clone-original.cpp:59
 #: ../src/live_effects/lpe-slice.cpp:55
 msgid "Allow transforms"
-msgstr ""
+msgstr "Дазволіць пераўтварэнні"
 
 # File: ../src/live_effects/lpe-clone-original.cpp, line: 118
 #: ../src/live_effects/lpe-clone-original.cpp:139
@@ -17151,7 +17248,7 @@ msgstr "Колькасьць копій спачатнага шляху"
 
 #: ../src/live_effects/lpe-copy_rotate.cpp:66
 msgid "Gap"
-msgstr ""
+msgstr "Прамежак"
 
 # File: ../src/live_effects/lpe-copy_rotate.cpp, line: 70
 #: ../src/live_effects/lpe-copy_rotate.cpp:66
@@ -17207,7 +17304,7 @@ msgstr "Шлях, які будзе выкарыстаны як шво."
 
 #: ../src/live_effects/lpe-curvestitch.cpp:33
 msgid "N_umber of paths:"
-msgstr ""
+msgstr "К_олькасць контураў:"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:33
 msgid "The number of paths that will be generated."
@@ -17215,7 +17312,7 @@ msgstr "Вызначае колькі стварыць шляхоў."
 
 #: ../src/live_effects/lpe-curvestitch.cpp:34
 msgid "Sta_rt edge variance:"
-msgstr ""
+msgstr "Варыяцыя _краю ў пачатку:"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:34
 msgid ""
@@ -17227,7 +17324,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-curvestitch.cpp:35
 msgid "Sta_rt spacing variance:"
-msgstr ""
+msgstr "Варыяцыя інтэрвалу ў пачат_ку:"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:35
 msgid ""
@@ -17239,7 +17336,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-curvestitch.cpp:36
 msgid "End ed_ge variance:"
-msgstr ""
+msgstr "В_арыяцыя краю ў канцы:"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:36
 msgid ""
@@ -17251,7 +17348,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-curvestitch.cpp:37
 msgid "End spa_cing variance:"
-msgstr ""
+msgstr "Варыя_цыя інтэрвалу ў канцы:"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:37
 msgid ""
@@ -17263,7 +17360,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-curvestitch.cpp:38
 msgid "Scale _width:"
-msgstr ""
+msgstr "Маштаб _шырыні:"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:38
 msgid "Scale the width of the stitch path"
@@ -17271,7 +17368,7 @@ msgstr "Зьмяніць шырыню шляха-шва"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:39
 msgid "Scale _width relative to length"
-msgstr ""
+msgstr "Маштабаваць шырыню адносна даўжыні"
 
 #: ../src/live_effects/lpe-curvestitch.cpp:39
 msgid "Scale the width of the stitch path relative to its length"
@@ -17490,7 +17587,7 @@ msgstr "Задзейнічаць верхні й ніжні шляхі дэфа�
 
 #: ../src/live_effects/lpe-envelope.cpp:26
 msgid "_Enable top &amp; bottom paths"
-msgstr ""
+msgstr "Уключыць верхні і ніжні контуры"
 
 #: ../src/live_effects/lpe-envelope.cpp:26
 msgid "Enable the top and bottom deformation paths"
@@ -17523,7 +17620,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-fill-between-many.cpp:35
 msgid "LPEs:"
-msgstr ""
+msgstr "LPE эфекты:"
 
 #: ../src/live_effects/lpe-fill-between-many.cpp:35
 msgid "Which LPEs of the linked paths should be considered"
@@ -17659,8 +17756,8 @@ msgid ""
 "Tooth pressure angle (typically 20-25 deg).  The ratio of teeth not in "
 "contact."
 msgstr ""
-"Вугал націску зуба (зазвычай 20-25 ґрад). Вызначае шырыню некантактавай "
-"часткі зуба."
+"Вугал кантакту зубцоў (звычайна 20-25 градусаў). Не звязана з суадносінамі "
+"зубцоў."
 
 #: ../src/live_effects/lpe-gears.cpp:208
 msgid "Min Radius:"
@@ -17680,7 +17777,7 @@ msgstr "Шлях, уздоўж якога ствараюцца прамежка�
 
 #: ../src/live_effects/lpe-interpolate.cpp:29
 msgid "Steps_:"
-msgstr ""
+msgstr "Крокі:"
 
 #: ../src/live_effects/lpe-interpolate.cpp:29
 msgid "Determines the number of steps from start to end path."
@@ -17688,7 +17785,7 @@ msgstr "Вызначае колькасьць крокаў ад пачатку �
 
 #: ../src/live_effects/lpe-interpolate.cpp:30
 msgid "E_quidistant spacing"
-msgstr ""
+msgstr "Раўнамерны інтэрвал"
 
 #: ../src/live_effects/lpe-interpolate.cpp:31
 msgid ""
@@ -17837,7 +17934,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-knot.cpp:349
 msgid "_Gap length:"
-msgstr ""
+msgstr "Даўжыня пропуску:"
 
 #: ../src/live_effects/lpe-knot.cpp:349
 msgid "Size of hidden region of lower string"
@@ -17845,7 +17942,7 @@ msgstr "Памер схаванай вобласьці ніжэйшага рад
 
 #: ../src/live_effects/lpe-knot.cpp:352
 msgid "_In units of stroke width"
-msgstr ""
+msgstr "У адзінках шырыні штрыха"
 
 #: ../src/live_effects/lpe-knot.cpp:353
 msgid ""
@@ -17855,7 +17952,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-knot.cpp:355
 msgid "_Gaps in both"
-msgstr ""
+msgstr "Пропускі ў абодвух"
 
 #: ../src/live_effects/lpe-knot.cpp:355
 msgid "At path intersections, both parts will have a gap"
@@ -17863,7 +17960,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-knot.cpp:356
 msgid "_Groups: Inverse"
-msgstr ""
+msgstr "Групы: Інверсія"
 
 #: ../src/live_effects/lpe-knot.cpp:356
 msgid "Use other stroke width, useful in groups with different stroke widths"
@@ -17871,7 +17968,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-knot.cpp:362
 msgid "S_witcher size:"
-msgstr ""
+msgstr "Памер пераключальнікі:"
 
 #: ../src/live_effects/lpe-knot.cpp:362
 msgid "Orientation indicator/switcher size"
@@ -18216,7 +18313,7 @@ msgstr "Абодва акрытыя"
 
 #: ../src/live_effects/lpe-line_segment.cpp:35
 msgid "End type:"
-msgstr ""
+msgstr "Тып канца:"
 
 # File: ../src/live_effects/lpe-line_segment.cpp, line: 33
 #: ../src/live_effects/lpe-line_segment.cpp:35
@@ -18231,7 +18328,7 @@ msgstr "Па гарызанталі"
 #: ../src/live_effects/lpe-measure-segments.cpp:66
 #: ../src/live_effects/lpe-slice.cpp:108
 msgid "Vertical"
-msgstr ""
+msgstr "Па вертыкалі"
 
 #: ../src/live_effects/lpe-measure-segments.cpp:67
 #: ../share/ui/toolbar-lpe.ui:126
@@ -18241,7 +18338,7 @@ msgstr "Паралельна"
 #: ../src/live_effects/lpe-measure-segments.cpp:73
 #: ../src/live_effects/lpe-offset.cpp:73
 msgid "Unit of measurement"
-msgstr ""
+msgstr "Адзінкі вымярэння"
 
 #: ../src/live_effects/lpe-measure-segments.cpp:74
 msgid "Orientation of the line and labels"
@@ -18249,7 +18346,7 @@ msgstr "Арыентацыя ліній і метак"
 
 #: ../src/live_effects/lpe-measure-segments.cpp:75
 msgid "Color and opacity"
-msgstr ""
+msgstr "Колер і непразрыстасць"
 
 #: ../src/live_effects/lpe-measure-segments.cpp:75
 msgid "Set color and opacity of the dimensions"
@@ -18748,7 +18845,7 @@ msgstr "Паўтараць, расцягнутая"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:73
 msgid "Pattern source:"
-msgstr ""
+msgstr "Крыніца ўзору:"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:73
 msgid "Path to put along the skeleton path"
@@ -18768,7 +18865,7 @@ msgstr "Колькі копій узору размясціць уздоўж к�
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:78
 msgid "Wid_th in units of length"
-msgstr ""
+msgstr "Шырыня ў адзінках даўжыні"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:79
 msgid "Scale the width of the pattern in units of its length"
@@ -18776,7 +18873,7 @@ msgstr "Зьмяніць шырыню ўзора ў адзінках яго да
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:81
 msgid "Spa_cing:"
-msgstr ""
+msgstr "Інтэрвал:"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:83
 #, no-c-format
@@ -18789,15 +18886,15 @@ msgstr ""
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:85
 msgid "No_rmal offset:"
-msgstr ""
+msgstr "Звычайны зрух:"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:86
 msgid "Tan_gential offset:"
-msgstr ""
+msgstr "Зрух па датычнай:"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:87
 msgid "Offsets in _unit of pattern size"
-msgstr ""
+msgstr "Зрух у адзінках памеру ўзору"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:88
 msgid ""
@@ -18808,7 +18905,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:90
 msgid "Pattern is _vertical"
-msgstr ""
+msgstr "Вэртыкальны ўзор"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:90
 msgid "Rotate pattern 90 deg before applying"
@@ -18816,7 +18913,7 @@ msgstr "Павернуць узор на 90° перад ужываньнем"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:93
 msgid "_Fuse nearby ends:"
-msgstr ""
+msgstr "Аб'яднаць бліжэйшыя канцы:"
 
 #: ../src/live_effects/lpe-patternalongpath.cpp:93
 msgid "Fuse ends closer than this number. 0 means don't fuse."
@@ -18824,7 +18921,7 @@ msgstr "Абʼяднаць канцы, бліжэйшыя за гэты лік. 
 
 #: ../src/live_effects/lpe-perspective-envelope.cpp:43
 msgid "Perspective"
-msgstr "Пэрспэктыва"
+msgstr "Перспектыва"
 
 #: ../src/live_effects/lpe-perspective-envelope.cpp:44
 msgid "Envelope deformation"
@@ -18877,7 +18974,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-perspective-envelope.cpp:291
 msgid "Handles:"
-msgstr ""
+msgstr "Апорныя пункты:"
 
 #: ../src/live_effects/lpe-perspective-envelope.cpp:318
 #: ../src/ui/dialog/messages.cpp:42
@@ -18992,7 +19089,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-powerstroke.cpp:162
 msgid "Join"
-msgstr "Злучыць"
+msgstr "Аб'яднаць"
 
 #: ../src/live_effects/lpe-powerstroke.cpp:163
 msgid "Miter limit"
@@ -19001,7 +19098,7 @@ msgstr ""
 #: ../src/live_effects/lpe-powerstroke.cpp:163
 #: ../src/ui/widget/stroke-style.cpp:362
 msgid "Maximum length of the miter (in units of stroke width)"
-msgstr "Найбольшая даўжыня простага злучэньня (у адзінках шырыні контуру)"
+msgstr "Найбольшая даўжыня простага злучэння (у адзінках шырыні контуру)"
 
 #: ../src/live_effects/lpe-powerstroke.cpp:164
 msgid "End cap"
@@ -19066,7 +19163,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:59
 msgid "_Frame (isometric rectangle)"
-msgstr ""
+msgstr "_Рамка (ізаметрычны прамавугольнік)"
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:59
 msgid "Draw parallelogram around the ellipse"
@@ -19074,7 +19171,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:62
 msgid "_Perspective square"
-msgstr ""
+msgstr "Квадрат з перспектывай"
 
 # File: ../src/live_effects/lpe-pts2ellipse.cpp, line: 63
 #: ../src/live_effects/lpe-pts2ellipse.cpp:63
@@ -19085,7 +19182,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:65
 msgid "_Arc"
-msgstr ""
+msgstr "_Дуга"
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:66
 msgid ""
@@ -19095,7 +19192,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:69
 msgid "_Other arc side"
-msgstr ""
+msgstr "_Іншы бок дугі"
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:69
 msgid "Switch sides of the arc"
@@ -19103,7 +19200,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:70
 msgid "_Slice arc"
-msgstr ""
+msgstr "З_рэзаная дуга"
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:70
 msgid "Create a circle / ellipse segment"
@@ -19111,7 +19208,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:71
 msgid "A_xes"
-msgstr ""
+msgstr "Восі"
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:71
 msgid "Draw both semi-major and semi-minor axes"
@@ -19138,7 +19235,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:76
 msgid "Source _path"
-msgstr ""
+msgstr "Пачатковы контур"
 
 #: ../src/live_effects/lpe-pts2ellipse.cpp:76
 msgid "Show the original source path"
@@ -19276,7 +19373,7 @@ msgstr "Удаць мазок пераменнай шырыні"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:230
 msgid "Bend hatches"
-msgstr "Сагнуць штрыхі"
+msgstr "Загнуць штрыхоўку"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:230
 msgid "Add a global bending to the hatches (slower)"
@@ -19284,7 +19381,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:231
 msgid "↓ Width"
-msgstr ""
+msgstr "↓ Шырыня"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:231
 msgid "Width at 'bottom' half-turns"
@@ -19292,7 +19389,7 @@ msgstr "Шырыня ля «ніжніх» паўаваротаў"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:232
 msgid "↑ Width"
-msgstr ""
+msgstr "↑ Шырыня"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:232
 msgid "Width at 'top' half-turns"
@@ -19300,7 +19397,7 @@ msgstr "Шырыня ля «верхніх» паўаваротаў"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:234
 msgid "← Width"
-msgstr ""
+msgstr "← Шырыня"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:234
 msgid "Width of line from 'top' to 'bottom'"
@@ -19308,7 +19405,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:235
 msgid "→ Width"
-msgstr ""
+msgstr "→ Шырыня"
 
 #: ../src/live_effects/lpe-rough-hatches.cpp:235
 msgid "Width of line from 'bottom' to 'top'"
@@ -19342,17 +19439,17 @@ msgstr ""
 #: ../src/live_effects/lpe-roughen.cpp:36
 #: ../src/live_effects/lpe-roughen.cpp:51
 msgid "Segment size"
-msgstr ""
+msgstr "Памер сегменту"
 
 #: ../src/live_effects/lpe-roughen.cpp:41
 msgid "Along nodes"
-msgstr ""
+msgstr "Уздоўж вузлоў"
 
 #: ../src/live_effects/lpe-roughen.cpp:42
 #: ../src/live_effects/lpe-tiling.cpp:929
 #: ../src/live_effects/lpe-tiling.cpp:956
 msgid "Random"
-msgstr ""
+msgstr "Выпадкова"
 
 #: ../src/live_effects/lpe-roughen.cpp:43
 msgid "Retract"
@@ -19477,7 +19574,7 @@ msgstr "Канец"
 
 #: ../src/live_effects/lpe-ruler.cpp:40
 msgid "_Mark distance:"
-msgstr ""
+msgstr "Адлегласць паміж меткамі:"
 
 #: ../src/live_effects/lpe-ruler.cpp:40
 msgid "Distance between successive ruler marks"
@@ -19485,7 +19582,7 @@ msgstr "Адлегласьць між пасьлядоўнымі меткамі 
 
 #: ../src/live_effects/lpe-ruler.cpp:42
 msgid "Ma_jor length:"
-msgstr ""
+msgstr "Даўжыня асноўных метак:"
 
 #: ../src/live_effects/lpe-ruler.cpp:42
 msgid "Length of major ruler marks"
@@ -19493,7 +19590,7 @@ msgstr "Даўжыня галоўных метак лінейкі"
 
 #: ../src/live_effects/lpe-ruler.cpp:43
 msgid "Mino_r length:"
-msgstr ""
+msgstr "Даўжыня дапаможных метак:"
 
 #: ../src/live_effects/lpe-ruler.cpp:43
 msgid "Length of minor ruler marks"
@@ -19501,7 +19598,7 @@ msgstr "Даўжыня дадатковых метак лінейкі"
 
 #: ../src/live_effects/lpe-ruler.cpp:44
 msgid "Minor mark _gap:"
-msgstr ""
+msgstr "Прамежак паміж дапаможнымі:"
 
 #: ../src/live_effects/lpe-ruler.cpp:46
 #, no-c-format
@@ -19510,7 +19607,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-ruler.cpp:48
 msgid "Major mar_k gap:"
-msgstr ""
+msgstr "Прамежак паміж асноўнымі:"
 
 #: ../src/live_effects/lpe-ruler.cpp:50
 #, no-c-format
@@ -19519,7 +19616,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-ruler.cpp:52
 msgid "Major steps_:"
-msgstr ""
+msgstr "Крок асноўных метак:"
 
 #: ../src/live_effects/lpe-ruler.cpp:52
 msgid "Draw a major mark every ... steps"
@@ -19536,7 +19633,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-ruler.cpp:54
 msgid "Shift marks _by:"
-msgstr ""
+msgstr "Зрух метак на:"
 
 #: ../src/live_effects/lpe-ruler.cpp:54
 msgid "Shift marks by this many steps"
@@ -19552,7 +19649,7 @@ msgstr "Напрамак метак (калі глядзіш уздоўж шля
 
 #: ../src/live_effects/lpe-ruler.cpp:56
 msgid "_Offset:"
-msgstr ""
+msgstr "_Зрух:"
 
 #: ../src/live_effects/lpe-ruler.cpp:56
 msgid "Offset of first mark"
@@ -19638,11 +19735,11 @@ msgstr ""
 
 #: ../src/live_effects/lpe-sketch.cpp:34
 msgid "Strokes"
-msgstr ""
+msgstr "Штрыхі"
 
 #: ../src/live_effects/lpe-sketch.cpp:34
 msgid "Draw that many approximating strokes"
-msgstr "Рысаваць столькі прыблізнаперадаючых штрыхоў"
+msgstr "Рысаваць такую колькасць прыблізных штрыхоў"
 
 #: ../src/live_effects/lpe-sketch.cpp:36
 msgid "Average distance each stroke is away from the original path"
@@ -19754,7 +19851,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-sketch.cpp:65
 msgid "k_min:"
-msgstr ""
+msgstr "k_min:"
 
 #: ../src/live_effects/lpe-sketch.cpp:65
 msgid "min curvature"
@@ -19762,7 +19859,7 @@ msgstr "мін. крывіня"
 
 #: ../src/live_effects/lpe-sketch.cpp:66
 msgid "k_max:"
-msgstr ""
+msgstr "k_max:"
 
 #: ../src/live_effects/lpe-sketch.cpp:66
 msgid "max curvature"
@@ -19872,7 +19969,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-taperstroke.cpp:106
 msgid "Stroke width:"
-msgstr ""
+msgstr "Шырыня абвядзення:"
 
 #: ../src/live_effects/lpe-taperstroke.cpp:106
 msgid "The (non-tapered) width of the path"
@@ -19952,7 +20049,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-tiling.cpp:93
 msgid "Columns"
-msgstr ""
+msgstr "Слупкі"
 
 #: ../src/live_effects/lpe-tiling.cpp:93
 #: ../src/ui/dialog/grid-arrange-tab.cpp:535
@@ -20353,7 +20450,7 @@ msgstr "Скінуць"
 
 #: ../src/live_effects/lpe-vonkoch.cpp:48
 msgid "N_r of generations:"
-msgstr ""
+msgstr "Колькасць пакаленняў:"
 
 #: ../src/live_effects/lpe-vonkoch.cpp:48
 msgid "Depth of the recursion --- keep low!!"
@@ -20369,7 +20466,7 @@ msgstr "Шлях, чые адрэзкі вызначаюць паўторныя 
 
 #: ../src/live_effects/lpe-vonkoch.cpp:50
 msgid "_Use uniform transforms only"
-msgstr ""
+msgstr "Выкарыстоўваць толькі аднастайныя пераўтварэнні"
 
 #: ../src/live_effects/lpe-vonkoch.cpp:50
 msgid ""
@@ -20381,11 +20478,11 @@ msgstr ""
 
 #: ../src/live_effects/lpe-vonkoch.cpp:51
 msgid "Dra_w all generations"
-msgstr ""
+msgstr "Маляваць усе пакаленні"
 
 #: ../src/live_effects/lpe-vonkoch.cpp:51
 msgid "If unchecked, draw only the last generation"
-msgstr "Калі не пазначана, то рысаваць толькі апошнюю ґенэрацыю"
+msgstr "Калі не пазначана, малюе толькі апошняе пакаленне"
 
 #: ../src/live_effects/lpe-vonkoch.cpp:53
 msgid "Reference segment:"
@@ -20399,15 +20496,15 @@ msgstr ""
 
 #: ../src/live_effects/lpe-vonkoch.cpp:57
 msgid "_Max complexity:"
-msgstr ""
+msgstr "Максімальная складанасць:"
 
 #: ../src/live_effects/lpe-vonkoch.cpp:57
 msgid "Disable effect if the output is too complex"
-msgstr "Абязьдзейніць эфэкт, калі вынік заскладаны"
+msgstr "Адключыць эфект, калі вывад вельмі складаны"
 
 #: ../src/live_effects/parameter/bool.cpp:81
 msgid "Change bool parameter"
-msgstr "Зьмяніць ляґічны парамэтар"
+msgstr "Змяніць булевы параметр"
 
 #: ../src/live_effects/parameter/colorpicker.cpp:120
 msgid "Change color button parameter"
@@ -20698,11 +20795,11 @@ msgstr ""
 
 #: ../src/object/sp-flowtext.cpp:288
 msgid "Flowed Text"
-msgstr ""
+msgstr "Цякучы тэкст"
 
 #: ../src/object/sp-flowtext.cpp:290
 msgid "Linked Flowed Text"
-msgstr ""
+msgstr "Звязаны цякучы тэкст"
 
 #: ../src/object/sp-flowtext.cpp:296 ../src/object/sp-text.cpp:370
 #: ../src/ui/tools/text-tool.cpp:1546
@@ -20757,7 +20854,7 @@ msgstr "гарызантальная, праз %s"
 #: ../src/object/sp-guide.cpp:500
 #, c-format
 msgid "at %d degrees, through (%s,%s)"
-msgstr "%d ґрадусаў, праз (%s,%s)"
+msgstr "%d градусаў, праз (%s,%s)"
 
 #: ../src/object/sp-image.cpp:520
 msgid "embedded"
@@ -21068,18 +21165,18 @@ msgstr "Выразаць контур"
 
 #: ../src/path/path-boolop.cpp:378
 msgid "Select <b>at least 1 path</b> to perform a boolean union."
-msgstr "Вылучы <b>прынамсі 1 шлях</b>, каб выканаць ляґічнае абʼяднаньне."
+msgstr "Выбраць <b>прынамсі 1 контур</b>, каб выканаць булева аб'яднанне."
 
 #: ../src/path/path-boolop.cpp:384
 msgid "Select <b>at least 2 paths</b> to perform a boolean operation."
-msgstr "Вылучы <b>прынамсі 2 шляхі</b> каб выканаць ляґічную апэрацыю."
+msgstr "Выбраць <b>прынамсі 2 контуры</b> каб выканаць булеву аперацыю."
 
 #: ../src/path/path-boolop.cpp:390
 msgid ""
 "One of the objects is <b>not a path</b>, cannot perform boolean operation."
 msgstr ""
-"Адзін з абʼектаў <b>не зьяўляецца шляхам</b>, немагчыма выканаць ляґічную "
-"апэрацыі."
+"Адзін з аб'ектаў <b>не з'яўляецца контурам</b>, немагчыма выканаць булеву "
+"аперацыю."
 
 #: ../src/path/path-boolop.cpp:396
 msgid ""
@@ -21183,12 +21280,12 @@ msgstr ""
 #: ../src/preferences.cpp:124
 #, c-format
 msgid "Cannot create profile directory %s."
-msgstr "Немагчыма стварыць каталёґ профіля %s."
+msgstr "Немагчыма стварыць профіль каталога %s."
 
 #: ../src/preferences.cpp:133
 #, c-format
 msgid "%s is not a valid directory."
-msgstr "%s не зьяўляецца дапушчальным каталёґам."
+msgstr "%s не з'яўляецца сапраўдным каталогам."
 
 #: ../src/preferences.cpp:151
 #, c-format
@@ -21420,7 +21517,7 @@ msgstr "Выдаліць усё"
 
 #: ../src/selection-chemistry.cpp:762
 msgid "Select <b>some objects</b> to group."
-msgstr "Вылучы <b>колькі абʼектаў</b> для ґрупаваньня."
+msgstr "Выбраць <b>некалькі аб'ектаў</b> для групавання."
 
 #: ../src/selection-chemistry.cpp:842
 msgid "<b>No objects selected</b> to pop out of group."
@@ -21440,11 +21537,11 @@ msgstr ""
 
 #: ../src/selection-chemistry.cpp:933
 msgid "Select a <b>group</b> to ungroup."
-msgstr "Вылучы <b>ґрупу</b> для разґрупаваньня."
+msgstr "Выбраць <b>групу</b> для разгрупавання."
 
 #: ../src/selection-chemistry.cpp:939
 msgid "<b>No groups</b> to ungroup in the selection."
-msgstr "Вылучэньне <b>ня мае ґруп</b> для разґрупоўваньня."
+msgstr "<b>Няма груп</b> у вылучаным для разгрупавання."
 
 #: ../src/selection-chemistry.cpp:1008 ../src/selection-chemistry.cpp:1058
 msgid "Select <b>object(s)</b> to raise."
@@ -21516,7 +21613,7 @@ msgstr "Няма чаго адмяняць."
 
 #: ../src/selection-chemistry.cpp:1233
 msgid "Nothing to redo."
-msgstr "Няма чаго паўтараць."
+msgstr "Аперацыі ўзнаўлення адсутнічаюць."
 
 #: ../src/selection-chemistry.cpp:1244
 msgid "Cut text"
@@ -21617,7 +21714,7 @@ msgstr "Зьмяніць у цэлую колькасьць разоў"
 
 #: ../src/selection-chemistry.cpp:2382
 msgid "Move vertically"
-msgstr "Пасунуць па вэртыкалі"
+msgstr "Перамясціць па вертыкалі"
 
 #: ../src/selection-chemistry.cpp:2384
 msgid "Move horizontally"
@@ -21693,9 +21790,9 @@ msgid ""
 "to go to its source. Select a <b>text on path</b> to go to the path. Select "
 "a <b>flowed text</b> to go to its frame."
 msgstr ""
-"Вылучы <b>клон</b>, каб пайсьці да яго арыґінала. Вылучы <b>злучаны "
-"зрух</b>, каб пайсьці да яго крыніцы. Вылучы <b>тэкст на шляху</b>, каб "
-"пайсьці да шляха. Вылучы <b>ўкладзены тэкст</b>, каб ісьці да яго рамкі."
+"Выбраць<b>клон</b>, каб перайсці да яго арыгінала. Выбраць <b>звязаны "
+"зрух</b>, каб перайсці да яго крыніцы. Выбраць <b>тэкст на контуры</b>, каб "
+"перайсці да контуру. Выбраць <b>цякучы тэкст</b>, каб перайсці да яго рамкі."
 
 #: ../src/selection-chemistry.cpp:3020
 msgid ""
@@ -21848,7 +21945,7 @@ msgstr ""
 #: ../src/selection-describer.cpp:163
 #, c-format
 msgid " in group %s (%s)"
-msgstr " у ґрупе %s (%s)"
+msgstr " у групе %s (%s)"
 
 #: ../src/selection-describer.cpp:165
 #, c-format
@@ -21881,7 +21978,7 @@ msgstr ""
 
 #: ../src/selection-describer.cpp:192
 msgid "Use <b>Shift+D</b> to look up original"
-msgstr "Выкарыстоўвай <b>Shift+D</b> каб шукаць арыґінал"
+msgstr "Выкарыстаць <b>Shift+D</b> каб паглядзець арыгінал"
 
 #: ../src/selection-describer.cpp:198
 msgid "Use <b>Shift+D</b> to look up path"
@@ -22034,11 +22131,11 @@ msgstr "Вылучэньне <b>ня мае тэксту-на-шляху</b>."
 
 #: ../src/text-chemistry.cpp:249 ../src/text-chemistry.cpp:269
 msgid "Select <b>text(s)</b> to remove kerns from."
-msgstr "Вылучы <b>тэкст</b>, зь якога прыбраць кернінґ."
+msgstr "Выбраць <b>тэкст</b>, каб выдаліць ручны кернінг."
 
 #: ../src/text-chemistry.cpp:271
 msgid "Remove manual kerns"
-msgstr "Прыбраць ручны кернінґ"
+msgstr "Прыбраць ручны кернінг"
 
 #: ../src/text-chemistry.cpp:301
 msgid "Flow text subtract shape"
@@ -22101,7 +22198,7 @@ msgstr "Вылучы толькі адзін <b>відарыс</b> для абв
 
 #: ../src/trace/trace.cpp:103
 msgid "Select one image and one or more shapes above it"
-msgstr "Вылучы адзін відарыс і адну ці болей фіґур па-над ім"
+msgstr "Выбраць адзін відарыс і адну або болей фігур па-над ім"
 
 #: ../src/trace/trace.cpp:112 ../src/trace/trace.cpp:118
 msgid "Select an <b>image</b> to trace"
@@ -22189,23 +22286,23 @@ msgstr "_Уставіць"
 
 #: ../src/ui/contextmenu.cpp:174
 msgid "_New Page"
-msgstr ""
+msgstr "_Новая старонка"
 
 #: ../src/ui/contextmenu.cpp:178
 msgid "_Delete Page"
-msgstr ""
+msgstr "_Выдаліць старонку"
 
 #: ../src/ui/contextmenu.cpp:179
 msgid "Move Page _Backward"
-msgstr ""
+msgstr "Перамясціць старонку назад"
 
 #: ../src/ui/contextmenu.cpp:180
 msgid "Move Page _Forward"
-msgstr ""
+msgstr "Перамясціць старонку ўперад"
 
 #: ../src/ui/contextmenu.cpp:201 ../share/ui/toolbar-commands.ui:758
 msgid "Document Properties..."
-msgstr "Уласцівасці Дакумента..."
+msgstr "Уласцівасці дакумента..."
 
 #: ../src/ui/contextmenu.cpp:208 ../share/ui/menus.ui:212
 msgid "Duplic_ate"
@@ -22213,7 +22310,7 @@ msgstr "_Падвоіць"
 
 #: ../src/ui/contextmenu.cpp:209
 msgid "_Clone"
-msgstr ""
+msgstr "_Кланіраваць"
 
 #: ../src/ui/contextmenu.cpp:210
 #: ../src/ui/dialog/calligraphic-profile-rename.cpp:58
@@ -22272,15 +22369,15 @@ msgstr "_Колер запаўнення"
 
 #: ../src/ui/contextmenu.cpp:256 ../share/ui/menus.ui:295
 msgid "_Stroke Color"
-msgstr ""
+msgstr "Колер _абвядзення"
 
 #: ../src/ui/contextmenu.cpp:257 ../share/ui/menus.ui:300
 msgid "Stroke St_yle"
-msgstr ""
+msgstr "Стыль абвядзе_ння"
 
 #: ../src/ui/contextmenu.cpp:258 ../share/ui/menus.ui:305
 msgid "_Object Type"
-msgstr ""
+msgstr "Тып аб'екту"
 
 #: ../src/ui/contextmenu.cpp:259 ../share/ui/menus.ui:282
 msgid "Select Sa_me"
@@ -22312,19 +22409,19 @@ msgstr "Групу ў слой"
 
 #: ../src/ui/contextmenu.cpp:279
 msgid "_Pop Selection out of Group"
-msgstr ""
+msgstr "_Выключыць вылучаныя аб'екты з групы"
 
 #: ../src/ui/contextmenu.cpp:286
 msgid "Set Cl_ip"
-msgstr ""
+msgstr "Задаць адсячэнне"
 
 #: ../src/ui/contextmenu.cpp:289
 msgid "Release C_lip"
-msgstr ""
+msgstr "Зняць адсячэнне"
 
 #: ../src/ui/contextmenu.cpp:291
 msgid "Set Clip G_roup"
-msgstr ""
+msgstr "Задаць групу адсячэння"
 
 #: ../src/ui/contextmenu.cpp:294
 msgid "Set Mask"
@@ -22344,11 +22441,11 @@ msgstr ""
 
 #: ../src/ui/contextmenu.cpp:310
 msgid "_Open Link in Browser"
-msgstr ""
+msgstr "_Адкрыць спасылку ў браўзеры"
 
 #: ../src/ui/contextmenu.cpp:311
 msgid "_Remove Link"
-msgstr "Прыбраць лучыва"
+msgstr "_Выдаліць спасылку"
 
 #: ../src/ui/contextmenu.cpp:320
 msgid "Unhide Objects Below Cursor"
@@ -22435,13 +22532,13 @@ msgid ""
 "\n"
 "If you close without saving, your changes will be discarded."
 msgstr ""
-"<span weight=\"bold\" size=\"larger\">Ці захаваць зьмены дакумэнта «%s» перад закрыцьцём?</span>\n"
+"<span weight=\"bold\" size=\"larger\">Захаваць змены дакумента «%s» перад закрыццём?</span>\n"
 "\n"
-"Калі закрыеш без захоўваньня, то ўсе твае зьмены будуць страчаныя."
+"Калі закрыць без захавання, то ўсе змены будуць страчаныя."
 
 #: ../src/ui/desktop/document-check.cpp:99
 msgid "_Save as Inkscape SVG"
-msgstr ""
+msgstr "Захаваць як Inkscape SVG"
 
 #: ../src/ui/desktop/document-check.cpp:100
 #, c-format
@@ -22592,7 +22689,7 @@ msgstr "<b>P6M</b>: адбіцьцё + паварот на 60&#176;"
 
 #: ../src/ui/dialog/clonetiler.cpp:153
 msgid "Select one of the 17 symmetry groups for the tiling"
-msgstr "Выберы адну зь 17 ґруп сымэтрыі для стварэньня мазаікі"
+msgstr "Выбраць адну з 17 груп сіметрыі для стварэння разбіцця на пліткі"
 
 #: ../src/ui/dialog/clonetiler.cpp:176
 msgid "S_hift"
@@ -22638,7 +22735,7 @@ msgstr "Вэртыкальны зрух на слупок (у % ад вышын�
 
 #: ../src/ui/dialog/clonetiler.cpp:243
 msgid "Randomize the vertical shift by this percentage"
-msgstr "Адвольна зрушыць па вэртыкалі на гэты адсотак"
+msgstr "Выпадкова змясціць па вертыкалі на гэтыя працэнты"
 
 #: ../src/ui/dialog/clonetiler.cpp:251 ../src/ui/dialog/clonetiler.cpp:403
 msgid "<b>Exponent:</b>"
@@ -22756,7 +22853,7 @@ msgstr "<b>Аснова:</b>"
 msgid ""
 "Base for a logarithmic spiral: not used (0), converge (<1), or diverge (>1)"
 msgstr ""
-"Аснова ляґарытмічнай сьпіралі: не ўжываецца (0), сыходзіцца (<1), "
+"Аснова лагарыфмічнай спіралі: не выкарыстоўваецца (0), сыходзіцца (<1), "
 "разыходзіцца (>1)"
 
 #: ../src/ui/dialog/clonetiler.cpp:452
@@ -23022,7 +23119,7 @@ msgstr "2. Зьмяненьне ўзятага значэньня:"
 
 #: ../src/ui/dialog/clonetiler.cpp:901
 msgid "Gamma-correct:"
-msgstr "Ґамакарэкцыя:"
+msgstr "Гама-карэкцыя:"
 
 #: ../src/ui/dialog/clonetiler.cpp:905
 msgid "Shift the mid-range of the picked value upwards (>0) or downwards (<0)"
@@ -23069,8 +23166,8 @@ msgid ""
 "Each clone is painted by the picked color (the original must have unset fill"
 " or stroke)"
 msgstr ""
-"Кожны клон будзе размаляваны ўзятым колерам (арыґінал ня мусіць мець "
-"запаўненьня ані контуру)"
+"Кожны клон будзе размаляваны ўзятым колерам (арыгінал павінен быць без "
+"запаўнення або абвядзення)"
 
 #: ../src/ui/dialog/clonetiler.cpp:974
 msgid "Each clone's opacity is determined by the picked value in that point"
@@ -23369,7 +23466,7 @@ msgstr "_Запаўненне і абвядзенне"
 
 #: ../src/ui/dialog/dialog-data.cpp:38
 msgid "Filter _Editor"
-msgstr ""
+msgstr "Рэдактар _фільтраў"
 
 #: ../src/ui/dialog/dialog-data.cpp:39
 msgid "Filter Gallery"
@@ -23381,11 +23478,11 @@ msgstr "_Знайсці/Замяніць"
 
 #: ../src/ui/dialog/dialog-data.cpp:41 ../share/ui/dialog-text-edit.glade:29
 msgid "_Font Collections"
-msgstr ""
+msgstr "_Калекцыя шрыфтоў"
 
 #: ../src/ui/dialog/dialog-data.cpp:42
 msgid "_Unicode Characters"
-msgstr ""
+msgstr "Сімвалы _юнікода"
 
 #: ../src/ui/dialog/dialog-data.cpp:43 ../share/ui/menus.ui:623
 msgid "Icon Preview"
@@ -23401,11 +23498,11 @@ msgstr "Пра па_мяць"
 
 #: ../src/ui/dialog/dialog-data.cpp:46
 msgid "_Messages"
-msgstr ""
+msgstr "_Паведамленні"
 
 #: ../src/ui/dialog/dialog-data.cpp:47
 msgid "_Object Properties"
-msgstr ""
+msgstr "_Уласцівасці аб'екта"
 
 #: ../src/ui/dialog/dialog-data.cpp:48
 msgid "Layers and Object_s"
@@ -23429,11 +23526,11 @@ msgstr ""
 
 #: ../src/ui/dialog/dialog-data.cpp:53
 msgid "S_watches"
-msgstr ""
+msgstr "Узоры"
 
 #: ../src/ui/dialog/dialog-data.cpp:54
 msgid "S_ymbols"
-msgstr ""
+msgstr "Сімвалы"
 
 #: ../src/ui/dialog/dialog-data.cpp:55
 msgid "_Text and Font"
@@ -23441,23 +23538,23 @@ msgstr "_Тэкст і шрыфт"
 
 #: ../src/ui/dialog/dialog-data.cpp:56
 msgid "_Trace Bitmap"
-msgstr ""
+msgstr "_Вектарызаваць растравы відарыс"
 
 #: ../src/ui/dialog/dialog-data.cpp:57
 msgid "Transfor_m"
-msgstr ""
+msgstr "_Ператварыць"
 
 #: ../src/ui/dialog/dialog-data.cpp:58
 msgid "Undo _History"
-msgstr ""
+msgstr "_Гісторыя адрабленняў"
 
 #: ../src/ui/dialog/dialog-data.cpp:59
 msgid "_XML Editor"
-msgstr ""
+msgstr "_XML рэдактар"
 
 #: ../src/ui/dialog/dialog-data.cpp:61
 msgid "Check Spellin_g"
-msgstr ""
+msgstr "_Праверка правапісу"
 
 #: ../src/ui/dialog/dialog-data.cpp:64
 msgid "Prototype"
@@ -23891,7 +23988,7 @@ msgstr "Адлегласьць між вэртыкальнымі лініямі 
 
 #: ../src/ui/dialog/document-properties.cpp:1892
 msgid "Gap _X:"
-msgstr ""
+msgstr "Прамежак _X:"
 
 #: ../src/ui/dialog/document-properties.cpp:1892
 #: ../src/ui/dialog/inkscape-preferences.cpp:2169
@@ -23900,7 +23997,7 @@ msgstr ""
 
 #: ../src/ui/dialog/document-properties.cpp:1895
 msgid "Gap _Y:"
-msgstr ""
+msgstr "Прамежак _Y:"
 
 #: ../src/ui/dialog/document-properties.cpp:1895
 #: ../src/ui/dialog/inkscape-preferences.cpp:2170
@@ -23909,7 +24006,7 @@ msgstr ""
 
 #: ../src/ui/dialog/document-properties.cpp:1898
 msgid "_Margin X:"
-msgstr ""
+msgstr "_Поле X:"
 
 #: ../src/ui/dialog/document-properties.cpp:1898
 #: ../src/ui/dialog/inkscape-preferences.cpp:2171
@@ -23919,7 +24016,7 @@ msgstr "Правае поле"
 
 #: ../src/ui/dialog/document-properties.cpp:1901
 msgid "M_argin Y:"
-msgstr ""
+msgstr "Поле Y:"
 
 #: ../src/ui/dialog/document-properties.cpp:1901
 #: ../src/ui/dialog/inkscape-preferences.cpp:2172
@@ -23929,7 +24026,7 @@ msgstr "Ніжняе поле"
 
 #: ../src/ui/dialog/document-properties.cpp:1905
 msgid "An_gle X:"
-msgstr ""
+msgstr "Вугал па X:"
 
 #: ../src/ui/dialog/document-properties.cpp:1905
 #: ../src/ui/dialog/inkscape-preferences.cpp:2140
@@ -23938,7 +24035,7 @@ msgstr "Вугал восі X"
 
 #: ../src/ui/dialog/document-properties.cpp:1907
 msgid "Ang_le Z:"
-msgstr ""
+msgstr "Вугал па Z:"
 
 #: ../src/ui/dialog/document-properties.cpp:1907
 #: ../src/ui/dialog/inkscape-preferences.cpp:2141
@@ -23947,7 +24044,7 @@ msgstr "Вугал восі Z"
 
 #: ../src/ui/dialog/document-properties.cpp:1909
 msgid "Minor grid line _color:"
-msgstr ""
+msgstr "Колер дапаможных ліній сеткі:"
 
 #: ../src/ui/dialog/document-properties.cpp:1909
 #: ../src/ui/dialog/inkscape-preferences.cpp:2100
@@ -23973,7 +24070,7 @@ msgstr "Колер галоўных (падсьвечаных) ліній сет
 
 #: ../src/ui/dialog/document-properties.cpp:1916
 msgid "Major grid line e_very:"
-msgstr ""
+msgstr "Галоўная лінія сеткі кожныя:"
 
 #: ../src/ui/dialog/document-properties.cpp:1916
 msgid "Number of lines"
@@ -24004,7 +24101,7 @@ msgstr "Зорка: зьмяніць колькасьць вуглоў"
 
 #: ../src/ui/dialog/document-properties.cpp:2012
 msgid "Block _width:"
-msgstr ""
+msgstr "Шырыня блоку:"
 
 #: ../src/ui/dialog/document-properties.cpp:2012
 msgid "Spacing _X:"
@@ -24012,7 +24109,7 @@ msgstr "Інтэрвал па _X:"
 
 #: ../src/ui/dialog/document-properties.cpp:2013
 msgid "Block _height:"
-msgstr ""
+msgstr "Вышыня блоку:"
 
 #: ../src/ui/dialog/document-properties.cpp:2013
 msgid "Spacing _Y:"
@@ -24295,7 +24392,7 @@ msgstr "…"
 
 #: ../src/ui/dialog/filedialogimpl-gtkmm.cpp:140
 msgid "_Open"
-msgstr ""
+msgstr "_Адкрыць"
 
 #: ../src/ui/dialog/filedialogimpl-gtkmm.cpp:158
 msgid "Enable preview"
@@ -24366,7 +24463,7 @@ msgstr "_Стыль контуру"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:315
 msgid "Select color"
-msgstr ""
+msgstr "Выбраць колер"
 
 #. TRANSLATORS: this dialog is accessible via menu Filters - Filter editor
 #: ../src/ui/dialog/filter-effects-dialog.cpp:523
@@ -24389,11 +24486,11 @@ msgstr ""
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:657
 msgid "Choose image file"
-msgstr ""
+msgstr "Выбраць файл відарыса"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:660
 msgid "SVG Element"
-msgstr ""
+msgstr "Элемент SVG"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:661
 msgid "Use selected SVG element"
@@ -24446,11 +24543,11 @@ msgstr "Крыніца сьвятла:"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:1185
 msgid "Direction angle for the light source on the XY plane, in degrees"
-msgstr "Вугал напрамку крыніцы сьвятла на плоскасьці XY, у ґрадусах"
+msgstr "Вугал напрамку крыніцы святла на плоскасці XY, у градусах"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:1186
 msgid "Direction angle for the light source on the YZ plane, in degrees"
-msgstr "Вугал напрамку крыніцы сьвятла на плоскасьці YZ, у ґрадусах"
+msgstr "Вугал напрамку крыніцы святла на плоскасці YZ, у градусах"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:1189
 #: ../src/ui/dialog/filter-effects-dialog.cpp:1192
@@ -24687,7 +24784,7 @@ msgstr "Ня выбрана ніякага фільтру"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:2777
 msgid "Add effect"
-msgstr ""
+msgstr "Дадаць эфект"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:2997
 msgid "Automatic Region"
@@ -24846,12 +24943,12 @@ msgid ""
 "the matrix diagonal) while a matrix filled with a constant non-zero value "
 "would lead to a common blur effect."
 msgstr ""
-"Гэтая матрыца апісвае апэрацыю згортваньня, якая ўжываецца да ўваходнага "
-"відарыса, каб разьлічыць колеры піксэляў на выхадзе. Розныя разьмяшчэньні "
-"значэньняў у гэтай матрыцы прыводзяць да розных магчымых візуальных эфэктаў."
-" Адзінкавая матрыца прыводзіць да эфэкту размыцьця ад руху (паралельнаму "
-"дыяґаналі матрыцы), у той час як матрыца, запоўненая сталым ненулявым "
-"значэньнем прыводзіць да звычайнага эфэкту размываньня."
+"Гэтая матрыца апісвае аперацыю згортвання, якая ўжываецца да ўваходнага "
+"відарыса, каб разлічыць колеры пікселяў на выхадзе. Розныя размяшчэнні "
+"значэнняў у гэтай матрыцы прыводзяць да розных магчымых візуальных эфектаў. "
+"Адзінкавая матрыца прыводзіць да эфекту размытасці ад руху (паралельнаму "
+"дыяганалі матрыцы), у той час як матрыца, запоўненая пастаянным не нулявым "
+"значэннем прыводзіць да звычайнага эфекту размытасці."
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:3033
 msgid "Divisor:"
@@ -24936,7 +25033,7 @@ msgstr "Сталая:"
 #: ../src/ui/dialog/filter-effects-dialog.cpp:3041
 #: ../src/ui/dialog/filter-effects-dialog.cpp:3084
 msgid "This constant affects the Phong lighting model."
-msgstr "Гэтая сталая ўплывае на мадэль асьветленьня Фонґа."
+msgstr "Гэтая канстанта ўплывае на мадэль асвятлення Фонга."
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:3047
 #: ../share/ui/page-properties.glade:253 ../share/ui/toolbar-pencil.ui:420
@@ -25053,7 +25150,7 @@ msgstr "Лік:"
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:3103
 msgid "The starting number for the pseudo random number generator."
-msgstr "Пачатковы лік ґенэратара псэўдавыпадковых лікаў"
+msgstr "Пачатковы лік генератара псеўдавыпадковых лікаў (зерне)."
 
 #: ../src/ui/dialog/filter-effects-dialog.cpp:3110
 msgid "Add filter primitive"
@@ -25081,7 +25178,7 @@ msgstr ""
 
 #: ../src/ui/dialog/find.cpp:59
 msgid "F_ind:"
-msgstr ""
+msgstr "Зна_йсці:"
 
 #: ../src/ui/dialog/find.cpp:59
 msgid "Find objects by their content or properties (exact or partial match)"
@@ -25089,7 +25186,7 @@ msgstr ""
 
 #: ../src/ui/dialog/find.cpp:60
 msgid "R_eplace:"
-msgstr ""
+msgstr "_Замяніць:"
 
 #: ../src/ui/dialog/find.cpp:60
 msgid "Replace match with this value"
@@ -25097,7 +25194,7 @@ msgstr ""
 
 #: ../src/ui/dialog/find.cpp:63
 msgid "_All"
-msgstr ""
+msgstr "_Усё"
 
 #: ../src/ui/dialog/find.cpp:64
 msgid "Current _layer"
@@ -25105,7 +25202,7 @@ msgstr "_Бягучы слой"
 
 #: ../src/ui/dialog/find.cpp:65
 msgid "Sele_ction"
-msgstr ""
+msgstr "_Вылучэнне"
 
 #: ../src/ui/dialog/find.cpp:66 ../share/ui/dialog-text-edit.glade:203
 #: ../share/ui/menus.ui:1098
@@ -25114,11 +25211,11 @@ msgstr "_Тэкст"
 
 #: ../src/ui/dialog/find.cpp:67
 msgid "_Properties"
-msgstr ""
+msgstr "_Уласцівасці"
 
 #: ../src/ui/dialog/find.cpp:68
 msgid "Search in"
-msgstr ""
+msgstr "Шукаць у"
 
 #: ../src/ui/dialog/find.cpp:69
 msgid "Scope"
@@ -25126,43 +25223,43 @@ msgstr ""
 
 #: ../src/ui/dialog/find.cpp:71
 msgid "Case sensiti_ve"
-msgstr ""
+msgstr "Адчувальны да рэгістра"
 
 #: ../src/ui/dialog/find.cpp:72
 msgid "E_xact match"
-msgstr ""
+msgstr "Дакладная адпаведнасць"
 
 #: ../src/ui/dialog/find.cpp:73
 msgid "Include _hidden"
-msgstr "Разам са _схаванымі"
+msgstr "Уключаючы _схаваныя"
 
 #: ../src/ui/dialog/find.cpp:74
 msgid "Include loc_ked"
-msgstr ""
+msgstr "Уключаючы заблакіраваныя"
 
 #: ../src/ui/dialog/find.cpp:78
 msgid "_ID"
-msgstr ""
+msgstr "_Ідэнтыфікатар"
 
 #: ../src/ui/dialog/find.cpp:79
 msgid "Attribute _name"
-msgstr ""
+msgstr "Назва атрыбута"
 
 #: ../src/ui/dialog/find.cpp:80
 msgid "Attri_bute value"
-msgstr ""
+msgstr "Значэнне атрыбута"
 
 #: ../src/ui/dialog/find.cpp:81 ../share/ui/menus.ui:162
 msgid "_Style"
-msgstr ""
+msgstr "_Стыль"
 
 #: ../src/ui/dialog/find.cpp:82
 msgid "F_ont"
-msgstr ""
+msgstr "_Шрыфт"
 
 #: ../src/ui/dialog/find.cpp:83
 msgid "_Desc"
-msgstr ""
+msgstr "Апісанне"
 
 #: ../src/ui/dialog/find.cpp:84
 msgid "Title"
@@ -25216,7 +25313,7 @@ msgstr "_Шукаць"
 
 #: ../src/ui/dialog/find.cpp:108
 msgid "_Replace All"
-msgstr ""
+msgstr "_Замяніць усё"
 
 #: ../src/ui/dialog/find.cpp:148
 msgid "Select all objects matching the selection criteria"
@@ -25228,7 +25325,7 @@ msgstr ""
 
 #: ../src/ui/dialog/find.cpp:152
 msgid "Search in all layers"
-msgstr "Пошук ва ўсіх слаях"
+msgstr "Шукаць ва ўсіх слаях"
 
 #: ../src/ui/dialog/find.cpp:154
 msgid "Limit search to the current layer"
@@ -25240,7 +25337,7 @@ msgstr "Абмежаваць пошук бягучым вылучэньнем"
 
 #: ../src/ui/dialog/find.cpp:158
 msgid "Search in text objects"
-msgstr ""
+msgstr "Шукаць у тэкставых аб'ектах"
 
 #: ../src/ui/dialog/find.cpp:160
 msgid "Search in object properties, styles, attributes and IDs"
@@ -25320,7 +25417,7 @@ msgstr "Пошук тэкставых абʼектаў"
 
 #: ../src/ui/dialog/find.cpp:216
 msgid "Search groups"
-msgstr "Пошук ґруп"
+msgstr "Шукаць у групах"
 
 #: ../src/ui/dialog/find.cpp:219
 msgid "Search clones"
@@ -25524,7 +25621,7 @@ msgstr "Дэзэрэт"
 
 #: ../src/ui/dialog/glyphs.cpp:58 ../src/ui/dialog/glyphs.cpp:236
 msgid "Devanagari"
-msgstr "Дэванаґары"
+msgstr "Дэванагары"
 
 #: ../src/ui/dialog/glyphs.cpp:59 ../src/ui/dialog/glyphs.cpp:252
 msgid "Ethiopic"
@@ -25536,7 +25633,7 @@ msgstr "Грузінскае"
 
 #: ../src/ui/dialog/glyphs.cpp:61
 msgid "Gothic"
-msgstr "Ґатычнае"
+msgstr "Гатычны"
 
 #: ../src/ui/dialog/glyphs.cpp:62
 msgid "Greek"
@@ -25544,11 +25641,11 @@ msgstr "Грэцкае"
 
 #: ../src/ui/dialog/glyphs.cpp:63 ../src/ui/dialog/glyphs.cpp:239
 msgid "Gujarati"
-msgstr "Ґуджараці"
+msgstr "Гуджараці"
 
 #: ../src/ui/dialog/glyphs.cpp:64 ../src/ui/dialog/glyphs.cpp:238
 msgid "Gurmukhi"
-msgstr "Ґурмухі"
+msgstr "Гурмухі"
 
 #: ../src/ui/dialog/glyphs.cpp:65
 msgid "Han"
@@ -25556,7 +25653,7 @@ msgstr "Гань"
 
 #: ../src/ui/dialog/glyphs.cpp:66
 msgid "Hangul"
-msgstr "Ганґул"
+msgstr "Хангыль"
 
 #: ../src/ui/dialog/glyphs.cpp:67 ../src/ui/dialog/glyphs.cpp:229
 msgid "Hebrew"
@@ -25564,7 +25661,7 @@ msgstr "Іўрыцкае"
 
 #: ../src/ui/dialog/glyphs.cpp:68 ../src/ui/dialog/glyphs.cpp:317
 msgid "Hiragana"
-msgstr "Гіраґана"
+msgstr "Хірагана"
 
 #: ../src/ui/dialog/glyphs.cpp:69 ../src/ui/dialog/glyphs.cpp:243
 msgid "Kannada"
@@ -25628,7 +25725,7 @@ msgstr "Тамільскае"
 
 #: ../src/ui/dialog/glyphs.cpp:84 ../src/ui/dialog/glyphs.cpp:242
 msgid "Telugu"
-msgstr "Тэлуґу"
+msgstr "Тэлугу"
 
 #: ../src/ui/dialog/glyphs.cpp:85 ../src/ui/dialog/glyphs.cpp:233
 msgid "Thaana"
@@ -25652,7 +25749,7 @@ msgstr "Йі"
 
 #: ../src/ui/dialog/glyphs.cpp:90 ../src/ui/dialog/glyphs.cpp:258
 msgid "Tagalog"
-msgstr "Таґалоґ"
+msgstr "Тагальскае"
 
 #: ../src/ui/dialog/glyphs.cpp:91 ../src/ui/dialog/glyphs.cpp:259
 msgid "Hanunoo"
@@ -25664,7 +25761,7 @@ msgstr "Бугід"
 
 #: ../src/ui/dialog/glyphs.cpp:93 ../src/ui/dialog/glyphs.cpp:261
 msgid "Tagbanwa"
-msgstr "Таґбанва"
+msgstr "Тагбангва"
 
 #: ../src/ui/dialog/glyphs.cpp:94
 msgid "Braille"
@@ -25696,7 +25793,7 @@ msgstr "Тай Ле"
 
 #: ../src/ui/dialog/glyphs.cpp:101
 msgid "Ugaritic"
-msgstr "Уґарыцкае"
+msgstr "Угарыцкае"
 
 #: ../src/ui/dialog/glyphs.cpp:102 ../src/ui/dialog/glyphs.cpp:267
 msgid "New Tai Lue"
@@ -25712,11 +25809,11 @@ msgstr "Глаголіца"
 
 #: ../src/ui/dialog/glyphs.cpp:105 ../src/ui/dialog/glyphs.cpp:309
 msgid "Tifinagh"
-msgstr "Тыфінаґ"
+msgstr "Тыфінаг"
 
 #: ../src/ui/dialog/glyphs.cpp:106 ../src/ui/dialog/glyphs.cpp:338
 msgid "Syloti Nagri"
-msgstr "Сылоці Наґры"
+msgstr "Сілоці Нагры"
 
 #: ../src/ui/dialog/glyphs.cpp:107
 msgid "Old Persian"
@@ -25744,7 +25841,7 @@ msgstr "Фінікійскае"
 
 #: ../src/ui/dialog/glyphs.cpp:113 ../src/ui/dialog/glyphs.cpp:340
 msgid "Phags-pa"
-msgstr "Фанґс-па"
+msgstr "Фагс-па"
 
 #: ../src/ui/dialog/glyphs.cpp:114
 msgid "N'Ko"
@@ -25760,7 +25857,7 @@ msgstr "Лепча"
 
 #: ../src/ui/dialog/glyphs.cpp:117 ../src/ui/dialog/glyphs.cpp:344
 msgid "Rejang"
-msgstr "Рэджанґ"
+msgstr "Реджанг"
 
 #: ../src/ui/dialog/glyphs.cpp:118 ../src/ui/dialog/glyphs.cpp:272
 msgid "Sundanese"
@@ -26068,7 +26165,7 @@ msgstr "НКо"
 
 #: ../src/ui/dialog/glyphs.cpp:251
 msgid "Hangul Jamo"
-msgstr "Ганґул Джамо"
+msgstr "Хангыль Джамо"
 
 #: ../src/ui/dialog/glyphs.cpp:253
 msgid "Ethiopic Supplement"
@@ -26276,11 +26373,11 @@ msgstr ""
 
 #: ../src/ui/dialog/glyphs.cpp:328
 msgid "Yijing Hexagram Symbols"
-msgstr "Гексаґрамы і-цзін"
+msgstr "Гексаграммы і-цзін"
 
 #: ../src/ui/dialog/glyphs.cpp:329
 msgid "CJK Unified Ideographs"
-msgstr "Уніфікаваныя ідэаґрамы ККЯ"
+msgstr "Уніфікаваныя ідэаграмы ККЯ"
 
 #: ../src/ui/dialog/glyphs.cpp:330
 msgid "Yi Syllables"
@@ -26308,7 +26405,7 @@ msgstr "Агульныя індыйскія лічбавыя формы"
 
 #: ../src/ui/dialog/glyphs.cpp:342
 msgid "Devanagari Extended"
-msgstr "Пашыраная дэванаґары"
+msgstr "Пашыраная дэванагары"
 
 #: ../src/ui/dialog/glyphs.cpp:345
 msgid "Hangul Jamo Extended-A"
@@ -26320,7 +26417,7 @@ msgstr "Пашыранае м'янмар-A"
 
 #: ../src/ui/dialog/glyphs.cpp:351
 msgid "Hangul Syllables"
-msgstr "Склады Ганґыль"
+msgstr "Склады Хангыль"
 
 #: ../src/ui/dialog/glyphs.cpp:352
 msgid "Hangul Jamo Extended-B"
@@ -26328,15 +26425,15 @@ msgstr ""
 
 #: ../src/ui/dialog/glyphs.cpp:353
 msgid "High Surrogates"
-msgstr "Верхняя частка сураґатных пар"
+msgstr "Верхняя частка сурагатных пар"
 
 #: ../src/ui/dialog/glyphs.cpp:354
 msgid "High Private Use Surrogates"
-msgstr "Верхняя частка сураґатных пар (прыватны абсяг)"
+msgstr "Верхняя частка сурагатных пар (прыватны абсяг)"
 
 #: ../src/ui/dialog/glyphs.cpp:355
 msgid "Low Surrogates"
-msgstr "Нізкая частка сураґатных пар"
+msgstr "Нізкая частка сурагатных пар"
 
 #: ../src/ui/dialog/glyphs.cpp:356
 msgid "Private Use Area"
@@ -26456,7 +26553,7 @@ msgstr ""
 
 #: ../src/ui/dialog/grid-arrange-tab.cpp:470
 msgid "Horizontal spacing between columns"
-msgstr ""
+msgstr "Гарызантальны інтэрвал паміж слупкамі"
 
 #: ../src/ui/dialog/grid-arrange-tab.cpp:471
 #: ../src/ui/widget/registered-widget.cpp:560
@@ -26472,7 +26569,7 @@ msgstr ""
 
 #: ../src/ui/dialog/grid-arrange-tab.cpp:489
 msgid "_Rows:"
-msgstr ""
+msgstr "_Радкі:"
 
 #: ../src/ui/dialog/grid-arrange-tab.cpp:502
 msgid "Equal _height"
@@ -26485,7 +26582,7 @@ msgstr ""
 
 #: ../src/ui/dialog/grid-arrange-tab.cpp:526
 msgid "_Columns:"
-msgstr ""
+msgstr "_Слупкі:"
 
 #: ../src/ui/dialog/grid-arrange-tab.cpp:539
 msgid "Equal _width"
@@ -26506,11 +26603,11 @@ msgstr "Па памеру вы_лучэння"
 
 #: ../src/ui/dialog/grid-arrange-tab.cpp:581
 msgid "_Set spacing:"
-msgstr ""
+msgstr "Задаць інтэрвал:"
 
 #: ../src/ui/dialog/guides.cpp:39
 msgid "Lo_cked"
-msgstr ""
+msgstr "_Заблакавана"
 
 #: ../src/ui/dialog/guides.cpp:40
 msgid "Rela_tive change"
@@ -26519,7 +26616,7 @@ msgstr "_Адноснае зьмяненьне"
 #: ../src/ui/dialog/guides.cpp:41
 msgctxt "Guides"
 msgid "_X:"
-msgstr ""
+msgstr "_X:"
 
 #: ../src/ui/dialog/guides.cpp:42
 msgctxt "Guides"
@@ -26528,7 +26625,7 @@ msgstr ""
 
 #: ../src/ui/dialog/guides.cpp:43 ../src/ui/dialog/object-properties.cpp:62
 msgid "_Label:"
-msgstr ""
+msgstr "_Метка:"
 
 #: ../src/ui/dialog/guides.cpp:43
 msgid "Optionally give this guideline a name"
@@ -26536,7 +26633,7 @@ msgstr "Апцыянальна даць гэтай накіроўваючай н
 
 #: ../src/ui/dialog/guides.cpp:44
 msgid "_Angle:"
-msgstr ""
+msgstr "_Вугал:"
 
 #: ../src/ui/dialog/guides.cpp:48
 msgid "Lock the movement of guides"
@@ -26601,11 +26698,11 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:756
 msgid "Enable gradient editing"
-msgstr "Дазволіць зьмяненьне ґрадыентаў"
+msgstr "Дазволіць змяненне градыентаў"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:757
 msgid "Whether selected objects display gradient editing controls"
-msgstr "Ці паказваюць вылучаныя абʼекты сродкі зьмяненьня ґрадыентаў"
+msgstr "Ці паказваць у выбраных аб'ектах элементы рэдагавання градыентаў"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:763
 msgid "Change layer on selection"
@@ -26640,7 +26737,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:784
 msgid "Ctrl+click _dot size:"
-msgstr ""
+msgstr "Ctrl+націск _памер кропкі:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:784
 msgid "times current stroke width"
@@ -26738,7 +26835,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:932
 msgid "Geometric bounding box"
-msgstr "Ґеамэтрычную"
+msgstr "Геаметрычны абмежавальны прамавугольнік"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:934
 msgid "This bounding box includes only the bare path"
@@ -26762,7 +26859,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:940
 msgid "Treat groups as a single object"
-msgstr "Абыходзіцца з ґрупамі як з адным абʼектам"
+msgstr "Разглядваць групы як адзінкавыя аб'екты"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:942
 msgid ""
@@ -26909,7 +27006,7 @@ msgstr "Паказваць часовы абрыс, нават калі шлях
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:995
 msgid "_Flash time:"
-msgstr ""
+msgstr "Час паказу:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:995
 msgid ""
@@ -27076,7 +27173,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1115
 msgid "Linear gradient _angle:"
-msgstr ""
+msgstr "Вугал лінейнага градыенту:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1116
 msgid ""
@@ -27682,7 +27779,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1713
 msgid "_Font scale:"
-msgstr ""
+msgstr "_Маштаб шрыфту:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1713
 msgid "Adjust size of UI fonts"
@@ -27690,7 +27787,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1717
 msgid "_Contrast:"
-msgstr ""
+msgstr "_Кантраст:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1718
 msgid "Make background brighter or darker to adjust contrast"
@@ -27901,7 +27998,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1961
 msgid "Zoom when window is resized"
-msgstr "Мяняць маштаб, калі зьменены памер вакна"
+msgstr "Маштабаваць калі мяняецца памер акна"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1962
 #: ../src/ui/dialog/inkscape-preferences.cpp:2010
@@ -28346,7 +28443,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2277
 msgid "_Grab sensitivity:"
-msgstr ""
+msgstr "Радыус захопу:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2277
 #: ../src/ui/dialog/inkscape-preferences.cpp:2280
@@ -28366,7 +28463,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2280
 msgid "_Click/drag threshold:"
-msgstr ""
+msgstr "Парог націску/перацягвання:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2281
 msgid ""
@@ -28431,7 +28528,7 @@ msgstr "Запісваць атрыбуты на тым жа радку, што 
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2302
 msgid "_Indent, spaces:"
-msgstr ""
+msgstr "_Водступ, прабелаў:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2302
 msgid ""
@@ -28488,7 +28585,7 @@ msgstr "Лікі"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2317
 msgid "_Numeric precision:"
-msgstr ""
+msgstr "_Дакладнасць лікаў:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2317
 msgid "Significant figures of the values written to the SVG file"
@@ -28496,7 +28593,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2320
 msgid "Minimum _exponent:"
-msgstr ""
+msgstr "Мінімальны _паказчык ступені:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2320
 msgid ""
@@ -28794,7 +28891,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2490
 msgid "_Interval (in minutes):"
-msgstr ""
+msgstr "Інтэрвал (у хвілінах):"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2490
 msgid "Interval (in minutes) at which document will be autosaved"
@@ -28802,7 +28899,7 @@ msgstr "Прамежак (у хвілінах), празь які дакумэн
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2492
 msgid "_Maximum number of autosaves:"
-msgstr ""
+msgstr "_Максімальная колькасць аўтазахаванняў:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2492
 msgid ""
@@ -28815,7 +28912,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2502
 msgid "No matches were found, try another search!"
-msgstr ""
+msgstr "Супадзенняў не знойдзена, паспрабуйце іншы пошук!"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2507
 msgid "Behavior"
@@ -28823,7 +28920,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2510
 msgid "_Simplification threshold:"
-msgstr ""
+msgstr "Парог спрашчэння:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2511
 msgid ""
@@ -28988,7 +29085,7 @@ msgstr "Маштабаваць закругленыя вуглы ў прамав
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2570
 msgid "Transform gradients"
-msgstr "Ператварэньне ґрадыентаў"
+msgstr "Ператварэнне градыентаў"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2571
 msgid "Transform patterns"
@@ -29016,7 +29113,7 @@ msgstr ""
 #: ../src/ui/dialog/inkscape-preferences.cpp:2581
 #: ../share/ui/toolbar-select.ui:502
 msgid "Move gradients (in fill or stroke) along with the objects"
-msgstr "Перасоўваць ґрадыенты (запаўненьня ці контуру) разам з абʼектамі"
+msgstr "Перамяшчаць градыенты (у запаўненні або абвядзенні) разам з аб'ектамі"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2583
 #: ../share/ui/toolbar-select.ui:516
@@ -29049,7 +29146,7 @@ msgstr "Ператварэньні"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2595
 msgid "Mouse _wheel scrolls by:"
-msgstr ""
+msgstr "Кола мышы прагортвае на:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2596
 msgid ""
@@ -29065,7 +29162,7 @@ msgstr "Ctrl+стрэлкі"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2599
 msgid "Sc_roll by:"
-msgstr ""
+msgstr "Прагортвае на:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2600
 msgid "Pressing Ctrl+arrow key scrolls by this distance (in screen pixels)"
@@ -29075,7 +29172,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2602
 msgid "_Acceleration:"
-msgstr ""
+msgstr "Паскарэнне:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2603
 msgid ""
@@ -29091,7 +29188,7 @@ msgstr "Аўтапракручваньне"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2606
 msgid "_Speed:"
-msgstr ""
+msgstr "_Хуткасць:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2607
 msgid ""
@@ -29103,7 +29200,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2609
 msgid "_Threshold:"
-msgstr ""
+msgstr "_Парог:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2610
 msgid ""
@@ -29183,7 +29280,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2644
 msgid "_Weight factor:"
-msgstr ""
+msgstr "Вагавы каэфіцыент:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2645
 msgid ""
@@ -29279,7 +29376,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2678
 msgid "_Arrow keys move by:"
-msgstr ""
+msgstr "Клавішы са стрэлкамі перамяшчаюць на:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2679
 msgid ""
@@ -29288,7 +29385,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2683
 msgid "&gt; and &lt; _scale by:"
-msgstr ""
+msgstr "&gt; і &lt; маштабуюць на:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2684
 msgid "Pressing > or < scales selection up or down by this increment"
@@ -29323,12 +29420,12 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2701
 msgid "_Rotation snaps every:"
-msgstr ""
+msgstr "Прывязка павароту кожныя:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2701
 #: ../src/ui/dialog/inkscape-preferences.cpp:2719
 msgid "degrees"
-msgstr "ґрадусаў"
+msgstr "градусаў"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2702
 msgid ""
@@ -29350,7 +29447,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2709
 msgid "_Zoom in/out by:"
-msgstr ""
+msgstr "Павялічыць/паменшыць маштаб на:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2709
 #: ../src/ui/dialog/inkscape-preferences.cpp:2862
@@ -29381,7 +29478,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2719
 msgid "_Rotate canvas by:"
-msgstr ""
+msgstr "Павярнуць палатно на:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2720
 msgid "Rotate canvas clockwise and counter-clockwise by this amount."
@@ -29656,17 +29753,19 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2850
 msgid "Number of _Threads:"
-msgstr ""
+msgstr "Колькасць патокаў:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2850
 msgid ""
 "Configure number of threads to use when rendering. The default value of zero"
 " means choose automatically."
 msgstr ""
+"Канфігураванне колькасці патокаў для выкарыстання адмалёўкі. Прадвызначанае "
+"значэнне нуль азначае выбраць аўтаматычна."
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2854
 msgid "Rendering _cache size:"
-msgstr ""
+msgstr "Памер кэша адмалёўкі:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:2854
 msgctxt "mebibyte (2^20 bytes) abbreviation"
@@ -30050,8 +30149,7 @@ msgstr ""
 #: ../src/ui/dialog/inkscape-preferences.cpp:3036
 msgid "Automatically reload linked images when file is changed on disk"
 msgstr ""
-"Аўтаматычна загружаць наноў злучаныя відарысы, калі яго файл на дыску "
-"зьменены"
+"Аўтаматычна перазагрузіць звязаныя відарысы, калі файл змяняецца на дыску"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3038
 msgid "_Bitmap editor:"
@@ -30069,7 +30167,7 @@ msgstr "Экспарт"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3044
 msgid "Default export _resolution:"
-msgstr ""
+msgstr "Прадвызначаная раздзяляльнасць экспарту:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3044
 #: ../src/ui/dialog/inkscape-preferences.cpp:3048
@@ -30087,7 +30185,7 @@ msgstr "Стварыць"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3048
 msgid "Resolution for Create Bitmap _Copy:"
-msgstr ""
+msgstr "Раздзяляльнасць для стварэння растравай копіі відарысу:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3049
 msgid "Resolution used by the Create Bitmap Copy command"
@@ -30147,7 +30245,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3092
 msgid "Default _import resolution:"
-msgstr ""
+msgstr "Прадвызначаная раздзяляльнасць пры імпарту:"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:3093
 msgid "Default import resolution (in dots per inch) for bitmap and SVG import"
@@ -30517,7 +30615,7 @@ msgstr ""
 #: ../src/ui/dialog/lpe-powerstroke-properties.cpp:107
 #: ../src/ui/dialog/transformation.cpp:108
 msgid "_Move"
-msgstr "_Пасунуць"
+msgstr "_Перамясціць"
 
 #: ../src/ui/dialog/knot-properties.cpp:140
 #, c-format
@@ -30677,7 +30775,7 @@ msgstr ""
 
 #: ../src/ui/dialog/lpe-powerstroke-properties.cpp:106
 msgid "Modify Node Position"
-msgstr ""
+msgstr "Змяніць пазіцыю вузла"
 
 #: ../src/ui/dialog/memory.cpp:51
 msgid "Heap"
@@ -30814,15 +30912,15 @@ msgstr "Зьмяніць непразрыстасьць"
 #: ../src/ui/dialog/object-properties.cpp:422
 #: ../src/ui/dialog/object-properties.cpp:428
 msgid "_ID:"
-msgstr ""
+msgstr "_Ідэнтыфікатар:"
 
 #: ../src/ui/dialog/object-properties.cpp:63
 msgid "_Title:"
-msgstr ""
+msgstr "_Загаловак:"
 
 #: ../src/ui/dialog/object-properties.cpp:64
 msgid "_DPI SVG:"
-msgstr ""
+msgstr "_DPI SVG:"
 
 #: ../src/ui/dialog/object-properties.cpp:65
 msgid "Highlight Color:"
@@ -30859,7 +30957,7 @@ msgstr "Метка свабоднай формы для абʼекта"
 
 #: ../src/ui/dialog/object-properties.cpp:183
 msgid "_Description:"
-msgstr ""
+msgstr "_Апісанне:"
 
 #: ../src/ui/dialog/object-properties.cpp:211
 msgid ""
@@ -31122,15 +31220,15 @@ msgstr "_Прыняць"
 
 #: ../src/ui/dialog/spellcheck.cpp:95
 msgid "_Ignore once"
-msgstr "_Іґнараваць аднойчы"
+msgstr "_Ігнараваць адзін раз"
 
 #: ../src/ui/dialog/spellcheck.cpp:96
 msgid "_Ignore"
-msgstr "_Іґнараваць"
+msgstr "_Ігнараваць"
 
 #: ../src/ui/dialog/spellcheck.cpp:97
 msgid "A_dd"
-msgstr ""
+msgstr "_Дадаць"
 
 #: ../src/ui/dialog/spellcheck.cpp:98
 msgid "Language"
@@ -31162,7 +31260,7 @@ msgstr "Прайґнараваць гэтае слова толькі адной
 
 #: ../src/ui/dialog/spellcheck.cpp:138
 msgid "Ignore this word in this session"
-msgstr "Іґнараваць гэтае слова ў гэтай сэсіі"
+msgstr "Ігнараваць гэтае слова ў гэтым сеансе"
 
 #: ../src/ui/dialog/spellcheck.cpp:139
 msgid "Add this word to the chosen dictionary"
@@ -31253,7 +31351,7 @@ msgstr "Задаць атрыбуты шрыфта SVG"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:334
 msgid "Adjust kerning value"
-msgstr "Паправіць значэньне кернінґу"
+msgstr "Рэгуляваць значэнне кернінгу"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:784
 #: ../share/extensions/setup_typography_canvas.py:69
@@ -31317,7 +31415,7 @@ msgstr ""
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:846
 msgid "Family name:"
-msgstr ""
+msgstr "Назва сямейства шрыфтоў:"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:846
 msgid ""
@@ -31376,12 +31474,12 @@ msgstr ""
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1039
 msgid "Add glyph"
-msgstr "Дадаць ґліф"
+msgstr "Дадаць гліф"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1082
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1122
 msgid "Select a <b>path</b> to define the curves of a glyph"
-msgstr "Вылучы <b>шлях</b>, каб вызначыць крывыя ґліфа"
+msgstr "Выбраць <b>контур</b>, каб вызначыць крывыя гліфа"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1090
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1130
@@ -31390,24 +31488,24 @@ msgstr "Вылучаны абʼект ня мае апісаньне <b>шлях
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1097
 msgid "No glyph selected in the SVGFonts dialog."
-msgstr "Ніякі ґліф ня выбраны ў дыялёґу шрыфтоў SVG"
+msgstr "Ніякі гліф не выбраны ў дыялогу шрыфтоў SVG."
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1107
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1142
 msgid "Set glyph curves"
-msgstr "Задаць крывыя ґліфа"
+msgstr "Задаць крывыя гліфа"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1154
 msgid "Reset missing-glyph"
-msgstr "Вернуць адсутныя-ґліфы"
+msgstr "Скінуць адсутны гліф"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1186
 msgid "Edit glyph name"
-msgstr "Правіць назву ґліфа"
+msgstr "Правіць назву гліфа"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1201
 msgid "Set glyph unicode"
-msgstr "Задаць юнікод ґліфу"
+msgstr "Задаць юнікод гліфу"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1220
 msgid "Set glyph advance"
@@ -31419,11 +31517,11 @@ msgstr "Прыбраць шрыфт"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1245
 msgid "Remove glyph"
-msgstr "Прыбраць ґліф"
+msgstr "Выдаліць гліф"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1256
 msgid "Remove kerning pair"
-msgstr "Прыбраць кернінґавую пару"
+msgstr "Выдаліць кернінгавую пару"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1306
 msgid "Toggle layer solo"
@@ -31491,7 +31589,7 @@ msgstr ""
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1548
 msgid "Add kerning pair"
-msgstr "Дадаць кернінґавую пару"
+msgstr "Дадаць кернінгавую пару"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1552
 msgid "Add pair"
@@ -31519,7 +31617,7 @@ msgstr ""
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1644
 msgid "Set font family"
-msgstr "Задаць ґарнітуру"
+msgstr "Задаць сямейства шрыфтоў"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1653
 msgid "font"
@@ -31531,7 +31629,7 @@ msgstr "Дадаць шрыфт"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1688
 msgid "_Fonts"
-msgstr ""
+msgstr "_Шрыфты"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1698
 msgid "Set SVG font name"
@@ -31539,15 +31637,15 @@ msgstr ""
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1706
 msgid "_Global settings"
-msgstr ""
+msgstr "Глабальныя налады"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1707
 msgid "_Glyphs"
-msgstr "_Ґліфы"
+msgstr "_Гліфы"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1708
 msgid "_Kerning"
-msgstr "_Кернінґ"
+msgstr "_Кернінг"
 
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1724
 #: ../src/ui/dialog/svg-fonts-dialog.cpp:1725
@@ -31633,7 +31731,7 @@ msgstr ""
 #: ../src/ui/dialog/tile.cpp:71
 msgctxt "Arrange dialog"
 msgid "_Arrange"
-msgstr ""
+msgstr "_Упарадкаваць"
 
 #: ../src/ui/dialog/tile.cpp:74
 msgid "Arrange selected objects"
@@ -31651,7 +31749,7 @@ msgstr "Гарызантальны зрух (адносны) ці станові
 #: ../src/ui/dialog/transformation.cpp:55
 #: ../src/ui/dialog/transformation.cpp:65
 msgid "_Vertical:"
-msgstr ""
+msgstr "Па _вертыкалі:"
 
 #: ../src/ui/dialog/transformation.cpp:55
 msgid "Vertical displacement (relative) or position (absolute)"
@@ -31671,7 +31769,7 @@ msgstr "Вэртыкальны памер (абсалютны ці адсота�
 
 #: ../src/ui/dialog/transformation.cpp:61
 msgid "A_ngle:"
-msgstr ""
+msgstr "_Вугал:"
 
 #: ../src/ui/dialog/transformation.cpp:61
 #: ../src/ui/dialog/transformation.cpp:1040
@@ -31722,7 +31820,7 @@ msgstr "_Адноснае перасоўваньне"
 
 #: ../src/ui/dialog/transformation.cpp:78
 msgid "_Scale proportionally"
-msgstr ""
+msgstr "Маштабаваць прапарцыйна"
 
 #: ../src/ui/dialog/transformation.cpp:79
 msgid "Apply to each _object separately"
@@ -31887,7 +31985,7 @@ msgstr ""
 
 #: ../src/ui/drag-and-drop.cpp:127 ../src/ui/drag-and-drop.cpp:231
 msgid "Drop color on gradient"
-msgstr "Кінуць колер на ґрадыент"
+msgstr "Перанесці колер на градыент"
 
 #: ../src/ui/drag-and-drop.cpp:171 ../src/ui/drag-and-drop.cpp:269
 #: ../src/ui/widget/selected-style.cpp:316
@@ -32235,8 +32333,8 @@ msgid ""
 "Resize box in X/Y direction; with <b>Shift</b> along the Z axis; with "
 "<b>Ctrl</b> to constrain to the directions of edges or diagonals"
 msgstr ""
-"Зьмяніць вымеры ў напрамку X/Y; з <b>Shift</b> уздоўж восі Z; з <b>Ctrl</b> "
-"з абмежаваньнем у напрамках (кантаў ці дыяґаналяў)."
+"Змяніць памеры аб'екту ў напрамку X/Y; з <b>Shift</b> уздоўж восі Z; з "
+"<b>Ctrl</b> з абмежаваннем у напрамках да краёў або дыяганаляў"
 
 #: ../src/ui/shape-editor-knotholders.cpp:864
 #: ../src/ui/shape-editor-knotholders.cpp:868
@@ -32246,8 +32344,8 @@ msgid ""
 "Resize box along the Z axis; with <b>Shift</b> in X/Y direction; with "
 "<b>Ctrl</b> to constrain to the directions of edges or diagonals"
 msgstr ""
-"Зьмяніць вымеры ўздоўж восі Z; з <b>Shift</b> у напрамку X/Y; з <b>Ctrl</b> "
-"з абмежаваньнем у напрамках (кантаў ці дыяґаналяў)."
+"Змяніць памеры аб'екту ўздоўж восі Z; з <b>Shift</b> у напрамку X/Y; з "
+"<b>Ctrl</b> з абмежаваннем у напрамках да краёў або дыяганаляў"
 
 #: ../src/ui/shape-editor-knotholders.cpp:880
 msgid "Move the box in perspective"
@@ -32947,7 +33045,7 @@ msgstr "<b>Новы:</b>"
 #: ../src/ui/toolbar/spiral-toolbar.cpp:190
 #: ../src/ui/toolbar/star-toolbar.cpp:391
 msgid "<b>Change:</b>"
-msgstr "<b>Зьмяніць:</b>"
+msgstr "<b>Змяніць:</b>"
 
 #: ../src/ui/toolbar/box3d-toolbar.cpp:141
 msgid "3D Box: Change perspective (angle of infinite axis)"
@@ -33037,7 +33135,7 @@ msgstr ""
 
 #: ../src/ui/toolbar/gradient-toolbar.cpp:557
 msgid "Assign gradient to object"
-msgstr "Прызначыць ґрадыент абʼекту"
+msgstr "Прызначыць градыент абʼекту"
 
 #: ../src/ui/toolbar/gradient-toolbar.cpp:601
 #: ../src/ui/widget/gradient-editor.cpp:503
@@ -33047,11 +33145,11 @@ msgstr ""
 #: ../src/ui/toolbar/gradient-toolbar.cpp:710
 #: ../src/ui/widget/gradient-editor.cpp:649
 msgid "Change gradient stop offset"
-msgstr "Зьмяніць зрух пункта ґрадыента"
+msgstr "Змяніць зрух апорнага пункта градыента"
 
 #: ../src/ui/toolbar/gradient-toolbar.cpp:931
 msgid "No stops in gradient"
-msgstr "Ґрадыент ня мае пунктаў"
+msgstr "Градыент не мае апорных пунктаў"
 
 #: ../src/ui/toolbar/gradient-toolbar.cpp:1050
 msgid "Multiple stops"
@@ -33191,7 +33289,7 @@ msgstr "Запаўненне"
 
 #: ../src/ui/toolbar/paintbucket-toolbar.cpp:106
 msgid "Close gaps"
-msgstr "Закрываць прагалы"
+msgstr "Закрываць прамежкі"
 
 #: ../src/ui/toolbar/pencil-toolbar.cpp:154
 msgctxt "Cap"
@@ -33221,7 +33319,7 @@ msgstr "Узмацненьне"
 
 #: ../src/ui/toolbar/pencil-toolbar.cpp:186
 msgid "From clipboard"
-msgstr "З буфэру абмену"
+msgstr "З буфера абмену"
 
 #: ../src/ui/toolbar/pencil-toolbar.cpp:187
 msgid "Bend from clipboard"
@@ -33350,19 +33448,19 @@ msgstr ""
 
 #: ../src/ui/toolbar/text-toolbar.cpp:305
 msgid "Font Family"
-msgstr "Ґарнітура"
+msgstr "Сямейства шрыфтоў"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:306
 msgid "Select Font Family (Alt-X to access)"
-msgstr "Выберы ґарнітуру (Alt+X для доступу)"
+msgstr "Выбраць сямейства шрыфтоў (Alt+X для доступу)"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:317
 msgid "Select all text with this font-family"
-msgstr ""
+msgstr "Выбраць увесь тэкст з гэтым сямействам шрыфтоў"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:320
 msgid "Font not found on system"
-msgstr "Шрыфт у сыстэме не адшуканы"
+msgstr "Шрыфт не знойдзены ў сістэме"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:335
 msgid "Font Style"
@@ -33381,15 +33479,15 @@ msgstr ""
 
 #: ../src/ui/toolbar/text-toolbar.cpp:360
 msgid "Font Size"
-msgstr "Кеґль"
+msgstr "Памер шрыфту"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:601
 msgid "Text: Change font family"
-msgstr "Тэкст: зьмяніць ґарнітуру"
+msgstr "Тэкст: змяніць сямейства шрыфтоў"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:669
 msgid "Text: Change font size"
-msgstr "Тэкст: зьмяніць кеґль"
+msgstr "Тэкст: змяніць памер шрыфту"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:701
 msgid "Text: Change font style"
@@ -33433,7 +33531,7 @@ msgstr "Тэкст: зьмяніць прагалы між літарамі"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:1454
 msgid "Text: Change dx (kern)"
-msgstr "Тэкст: зьмяніць dx (кернінґ)"
+msgstr "Тэкст: змяніць dx (кернінг)"
 
 #: ../src/ui/toolbar/text-toolbar.cpp:1482
 msgid "Text: Change dy"
@@ -33477,11 +33575,11 @@ msgstr "Стыль новых шляхоў, створаных пяром"
 
 #: ../src/ui/toolbar/toolbars.cpp:84
 msgid "Style of new calligraphic strokes"
-msgstr "Стыль новых каліґрафічных штрыхоў"
+msgstr "Стыль новых каліграфічных штрыхоў"
 
 #: ../src/ui/toolbar/toolbars.cpp:91
 msgid "Color/opacity used for color tweaking"
-msgstr "Колер/непразрыстасьць карэкцыі колеру"
+msgstr "Колер/непразрыстасць, якія выкарыстоўваюцца для карэкцыі колеру"
 
 #: ../src/ui/toolbar/toolbars.cpp:95
 msgid "Style of Paint Bucket fill objects"
@@ -33593,11 +33691,11 @@ msgstr "<b>Сачэньне</b> за накіроўным шляхам"
 
 #: ../src/ui/tools/calligraphic-tool.cpp:590
 msgid "<b>Drawing</b> a calligraphic stroke"
-msgstr "<b>Рысаваньне</b> каліґрафічнага штрыху"
+msgstr "<b>Маляванне</b> каліграфічнага штрыху"
 
 #: ../src/ui/tools/calligraphic-tool.cpp:885
 msgid "Draw calligraphic stroke"
-msgstr "Рысаваньне каліґрафічных штрыхоў"
+msgstr "Намаляваць каліграфічным пэндзлям"
 
 #: ../src/ui/tools/connector-tool.cpp:443
 msgid "Creating new connector"
@@ -33848,11 +33946,11 @@ msgstr[2] "<b>Ніводная</b> з %d ручак ґрадыента ня вы
 
 #: ../src/ui/tools/gradient-tool.cpp:399
 msgid "Simplify gradient"
-msgstr "Спросьціць ґрадыент"
+msgstr "Спрасціць градыент"
 
 #: ../src/ui/tools/gradient-tool.cpp:449
 msgid "Create default gradient"
-msgstr "Стварыць прадвызначаны ґрадыент"
+msgstr "Стварыць прадвызначаны градыент"
 
 #: ../src/ui/tools/gradient-tool.cpp:491 ../src/ui/tools/mesh-tool.cpp:568
 msgid "<b>Draw around</b> handles to select them"
@@ -34491,17 +34589,19 @@ msgstr "Пішы тэкст, <b>Enter</b>, каб пачаць новы радо
 
 #: ../src/ui/tools/text-tool.cpp:572
 msgid "Flowed text is created."
-msgstr "Укладзены тэкст створаны."
+msgstr "Цякучы тэкст створаны."
 
 #: ../src/ui/tools/text-tool.cpp:573
 msgid "Create flowed text"
-msgstr "Стварыць укладзены тэкст"
+msgstr "Стварыць цякучы тэкст"
 
 #: ../src/ui/tools/text-tool.cpp:576
 msgid ""
 "The frame is <b>too small</b> for the current font size. Flowed text not "
 "created."
-msgstr "Рамка <b>замалая</b> для бягучага кеґля. Укладзены тэкст ня створаны."
+msgstr ""
+"Рамка <b>вельмі малая</b> для бягучага памеру шрыфту. Цякучы тэкст не "
+"створаны."
 
 #: ../src/ui/tools/text-tool.cpp:717
 msgid "No-break space"
@@ -34750,17 +34850,17 @@ msgstr "Шаснаццаткавае RGBA значэньне колеру"
 #: ../src/ui/widget/color-icc-selector.cpp:160
 #: ../src/ui/widget/color-scales.cpp:579
 msgid "_R:"
-msgstr ""
+msgstr "_R:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:161
 #: ../src/ui/widget/color-scales.cpp:582
 msgid "_G:"
-msgstr ""
+msgstr "_G:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:162
 #: ../src/ui/widget/color-scales.cpp:585
 msgid "_B:"
-msgstr ""
+msgstr "_B:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:164
 msgid "G:"
@@ -34780,35 +34880,35 @@ msgstr "_H:"
 #: ../src/ui/widget/color-icc-selector.cpp:172
 #: ../src/ui/widget/color-scales.cpp:611 ../src/ui/widget/color-scales.cpp:647
 msgid "_S:"
-msgstr ""
+msgstr "_S:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:171
 #: ../src/ui/widget/color-scales.cpp:615
 msgid "_L:"
-msgstr ""
+msgstr "_L:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:174
 #: ../src/ui/widget/color-icc-selector.cpp:179
 #: ../src/ui/widget/color-scales.cpp:677
 msgid "_C:"
-msgstr ""
+msgstr "_C:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:175
 #: ../src/ui/widget/color-icc-selector.cpp:180
 #: ../src/ui/widget/color-scales.cpp:681
 msgid "_M:"
-msgstr ""
+msgstr "_M:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:176
 #: ../src/ui/widget/color-icc-selector.cpp:181
 #: ../src/ui/widget/color-scales.cpp:685
 msgid "_Y:"
-msgstr ""
+msgstr "_Y:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:177
 #: ../src/ui/widget/color-scales.cpp:689
 msgid "_K:"
-msgstr ""
+msgstr "_K:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:316
 msgid "Fix"
@@ -34825,7 +34925,7 @@ msgstr ""
 #: ../src/ui/widget/color-scales.cpp:656 ../src/ui/widget/color-scales.cpp:694
 #: ../src/ui/widget/color-scales.cpp:730 ../src/ui/widget/color-scales.cpp:770
 msgid "_A:"
-msgstr ""
+msgstr "_A:"
 
 #: ../src/ui/widget/color-icc-selector.cpp:418
 #: ../src/ui/widget/color-icc-selector.cpp:429
@@ -34861,7 +34961,7 @@ msgstr "Зашмат чарніла!"
 
 #: ../src/ui/widget/color-notebook.cpp:196
 msgid "RGBA_:"
-msgstr ""
+msgstr "RGBA_:"
 
 #: ../src/ui/widget/color-palette.cpp:46
 msgid "Configure..."
@@ -34905,7 +35005,7 @@ msgstr ""
 
 #: ../src/ui/widget/color-scales.cpp:651
 msgid "_V:"
-msgstr ""
+msgstr "_V:"
 
 #: ../src/ui/widget/color-scales.cpp:716
 msgid "_H*:"
@@ -34913,11 +35013,11 @@ msgstr "_H*:"
 
 #: ../src/ui/widget/color-scales.cpp:721
 msgid "_S*:"
-msgstr ""
+msgstr "_S*:"
 
 #: ../src/ui/widget/color-scales.cpp:725
 msgid "_L*:"
-msgstr ""
+msgstr "_L*:"
 
 #: ../src/ui/widget/color-scales.cpp:756
 msgid "_H<sub>OK</sub>:"
@@ -34925,11 +35025,11 @@ msgstr "_H<sub>OK</sub>:"
 
 #: ../src/ui/widget/color-scales.cpp:761
 msgid "_S<sub>OK</sub>:"
-msgstr ""
+msgstr "_S<sub>ОК</sub>:"
 
 #: ../src/ui/widget/color-scales.cpp:765
 msgid "_L<sub>OK</sub>:"
-msgstr ""
+msgstr "_L<sub>ОК</sub>:"
 
 #: ../src/ui/widget/dash-selector.cpp:52
 msgid "Dash pattern"
@@ -35010,11 +35110,11 @@ msgstr "Прыбраць контур"
 
 #: ../src/ui/widget/fill-style.cpp:507
 msgid "Set gradient on fill"
-msgstr "Задаць ґрадыент запаўненьня"
+msgstr "Задаць градыент запаўнення"
 
 #: ../src/ui/widget/fill-style.cpp:507
 msgid "Set gradient on stroke"
-msgstr "Задаць ґрадыент контуру"
+msgstr "Задаць градыент абвядзення"
 
 #: ../src/ui/widget/fill-style.cpp:600
 msgid "Set mesh on fill"
@@ -35160,7 +35260,7 @@ msgstr "шрыфт"
 
 #: ../src/ui/widget/font-selector-toolbar.cpp:151
 msgid "Select all text with this text family"
-msgstr ""
+msgstr "Выбраць увесь тэкст з гэтым сямействам шрыфтоў"
 
 #: ../src/ui/widget/font-selector-toolbar.cpp:154
 msgid "Font not found on system: "
@@ -35168,7 +35268,7 @@ msgstr ""
 
 #: ../src/ui/widget/font-selector.cpp:50
 msgid "Font family"
-msgstr "Ґарнітура"
+msgstr "Сямейства шрыфтоў"
 
 #: ../src/ui/widget/font-selector.cpp:51
 msgctxt "Font selector"
@@ -35290,7 +35390,7 @@ msgstr ""
 #: ../src/ui/widget/font-variants.cpp:184
 msgctxt "Font feature"
 msgid "Default Width"
-msgstr ""
+msgstr "Прадвызначаная шырыня"
 
 #: ../src/ui/widget/font-variants.cpp:185
 msgctxt "Font feature"
@@ -35361,7 +35461,7 @@ msgstr ""
 #: ../src/ui/widget/font-variants.cpp:200
 msgctxt "Font feature"
 msgid "Full Width"
-msgstr ""
+msgstr "На усю шыныню"
 
 #: ../src/ui/widget/font-variants.cpp:202
 msgctxt "Font feature"
@@ -35515,7 +35615,7 @@ msgstr ""
 
 #: ../src/ui/widget/font-variants.cpp:438
 msgid "Default width."
-msgstr ""
+msgstr "Прадвызначаная шырыня."
 
 #: ../src/ui/widget/font-variants.cpp:439
 msgid "Full width variants. OpenType table: 'fwid'."
@@ -35961,7 +36061,7 @@ msgstr ""
 #: ../src/ui/widget/gradient-selector.cpp:70
 #: ../src/ui/widget/gradient-selector.cpp:194
 msgid "Gradient"
-msgstr "Ґрадыент"
+msgstr "Градыент"
 
 #: ../src/ui/widget/gradient-selector.cpp:125
 msgid "Create a duplicate gradient"
@@ -35991,11 +36091,11 @@ msgstr "Дакумэнт ня выбраны"
 
 #: ../src/ui/widget/gradient-vector-selector.cpp:181
 msgid "No gradients in document"
-msgstr "Дакумэнт ня мае ґрадыентаў"
+msgstr "Няма градыентаў у дакуменце"
 
 #: ../src/ui/widget/gradient-vector-selector.cpp:185
 msgid "No gradient selected"
-msgstr "Ґрадыент ня вылучаны"
+msgstr "Градыент не выбраны"
 
 #: ../src/ui/widget/image-properties.cpp:66
 msgid "Change Image"
@@ -36123,11 +36223,11 @@ msgstr "Суцэльны колер"
 
 #: ../src/ui/widget/paint-selector.cpp:165 ../share/ui/gradient-edit.glade:38
 msgid "Linear gradient"
-msgstr "Лінэйны ґрадыент"
+msgstr "Лінейны градыент"
 
 #: ../src/ui/widget/paint-selector.cpp:167 ../share/ui/gradient-edit.glade:48
 msgid "Radial gradient"
-msgstr "Кругавы ґрадыент"
+msgstr "Кругавы градыент"
 
 #: ../src/ui/widget/paint-selector.cpp:170
 msgid "Mesh gradient"
@@ -36165,7 +36265,7 @@ msgstr ""
 
 #: ../src/ui/widget/paint-selector.cpp:490
 msgid "<b>No objects</b>"
-msgstr ""
+msgstr "<b>Няма аб'ектаў</b>"
 
 #: ../src/ui/widget/paint-selector.cpp:498
 msgid "<b>Multiple styles</b>"
@@ -36177,7 +36277,7 @@ msgstr ""
 
 #: ../src/ui/widget/paint-selector.cpp:514
 msgid "<b>No paint</b>"
-msgstr ""
+msgstr "<b>Не малюецца</b>"
 
 #: ../src/ui/widget/paint-selector.cpp:583
 msgid "<b>Flat color</b>"
@@ -36496,7 +36596,7 @@ msgstr ""
 
 #: ../src/ui/widget/selected-style.cpp:731
 msgid "<b>Stroke Width</b>"
-msgstr ""
+msgstr "<b>Шырыня абвядзення</b>"
 
 #: ../src/ui/widget/selected-style.cpp:784
 msgid "Change stroke width"
@@ -36573,7 +36673,7 @@ msgstr ""
 
 #: ../src/ui/widget/selected-style.cpp:1186
 msgid "Adjust saturation"
-msgstr "Рэґуляваць насычанасьць"
+msgstr "Рэгуляваць насычанасць"
 
 #: ../src/ui/widget/selected-style.cpp:1190
 #, c-format
@@ -36603,7 +36703,7 @@ msgstr ""
 
 #: ../src/ui/widget/selected-style.cpp:1202
 msgid "Adjust hue"
-msgstr "Рэґуляваць адценьне"
+msgstr "Рэгуляваць адценне"
 
 #: ../src/ui/widget/selected-style.cpp:1206
 #, c-format
@@ -36630,12 +36730,12 @@ msgstr ""
 
 #: ../src/ui/widget/stroke-style.cpp:220
 msgid "Stroke width"
-msgstr "Таўшчыня контуру"
+msgstr "Шырыня абвядзення"
 
 #: ../src/ui/widget/stroke-style.cpp:222
 msgctxt "Stroke width"
 msgid "_Width:"
-msgstr ""
+msgstr "Шырыня:"
 
 #: ../src/ui/widget/stroke-style.cpp:248
 msgid "Dashes:"
@@ -36643,11 +36743,11 @@ msgstr "Стыль:"
 
 #: ../src/ui/widget/stroke-style.cpp:266
 msgid "_Pattern:"
-msgstr ""
+msgstr "_Шаблон:"
 
 #: ../src/ui/widget/stroke-style.cpp:267
 msgid "Repeating \"dash gap ...\" pattern"
-msgstr ""
+msgstr "Паўтараць узор «штрых прамежак ...»"
 
 #. TRANSLATORS: Path markers are an SVG feature that allows you to attach
 #. arbitrary shapes
@@ -36655,23 +36755,23 @@ msgstr ""
 #. of a path.
 #: ../src/ui/widget/stroke-style.cpp:289
 msgid "Markers:"
-msgstr ""
+msgstr "Маркеры:"
 
 #: ../src/ui/widget/stroke-style.cpp:295
 msgid "Start Markers are drawn on the first node of a path or shape"
-msgstr "Пачатковыя меткі рысуюцца на першым вузьле шляха ці фіґуры"
+msgstr "Пачатковыя меткі малююцца на першым вузле контуру або фігуры"
 
 #: ../src/ui/widget/stroke-style.cpp:303
 msgid ""
 "Mid Markers are drawn on every node of a path or shape except the first and "
 "last nodes"
 msgstr ""
-"Сярэдзінныя меткі рысуюцца на кожным вузьле шляха ці фіґуры, апрача першага "
-"й апошняга вузлоў"
+"Сярэднія меткі малююцца на кожным вузле контуру або фігуры, акрамя першага і"
+" апошняга вузла"
 
 #: ../src/ui/widget/stroke-style.cpp:311
 msgid "End Markers are drawn on the last node of a path or shape"
-msgstr "Канцавыя меткі рысуюцца на апошнім вузьле шляха ці фіґуры"
+msgstr "Канцавыя меткі малююцца на апошнім вузле контуру або фігуры"
 
 #. TRANSLATORS: Bevel join: joining lines with a blunted (flattened) corner.
 #. For an example, draw a triangle with a large stroke width and modify the
@@ -36692,7 +36792,7 @@ msgstr "Скругленае"
 #. "Join" option (in the Fill and Stroke dialog).
 #: ../src/ui/widget/stroke-style.cpp:350
 msgid "Miter join"
-msgstr "Простае"
+msgstr "Вострае"
 
 #. TRANSLATORS: cap type specifies the shape for the ends of lines
 #. spw_label(t, _("_Cap:"), 0, i);
@@ -36714,27 +36814,27 @@ msgstr "Квадратныя"
 
 #: ../src/ui/widget/stroke-style.cpp:414
 msgid "Fill, Stroke, Markers"
-msgstr ""
+msgstr "Запаўненне, абвядзенне, маркеры"
 
 #: ../src/ui/widget/stroke-style.cpp:418
 msgid "Stroke, Fill, Markers"
-msgstr ""
+msgstr "Абвядзенне, запаўненне, маркеры"
 
 #: ../src/ui/widget/stroke-style.cpp:422
 msgid "Fill, Markers, Stroke"
-msgstr ""
+msgstr "Запаўненне, маркеры, абвядзенне"
 
 #: ../src/ui/widget/stroke-style.cpp:430
 msgid "Markers, Fill, Stroke"
-msgstr ""
+msgstr "Маркеры, запаўненне, абвядзенне"
 
 #: ../src/ui/widget/stroke-style.cpp:434
 msgid "Stroke, Markers, Fill"
-msgstr ""
+msgstr "Абвядзенне, маркеры, запаўненне"
 
 #: ../src/ui/widget/stroke-style.cpp:438
 msgid "Markers, Stroke, Fill"
-msgstr ""
+msgstr "Маркеры, абвядзенне, запаўненне"
 
 #: ../src/ui/widget/stroke-style.cpp:567
 msgid "Set markers"
@@ -36746,15 +36846,15 @@ msgstr ""
 
 #: ../src/ui/widget/stroke-style.cpp:1015
 msgid "Set stroke width"
-msgstr ""
+msgstr "Задаць шырыню абвядзення"
 
 #: ../src/ui/widget/stroke-style.cpp:1056
 msgid "Set stroke dash"
-msgstr ""
+msgstr "Задаць штрых абвядзення"
 
 #: ../src/ui/widget/stroke-style.cpp:1078
 msgid "Set stroke miter"
-msgstr ""
+msgstr "Задаць злучэнне абвядзення"
 
 #: ../src/ui/widget/stroke-style.cpp:1135
 msgid "Set stroke style"
@@ -36762,11 +36862,11 @@ msgstr "Задаць стыль контуру"
 
 #: ../src/ui/widget/style-swatch.cpp:258
 msgid "L Gradient"
-msgstr "Л ґрадыент"
+msgstr "Л градыент"
 
 #: ../src/ui/widget/style-swatch.cpp:262
 msgid "R Gradient"
-msgstr "Р ґрадыент"
+msgstr "Р градыент"
 
 #: ../src/ui/widget/style-swatch.cpp:278
 #, c-format
@@ -36795,7 +36895,7 @@ msgstr "Без абвядзення"
 
 #: ../src/ui/widget/style-swatch.cpp:304
 msgid "Stroke width: %1"
-msgstr ""
+msgstr "Шырыня абвядзення: %1"
 
 #: ../src/ui/widget/style-swatch.cpp:323
 #, c-format
@@ -37115,6 +37215,8 @@ msgid ""
 "Width\n"
 "(px)"
 msgstr ""
+"Шырыня\n"
+"(px)"
 
 #: ../share/ui/dialog-export.glade:367
 msgid ""
@@ -37202,14 +37304,14 @@ msgstr ""
 
 #: ../share/ui/dialog-extensions.glade:167
 msgid "column"
-msgstr ""
+msgstr "слупок"
 
 #. This verb is used to execute an extension. If extension accepts input
 #. parameters, then ellipsis will be appended to this word -> _Run...
 #: ../share/ui/dialog-extensions.glade:244
 msgctxt "run-extension"
 msgid "_Run"
-msgstr ""
+msgstr "_Запусціць"
 
 #: ../share/ui/dialog-filter-editor.glade:49
 #: ../share/ui/dialog-filter-editor.glade:290
@@ -37422,11 +37524,11 @@ msgstr ""
 
 #: ../share/ui/dialog-symbols.glade:150
 msgid "Search for symbol set"
-msgstr ""
+msgstr "Шукаць набор сімвалаў"
 
 #: ../share/ui/dialog-symbols.glade:248
 msgid "Search for symbol"
-msgstr ""
+msgstr "Шукаць сімвал"
 
 #: ../share/ui/dialog-symbols.glade:314
 msgid "Convert selected object(s) to symbol"
@@ -37461,11 +37563,11 @@ msgstr "_Шрыфт"
 
 #: ../share/ui/dialog-text-edit.glade:173
 msgid "_Features"
-msgstr ""
+msgstr "_Асаблівасці"
 
 #: ../share/ui/dialog-text-edit.glade:224
 msgid "Set as _default"
-msgstr ""
+msgstr "Зрабіць прадвызначаным"
 
 #: ../share/ui/dialog-trace.glade:74
 msgid ""
@@ -37491,7 +37593,7 @@ msgstr ""
 
 #: ../share/ui/dialog-trace.glade:167 ../share/ui/dialog-trace.glade:712
 msgid "Ignore small spots (speckles) in the bitmap"
-msgstr "Іґнараваць малыя плямкі (бліскаўкі) на растры"
+msgstr "Ігнараваць малыя плямы (крапінкі) на растравым відарысу"
 
 #: ../share/ui/dialog-trace.glade:179 ../share/ui/dialog-trace.glade:781
 msgid "Smooth corners"
@@ -38075,7 +38177,7 @@ msgstr ""
 
 #: ../share/ui/font-list.glade:615
 msgid "Font size:"
-msgstr "Кеґль:"
+msgstr "Памер шрыфту:"
 
 #: ../share/ui/font-list.glade:715
 msgctxt "loading-fonts"
@@ -39011,7 +39113,7 @@ msgstr "_Адмяніць"
 
 #: ../share/ui/menus.ui:121
 msgid "_Redo"
-msgstr "_Паўтарыць"
+msgstr "_Узнавіць"
 
 #: ../share/ui/menus.ui:126
 msgid "Undo _History..."
@@ -39027,11 +39129,11 @@ msgstr "_У месца"
 
 #: ../share/ui/menus.ui:158
 msgid "_On Page"
-msgstr ""
+msgstr "На старонку"
 
 #: ../share/ui/menus.ui:169
 msgid "Si_ze"
-msgstr ""
+msgstr "_Памер"
 
 #: ../share/ui/menus.ui:174
 msgid "_Width"
@@ -39075,11 +39177,11 @@ msgstr "_Адлучыць клон"
 
 #: ../share/ui/menus.ui:236
 msgid "Unlink Clones _recursively"
-msgstr ""
+msgstr "Адвязаць клоны рэкурсіўна"
 
 #: ../share/ui/menus.ui:246
 msgid "Select _Original"
-msgstr "_Вылучыць арыґінал"
+msgstr "_Выбраць арыгінал"
 
 #: ../share/ui/menus.ui:258
 msgid "Make a _Bitmap Copy"
@@ -39087,7 +39189,7 @@ msgstr "Зрабіць _растравы відарыс"
 
 #: ../share/ui/menus.ui:272
 msgid "Select Al_l"
-msgstr "_Выбраць усё"
+msgstr "_Выбраць усе"
 
 #: ../share/ui/menus.ui:277
 msgid "Select All in All La_yers"
@@ -39340,15 +39442,15 @@ msgstr "_Абрэзаць"
 
 #: ../share/ui/menus.ui:815
 msgid "_Set Clip"
-msgstr ""
+msgstr "Задаць адсячэнне"
 
 #: ../share/ui/menus.ui:819
 msgid "_Set Inverse Clip (LPE)"
-msgstr ""
+msgstr "_Задаць адваротнае адсячэнне (LPE)"
 
 #: ../share/ui/menus.ui:823
 msgid "_Release Clip"
-msgstr ""
+msgstr "Зняць адсячэнне"
 
 #: ../share/ui/menus.ui:830
 msgid "Mas_k"
@@ -39356,15 +39458,15 @@ msgstr "_Маска"
 
 #: ../share/ui/menus.ui:833
 msgid "_Set Mask"
-msgstr ""
+msgstr "_Задаць маску"
 
 #: ../share/ui/menus.ui:837
 msgid "_Set Inverse Mask (LPE)"
-msgstr ""
+msgstr "_Задаць адваротную маску (LPE)"
 
 #: ../share/ui/menus.ui:841
 msgid "_Release Mask"
-msgstr ""
+msgstr "_Зняць маску"
 
 #: ../share/ui/menus.ui:847
 msgid "Patter_n"
@@ -39516,7 +39618,7 @@ msgstr "Рэдактар шрыфтоў SVG…"
 
 #: ../share/ui/menus.ui:1113
 msgid "_Unicode Characters..."
-msgstr ""
+msgstr "Сімвалы _юнікода..."
 
 #: ../share/ui/menus.ui:1121
 msgid "_Put on Path"
@@ -39532,7 +39634,7 @@ msgstr "_Укласьці ў рамку"
 
 #: ../share/ui/menus.ui:1138
 msgid "Set _Subtraction Frames"
-msgstr ""
+msgstr "Задаць рамку адымання"
 
 #: ../share/ui/menus.ui:1143
 msgid "_Unflow"
@@ -39544,7 +39646,7 @@ msgstr "Ператварыць _у тэкст"
 
 #: ../share/ui/menus.ui:1155
 msgid "Remove Manual _Kerns"
-msgstr "Прыбраць ручны _кернінґ"
+msgstr "Выдаліць ручны _кернінг"
 
 #: ../share/ui/menus.ui:1160
 #, fuzzy
@@ -39561,11 +39663,11 @@ msgstr "_Галерэя фільтраў..."
 
 #: ../share/ui/menus.ui:1183
 msgid "Filter _Editor..."
-msgstr ""
+msgstr "Рэдактар _фільтраў..."
 
 #: ../share/ui/menus.ui:1192
 msgid "_Remove Filters"
-msgstr ""
+msgstr "_Выдаліць фільтры"
 
 #: ../share/ui/menus.ui:1198
 msgid "Exte_nsions"
@@ -39573,7 +39675,7 @@ msgstr "Паш_ырэнні"
 
 #: ../share/ui/menus.ui:1201
 msgid "Previous Exte_nsion"
-msgstr ""
+msgstr "Папярэдняе пашырэнне"
 
 #: ../share/ui/menus.ui:1205
 msgid "_Previous Extension Settings..."
@@ -39617,7 +39719,7 @@ msgstr "Inkscape: А_бводжаньне"
 
 #: ../share/ui/menus.ui:1260
 msgid "Inkscape: _Calligraphy"
-msgstr "Inkscape: _Каліґрафія"
+msgstr "Inkscape: _Каліграфія"
 
 #: ../share/ui/menus.ui:1264
 msgid "Inkscape: _Interpolate"
@@ -39729,7 +39831,7 @@ msgstr ""
 
 #: ../share/ui/toolbar-calligraphy.ui:88
 msgid "Choose a preset"
-msgstr "Выберы набор"
+msgstr "Выберыце прадустаноўкі"
 
 #: ../share/ui/toolbar-calligraphy.ui:97
 msgid "Add or edit calligraphic profile"
@@ -39738,7 +39840,7 @@ msgstr ""
 #: ../share/ui/toolbar-calligraphy.ui:115
 msgid ""
 "The width of the calligraphic pen (relative to the visible canvas area)"
-msgstr "Шырыня каліґрафічнага пяра (прапарцыйна да бачнай вобласьці палатна)"
+msgstr "Шырыня каліграфічнага пяра (адносна да бачнай вобласці палатна)"
 
 #: ../share/ui/toolbar-calligraphy.ui:146 ../share/ui/toolbar-eraser.ui:169
 msgid "Use the pressure of the input device to alter the width of the pen"
@@ -39785,8 +39887,8 @@ msgid ""
 "The angle of the pen's nib (in degrees; 0 = horizontal; has no effect if "
 "fixation = 0)"
 msgstr ""
-"Вугал вастрыя пяра (у ґрадусах; 0 = гарызантальны; не ўплывае, калі мацунак "
-"= 0)"
+"Вугал нахілу пяра (у градусах; 0 = гарызантальны; не ўплывае калі "
+"зафіксавана значэнне = 0)"
 
 #: ../share/ui/toolbar-calligraphy.ui:295
 #: ../share/ui/toolbar-calligraphy.ui:341
@@ -39917,7 +40019,7 @@ msgstr "Інтэрвал:"
 
 #: ../share/ui/toolbar-connector.ui:164
 msgid "Ideal length for connectors when layout is applied"
-msgstr "Ідэальная даўжыня злучальнікаў, калі ўжытая схема разьмяшчэньня"
+msgstr "Ідэальная даўжыня злучэнняў, калі ўжыта схема макету"
 
 #: ../share/ui/toolbar-connector.ui:168
 msgid "Length:"
@@ -39929,7 +40031,7 @@ msgstr "Няхай злучальнікі з канцавымі меткамі (
 
 #: ../share/ui/toolbar-connector.ui:212
 msgid "Do not allow overlapping shapes"
-msgstr "Не дазваляць фігурам накладацца"
+msgstr "Забараніць фігурам накладацца"
 
 #: ../share/ui/toolbar-dropper.ui:41 ../share/ui/toolbar-spray.ui:577
 msgid "Pick"
@@ -39984,11 +40086,11 @@ msgstr ""
 
 #: ../share/ui/toolbar-gradient.ui:56
 msgid "Create linear gradient"
-msgstr "Стварыць лінейны ґрадыент"
+msgstr "Стварыць лінейны градыент"
 
 #: ../share/ui/toolbar-gradient.ui:75
 msgid "Create radial (elliptic or circular) gradient"
-msgstr "Стварыць радыяльны (эліптычны ці круглы) ґрадыент"
+msgstr "Стварыць радыяльны (эліптычны ці круглы) градыент"
 
 #: ../share/ui/toolbar-gradient.ui:103 ../share/ui/toolbar-mesh.ui:110
 msgid "Create gradient in the fill"
@@ -40009,20 +40111,17 @@ msgstr "Шырыня прастакутніка"
 
 #: ../share/ui/toolbar-lpe.ui:52
 msgid "No geometric tool is active"
-msgstr "Ніякі ґеамэтрычны інструмэнт не актыўны"
+msgstr "Ніякі геаметрычны інструмент не актыўны"
 
 #: ../share/ui/toolbar-lpe.ui:69
-#, fuzzy
 msgid "Line Segment"
 msgstr "Адрэзак лініі"
 
 #: ../share/ui/toolbar-lpe.ui:88
-#, fuzzy
 msgid "Circle by 3 points"
 msgstr "Правіць шрыфты SVG"
 
 #: ../share/ui/toolbar-lpe.ui:145
-#, fuzzy
 msgid "Perpendicular bisector"
 msgstr "(прастастаўны да мазка, «пэндзаль»)"
 
@@ -40145,7 +40244,7 @@ msgstr ""
 
 #: ../share/ui/toolbar-mesh.ui:184
 msgid "Columns:"
-msgstr ""
+msgstr "Слупкі:"
 
 #: ../share/ui/toolbar-mesh.ui:219
 msgid "Edit fill mesh"
@@ -40318,7 +40417,7 @@ msgstr ""
 
 #: ../share/ui/toolbar-paintbucket.ui:112
 msgid "Grow/shrink by:"
-msgstr "Павялічыць/зьменшыць на:"
+msgstr "Павялічыць/паменшыць на:"
 
 #: ../share/ui/toolbar-paintbucket.ui:177
 msgid ""
@@ -40757,7 +40856,7 @@ msgstr "Выраўнаваць па правым краі"
 
 #: ../share/ui/toolbar-text.ui:421
 msgid "Justify (only flowed text)"
-msgstr "Выраўнаваць па шырыні (толькі тэкст у рамцы)"
+msgstr "Выраўнаваць па шырыні (толькі цякучы тэкст у рамцы)"
 
 #: ../share/ui/toolbar-text.ui:457
 msgid "Toggle superscript"
@@ -40829,7 +40928,7 @@ msgstr ""
 
 #: ../share/ui/toolbar-text.ui:957
 msgid "Character rotation (degrees)"
-msgstr "Паварот знакаў (у ґрадусах)"
+msgstr "Паварот сімвалу (у градусах)"
 
 #: ../share/ui/toolbar-tool-prefs.ui:15
 msgid "SELECTING"
@@ -40918,7 +41017,7 @@ msgstr "Моц карэкцыйнага дзеяньня"
 
 #: ../share/ui/toolbar-tweak.ui:398
 msgid "Force:"
-msgstr "Моц:"
+msgstr "Сіла:"
 
 #: ../share/ui/toolbar-tweak.ui:425
 msgid ""
@@ -41043,7 +41142,7 @@ msgstr ""
 
 #: ../share/extensions/convert2dashes.py:44
 msgid "Total number of objects not converted: {}\n"
-msgstr ""
+msgstr "Агульная колькасць не пераўтвораных аб'ектаў: {}\n"
 
 #: ../share/extensions/dhw_input.py:63
 msgid "Could not load file, not a ACECAD DHW file!"
@@ -41217,7 +41316,7 @@ msgstr ""
 
 #: ../share/extensions/image_embed.py:93 ../share/extensions/media_zip.py:106
 msgid "File not found \"{}\". Unable to embed image."
-msgstr "Файл не знойдзены \"{}\". Немагчыма ўбудаваць відарыс."
+msgstr "Файл «{}» не знойдзены. Немагчыма ўбудаваць відарыс."
 
 #: ../share/extensions/image_embed.py:114
 #, python-format
@@ -41225,8 +41324,8 @@ msgid ""
 "%s is not of type image/png, image/jpeg, image/bmp, image/gif, image/tiff, "
 "or image/x-icon"
 msgstr ""
-"%s ня мае тып image/png, image/jpeg, image/bmp, image/gif, image/tiff ці "
-"image/x-icon"
+"%s не з'яўляецца тыпам image/png, image/jpeg, image/bmp, image/gif, "
+"image/tiff або image/x-icon"
 
 #: ../share/extensions/image_extract.py:124
 msgid "{} error occurred"
@@ -41841,7 +41940,7 @@ msgstr ""
 
 #: ../share/extensions/replace_font.py:228
 msgid "Please enter a search string in the find box."
-msgstr ""
+msgstr "Увядзіце фразу ў радок пошуку."
 
 #: ../share/extensions/replace_font.py:234
 msgid "Please enter a replacement font in the replace with box."
@@ -41921,7 +42020,7 @@ msgstr ""
 
 #: ../share/extensions/voronoi_diagram.py:163
 msgid "Please select objects!"
-msgstr ""
+msgstr "Выберыце аб'екты!"
 
 #: ../share/extensions/web_interactive_mockup.py:37
 msgid ""
