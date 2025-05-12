@@ -1048,6 +1048,7 @@ add_pdfinput_test(gs_linewidth all draw-all)
 add_pdfinput_test(XObj_layer all draw-all)
 add_pdfinput_test(Annot_w_AP all draw-all EXTRA "--pdf-convert-colors")
 add_pdfinput_test(clipping_shift 1 keep)
+add_pdfinput_test(layers-in-xobj 1 substitute EXTRA "--pdf-group-by=layer")
 
 function(add_pdfoutput_test name)
     set(SOURCE_SVG "${CMAKE_CURRENT_SOURCE_DIR}/testcases/pdfoutput/${name}.svg")
