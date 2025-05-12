@@ -322,7 +322,7 @@ static void sp_shape_render(SPShape const *shape, CairoRenderContext *ctx, SPIte
         if (SPMarker *marker = shape->_marker[marker_type]) {
             Geom::Affine tr(sp_shape_marker_get_transform_at_start(pathv.begin()->front()));
             tr = marker->get_marker_transform(tr, style->stroke_width.computed, true);
-            sp_shape_render_invoke_marker_rendering(marker, tr, ctx, origin ? origin : shape);
+            sp_shape_render_invoke_marker_rendering(marker, tr, ctx, shape);
         }
     }
     // MID marker
@@ -352,7 +352,7 @@ static void sp_shape_render(SPShape const *shape, CairoRenderContext *ctx, SPIte
                      * there should be a midpoint marker between last segment and closing straight line segment */
                     Geom::Affine tr(sp_shape_marker_get_transform(*curve_it1, *curve_it2));
                     tr = marker->get_marker_transform(tr, style->stroke_width.computed, false);
-                    sp_shape_render_invoke_marker_rendering(marker, tr, ctx, origin ? origin : shape);
+                    sp_shape_render_invoke_marker_rendering(marker, tr, ctx, shape);
 
                     ++curve_it1;
                     ++curve_it2;
@@ -363,7 +363,7 @@ static void sp_shape_render(SPShape const *shape, CairoRenderContext *ctx, SPIte
                 Geom::Curve const &lastcurve = path_it->back_default();
                 Geom::Affine tr = sp_shape_marker_get_transform_at_end(lastcurve);
                 tr = marker->get_marker_transform(tr, style->stroke_width.computed, false);
-                sp_shape_render_invoke_marker_rendering(marker, tr, ctx, origin ? origin : shape);
+                sp_shape_render_invoke_marker_rendering(marker, tr, ctx, shape);
             }
         }
     }
@@ -382,7 +382,7 @@ static void sp_shape_render(SPShape const *shape, CairoRenderContext *ctx, SPIte
             Geom::Curve const &lastcurve = path_last[index];
             Geom::Affine tr = sp_shape_marker_get_transform_at_end(lastcurve);
             tr = marker->get_marker_transform(tr, style->stroke_width.computed, false);
-            sp_shape_render_invoke_marker_rendering(marker, tr, ctx, origin ? origin : shape);
+            sp_shape_render_invoke_marker_rendering(marker, tr, ctx, shape);
         }
     }
 
