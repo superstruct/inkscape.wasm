@@ -2063,7 +2063,7 @@ void FilterEffectsDialog::PrimitiveList::draw_connection(const Cairo::RefPtr<Cai
         arc_radius = 6;
     }
 
-    if(res == input || (use_default && is_first)) {
+    if((res && res == input) || (use_default && is_first)) {
         // Draw straight connection to a standard input
         // Draw a lighter line for an implicit connection to a standard input
         const int tw = get_input_type_width();
