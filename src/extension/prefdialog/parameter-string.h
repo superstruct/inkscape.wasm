@@ -45,6 +45,11 @@ private:
 
     /** \brief Maximum length of the string in characters (zero meaning unlimited). */
     int _max_length = 0;
+
+    /** \brief Starting width of the widget (-1 is unset) */
+    int _width = -1;
+    /** \brief Starting height of the widget (-1 is unset) */
+    int _height = -1;
 };
 
 } // namespace Inkscape::Extension

@@ -65,6 +65,16 @@ ParamString::ParamString(Inkscape::XML::Node *xml, Inkscape::Extension::Extensio
                       _appearance, _name, _extension->get_id());
         }
     }
+
+    // parse width/height
+    char const *width = xml->attribute("width");
+    if (width) {
+        _width = strtoul(width, nullptr, 0);
+    }
+    char const *height = xml->attribute("height");
+    if (height) {
+        _height = strtoul(height, nullptr, 0);
+    }
 }
 
 /**
@@ -211,6 +221,10 @@ Gtk::Widget *ParamString::get_widget(sigc::signal<void ()> *changeSignal)
     } else {
         Gtk::Widget *entry = Gtk::make_managed<ParamStringEntry>(this, changeSignal);
         UI::pack_start(*box, *entry, true, true);
+    }
+
+    if (_height >= 0 || _width >= 0) {
+        box->set_size_request(std::max(-1, _width), std::max(-1, _height));
     }
 
     return box;
