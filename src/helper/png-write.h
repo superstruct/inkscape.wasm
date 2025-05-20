@@ -50,7 +50,8 @@ ExportResult sp_export_png_file(SPDocument *doc,
                                 int color_type = 6,
                                 int bit_depth = 8,
                                 int zlib = 6,
-                                int antialiasing = 2);
+                                int antialiasing = 2,
+                                bool attribution = true);
 
 ExportResult sp_export_png_file(SPDocument *doc,
                                 gchar const *filename,
@@ -68,6 +69,7 @@ ExportResult sp_export_png_file(SPDocument *doc,
                                 int color_type = 6,
                                 int bit_depth = 8,
                                 int zlib = 6,
-                                int antialiasing = 2);
+                                int antialiasing = 2,
+                                bool attribution = true);
 
 #endif // SEEN_SP_PNG_WRITE_H

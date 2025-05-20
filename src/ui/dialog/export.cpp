@@ -251,6 +251,7 @@ bool Export::exportRaster(
 
     bool use_interlacing = extension->get_param_bool("png_interlacing", false);
     int antialiasing = extension->get_param_int("png_antialias", 2); // Cairo anti aliasing
+    bool attribution = extension->get_param_bool("png_attribution", true);
     int zlib = extension->get_param_int("png_compression", 1); // Default is 6 for png, but 1 for non-png
     auto val = extension->get_param_int("png_bitdepth", 99); // corresponds to RGBA 8
 
@@ -283,7 +284,7 @@ bool Export::exportRaster(
     ExportResult result = sp_export_png_file(
         desktop->getDocument(), Glib::filename_to_utf8(png_filename).c_str(), area, width, height, pHYs,
         pHYs, // previously xdpi, ydpi.
-        bg_color, callback, data, true, selected, use_interlacing, color_type, bit_depth, zlib, antialiasing);
+        bg_color, callback, data, true, selected, use_interlacing, color_type, bit_depth, zlib, antialiasing, attribution);
 
     bool failed = result == EXPORT_ERROR; // || prog_dialog->get_stopped();
 
