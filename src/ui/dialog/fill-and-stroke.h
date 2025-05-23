@@ -32,6 +32,7 @@ namespace Widget {
 class FillNStroke;
 class NotebookPage;
 class StrokeStyle;
+class RecolorArt;
 } // namespace Widget
 
 namespace Dialog {
@@ -47,6 +48,7 @@ public:
     void showPageFill();
     void showPageStrokePaint();
     void showPageStrokeStyle();
+    void showPageRecolorArt();
 
 protected:
     Gtk::Notebook   _notebook;
@@ -54,6 +56,7 @@ protected:
     UI::Widget::NotebookPage    *_page_fill         = nullptr;
     UI::Widget::NotebookPage    *_page_stroke_paint = nullptr;
     UI::Widget::NotebookPage    *_page_stroke_style = nullptr;
+    UI::Widget::NotebookPage    *_page_recolor_art = nullptr;
 
     UI::Widget::StyleSubject::Selection _subject;
     UI::Widget::ObjectCompositeSettings _composite_settings;
@@ -64,6 +67,7 @@ protected:
     void _layoutPageFill();
     void _layoutPageStrokePaint();
     void _layoutPageStrokeStyle();
+    void _layoutPageRecolorArt();
     void _savePagePref(guint page_num);
     void _onSwitchPage(Gtk::Widget *page, guint pagenum);
 
@@ -75,9 +79,11 @@ private:
     bool changed_fill = true;
     bool changed_stroke = true;
     bool changed_stroke_style = true;
+    bool changed_recolor_art = true;
     UI::Widget::FillNStroke *fillWdgt        = nullptr;
     UI::Widget::FillNStroke *strokeWdgt      = nullptr;
     UI::Widget::StrokeStyle *strokeStyleWdgt = nullptr;
+    UI::Widget::RecolorArt *recolorArtWdgt = nullptr;
 
     sigc::scoped_connection _switch_page_conn;
 };

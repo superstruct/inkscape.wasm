@@ -28,6 +28,7 @@
 #include "ui/pack.h"
 #include "ui/widget/fill-style.h"
 #include "ui/widget/stroke-style.h"
+#include "ui/widget/recolor-art.h"
 #include "ui/widget/notebook-page.h"
 
 namespace Inkscape::UI::Dialog {
@@ -37,6 +38,7 @@ FillAndStroke::FillAndStroke()
     , _page_fill(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     , _page_stroke_paint(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     , _page_stroke_style(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
+    , _page_recolor_art(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     , _composite_settings(INKSCAPE_ICON("dialog-fill-and-stroke"),
                           "fillstroke",
                           UI::Widget::SimpleFilterModifier::ISOLATION |
@@ -45,6 +47,7 @@ FillAndStroke::FillAndStroke()
                           UI::Widget::SimpleFilterModifier::OPACITY)
     , fillWdgt(nullptr)
     , strokeWdgt(nullptr)
+    ,recolorArtWdgt(nullptr)
 {
     set_spacing(2);
     UI::pack_start(*this, _notebook, true, true);
@@ -52,6 +55,7 @@ FillAndStroke::FillAndStroke()
     _notebook.append_page(*_page_fill, _createPageTabLabel(_("_Fill"), INKSCAPE_ICON("object-fill")));
     _notebook.append_page(*_page_stroke_paint, _createPageTabLabel(_("Stroke _paint"), INKSCAPE_ICON("object-stroke")));
     _notebook.append_page(*_page_stroke_style, _createPageTabLabel(_("Stroke st_yle"), INKSCAPE_ICON("object-stroke-style")));
+    _notebook.append_page(*_page_recolor_art, _createPageTabLabel(_("Recolor Art"), INKSCAPE_ICON("object-recolor-art")));
     _notebook.set_vexpand(true);
 
     _switch_page_conn = _notebook.signal_switch_page().connect(sigc::mem_fun(*this, &FillAndStroke::_onSwitchPage));
@@ -59,6 +63,7 @@ FillAndStroke::FillAndStroke()
     _layoutPageFill();
     _layoutPageStrokePaint();
     _layoutPageStrokeStyle();
+    _layoutPageRecolorArt();
 
     UI::pack_end(*this, _composite_settings, UI::PackOptions::shrink);
 
@@ -72,6 +77,7 @@ FillAndStroke::~FillAndStroke()
     fillWdgt->setDesktop(nullptr);
     strokeWdgt->setDesktop(nullptr);
     strokeStyleWdgt->setDesktop(nullptr);
+    recolorArtWdgt->setDesktop(nullptr);
     _subject.setDesktop(nullptr);
 }
 
@@ -81,6 +87,7 @@ void FillAndStroke::selectionChanged(Selection *selection)
         changed_fill = true;
         changed_stroke = true;
         changed_stroke_style = true;
+        changed_recolor_art = true;
     }
     if (fillWdgt && npage == 0) {
         fillWdgt->performUpdate();
@@ -91,6 +98,9 @@ void FillAndStroke::selectionChanged(Selection *selection)
     if (strokeStyleWdgt && npage == 2) {
         strokeStyleWdgt->selectionChangedCB();
     }
+    if (recolorArtWdgt && npage == 3) {
+        recolorArtWdgt->performUpdate();
+    }
 }
 
 void FillAndStroke::selectionModified(Selection *selection, guint flags)
@@ -98,6 +108,7 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
     changed_fill = true;
     changed_stroke = true;
     changed_stroke_style = true;
+    changed_recolor_art = true;
     if (fillWdgt && npage == 0) {
         fillWdgt->selectionModifiedCB(flags);
     }
@@ -107,6 +118,9 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
     if (strokeStyleWdgt && npage == 2) {
         strokeStyleWdgt->selectionModifiedCB(flags);
     }
+     if (recolorArtWdgt && npage == 3) {
+        recolorArtWdgt->performUpdate();
+    }
 }
 
 void FillAndStroke::desktopReplaced()
@@ -114,6 +128,7 @@ void FillAndStroke::desktopReplaced()
     changed_fill = true;
     changed_stroke = true;
     changed_stroke_style = true;
+    changed_recolor_art = true;
     if (fillWdgt) {
         fillWdgt->setDesktop(getDesktop());
     }
@@ -122,6 +137,9 @@ void FillAndStroke::desktopReplaced()
     }
     if (strokeStyleWdgt) {
         strokeStyleWdgt->setDesktop(getDesktop());
+    }
+     if (recolorArtWdgt) {
+        recolorArtWdgt->setDesktop(getDesktop());
     }
     _subject.setDesktop(getDesktop());
 }
@@ -140,6 +158,9 @@ void FillAndStroke::_onSwitchPage(Gtk::Widget * page, guint pagenum)
         } else if (npage == 2 && changed_stroke_style) {
             update = true;
             changed_stroke_style = false;
+        }else if (npage == 3 && changed_recolor_art) {
+            update = true;
+            changed_recolor_art = false;
         }
         if (update) {
             page_changed = true;
@@ -180,6 +201,14 @@ FillAndStroke::_layoutPageStrokeStyle()
     strokeStyleWdgt->set_halign(Gtk::Align::START);
     _page_stroke_style->table().attach(*strokeStyleWdgt, 0, 0, 1, 1);
 }
+void
+FillAndStroke::_layoutPageRecolorArt()
+{
+    recolorArtWdgt = Gtk::make_managed<UI::Widget::RecolorArt>();
+    recolorArtWdgt->set_hexpand();
+    recolorArtWdgt->set_halign(Gtk::Align::FILL);
+    _page_recolor_art->table().attach(*recolorArtWdgt,0,0,1,1);
+}
 
 void
 FillAndStroke::showPageFill()
@@ -204,6 +233,15 @@ FillAndStroke::showPageStrokeStyle()
     blink();
     _notebook.set_current_page(2);
     _savePagePref(2);
+
+}
+
+void
+FillAndStroke::showPageRecolorArt()
+{
+    blink();
+    _notebook.set_current_page(3);
+    _savePagePref(3);
 
 }
 
