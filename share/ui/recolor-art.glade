@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkBox" id="recolor-art">
+    <property name="name">recolor-art</property>
+    <property name="orientation">vertical</property>
+    <property name="vexpand">true</property>
+    <property name="hexpand">true</property>
+  
+    <child>
+
+      <object class="GtkBox" id="color-picker">
+      <property name="orientation">vertical</property>
+      <property name="visible">true</property>
+
+      </object>
+   </child>
+
+    <child>
+      <object class="GtkButton">
+        <property name="label">Apply</property>
+        <property name="valign">end</property>
+        <property name="halign">end</property>
+        <property name="margin-end">6</property>
+        <property name="margin-bottom">6</property>
+      </object>
+   </child>
+
+  </object>
+</interface>

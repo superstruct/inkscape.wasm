@@ -299,9 +299,9 @@ set(ui_SRC
 	widget/widget-vfuncs-class-init.cpp
 	widget/xml-treeview.cpp
 	widget/property-utils.cpp
+	widget/recolor-art.cpp
 
 	view/svg-view-widget.cpp
-
 
 	# -------
 	# Headers
@@ -628,6 +628,8 @@ set(ui_SRC
 	widget/xml-treeview.h
 	widget/property-utils.h
 
+	widget/recolor-art.h
+	
 	view/svg-view-widget.h
 )
 
