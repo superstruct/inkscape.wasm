@@ -75,12 +75,26 @@
     </child>
 
     <child>
-      <object class="GtkButton">
-        <property name="label">Apply</property>
-        <property name="valign">end</property>
-        <property name="halign">end</property>
-        <property name="margin-end">6</property>
-        <property name="margin-bottom">6</property>
+      <object class="GtkBox" id="liveP-apply">
+        <property name="name">liveP-apply</property>
+        <property name="orientation">horizontal</property>
+        <property name="spacing">300</property>
+        <child>
+          <object class="GtkCheckButton" id="liveP">
+            <property name="name">liveP</property>
+            <property name="label">Live Preview</property>
+            <property name="valign">end</property>
+            <property name="halign">start</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="apply">
+            <property name="name">apply</property>
+            <property name="label">Apply</property>
+            <property name="valign">end</property>
+            <property name="halign">end</property>
+          </object>
+        </child>
       </object>
     </child>
 
