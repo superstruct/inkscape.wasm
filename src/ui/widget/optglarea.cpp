@@ -173,6 +173,8 @@ void OptGLArea::snapshot_vfunc(Glib::RefPtr<Gtk::Snapshot> const &snapshot)
         // This typically calls bind_framebuffer().
         paint_widget({});
 
+        Gdk::GLContext::clear_current();
+
         // Wrap the OpenGL texture we've just drawn to in a Gdk::GLTexture.
         gl->builder->set_id(gl->current_texture.id());
         auto gdktexture = std::static_pointer_cast<Gdk::GLTexture>(gl->builder->build(
