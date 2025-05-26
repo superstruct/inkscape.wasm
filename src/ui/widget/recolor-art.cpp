@@ -15,6 +15,7 @@
 #include "document.h"
 #include "gradient-chemistry.h"
 #include "object/sp-defs.h"
+#include "object/sp-gradient.h"
 #include "object/sp-linear-gradient.h"
 #include "object/sp-mesh-gradient.h"
 #include "object/sp-object.h"
@@ -77,7 +78,18 @@ void RecolorArt::_extractItemColors(SPItem *item)
         }
     }
 }
-void RecolorArt::_extractGradientStops(SPGradient *item) {}
+void RecolorArt::_extractGradientStops(SPItem *item, std::string kind, bool isFill)
+{
+    SPPaintServer *paint_server = isFill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer();
+    if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
+        SPGradient *gradient = dynamic_cast<SPGradient *>(paint_server);
+        for (auto stop : gradient->getGradientVector().stops) {
+            if (stop.color.has_value()) {
+                _populateMap(stop.color.value(), item, kind);
+            }
+        }
+    }
+}
 void RecolorArt::_populateMap(Color color, SPItem *item, std::string kind)
 {
     ColorRef ref = ColorRef(item, kind);
@@ -101,6 +113,7 @@ void RecolorArt::_extractItemStyle(SPItem *item)
     }
     // get gradient stops strokes
     else if (style->fill.isPaintserver()) {
+        _extractGradientStops(item, "stop-fill", true);
     }
 
     if (style->stroke.isColor()) {
@@ -109,6 +122,7 @@ void RecolorArt::_extractItemStyle(SPItem *item)
     }
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
+        _extractGradientStops(item, "stop-stoke", false);
     }
 }
 void RecolorArt::_generateVisualList()
@@ -116,7 +130,9 @@ void RecolorArt::_generateVisualList()
     if (_colorList) {
         for (auto [key, value] : _selected_colors) {
             auto box = std::make_unique<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 24);
-            auto original = std::make_unique<Gtk::Button>();
+            box->set_halign(Gtk::Align::CENTER);
+            box->set_valign(Gtk::Align::CENTER);
+             auto original = std::make_unique<Gtk::Button>();
             original->set_name("original_" + key);
             _colorButtons(original.get(), key, "original_" + key);
 

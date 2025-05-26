@@ -55,7 +55,7 @@ protected:
     Glib::RefPtr<Gtk::Builder> _builder;
     void _populateMap(Color color, SPItem *style, std::string kind);
     void _collectColors(std::vector<SPItem *> items);
-    void _extractGradientStops(SPGradient *item);
+    void _extractGradientStops(SPItem *item, std::string kind, bool isFill);
     void _extractItemColors(SPItem *item);
     void _extractItemStyle(SPItem *item);
     void _generateVisualList();
