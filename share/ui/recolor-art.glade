@@ -45,26 +45,26 @@
     <child>
       <object class="GtkBox" id="colors-list">
         <property name="name">colors-list</property>
-        <property name="orientation">horizontal</property>
+        <property name="orientation">vertical</property>
         <property name="halign">center</property>
         <property name="valign">center</property>
         <property name="spacing">24</property>
-        <child>
-          <object class="GtkButton">
+        <!-- <child>
+          <object class="GtkButton" id="original">
             <property name="halign">center</property>
           </object>
         </child>
         <child>
-          <object class="GtkImage">
+          <object class="GtkImage" id="arrow">
             <property name="icon-name">arrow</property>
             <property name="icon-size">large</property>
           </object>
         </child>
         <child>
-          <object class="GtkButton">
+          <object class="GtkButton" id="recolored">
             <property name="halign">center</property>
           </object>
-        </child>
+        </child>-->
       </object>
     </child>
     <child>
