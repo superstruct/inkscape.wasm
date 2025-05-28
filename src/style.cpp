@@ -1417,7 +1417,7 @@ sp_css_attr_from_style(SPStyle const *const style, guint const flags)
 }
 
 // Called in: selection-chemistry.cpp, widgets/stroke-marker-selector.cpp, widgets/stroke-style.cpp,
-// ui/tools/freehand-base.cpp
+// ui/tools/freehand-base.cpp, pattern-manipulation.cpp
 /**
  * \pre object != NULL
  * \pre flags in {IFSET, ALWAYS}.
@@ -1551,6 +1551,8 @@ sp_css_attr_unset_uris(SPCSSAttr *css)
     if (is_url(sp_repr_css_property(css, "marker-end", nullptr))) sp_repr_css_set_property(css, "marker-end", nullptr);
     if (is_url(sp_repr_css_property(css, "mask", nullptr))) sp_repr_css_set_property(css, "mask", nullptr);
     if (is_url(sp_repr_css_property(css, "fill", nullptr))) sp_repr_css_set_property(css, "fill", nullptr);
+    if (is_url(sp_repr_css_property(css, "shape-inside", nullptr))) sp_repr_css_set_property(css, "shape-inside", nullptr);
+    if (is_url(sp_repr_css_property(css, "shape-subtract", nullptr))) sp_repr_css_set_property(css, "shape-subtract", nullptr);
     if (is_url(sp_repr_css_property(css, "stroke", nullptr))) sp_repr_css_set_property(css, "stroke", nullptr);
 
     return css;
