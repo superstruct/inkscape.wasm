@@ -329,6 +329,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     }
 
     static Geom::Point button_w;
+    static Geom::Point panZoom; //Initial click point used for pan zooming when using a graphics tablet
     static unsigned int panning_cursor = 0;
     static unsigned int zoom_rb = 0;
 
@@ -358,6 +359,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             }
         } else if (event.num_press == 1) {
             // save drag origin
+            panZoom = _desktop->point();
             xyp = event.pos.floor();
             within_tolerance = true;
 
@@ -480,9 +482,19 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                     window->set_cursor(cursor);
                 }
 
-                auto const motion_w = event.pos;
-                auto const moved_w = motion_w - button_w;
-                _desktop->scroll_relative(moved_w);
+                //While panning, zoom if Ctrl is being held ( for graphics tablets )
+                if (event.modifiers & GDK_CONTROL_MASK)  {
+                    static auto zoomFactor = std::pow( 2, 1.0 / 7 ); //using a factor of 2^1/7 instead of sqrt2 which zooms too coarse 
+                    double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", zoomFactor, 1.0, 10);
+                    _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoomFactor : zoomFactor ); 
+                }
+                 
+                else  {
+                    auto const motion_w = event.pos;
+                    auto const moved_w = motion_w - button_w;
+                    _desktop->scroll_relative(moved_w); 
+                 }  
+                        
                 ret = true;
             }
         } else if (zoom_rb) {
@@ -563,7 +575,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
             _desktop->zoom_relative(event_dt, (event.modifiers & GDK_SHIFT_MASK) ? 1 / zoom_inc : zoom_inc);
             ret = true;
-        } else if (panning == event.button) {
+        } else if (panning == event.button && !(event.modifiers & GDK_CONTROL_MASK) ) { //If not pan zooming, finish panning
             panning = PANNING_NONE;
             ungrabCanvasEvents();
 
