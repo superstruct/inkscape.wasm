@@ -483,7 +483,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                     window->set_cursor(cursor);
                 }
 
-                //While panning, zoom if Ctrl is being held ( for graphics tablets )
+                //While panning, zoom if Ctrl is being held ( useful for graphics tablets )
                 if (event.modifiers & GDK_CONTROL_MASK)  {
                     static auto zoomFactor = std::pow( 2, 1.0 / 7 ); //using a factor of 2^1/7 instead of sqrt2 which zooms too coarse 
                     double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", zoomFactor, 1.0, 10);
