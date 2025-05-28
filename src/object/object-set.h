@@ -142,7 +142,7 @@ public:
      * @param obj the SPObject to add
      * @param nosignal true if no signals should be sent
      */
-    bool add(SPObject *object, bool nosignal = false, bool skipHierarchyChecks = false);
+    bool add(SPObject *object, bool nosignal = false);
 
     /**
      * Add an XML node's SPObject to the set of selected objects.
@@ -332,6 +332,20 @@ public:
         _emitChanged();
     }
 
+    /**
+     * Remove the specified objects from selection.
+     *
+     * @param objs the objects to select
+     */
+    template <class T>
+    typename boost::enable_if<boost::is_base_of<SPObject, T>, void>::type
+    removeList(const std::vector<T*> &objs) {
+        for (auto obj: objs) {
+            remove(obj);
+        }
+        _emitChanged();
+    }
+
     /** Returns the bounding rectangle of the selection. */
     Geom::OptRect bounds(SPItem::BBoxType type) const;
     Geom::OptRect visualBounds() const;
@@ -465,6 +479,7 @@ public:
     void editMask(bool clip);
     void unsetMask(const bool apply_clip_path, const bool delete_helper_group, bool remove_original);
     void setClipGroup();
+    void chameleonFill();
     
     // moves
     // in selection-chemistry.cpp
@@ -476,16 +491,11 @@ public:
     void removePathTransforms();
     void removeTransform();
     void setScaleAbsolute(double, double, double, double);
-    void setScaleRelative(const Geom::Point&, const Geom::Scale&);
+    void scaleRelative(const Geom::Point&, const Geom::Scale&);
     void rotateRelative(const Geom::Point&, double);
     void skewRelative(const Geom::Point&, double, double);
     void moveRelative(const Geom::Point &move, bool compensate = true);
     void moveRelative(double dx, double dy);
-    void rotate(double);
-    void rotateScreen(double);
-    void scaleGrow(double);
-    void scaleScreen(double);
-    void scale(double);
     void move(double dx, double dy);
     void moveScreen(double dx, double dy);
     void move(double dx, double dy, bool rotated);

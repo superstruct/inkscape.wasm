@@ -107,16 +107,21 @@ set(ui_SRC
 	tools/star-tool.cpp
 	tools/text-tool.cpp
 	tools/tool-base.cpp
+	tools/tool-data.cpp
 	tools/tweak-tool.cpp
 	tools/zoom-tool.cpp
 
 	dialog/about.cpp
 	dialog/align-and-distribute.cpp
+	dialog/attrdialog.cpp
 	dialog/calligraphic-profile-rename.cpp
 	dialog/clonetiler.cpp
 	dialog/color-item.cpp
 	dialog/command-palette.cpp
 	dialog/attrdialog.cpp
+	dialog/choose-file.cpp
+	dialog/debug.cpp
+	dialog/choose-file-utils.cpp
 	dialog/dialog-base.cpp
 	dialog/dialog-container.cpp
 	dialog/dialog-data.cpp
@@ -130,8 +135,6 @@ set(ui_SRC
 	dialog/export-batch.cpp
 	dialog/export-single.cpp
 	dialog/extensions-gallery.cpp
-	dialog/filedialog.cpp
-	dialog/filedialogimpl-gtkmm.cpp
 	dialog/fill-and-stroke.cpp
 	dialog/filter-effects-dialog.cpp
 	dialog/find.cpp
@@ -148,8 +151,7 @@ set(ui_SRC
 	dialog/livepatheffect-editor.cpp
 	dialog/lpe-fillet-chamfer-properties.cpp
 	dialog/lpe-powerstroke-properties.cpp
-	dialog/memory.cpp
-	dialog/messages.cpp
+	dialog/measure-tool-settings.cpp
 	dialog/new-from-template.cpp
 	dialog/object-attributes.cpp
 	dialog/object-properties.cpp
@@ -157,6 +159,7 @@ set(ui_SRC
 	dialog/polar-arrange-tab.cpp
 	dialog/print.cpp
 	dialog/prototype.cpp
+	dialog/save-image.cpp
 	dialog/selectorsdialog.cpp
 	dialog/startup.cpp
 	dialog/styledialog.cpp
@@ -207,6 +210,8 @@ set(ui_SRC
 	widget/custom-tooltip.cpp
 	widget/dash-selector.cpp
 	widget/desktop-widget.cpp
+	widget/document-templates.cpp
+	widget/drop-down-list.cpp
 	widget/entity-entry.cpp
 	widget/entry.cpp
 	widget/export-lists.cpp
@@ -237,6 +242,8 @@ set(ui_SRC
 	widget/layer-selector.cpp
 	widget/licensor.cpp
 	widget/marker-combo-box.cpp
+	widget/memory.cpp
+	widget/messages.cpp
 	widget/notebook-page.cpp
 	widget/object-composite-settings.cpp
 	widget/objects-dialog-cells.cpp
@@ -264,11 +271,14 @@ set(ui_SRC
 	widget/shapeicon.cpp
 	widget/spin-scale.cpp
 	widget/spinbutton.cpp
+	widget/stack.cpp
 	widget/status-bar.cpp
 	widget/stroke-style.cpp
 	widget/style-subject.cpp
 	widget/style-swatch.cpp
 	widget/swatch-selector.cpp
+	widget/tab-strip.cpp
+	widget/tabs-widget.cpp
 	widget/template-list.cpp
 	widget/text.cpp
 	widget/unit-menu.cpp
@@ -288,6 +298,7 @@ set(ui_SRC
 	controller.h
 	cursor-utils.h
 	control-types.h
+	defocus-target.h
 	dialog-events.h
 	dialog-run.h
 	drag-and-drop.h
@@ -320,10 +331,13 @@ set(ui_SRC
 	dialog/align-and-distribute.h
 	dialog/arrange-tab.h
 	dialog/calligraphic-profile-rename.h
+	dialog/choose-file.h
+	dialog/choose-file-utils.h
 	dialog/clonetiler.h
 	dialog/color-item.h
 	dialog/command-palette.h
 	dialog/attrdialog.h
+	dialog/debug.h
 	dialog/dialog-base.h
 	dialog/dialog-container.h
 	dialog/dialog-data.h
@@ -332,12 +346,11 @@ set(ui_SRC
 	dialog/dialog-notebook.h
 	dialog/dialog-window.h
 	dialog/document-properties.h
+	dialog/document-resources.h
 	dialog/export.h
 	dialog/export-batch.h
 	dialog/export-single.h
 	dialog/extensions-gallery.h
-	dialog/filedialog.h
-	dialog/filedialogimpl-gtkmm.h
 	dialog/fill-and-stroke.h
 	dialog/filter-effects-dialog.h
 	dialog/find.h
@@ -354,8 +367,7 @@ set(ui_SRC
 	dialog/livepatheffect-editor.h
 	dialog/lpe-fillet-chamfer-properties.h
 	dialog/lpe-powerstroke-properties.h
-	dialog/memory.h
-	dialog/messages.h
+	dialog/measure-tool-settings.h
 	dialog/new-from-template.h
 	dialog/object-attributes.h
 	dialog/object-properties.h
@@ -363,6 +375,7 @@ set(ui_SRC
 	dialog/polar-arrange-tab.h
 	dialog/print.h
 	dialog/prototype.h
+	dialog/save-image.h
 	dialog/selectorsdialog.h
 	dialog/startup.h
 	dialog/styledialog.h
@@ -461,6 +474,7 @@ set(ui_SRC
 	tools/star-tool.h
 	tools/text-tool.h
 	tools/tool-base.h
+	tools/tool-data.h
 	tools/tweak-tool.h
 	tools/zoom-tool.h
 
@@ -504,6 +518,8 @@ set(ui_SRC
 	widget/custom-tooltip.h
 	widget/dash-selector.h
 	widget/desktop-widget.h
+	widget/drop-down-list.h
+	widget/document-templates.h
 	widget/entity-entry.h
 	widget/entry.h
 	widget/events/canvas-event.h
@@ -515,6 +531,7 @@ set(ui_SRC
 	widget/filter-effect-chooser.h
 	widget/font-button.h
 	widget/font-collection-selector.h
+	widget/font-list.h
 	widget/font-selector.h
 	widget/font-variants.h
 	widget/font-variations.h
@@ -536,6 +553,8 @@ set(ui_SRC
 	widget/layer-selector.h
 	widget/licensor.h
 	widget/marker-combo-box.h
+	widget/memory.h
+	widget/messages.h
 	widget/notebook-page.h
 	widget/object-composite-settings.h
 	widget/objects-dialog-cells.h
@@ -564,11 +583,14 @@ set(ui_SRC
 	widget/size-reporter.h
 	widget/spin-scale.h
 	widget/spinbutton.h
+	widget/stack.h
 	widget/status-bar.h
 	widget/stroke-style.h
 	widget/style-subject.h
 	widget/style-swatch.h
 	widget/swatch-selector.h
+	widget/tab-strip.h
+	widget/tabs-widget.h
 	widget/template-list.h
 	widget/text.h
 	widget/unit-menu.h

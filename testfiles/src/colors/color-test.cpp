@@ -244,8 +244,8 @@ TEST(ColorsColor, toString)
 {
     ASSERT_EQ(Color::parse("red")->toString(), "red");
     ASSERT_EQ(Color::parse("#ff0")->toString(), "#ffff00");
-    ASSERT_EQ(Color::parse("rgb(80,90,255 / 128)")->toString(true), "#505aff80");
-    ASSERT_EQ(Color::parse("rgb(80,90,255 / 128)")->toString(false), "#505aff");
+    ASSERT_EQ(Color::parse("rgb(80,90,255 / 0.5)")->toString(true), "#505aff80");
+    ASSERT_EQ(Color::parse("rgb(80,90,255 / 0.5)")->toString(false), "#505aff");
     // Each type of space tested in it's own testcase here after.
 }
 
@@ -366,6 +366,20 @@ TEST(ColorsColor, jitterColor)
     color.setOpacity(0.5);
     color.jitter(0.5, color.getPin(color.getOpacityChannel()));
     EXPECT_EQ(color.getOpacity(), 0.5);
+}
+
+TEST(Colorscolor, compose)
+{
+    auto c1 = *Color::parse("#ff0000");
+    auto c2 = *Color::parse("#0000ff");
+    EXPECT_EQ(c1.composed(c2).toString(), "#0000ffff");
+    EXPECT_EQ(c2.composed(c1).toString(), "#ff0000ff");
+    c1.setOpacity(0.5);
+    EXPECT_EQ(c1.composed(c2).toString(), "#0000ffff");
+    EXPECT_EQ(c2.composed(c1).toString(), "#800080ff");
+    c2.setOpacity(0.5);
+    EXPECT_EQ(c1.composed(c2).toString(), "#800080bf");
+    EXPECT_EQ(c2.composed(c1).toString(), "#800080bf");
 }
 
 TEST(ColorsColor, average)

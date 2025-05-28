@@ -113,9 +113,22 @@ std::optional<Geom::PathVector> SPItem::getClipPathVector() const
 {
     if (auto clip = getClipObject()) {
         return clip->getPathVector(Geom::identity());
-    } else {
-        return {};
     }
+    return {};
+}
+
+/**
+ * Return the text object, IF and only if this item is clipped
+ * by a single SPText object.
+ *
+ * @return The text object, or nulptr if no clip or not a text clip.
+ */
+SPText const *SPItem::getClipTextObject() const
+{
+    if (auto clip = getClipObject()) {
+        return clip->getTextObject();
+    }
+    return nullptr;
 }
 
 /**
@@ -212,11 +225,18 @@ bool SPItem::isLocked() const {
     return false;
 }
 
-void SPItem::setLocked(bool locked) {
+void SPItem::setLocked(bool locked, bool recursive) {
     setAttribute("sodipodi:insensitive",
                  ( locked ? "1" : nullptr ));
     updateRepr();
     document->_emitModified();
+
+    // Recursively unlock parents too
+    if (recursive) {
+        if (SPItem *p_item = cast<SPItem>(parent)) {
+            p_item->setLocked(locked, recursive);
+        }
+    }
 }
 
 bool SPItem::isHidden() const {
@@ -921,6 +941,11 @@ Geom::OptRect SPItem::visualBounds(Geom::Affine const &transform, bool wfilter, 
         // call the subclass method
         bbox = gbox(); // see LP Bug 1229971
 
+        if (!bbox) {
+            // If we don't have a valid bbox, don't go on and create one.
+            return bbox;
+        }
+
         // default filter area per the SVG spec:
         SVGLength x, y, w, h;
         x.set(SVGLength::PERCENT, -0.10, 0);
@@ -935,7 +960,6 @@ Geom::OptRect SPItem::visualBounds(Geom::Affine const &transform, bool wfilter, 
         if (filter->height._set) h = filter->height;
 
         auto const len = bbox ? bbox->dimensions() : Geom::Point();
-
         x.update(12, 6, len.x());
         y.update(12, 6, len.y());
         w.update(12, 6, len.x());
@@ -956,6 +980,11 @@ Geom::OptRect SPItem::visualBounds(Geom::Affine const &transform, bool wfilter, 
     } else {
         // call the subclass method
         bbox = this->bbox(transform, SPItem::VISUAL_BBOX);
+
+        if (!bbox) {
+            // If we don't have a valid bbox, don't do clipping/masking etc.
+            return bbox;
+        }
     }
 
     auto transform_with_units = [&] (bool contentunits) {

@@ -199,7 +199,7 @@ public:
     int get_sort_priority() const { return _priority; }
     void set_sort_priority(int priority) { _priority = priority; }
 
-    virtual void run_processing_actions(SPDocument *doc);
+    void run_processing_actions(SPDocument *doc);
 
     /* Parameter Stuff */
 private:
@@ -265,6 +265,7 @@ public:
     Colors::Color get_param_color(char const *name) const;
 
     bool get_param_optiongroup_contains (char const *name, char const   *value) const;
+    bool get_param_optiongroup_is(char const *name, std::string_view value, bool alt = false) const;
 
     bool        set_param_bool          (char const *name, bool    value);
     int         set_param_int           (char const *name, int     value);

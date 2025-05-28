@@ -32,6 +32,7 @@
 #include <giomm/simpleactiongroup.h>           // for SimpleActionGroup
 #include <glib.h>                              // for GQuark, gboolean, gchar
 #include <glibmm/refptr.h>                     // for RefPtr
+#include <glibmm/timer.h>
 #include <glibmm/ustring.h>                    // for ustring
 #include <sigc++/connection.h>                 // for connection
 #include <sigc++/signal.h>                     // for signal
@@ -145,8 +146,8 @@ public:
     bool rerouting_handler();
 
     void requestModified();
-    bool _updateDocument(int flags); // Used by stand-alone sp_document_idle_handler
-    int ensureUpToDate();
+    bool _updateDocument(int flags, unsigned int object_modified_tag = 0); // Used by stand-alone sp_document_idle_handler
+    int ensureUpToDate(unsigned int object_modified_tag = 0);
 
     bool addResource(char const *key, SPObject *object);
     bool removeResource(char const *key, SPObject *object);
@@ -179,6 +180,12 @@ private:
     std::deque<SPItem*> const &get_flat_item_list(unsigned int dkey, bool into_groups, bool active_only) const;
 
     SPDocument *_searchForChild(std::string const &filename, SPDocument const *avoid = nullptr);
+    /** Detect Y-axis orientation change.
+     * \return true if change has been detected */
+    bool has_yaxis_orientation_changed();
+    /** Update desktop transform after Y-axis orientation change.
+     * \return shift to apply to display to keep content from scrolling */
+    double update_desktop_affine();
 
 public:
     void clearNodeCache() { _node_cache.clear(); }
@@ -269,6 +276,11 @@ public:
     bool is_yaxisdown() const { return yaxisdir() > 0; }
     /// "1" if the desktop Y-axis points down, "-1" if it points up.
     double yaxisdir() const { return _doc2dt[3]; }
+    // return true if coordinate system origin needs to move to current page
+    bool get_origin_follows_page();
+    void set_origin_follows_page(bool on);
+    // signal emitted when Y-axis orientation gets flipped
+    sigc::signal<void (double)> get_y_axis_flipped() { return _y_axis_flipped; }
 
     // Find items -----------------------------
     void bindObjectToId(char const *id, SPObject *object);
@@ -349,6 +361,7 @@ public:
     bool isSeeking() const {return seeking;} // In a transition between two "good" states of document?
     bool isPartial() const {return partial != nullptr;} // In partianl undo/redo transaction
     void reset_key(void *dummy) { actionkey.clear(); }
+    Glib::ustring const &action_key() const { return actionkey; }
     bool isSensitive() const { return sensitive; }
 
     // Garbage collecting ----------------------
@@ -430,6 +443,8 @@ private:
     bool seeking; // Related to undo/redo/unique id
     unsigned long _serial; // Unique document number (used by undo/redo).
     Glib::ustring actionkey; // Last action key, used to combine actions in undo.
+    double action_expires; // Expire time for last action key
+    Glib::Timer undo_timer; // Timer for last action key
     unsigned long object_id_counter; // Steadily-incrementing counter used to assign unique ids to objects.
 
     // Garbage collecting ----------------------
@@ -467,6 +482,8 @@ private:
     sigc::connection _desktop_activated_connection;
 
     sigc::signal<void ()> destroySignal;
+    sigc::signal<void ()> _saved_or_modified_signal;
+    sigc::signal<void (double)> _y_axis_flipped;
 
 public:
     /**
@@ -484,14 +501,15 @@ public:
     sigc::connection connectBeforeCommit(BeforeCommitSignal::slot_type slot);
     sigc::connection connectIdChanged(const char *id, IDChangedSignal::slot_type slot);
     sigc::connection connectResourcesChanged(char const *key, SPDocument::ResourcesChangedSignal::slot_type slot);
-    sigc::connection connectReconstructionStart(ReconstructionStart::slot_type slot);
+    sigc::connection connectReconstructionStart(ReconstructionStart::slot_type slot, bool first = false);
     sigc::connection connectReconstructionFinish(ReconstructionFinish::slot_type slot);
+    sigc::connection connectSavedOrModified(sigc::slot<void ()> &&slot);
 
     /* Resources */
     std::map<std::string, std::vector<SPObject *> > resources;
     ResourcesChangedSignalMap resources_changed_signals; // Used by Extension::Internal::Filter
 
-    void _emitModified();  // Used by SPItem
+    void _emitModified(unsigned int object_modified_tag = 0);  // Used by SPItem
     void emitReconstructionStart();
     void emitReconstructionFinish();
 };

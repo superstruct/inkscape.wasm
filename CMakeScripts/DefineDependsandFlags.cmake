@@ -45,7 +45,6 @@ list(APPEND INKSCAPE_CXX_FLAGS "-Werror=ignored-qualifiers")    # e.g.: const in
 list(APPEND INKSCAPE_CXX_FLAGS "-Werror=return-type")           # non-void functions that don't return a value
 list(APPEND INKSCAPE_CXX_FLAGS "-Wno-switch")                   # See !849 for discussion
 list(APPEND INKSCAPE_CXX_FLAGS "-Wmisleading-indentation")
-list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Og")                     # -Og for _FORTIFY_SOURCE. One could add -Weffc++ here to see approx. 6000 warnings
 list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wcomment")
 list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wunused-function")
 list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wunused-variable")
@@ -125,7 +124,7 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(INKSCAPE_DEP REQUIRED
-                  harfbuzz
+                  harfbuzz>=2.6.5
                   pangocairo>=1.44
                   pangoft2
                   fontconfig
@@ -164,7 +163,7 @@ add_definitions(${Intl_DEFINITIONS})
 
 # Check for system-wide version of 2geom and fallback to internal copy if not found
 if(NOT WITH_INTERNAL_2GEOM)
-    pkg_check_modules(2Geom QUIET IMPORTED_TARGET GLOBAL 2geom>=1.4.0)
+    pkg_check_modules(2Geom QUIET IMPORTED_TARGET GLOBAL 2geom>=${INKSCAPE_VERSION_MAJOR}.${INKSCAPE_VERSION_MINOR})
     if(2Geom_FOUND)
         add_library(2Geom::2geom ALIAS PkgConfig::2Geom)
     else()
@@ -174,6 +173,27 @@ if(NOT WITH_INTERNAL_2GEOM)
 endif()
 if(WITH_INTERNAL_2GEOM)
   set(2Geom_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/src/3rdparty/2geom/include)
+endif()
+
+if(APPLE)
+    message(STATUS "New CMYK PDF exporter disabled on macOSX")
+elseif(WITH_CAPYPDF)
+    set(CAPY_PREFIX ${CMAKE_CURRENT_BINARY_DIR}/deps)
+    set(CAPY_LIBDIR ${CAPY_PREFIX}/${CMAKE_INSTALL_LIBDIR})
+    include(ExternalProject)
+    ExternalProject_Add(capypdf
+        URL https://github.com/jpakkane/capypdf/archive/refs/tags/0.16.0.zip
+        URL_HASH SHA512=24b80a384ee2a78c17b3591a8c78a4677867bc3474771ad8e9dc245dfc960959689f0b19a9dbae3cf78d8b4aaaa66f5e7c924e5650341de0af74f654e3259027
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        CONFIGURE_COMMAND meson setup . ../capypdf --libdir=${CAPY_LIBDIR} --prefix=${CAPY_PREFIX}
+        BUILD_COMMAND meson compile
+        INSTALL_COMMAND meson install
+    )
+    include_directories("${CAPY_PREFIX}/include/capypdf-0")
+    link_directories("${CAPY_LIBDIR}")
+    set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_RPATH}:${CAPY_LIBDIR}")
+    list(APPEND INKSCAPE_LIBS -lcapypdf)
+    add_definitions(-DWITH_CAPYPDF)
 endif()
 
 if(WITH_POPPLER)
@@ -315,6 +335,7 @@ if(NOT GTKMM4_FOUND)
 
     # check we can actually build it
     message("To build gtkmm4, you need the packages glslc, mm-common, and libgstreamer-plugins-bad1.0-dev")
+
     find_program(glslc glslc REQUIRED)
     find_program(mmcp mm-common-prepare REQUIRED)
     pkg_check_modules(TMP-gtkmm-gstreamer gstreamer-player-1.0 REQUIRED)
@@ -391,26 +412,6 @@ list(APPEND INKSCAPE_INCS_SYS ${LIBXML2_INCLUDE_DIR})
 list(APPEND INKSCAPE_LIBS ${LIBXML2_LIBRARIES})
 add_definitions(${LIBXML2_DEFINITIONS})
 
-if(WITH_OPENMP)
-    find_package(OpenMP)
-    if(OPENMP_FOUND)
-        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS}")
-        list(APPEND INKSCAPE_CXX_FLAGS  ${OpenMP_CXX_FLAGS})
-        if(APPLE OR (MINGW AND ${CMAKE_CXX_COMPILER_ID} STREQUAL "Clang"))
-            list(APPEND INKSCAPE_LIBS "-lomp")
-        endif()
-        mark_as_advanced(OpenMP_C_FLAGS)
-        mark_as_advanced(OpenMP_CXX_FLAGS)
-        # '-fopenmp' is in OpenMP_C_FLAGS, OpenMP_CXX_FLAGS and implies '-lgomp'
-        # uncomment explicit linking below if still needed:
-        set(HAVE_OPENMP ON)
-        #list(APPEND INKSCAPE_LIBS "-lgomp")  # FIXME
-    else()
-        set(HAVE_OPENMP OFF)
-        set(WITH_OPENMP OFF)
-    endif()
-endif()
-
 find_package(ZLIB REQUIRED)
 list(APPEND INKSCAPE_INCS_SYS ${ZLIB_INCLUDE_DIRS})
 list(APPEND INKSCAPE_LIBS ${ZLIB_LIBRARIES})
@@ -469,7 +470,7 @@ if(WITH_NLS)
     endif()
 endif(WITH_NLS)
 
-pkg_check_modules(SIGC++ REQUIRED sigc++-3.0)
+pkg_check_modules(SIGC++ REQUIRED sigc++-3.0>=3.6)
 sanitize_ldflags_for_libs(SIGC++_LDFLAGS)
 list(APPEND INKSCAPE_LIBS ${SIGC++_LDFLAGS})
 list(APPEND INKSCAPE_CXX_FLAGS ${SIGC++_CFLAGS_OTHER} "-DSIGCXX_DISABLE_DEPRECATED")

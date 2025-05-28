@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -e
 # -------------------------------------------------------------------------------
 # This script installs all dependencies required for building Inkscape with MSYS2.
 #
@@ -69,6 +70,12 @@ $ARCH-gtk4 \
 $ARCH-gtk-doc \
 $ARCH-gtkmm4
 
+# install packaging tools (required for dist-win-* targets)
+eval pacman -S $PACMAN_OPTIONS \
+$ARCH-7zip \
+$ARCH-nsis \
+$ARCH-ntldd
+
 # install Inkscape dependencies (optional)
 eval pacman -S $PACMAN_OPTIONS \
 $ARCH-poppler \
@@ -104,7 +111,6 @@ $ARCH-python-appdirs \
 $ARCH-python-beautifulsoup4 \
 $ARCH-python-filelock \
 $ARCH-python-msgpack \
-$ARCH-python-lockfile \
 $ARCH-python-cachecontrol \
 $ARCH-python-idna \
 $ARCH-python-urllib3 \

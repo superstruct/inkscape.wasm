@@ -18,11 +18,12 @@
 #include "document-undo.h"
 #include "effect.h"
 #include "inkscape.h"
+#include "inkscape-window.h"
 #include "selection.h"
 
 #include "implementation/implementation.h"
 #include "prefdialog/prefdialog.h"
-#include "ui/widget/canvas.h"  // To get window (perverse!)
+#include "ui/widget/canvas.h" // To get window (perverse!)
 
 namespace Inkscape {
 namespace Extension {
@@ -46,11 +47,11 @@ ExecutionEnv::ExecutionEnv (Effect * effect, SPDesktop *desktop, Implementation:
     _show_working(show_working)
 {
     if (_desktop) {
-        _document = desktop->doc();
+        document = desktop->doc();
     }
-    if (_document) {
+    if (document) {
         // Temporarily prevent undo in this scope
-        Inkscape::DocumentUndo::ScopedInsensitive pauseUndo(_document);
+        Inkscape::DocumentUndo::ScopedInsensitive pauseUndo(document);
         Inkscape::Selection *selection = desktop->getSelection();
         if (selection) {
             // Make sure all selected objects have an ID attribute
@@ -138,9 +139,7 @@ ExecutionEnv::createWorkingDialog () {
     if (dlg) {
         _visibleDialog->set_transient_for(*dlg);
     } else {
-        // ToDo: Do we need to make the window transient for the main window here?
-        //       Currently imossible to test because of GUI freezing during save,
-        //       see https://bugs.launchpad.net/inkscape/+bug/967416
+        _visibleDialog->set_transient_for(*_desktop->getInkscapeWindow());
     }
 }
 
@@ -160,13 +159,13 @@ ExecutionEnv::cancel () {
 
 void
 ExecutionEnv::undo () {
-    DocumentUndo::cancel(_document);
+    DocumentUndo::cancel(document);
     return;
 }
 
 void
 ExecutionEnv::commit () {
-    DocumentUndo::done(_document, _effect->get_name(), "");
+    DocumentUndo::done(document, _effect->get_name(), "");
     Effect::set_last_effect(_effect);
     _effect->get_imp()->commitDocument();
     killDocCache();
@@ -175,10 +174,9 @@ ExecutionEnv::commit () {
 
 void
 ExecutionEnv::reselect () {
-    if(_desktop) {
-        Inkscape::Selection *selection = _desktop->getSelection();
-        if (selection) {
-            selection->restoreBackup();
+    if (_desktop && _selectionState) {
+        if (auto selection = _desktop->getSelection()) {
+            selection->setState(*_selectionState);
         }
     }
     return;
@@ -187,26 +185,29 @@ ExecutionEnv::reselect () {
 void
 ExecutionEnv::run () {
     _state = ExecutionEnv::RUNNING;
-    Inkscape::Selection *selection = nullptr;
 
     if (_desktop) {
         if (_show_working) {
             createWorkingDialog();
         }
-        selection = _desktop->getSelection();
-        selection->setBackup();
-        _desktop->setWaitingCursor();
-
+        auto selection = _desktop->getSelection();
+        // Save selection state
+        _selectionState = std::make_unique<Inkscape::SelectionState>(selection->getState());
+        if (_show_working) {
+            _desktop->setWaitingCursor();
+        }
         _effect->get_imp()->effect(_effect, this, _desktop, _docCache);
-
-        _desktop->clearWaitingCursor();
-        selection->restoreBackup();
+        if (_show_working) {
+            _desktop->clearWaitingCursor();
+        }
+        // Restore selection state
+        selection->setState(*_selectionState);
+        _selectionState.reset();
     } else {
-        _effect->get_imp()->effect(_effect, this, _document);
+        _effect->get_imp()->effect(_effect, this, document);
     }
     _state = ExecutionEnv::COMPLETE;
     // _runComplete.signal();
-    return;
 }
 
 void

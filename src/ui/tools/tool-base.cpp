@@ -31,6 +31,7 @@
 #include "desktop-style.h"
 #include "desktop.h"
 #include "gradient-drag.h"
+#include "inkscape-application.h"
 #include "layer-manager.h"
 #include "message-context.h"
 #include "rubberband.h"
@@ -624,19 +625,24 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
 
         switch (get_latin_keyval(event)) {
-        // GDK insists on stealing these keys (F1 for no idea what, tab for cycling widgets
-        // in the editing window). So we resteal them back and run our regular shortcut
+        // GDK insists on stealing the tab keys for cycling widgets in the
+        // editing window. So we resteal them back and run our regular shortcut
         // invoker on them. Tab is hardcoded. When actions are triggered by tab,
         // we end up stealing events from GTK widgets.
-        case GDK_KEY_F1:
-            ret = Inkscape::Shortcuts::getInstance().invoke_action(event);
-            break;
         case GDK_KEY_Tab:
-            sp_selection_item_next(_desktop);
+            if (mod_ctrl(event)) {
+                _desktop->getDesktopWidget()->advanceTab(1);
+            } else {
+                sp_selection_item_next(_desktop);
+            }
             ret = true;
             break;
         case GDK_KEY_ISO_Left_Tab:
-            sp_selection_item_prev(_desktop);
+            if (mod_ctrl(event)) {
+                _desktop->getDesktopWidget()->advanceTab(-1);
+            } else {
+                sp_selection_item_prev(_desktop);
+            }
             ret = true;
             break;
 
@@ -645,9 +651,10 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 #ifndef __APPLE__
         case GDK_KEY_F4:
 #endif
-            // Close view
+            // Close tab
             if (mod_ctrl_only(event)) {
-                sp_ui_close_view();
+                auto app = InkscapeApplication::instance();
+                app->destroyDesktop(_desktop, true); // Keep inkscape alive!
                 ret = true;
             }
             break;

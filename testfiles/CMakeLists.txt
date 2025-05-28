@@ -60,10 +60,12 @@ set(TEST_SOURCES
     async_channel-test
     async_funclog-test
     async_progress-test
+    boolop-attr-test
     colors/cms-test
     colors/color-test
     colors/document-cms-test
     colors/dragndrop-test
+    colors/gamut-test
     colors/manager-test
     colors/parser-test
     colors/printer-test
@@ -80,6 +82,7 @@ set(TEST_SOURCES
     colors/spaces-luv-test
     colors/spaces-named-test
     colors/spaces-okhsl-test
+    colors/spaces-okhsv-test
     colors/spaces-oklab-test
     colors/spaces-oklch-test
     colors/spaces-rgb-test
@@ -90,6 +93,7 @@ set(TEST_SOURCES
     util-test
     drag-and-drop-svgz
     drawing-pattern-test
+    poppler-utils-test
     extract-uri-test
     attributes-test
     dir-util-test
@@ -99,6 +103,7 @@ set(TEST_SOURCES
     object-links-test
     object-set-test
     object-style-test
+    page-management
     path-boolop-test
     path-reverse-lpe-test
     preferences-test
@@ -130,6 +135,12 @@ set(TEST_SOURCES
     ${LPE_TESTS_64bit}
     )
 
+if(WITH_CAPYPDF)
+    list(APPEND TEST_SOURCES
+        extensions-pdfoutput-test
+    )
+endif()
+
 add_library(cpp_test_static_library SHARED inkscape-test.cpp doc-per-case-test.cpp compare-paths-test.h lpespaths-test.h store-integrity-test.h test-with-svg-object-pairs.cpp)
 target_link_libraries(cpp_test_static_library PUBLIC ${GTEST_LIBRARIES} inkscape_base)
 
@@ -147,8 +158,11 @@ endforeach()
 include(${CMAKE_SOURCE_DIR}/CMakeScripts/UnitTest.cmake)
 
 ### Unit tests
+add_unit_test(assertions-in-tests)
 add_unit_test(version-test SOURCES version.cpp)
-add_dependencies(tests version-test)
+add_unit_test(css-syntactic-decomposition-test SOURCES "css/syntactic-decomposition.cpp" EXTRA_LIBS croco_LIB)
+add_unit_test(xslt-extension-test SOURCES "extension/implementation/xslt.cpp" EXTRA_LIBS 2Geom::2geom)
+add_dependencies(tests unit_tests)
 
 ### CLI rendering tests and LPE
 add_subdirectory(cli_tests)

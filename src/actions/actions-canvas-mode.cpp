@@ -43,12 +43,10 @@ canvas_set_display_mode(Inkscape::RenderMode value, InkscapeWindow *win, Glib::R
     saction->change_state((int)value);
 
     // Save value as a preference
-    Inkscape::Preferences *pref = Inkscape::Preferences::get();
+    auto pref = Inkscape::Preferences::get();
     pref->setInt("/options/displaymode", (int)value);
 
-    SPDesktop* dt = win->get_desktop();
-    auto canvas = dt->getCanvas();
-    canvas->set_render_mode(Inkscape::RenderMode(value));
+    win->get_desktop()->setRenderMode(Inkscape::RenderMode(value));
 }
 
 /**
@@ -223,11 +221,8 @@ canvas_color_mode_toggle(InkscapeWindow *win)
         canvas_color_mode_gray(win);
     }
 
-    SPDesktop* dt = win->get_desktop();
-    auto canvas = dt->getCanvas();
-    canvas->set_color_mode(state ? Inkscape::ColorMode::GRAYSCALE : Inkscape::ColorMode::NORMAL);
+    win->get_desktop()->setColorMode(state ? Inkscape::ColorMode::GRAYSCALE : Inkscape::ColorMode::NORMAL);
 }
-
 
 /**
  * Toggle Color management on/off.
@@ -262,32 +257,32 @@ canvas_color_manage_toggle(InkscapeWindow *win)
     canvas->redraw_all();
 }
 
+const Glib::ustring SECTION = NC_("Action Section", "Canvas Display");
+
 std::vector<std::vector<Glib::ustring>> raw_data_canvas_mode =
 {
     // clang-format off
-    {"win.canvas-display-mode(0)",              N_("Display Mode: Normal"),             "Canvas Display",    N_("Use normal rendering mode")                     },
-    {"win.canvas-display-mode(1)",              N_("Display Mode: Outline"),            "Canvas Display",    N_("Show only object outlines")                     },
-    {"win.canvas-display-mode(2)",              N_("Display Mode: No Filters"),         "Canvas Display",    N_("Do not render filters (for speed)")             },
-    {"win.canvas-display-mode(3)",              N_("Display Mode: Enhance Thin Lines"), "Canvas Display",    N_("Ensure all strokes are displayed on screen as at least 1 pixel wide")},
-    {"win.canvas-display-mode(4)",              N_("Display Mode: Outline Overlay"),    "Canvas Display",    N_("Show objects as outlines, and the actual drawing below them with reduced opacity")},
-    {"win.canvas-display-mode-cycle",           N_("Display Mode: Cycle"),              "Canvas Display",    N_("Cycle through display modes")                   },
-    {"win.canvas-display-mode-toggle",          N_("Display Mode: Toggle"),             "Canvas Display",    N_("Toggle between normal and last non-normal mode")},
-    {"win.canvas-display-mode-toggle-preview",  N_("Display Mode: Toggle Preview"),     "Canvas Display",    N_("Toggle between preview and previous mode")      },
+    {"win.canvas-display-mode(0)",              N_("Display Mode: Normal"),             SECTION,    N_("Use normal rendering mode")                     },
+    {"win.canvas-display-mode(1)",              N_("Display Mode: Outline"),            SECTION,    N_("Show only object outlines")                     },
+    {"win.canvas-display-mode(2)",              N_("Display Mode: No Filters"),         SECTION,    N_("Do not render filters (for speed)")             },
+    {"win.canvas-display-mode(3)",              N_("Display Mode: Enhance Thin Lines"), SECTION,    N_("Ensure all strokes are displayed on screen as at least 1 pixel wide")},
+    {"win.canvas-display-mode(4)",              N_("Display Mode: Outline Overlay"),    SECTION,    N_("Show objects as outlines, and the actual drawing below them with reduced opacity")},
+    {"win.canvas-display-mode-cycle",           N_("Display Mode: Cycle"),              SECTION,    N_("Cycle through display modes")                   },
+    {"win.canvas-display-mode-toggle",          N_("Display Mode: Toggle"),             SECTION,    N_("Toggle between normal and last non-normal mode")},
+    {"win.canvas-display-mode-toggle-preview",  N_("Display Mode: Toggle Preview"),     SECTION,    N_("Toggle between preview and previous mode")      },
 
-    {"win.canvas-split-mode(0)",                N_("Split Mode: Normal"),            "Canvas Display",    N_("Do not split canvas")                              },
-    {"win.canvas-split-mode(1)",                N_("Split Mode: Split"),             "Canvas Display",    N_("Render part of the canvas in outline mode")        },
-    {"win.canvas-split-mode(2)",                N_("Split Mode: X-Ray"),             "Canvas Display",    N_("Render a circular area in outline mode")           },
+    {"win.canvas-split-mode(0)",                N_("Split Mode: Normal"),               SECTION,    N_("Do not split canvas")                              },
+    {"win.canvas-split-mode(1)",                N_("Split Mode: Split"),                SECTION,    N_("Render part of the canvas in outline mode")        },
+    {"win.canvas-split-mode(2)",                N_("Split Mode: X-Ray"),                SECTION,    N_("Render a circular area in outline mode")           },
 
-    {"win.canvas-color-mode",                   N_("Color Mode"),                    "Canvas Display",    N_("Toggle between normal and grayscale modes")        },
-    {"win.canvas-color-manage",                 N_("Color Managed Mode"),            "Canvas Display",    N_("Toggle between normal and color managed modes")    }
+    {"win.canvas-color-mode",                   N_("Color Mode"),                       SECTION,    N_("Toggle between normal and grayscale modes")        },
+    {"win.canvas-color-manage",                 N_("Color Managed Mode"),               SECTION,    N_("Toggle between normal and color managed modes")    }
     // clang-format on
 };
 
 void
 add_actions_canvas_mode(InkscapeWindow* win)
 {
-    apply_preferences_canvas_mode(win);
-
     // Sync action with desktop variables. TODO: Remove!
     auto prefs = Inkscape::Preferences::get();
 
@@ -312,7 +307,7 @@ add_actions_canvas_mode(InkscapeWindow* win)
     app->get_action_extra_data().add_data(raw_data_canvas_mode);
 }
 
-void apply_preferences_canvas_mode(InkscapeWindow *win)
+void apply_preferences_canvas_mode(SPDesktop *dt)
 {
     // Sync action with desktop variables. TODO: Remove!
     auto prefs = Inkscape::Preferences::get();
@@ -322,14 +317,8 @@ void apply_preferences_canvas_mode(InkscapeWindow *win)
         "/options/displaymode", 0, 0, static_cast<int>(Inkscape::RenderMode::size) - 1); // Default, minimum, maximum
     bool color_manage = prefs->getBool("/options/displayprofile/enable");
 
-    SPDesktop *dt = win->get_desktop();
-    if (dt) {
-        auto canvas = dt->getCanvas();
-        canvas->set_render_mode(Inkscape::RenderMode(display_mode));
-        canvas->set_cms_active(color_manage);
-    } else {
-        show_output("apply_preferences_canvas_mode: no desktop!");
-    }
+    dt->setRenderMode(Inkscape::RenderMode(display_mode));
+    dt->getCanvas()->set_cms_active(color_manage);
 }
 
 /*

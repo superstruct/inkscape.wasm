@@ -44,8 +44,8 @@ namespace Inkscape::UI::Tools {
 PagesTool::PagesTool(SPDesktop *desktop)
     : ToolBase(desktop, "/tools/pages", "select.svg")
 {
-    // Stash the regular object selection so we don't modify them in base-tools root handler.
-    desktop->getSelection()->setBackup();
+    // Save selection state and clear selection before using the tool
+    _selection_state = std::make_unique<Inkscape::SelectionState>(desktop->getSelection()->getState());
     desktop->getSelection()->clear();
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
@@ -107,8 +107,6 @@ PagesTool::~PagesTool()
     connectDocument(nullptr);
 
     ungrabCanvasEvents();
-
-    _desktop->getSelection()->restoreBackup();
 
     visual_box.reset();
 
@@ -282,6 +280,9 @@ bool PagesTool::root_handler(CanvasEvent const &event)
                 } else {
                     drag_origin_dt = getSnappedResizePoint(drag_origin_dt, event.modifiers, {});
                 }
+            } else if (event.button == 3) {
+                menu_popup(event, page_manager.getSelected());
+                ret = true;
             }
         },
         [&] (MotionEvent const &event) {
@@ -427,8 +428,14 @@ void PagesTool::menu_popup(CanvasEvent const &event, SPObject *obj)
         [&] (CanvasEvent const &event) {}
     );
 
-    if (page) {
-        ToolBase::menu_popup(event, page);
+    ToolBase::menu_popup(event, page);
+}
+
+void PagesTool::switching_away(std::string const &)
+{
+    if (_selection_state) {
+        _desktop->getSelection()->setState(*_selection_state);
+        _selection_state.reset();
     }
 }
 

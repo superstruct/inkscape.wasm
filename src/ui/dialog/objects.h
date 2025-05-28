@@ -29,12 +29,13 @@
 #include <gtkmm/treerowreference.h>
 #include <gtkmm/treeview.h>
 
-#include "helper/auto-connection.h"
+#include <sigc++/scoped_connection.h>
+#include "object/weakptr.h"
 #include "preferences.h"
 #include "selection.h"
 #include "style-enums.h"
 #include "ui/dialog/dialog-base.h"
-#include "ui/widget/color-picker.h"
+#include "ui/widget/color-notebook.h"
 #include "ui/widget/popover-bin.h"
 #include "ui/widget/preferences-widget.h"
 #include "xml/node-observer.h"
@@ -77,10 +78,11 @@ enum {COL_LABEL, COL_VISIBLE, COL_LOCKED};
 
 using SelectionState = int;
 enum SelectionStates : SelectionState {
-    SELECTED_NOT = 0,     // Object is NOT in desktop's selection
-    SELECTED_OBJECT = 1,  // Object is in the desktop's selection
-    LAYER_FOCUSED = 2,    // This layer is the desktop's focused layer
-    LAYER_FOCUS_CHILD = 4 // This object is a child of the focused layer
+    SELECTED_NOT = 0,      // Object is NOT in desktop's selection
+    SELECTED_OBJECT = 1,   // Object is in the desktop's selection
+    LAYER_FOCUSED = 2,     // This layer is the desktop's focused layer
+    LAYER_FOCUS_CHILD = 4, // This object is a child of the focused layer
+    GROUP_SELECT_CHILD = 8 // This object is a child of the selected object
 };
 
 /**
@@ -127,11 +129,13 @@ private:
     SPItem *current_item = nullptr;
     Gtk::TreeModel::Path _initial_path;
     bool _start_new_range = true;
-    std::vector<SPObject *> _prev_range;
+    std::vector<SPWeakPtr<SPObject>> _prev_range;
 
-    Inkscape::auto_connection layer_changed;
+    sigc::scoped_connection layer_changed;
     SPObject *_layer;
     Gtk::TreeModel::RowReference _hovered_row_ref;
+    Gdk::RGBA _hovered_row_color;
+    Gdk::RGBA _hovered_row_old_color;
 
     //Show icons in the context menu
     bool _show_contextmenu_icons;
@@ -157,16 +161,14 @@ private:
     Gtk::SearchEntry2& _searchBox;
     Gtk::ScrolledWindow _scroller;
     Gtk::Box _page;
-    Inkscape::auto_connection _tree_style;
-    Inkscape::UI::Widget::ColorPicker _color_picker;
+    sigc::scoped_connection _tree_style;
     Gtk::TreeRow _clicked_item_row;
     UI::Widget::PopoverBin _popoverbin;
-
-    Gtk::Button *_addBarButton(char const* iconName, char const* tooltip, char const *action_name);
 
     void _activateAction(const std::string& layerAction, const std::string& selectionAction);
 
     bool blendModePopup(int x, int y, Gtk::TreeModel::Row row);
+    bool colorTagPopup(int x, int y, Gtk::TreeModel::Row row);
     bool toggleVisible(Gdk::ModifierType state, Gtk::TreeModel::Row row);
     bool toggleLocked (Gdk::ModifierType state, Gtk::TreeModel::Row row);
 
@@ -211,6 +213,9 @@ private:
     int _msg_id;
     Gtk::Popover& _settings_menu;
     Gtk::Popover& _object_menu;
+    std::shared_ptr<Colors::ColorSet> _colors;
+    UI::Widget::ColorNotebook* _color_selector = nullptr;
+
     Gtk::Scale& _opacity_slider;
     std::map<SPBlendMode, Gtk::CheckButton *> _blend_items;
     std::map<SPBlendMode, Glib::ustring> _blend_mode_names;
@@ -224,7 +229,7 @@ private:
     bool _drag_flip;
 
     bool _selectionChanged();
-    auto_connection _idle_connection;
+    sigc::scoped_connection _idle_connection;
 };
 
 } //namespace Dialog

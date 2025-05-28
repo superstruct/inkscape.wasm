@@ -62,10 +62,6 @@ public:
     LivePathEffectEditor();
     ~LivePathEffectEditor() final;
 
-    LivePathEffectEditor(LivePathEffectEditor const &d) = delete;
-    LivePathEffectEditor operator=(LivePathEffectEditor const &d) = delete;
-
-    static LivePathEffectEditor &getInstance() { return *new LivePathEffectEditor(); }
     void move_list(int origin, int dest);
 
     using LPEExpander = std::pair<Gtk::Expander *, PathEffectSharedPtr>;
@@ -102,7 +98,6 @@ private:
                                Glib::ValueBase const &value, int pos_target);
     void effect_list_reload(SPLPEItem *lpeitem);
     void selection_info();
-    void map_handler();
     void clearMenu();
     void setMenu();
     bool lpeFlatten(PathEffectSharedPtr const &lperef);

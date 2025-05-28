@@ -29,6 +29,11 @@
     <property name="focusable">True</property>
     <property name="active">True</property>
   </object>
+  <object class="GtkAdjustment" id="_length_adj">
+    <property name="upper">1000000</property>
+    <property name="step-increment">0.10</property>
+    <property name="page-increment">5</property>
+  </object>
   <object class="GtkBox" id="star-toolbar">
     <property name="halign">start</property>
     <property name="valign">center</property>
@@ -86,7 +91,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">5</property>
-            <property name="label" translatable="yes">Corners:</property>
+            <property name="label" translatable="yes">Corners</property>
           </object>
         </child>
         <child>
@@ -109,7 +114,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">2</property>
-            <property name="label" translatable="yes">Spoke Ratio:</property>
+            <property name="label" translatable="yes">Spoke Ratio</property>
           </object>
         </child>
         <child>
@@ -133,7 +138,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">5</property>
-            <property name="label" translatable="yes">Rounded:</property>
+            <property name="label" translatable="yes">Rounded</property>
           </object>
         </child>
         <child>
@@ -156,7 +161,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">5</property>
-            <property name="label" translatable="yes">Randomized:</property>
+            <property name="label" translatable="yes">Randomized</property>
           </object>
         </child>
         <child>
@@ -193,6 +198,34 @@
             <property name="icon-name">edit-clear</property>
           </object>
         </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox" id="length_box">
+        <property name="tooltip-text" translatable="yes">Length of edge</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="margin-start">5</property>
+            <property name="label" translatable="yes">Edge</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSpinButton" id="_length_item">
+            <property name="focusable">True</property>
+            <property name="width-chars">7</property>
+            <property name="text">0.000</property>
+            <property name="adjustment">_length_adj</property>
+            <property name="climb-rate">0.10</property>
+            <property name="digits">3</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox" id="unit_menu_box">
+        <style>
+            <class name="priority1"/>
+        </style>
       </object>
     </child>
     <style>

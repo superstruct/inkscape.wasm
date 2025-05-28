@@ -11,41 +11,45 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include <regex>
-#include <utility>
+#include "ui/dialog/export-batch.h"
+
 #include <glibmm/convert.h>
+#include <glibmm/fileutils.h>
 #include <glibmm/i18n.h>
 #include <glibmm/main.h>
 #include <glibmm/miscutils.h>
 #include <gtkmm/builder.h>
 #include <gtkmm/button.h>
-#include <gtkmm/flowbox.h>
+#include <gtkmm/error.h>
 #include <gtkmm/filedialog.h>
+#include <gtkmm/flowbox.h>
 #include <gtkmm/messagedialog.h>
 #include <gtkmm/progressbar.h>
 #include <gtkmm/widget.h>
 #include <png.h>
+#include <regex>
+#include <sigc++/scoped_connection.h>
+#include <utility>
 
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
+#include "export-batch.h"
+#include "extension/output.h"
 #include "inkscape-window.h"
+#include "io/fix-broken-links.h"
+#include "io/sandbox.h"
 #include "io/sys.h"
 #include "layer-manager.h"
 #include "message-stack.h"
-#include "page-manager.h"
-#include "preferences.h"
-#include "selection.h"
-
-#include "extension/output.h"
-#include "helper/auto-connection.h"
-#include "io/fix-broken-links.h"
 #include "object/sp-namedview.h"
 #include "object/sp-page.h"
 #include "object/sp-root.h"
+#include "page-manager.h"
+#include "preferences.h"
+#include "selection.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog-run.h"
-#include "ui/dialog/export-batch.h"
 #include "ui/dialog/export.h"
 #include "ui/icon-names.h"
 #include "ui/widget/color-picker.h"
@@ -101,6 +105,8 @@ void BatchItem::update_label()
     set_tooltip_text(label);
 }
 
+/// @brief Set "Export selected only"
+/// @param isolate true if only selected items should be shown in export
 void BatchItem::setIsolateItem(bool isolate)
 {
     if (_isolate_item != isolate) {
@@ -140,7 +146,7 @@ void BatchItem::init(std::shared_ptr<PreviewDrawing> drawing) {
     set_valign(Gtk::Align::START);
     set_halign(Gtk::Align::START);
     set_child(_grid);
-    this->set_focusable(false);
+    set_focusable(false);
 
     _selector.signal_toggled().connect([this]() {
         set_selected(_selector.get_active());
@@ -196,13 +202,15 @@ void BatchItem::on_mode_changed(Gtk::SelectionMode mode)
 /**
  * Update the connection to the parent FlowBox
  */
-void BatchItem::on_parent_changed() {
+void BatchItem::on_parent_changed()
+{
     auto parent = dynamic_cast<Gtk::FlowBox *>(get_parent());
-    if (!parent)
+    if (!parent) {
         return;
+    }
 
     _selection_widget_changed_conn = parent->signal_selected_children_changed().connect([this]() {
-        // Syncronise the active widget state to the Flowbox selection.
+        // Synchronise the active widget state to the Flowbox selection.
         if (_selector.get_visible()) {
             _selector.set_active(is_selected());
         } else if (_option.get_visible()) {
@@ -211,14 +219,18 @@ void BatchItem::on_parent_changed() {
     });
     update_selected();
 
-    if (auto first = dynamic_cast<BatchItem *>(parent->get_child_at_index(0))) {
-        auto group = first->get_radio_group();
-        _option.set_group(*group);
+    for (auto child = parent->get_first_child(); child; child = child->get_next_sibling()) {
+        if (child != this) {
+            if (auto item = dynamic_cast<BatchItem *>(child)) {
+                auto group = item->get_radio_group();
+                _option.set_group(*group);
+                break;
+            }
+        }
     }
 }
 
-
-void BatchItem::refresh(bool hide, guint32 bg_color)
+void BatchItem::refresh(bool hide, uint32_t bg_color)
 {
     if (_page) {
         _preview.setBox(_page->getDocumentRect());
@@ -230,10 +242,16 @@ void BatchItem::refresh(bool hide, guint32 bg_color)
     // So all items must be packed differently on refresh.
     if (hide != is_hide) {
         is_hide = hide;
-        _grid.remove(_selector);
-        _grid.remove(_option);
-        _grid.remove(_label);
-        _grid.remove(_preview);
+
+        auto remove_grid_child = [&] (Gtk::Widget &widget) {
+            if (widget.get_parent() == &_grid) {
+                _grid.remove(widget);
+            }
+        };
+        remove_grid_child(_selector);
+        remove_grid_child(_option);
+        remove_grid_child(_label);
+        remove_grid_child(_preview);
 
         if (hide) {
             _selector.set_valign(Gtk::Align::BASELINE);
@@ -246,10 +264,10 @@ void BatchItem::refresh(bool hide, guint32 bg_color)
             _selector.set_valign(Gtk::Align::END);
             _label.set_xalign(0.5);
             _label.set_max_width_chars(18);
+            _grid.attach(_preview, 0, 0, 2, 2);
             _grid.attach(_selector, 0, 1, 1, 1);
             _grid.attach(_option, 0, 1, 1, 1);
             _grid.attach(_label, 0, 2, 2, 1);
-            _grid.attach(_preview, 0, 0, 2, 2);
         }
         update_selected();
     }
@@ -266,10 +284,23 @@ void BatchItem::setDrawing(std::shared_ptr<PreviewDrawing> drawing)
 
 /**
  * Add and remove batch items and their previews carefully and insert new ones into the container FlowBox
+ *
+ * @param items List of batch-items (e.g. layers) in the batch dialog. Is updated by this function.
+ * @param objects New list of objects (e.g. layers). Taken as input.
+ * @param container GUI widget containing the selection of batch items. Is updated by this function.
+ * @param isolate_items true if only the given (selected) items should be shown in export
  */
 void BatchItem::syncItems(BatchItems &items, std::map<std::string, SPObject*> const &objects, Gtk::FlowBox &container, std::shared_ptr<PreviewDrawing> preview, bool isolate_items)
 {
-    // Remove any items not in objects
+    // Pre- and post-condition of this function is that
+    // `items` and `container.children` have the same content.
+    // (They have different types and contain slightly different information,
+    // but there is still a 1:1 correspondence.)
+    //
+    // We update `items` so that it matches `objects`.
+    // Any necessary change to `items` is also applied to `container.children`.
+
+    // a) Remove any items not in objects
     for (auto it = items.begin(); it != items.end();) {
         if (!objects.contains(it->first)) {
             container.remove(*it->second);
@@ -280,10 +311,11 @@ void BatchItem::syncItems(BatchItems &items, std::map<std::string, SPObject*> co
         }
     }
 
+    // b) Add any objects not in items
+
     // A special container for pages allows them to be sorted correctly
     std::set<SPPage *, SPPage::PageIndexOrder> pages;
 
-    // Add any objects not in items
     for (auto &[id, obj] : objects) {
         if (auto page = cast<SPPage>(obj)) {
             if (!items[id] || items[id]->getPage() != page)
@@ -297,6 +329,11 @@ void BatchItem::syncItems(BatchItems &items, std::map<std::string, SPObject*> co
         if (items[id] && items[id]->getItem() == item)
             continue;
 
+        if (items[id]) {
+            // Remove existing item with same id
+            // (can occur when switching between document tabs)
+            container.remove(*items[id]);
+        }
         // Add new item to the end of list
         items[id] = std::make_unique<BatchItem>(item, isolate_items, preview);
         container.insert(*items[id], -1);
@@ -305,11 +342,18 @@ void BatchItem::syncItems(BatchItems &items, std::map<std::string, SPObject*> co
 
     for (auto &page : pages) {
         if (auto id = page->getId()) {
+            if (items[id]) {
+                container.remove(*items[id]);
+            }
             items[id] = std::make_unique<BatchItem>(page, preview);
             container.insert(*items[id], -1);
             items[id]->set_selected(true);
         }
     }
+
+    // Check postconditions
+    g_assert(items.size() == objects.size());
+    g_assert(container.get_children().size() == items.size());
 }
 
 BatchExport::BatchExport(BaseObjectType * const cobject, Glib::RefPtr<Gtk::Builder> const &builder)
@@ -503,11 +547,24 @@ void BatchExport::refreshPreview()
         val->refresh(!preview, _background_color.get_current_color().toRGBA());
     }
 }
+/**
+ * Get the currently selected batch path.
+ * If it is not set, fall back to the last used one (see getPreviousBatchPath()).
+ *
+ * @returns Path, UTF8 encoded.
+ */
+std::optional<Glib::RefPtr<Gio::File const>> BatchExport::getBatchPath() const
+{
+    if (export_path.has_value()) {
+        return export_path;
+    }
+    return getPreviousBatchPath();
+}
 
 /**
  * Get the last used batch path for the document:
  *
- * @returns one of:
+ * @returns One of:
  *   1. An absolute path in the document's export-batch-path attribute
  *   2. An absolute path in the preference /dialogs/export/batch/path
  *   3. A relative attribute path from the document's location
@@ -515,35 +572,63 @@ void BatchExport::refreshPreview()
  *   5. The document's location
  *   6. Empty string.
  */
-Glib::ustring BatchExport::getBatchPath() const
+std::optional<Glib::RefPtr<Gio::File const>> BatchExport::getPreviousBatchPath() const
 {
     auto path = prefs->getString("/dialogs/export/batch/path");
     if (auto attr = _document->getRoot()->getAttribute("inkscape:export-batch-path")) {
         path = attr;
     }
     if (!path.empty() && Glib::path_is_absolute(Glib::filename_from_utf8(path))) {
-        return path;
+        return Gio::File::create_for_parse_name(path);
     }
+
+    if (Inkscape::IO::Sandbox::filesystem_is_sandboxed()) {
+        // With a sandboxed filesystem, automatically determined paths typically won't work.
+        // We give up instead of guessing some relative paths.
+        return std::nullopt;
+    }
+
     // Relative to the document's position
+    // TODO: it is unclear which encoding `getDocumentFilename()` has. We assume it is platform-native.
     if (const char *doc_filename = _document->getDocumentFilename()) {
         auto doc_path = Glib::path_get_dirname(doc_filename);
+
         if (!path.empty()) {
-            return Glib::canonicalize_filename(path.raw(), doc_path);
+            return Gio::File::create_for_path(Glib::canonicalize_filename(path.raw(), doc_path));
         }
-        return doc_path;
+        return Gio::File::create_for_path(doc_path);
     }
-    return "";
+    return std::nullopt;
 }
 
-void BatchExport::setBatchPath(Glib::ustring const &path)
+/**
+ * Set batch export folder.
+ * @param path Folder path.
+ */
+void BatchExport::setBatchPath(std::optional<Glib::RefPtr<Gio::File const>> path)
 {
-    Glib::ustring new_path = path;
-    if (const char *doc_filename = _document->getDocumentFilename()) {
-        auto doc_path = Glib::path_get_dirname(doc_filename);
-        new_path = Inkscape::optimizePath(path, doc_path, 2);
+    export_path = path;
+    Glib::ustring path_utf8 = "";
+    if (path.has_value()) {
+        path_utf8 = path.value()->get_parse_name();
     }
-    prefs->setString("/dialogs/export/batch/path", new_path);
-    _document->getRoot()->setAttribute("inkscape:export-batch-path", new_path);
+
+    Glib::ustring path_label = Inkscape::IO::Sandbox::filesystem_get_display_path(export_path, _("Choose folder..."));
+
+    if (!Inkscape::IO::Sandbox::filesystem_is_sandboxed()) {
+        // We have direct access to the filesystem.
+        // Clean up the path (convert to relative directory).
+        // Show this path to the user.
+        if (const char *doc_filename = _document->getDocumentFilename()) {
+            auto doc_path = Glib::path_get_dirname(doc_filename);
+            path_utf8 = Inkscape::optimizePath(path_utf8, doc_path, 2);
+            path_label = path_utf8;
+        }
+    }
+    prefs->setString("/dialogs/export/batch/path", path_utf8);
+    _document->getRoot()->setAttribute("inkscape:export-batch-path", path_utf8);
+
+    path_chooser.set_label(path_label);
 }
 
 /**
@@ -576,9 +661,8 @@ void BatchExport::loadExportHints(bool rename_file)
 {
     if (!_desktop) return;
 
-    if (path_chooser.get_label().empty()) {
-        path_chooser.set_label(getBatchPath());
-    }
+    // update labels
+    setBatchPath(getBatchPath());
 
     if (name_text.get_text().empty()) {
         auto const name = getBatchName(rename_file);
@@ -589,19 +673,16 @@ void BatchExport::loadExportHints(bool rename_file)
 
 void BatchExport::pickBatchPath()
 {
-    // Fixme: Remove event pump.
     auto dialog = Gtk::FileDialog::create();
-    Glib::RefPtr<Gio::AsyncResult> result;
-    dialog->select_folder([&] (auto &res) { result = res; });
-    while (!result) {
-        Glib::MainContext::get_default()->iteration(true);
-    }
-
-    if (auto old_file = dialog->select_folder_finish(result)) {
-        path_chooser.set_label(Glib::filename_to_utf8(old_file->get_path()));
-    } else {
-        path_chooser.set_label(getBatchPath());
-    }
+    dialog->select_folder(dynamic_cast<Gtk::Window &>(*get_root()), sigc::track_object([&dialog = *dialog, this] (auto &result) {
+        try {
+            if (auto old_file = dialog.select_folder_finish(result)) {
+                setBatchPath(old_file);
+                return;
+            }
+        } catch (Gtk::DialogError const &) {
+        }
+    }, *this), {});
 }
 
 // Signals CallBack
@@ -641,25 +722,28 @@ void BatchExport::onExport()
 
     setExporting(true);
 
-    std::string path = Glib::filename_from_utf8(path_chooser.get_label());
+    auto path = getBatchPath();
+    if (!path.has_value()) {
+        return;
+    }
     std::string name = name_text.get_text();
 
-    if (!Inkscape::IO::file_test(path.c_str(), (GFileTest)(G_FILE_TEST_IS_DIR))) {
+    if (path.value()->query_file_type() != Gio::FileType::DIRECTORY) {
         auto const window = _desktop->getInkscapeWindow();
-        if (!Inkscape::IO::file_test(path.c_str(), (GFileTest)(G_FILE_TEST_EXISTS))) {
+        if (path.value()->query_exists()) {
             auto dialog = Gtk::MessageDialog(*window, _("Can not save to a directory that is actually a file."), true, Gtk::MessageType::ERROR, Gtk::ButtonsType::OK);
             UI::dialog_run(dialog);
             return;
         }
         Glib::ustring message = g_markup_printf_escaped(
             _("<span weight=\"bold\" size=\"larger\">Directory \"%s\" doesn't exist. Create it now?</span>"),
-               path.c_str());
+            path.value()->get_parse_name().c_str());
 
         auto dialog = Gtk::MessageDialog(*window, message, true, Gtk::MessageType::WARNING, Gtk::ButtonsType::YES_NO);
         if (UI::dialog_run(dialog) != Gtk::ResponseType::YES) {
             return;
         }
-        g_mkdir_with_parents(path.c_str(), S_IRWXU);
+        path.value()->dup()->make_directory_with_parents();
     }
 
     setBatchPath(path);
@@ -767,7 +851,8 @@ void BatchExport::onExport()
             }
 
             // Add the path last so item_name has a chance to be filled without path confusion
-            std::string item_filename = Glib::build_filename(path, item_name);
+            /// Filename for export item, in platform-native encoding.
+            std::string item_filename = Glib::build_filename(path.value()->get_path(), item_name);
             if (!ow) {
                 if (!Export::unConflictFilename(_document, item_filename, ext->get_extension())) {
                     continue;
@@ -775,29 +860,29 @@ void BatchExport::onExport()
             } else {
                 item_filename += ext->get_extension();
             }
+            auto item_file = Gio::File::create_for_path(item_filename);
+            auto item_filename_utf8 = Glib::filename_to_utf8(item_filename);
+            auto item_filename_label = Inkscape::IO::Sandbox::filesystem_get_display_path(item_file);
 
             // Set the progress bar with our updated information
             double progress = (((double)count / num) + j) / num_rows;
             _prog_batch.set_fraction(progress);
 
-            setExporting(true,
-                         Glib::ustring::compose(_("Exporting %1"), Glib::filename_to_utf8(item_filename)),
+            setExporting(true, Glib::ustring::compose(_("Exporting %1"), item_filename_label),
                          Glib::ustring::compose(_("Format %1, Selection %2"), j + 1, count));
-
 
             if (ext->is_raster()) {
                 unsigned long int width = (int)(area.width() * dpi / DPI_BASE + 0.5);
                 unsigned long int height = (int)(area.height() * dpi / DPI_BASE + 0.5);
 
-                Export::exportRaster(
-                    area, width, height, dpi, _background_color.get_current_color().toRGBA(),
-                    item_filename, true, onProgressCallback, this, ext, &show_only);
+                Export::exportRaster(area, width, height, dpi, _background_color.get_current_color().toRGBA(),
+                                     item_filename_utf8, true, onProgressCallback, this, ext, &show_only);
             } else if (page || !show_only.empty()) {
                 auto copy_doc = _document->copy();
-                Export::exportVector(ext, copy_doc.get(), item_filename, true, show_only, page);
+                Export::exportVector(ext, copy_doc.get(), item_filename_utf8, true, show_only, page);
             } else {
                 auto copy_doc = _document->copy();
-                Export::exportVector(ext, copy_doc.get(), item_filename, true, area);
+                Export::exportVector(ext, copy_doc.get(), item_filename_utf8, true, area);
             }
         }
     }

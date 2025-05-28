@@ -39,7 +39,7 @@
 
 #include "desktop.h"
 #include "display/cairo-utils.h"
-#include "helper/auto-connection.h"
+#include <sigc++/scoped_connection.h>
 #include "inkscape-version-info.h"
 #include "inkscape.h"
 #include "inkscape-window.h"
@@ -68,7 +68,9 @@ public:
         }
 
         _viewer1 = &get_widget<Gtk::Picture>(builder, "viewer1");
+        _viewer1->set_layout_manager(Gtk::BinLayout::create());
         _viewer2 = &get_widget<Gtk::Picture>(builder, "viewer2");
+        _viewer2->set_layout_manager(Gtk::BinLayout::create());
         _frame = &get_widget<Gtk::AspectFrame>(builder, "aspect-frame");
         _footer = &get_widget<Gtk::Box>(builder, "dialog-footer");
     }
@@ -101,7 +103,7 @@ private:
     Glib::RefPtr<Glib::TimeoutSource> _timer;
     Gtk::Picture *_viewer1;
     Gtk::Picture *_viewer2;
-    auto_connection _refresh;
+    sigc::scoped_connection _refresh;
     Gtk::AspectFrame* _frame = nullptr;
 
     void find_about_screens() {
@@ -146,7 +148,7 @@ private:
 
         // calculate footer color: light/dark depending on a theme
         bool dark = INKSCAPE.themecontext->isCurrentThemeDark(this);
-        auto foot = Colors::make_theme_color(ink_cairo_surface_average_color_premul(surface->cobj()), dark);
+        auto foot = Colors::make_theme_color(ink_cairo_surface_average_color(surface->cobj()), dark);
 
         auto style_context = _footer->get_style_context();
         _footer_style = Gtk::CssProvider::create();

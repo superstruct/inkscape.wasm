@@ -27,7 +27,6 @@
 
 #include "ink-ruler.h"
 #include "inkscape.h"
-#include "helper/sigc-track-obj.h"
 #include "ui/containerize.h"
 #include "ui/controller.h"
 #include "ui/popup-menu.h"
@@ -93,7 +92,7 @@ Ruler::Ruler(Gtk::Orientation orientation)
     _watch_prefs = prefs->createObserver("/options/ruler/show_bbox", sigc::mem_fun(*this, &Ruler::on_prefs_changed));
     on_prefs_changed();
 
-    INKSCAPE.themecontext->getChangeThemeSignal().connect(SIGC_TRACKING_ADAPTOR([this] { css_changed(nullptr); }, *this));
+    INKSCAPE.themecontext->getChangeThemeSignal().connect(sigc::track_object([this] { css_changed(nullptr); }, *this));
 }
 
 Ruler::~Ruler() = default;
@@ -165,15 +164,21 @@ void Ruler::set_selection(double lower, double upper)
     }
 }
 
-// Add a widget (i.e. canvas) to monitor. Note, we don't worry about removing this signal as
-// our ruler is tied tightly to the canvas, if one is destroyed, so is the other.
-void
-Ruler::add_track_widget(Gtk::Widget& widget)
+// Add a widget (i.e. canvas) to monitor.
+void Ruler::set_track_widget(Gtk::Widget &widget)
 {
-    auto const motion = Gtk::EventControllerMotion::create();
-    motion->set_propagation_phase(Gtk::PropagationPhase::TARGET);
-    motion->signal_motion().connect([this, &motion = *motion](auto &&...args) { return on_motion(motion, args...); }, false); // before
-    widget.add_controller(motion);
+    assert(!_track_widget_controller);
+    _track_widget_controller = Gtk::EventControllerMotion::create();
+    _track_widget_controller->set_propagation_phase(Gtk::PropagationPhase::TARGET);
+    _track_widget_controller->signal_motion().connect([this] (auto &&...args) { return on_motion(*_track_widget_controller, args...); }, false); // before
+    widget.add_controller(_track_widget_controller);
+}
+
+void Ruler::clear_track_widget()
+{
+    assert(_track_widget_controller);
+    _track_widget_controller->get_widget()->remove_controller(_track_widget_controller);
+    _track_widget_controller = {};
 }
 
 // Draws marker in response to motion events from canvas.  Position is defined in ruler pixel
@@ -273,7 +278,7 @@ Ruler::draw_scale(const::Cairo::RefPtr<::Cairo::Context>& cr_in)
 
     // Figure out scale. Largest ticks must be far enough apart to fit largest text in vertical ruler.
     // We actually require twice the distance.
-    unsigned int scale = std::ceil (_max_size); // Largest number
+    unsigned int scale = std::ceil(std::abs(_max_size)); // Largest number
     Glib::ustring scale_text = std::to_string(scale);
     unsigned int digits = scale_text.length() + 1; // Add one for negative sign.
     unsigned int minimum = digits * _font_size * 2;

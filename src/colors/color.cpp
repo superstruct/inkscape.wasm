@@ -72,7 +72,13 @@ Color::Color(std::shared_ptr<Space::AnySpace> space, std::vector<double> colors)
  */
 bool Color::operator==(Color const &other) const
 {
-    return _space == other._space && _isnear(other._values);
+    // TODO: Adjust epsilon value to ignore roundtrip conversion rounding errors,
+    // but still keep high precision of color comparision.
+    //
+    // I arrived at this value empirically. If it is too big, then sometimes changes (by the user) are not picked up,
+    // and no refresh happens. If it is too small, then roundtrip conversions will also trigger changes, while they ideally should not.
+    // It's all a bit fragile.
+    return _space == other._space && _isnear(other._values, 0.00001);
 }
 
 /**
@@ -501,6 +507,31 @@ void Color::jitter(double force, unsigned int pin)
         _values[i] += r * force;
     }
     normalize();
+}
+
+/**
+ * Put the other color on top of this color, mixing the two according to the alpha.
+ *
+ * @arg other - The other color to compose with this one.
+ */
+void Color::compose(Color const &other)
+{
+    auto alpha = other.getOpacity();
+    _color_mutate_inplace(other, getPin(getOpacityChannel()),
+                          [alpha](auto &value, auto otherValue) { value = value * (1.0 - alpha) + otherValue * alpha; });
+    setOpacity(1.0 - (1.0 - getOpacity()) * (1.0 - alpha));
+}
+
+/**
+ * Return the composition of this color, plus the other color on top.
+ *
+ * @arg other - The other color to compose with this one.
+ */
+Color Color::composed(Color const &other) const
+{
+    Color copy = *this;
+    copy.compose(other);
+    return copy;
 }
 
 /*

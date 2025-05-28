@@ -24,6 +24,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <optional>
+#include <set>
+#include <string>
+#include <tuple>
+
 #include <giomm/themedicon.h>
 #include <glibmm/main.h>
 #include <gtkmm/adjustment.h>
@@ -41,11 +47,6 @@
 #include <gtkmm/spinbutton.h>
 #include <gtkmm/togglebutton.h>
 #include <gtkmm/widget.h>
-#include <iterator>
-#include <optional>
-#include <set>
-#include <string>
-#include <tuple>
 #include <glibmm/convert.h>
 #include <gtkmm/image.h>
 #include <gtkmm/liststore.h>
@@ -62,19 +63,20 @@
 
 #include "colors/cms/profile.h"
 #include "colors/document-cms.h"
-#include "helper/auto-connection.h"
+#include <sigc++/scoped_connection.h>
 #include "object/color-profile.h"
 #include "object/sp-grid.h"
 #include "object/sp-guide.h"
 #include "object/sp-root.h"
 #include "object/sp-script.h"
 #include "streq.h"
-#include "ui/dialog/filedialog.h"
+#include "ui/dialog/choose-file.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/pack.h"
 #include "ui/popup-menu.h"
 #include "ui/util.h"
+#include "ui/dialog/choose-file-utils.h"
 #include "ui/widget/alignment-selector.h"
 #include "ui/widget/entity-entry.h"
 #include "ui/widget/labelled.h"
@@ -135,7 +137,7 @@ private:
     Gtk::MenuButton* _angle_popup = Gtk::make_managed<Gtk::MenuButton>();
     Gtk::Entry* _aspect_ratio = nullptr;
 
-    Inkscape::auto_connection _modified_signal;
+    sigc::scoped_connection _modified_signal;
 };
 
 } // namespace Widget
@@ -560,6 +562,13 @@ void DocumentProperties::build_page()
                 break;
             case PageProperties::Check::PageLabelStyle:
                 set_namedview_bool(_wr.desktop(), _("Toggle page label style"), SPAttr::PAGELABELSTYLE, checked);
+                break;
+        case PageProperties::Check::YAxisPointsDown:
+            set_namedview_bool(_wr.desktop(), _("Toggle system coordinate Y axis orientation"), SPAttr::INKSCAPE_Y_AXIS_DOWN, checked);
+            break;
+        case PageProperties::Check::OriginCurrentPage:
+            set_namedview_bool(_wr.desktop(), _("Toggle system coordinate origin correction"), SPAttr::INKSCAPE_ORIGIN_CORRECTION, checked);
+            break;
         }
         _wr.setUpdating(false);
     });
@@ -632,6 +641,7 @@ void DocumentProperties::populate_available_profiles(){
     bool home = true; // initial value doesn't matter, it's just to avoid a compiler warning
     bool first = true;
     auto &cms_system = Inkscape::Colors::CMS::System::get();
+    cms_system.refreshProfiles();
     for (auto const &profile: cms_system.getProfiles()) {
         Gtk::TreeModel::Row row;
 
@@ -704,8 +714,7 @@ void DocumentProperties::linkSelectedProfile()
         Glib::ustring file = (*iter)[_AvailableProfilesListColumns.fileColumn];
         Glib::ustring name = (*iter)[_AvailableProfilesListColumns.nameColumn];
 
-        auto filename = Glib::filename_to_uri(Glib::filename_from_utf8(file));
-        document->getDocumentCMS().attachProfileToDoc(filename, ColorProfileStorage::HREF_FILE, Colors::RenderingIntent::AUTO, name);
+        document->getDocumentCMS().attachProfileToDoc(file, ColorProfileStorage::HREF_FILE, Colors::RenderingIntent::AUTO, name);
         // inform the document, so we can undo
         DocumentUndo::done(document, _("Link Color Profile"), "");
 
@@ -1115,8 +1124,6 @@ void DocumentProperties::addExternalScript(){
     }
 }
 
-static Inkscape::UI::Dialog::FileOpenDialog * selectPrefsFileInstance = nullptr;
-
 void  DocumentProperties::browseExternalScript() {
 
     // Get the current directory for finding files.
@@ -1124,39 +1131,22 @@ void  DocumentProperties::browseExternalScript() {
     Inkscape::UI::Dialog::get_start_directory(open_path, _prefs_path);
 
     // Create a dialog.
-    SPDesktop *desktop = getDesktop();
-    if (desktop && !selectPrefsFileInstance) {
-        selectPrefsFileInstance =
-            Inkscape::UI::Dialog::FileOpenDialog::create(
-                *desktop->getInkscapeWindow(),
-                open_path,
-                Inkscape::UI::Dialog::CUSTOM_TYPE,
-                _("Select a script to load")).release();
-        selectPrefsFileInstance->addFilterMenu(_("JavaScript Files"), "*.js");
-    }
+    static std::vector<std::pair<Glib::ustring, Glib::ustring>> const filters {
+        {_("JavaScript Files"), "*.js"}
+    };
 
-    // Show the dialog.
-    bool const success = selectPrefsFileInstance->show();
+    auto window = getDesktop()->getInkscapeWindow();
+    auto file = choose_file_open(_("Select a script to load"),
+                                 window,
+                                 filters,
+                                 open_path);
 
-    if (!success) {
-        return;
-    }
-
-    // User selected something, get file.
-    auto file = selectPrefsFileInstance->getFile();
     if (!file) {
-        return;
+        return; // Cancel
     }
 
-    auto path = file->get_path();
-    if (!path.empty()) {
-        open_path = path;;
-    }
-
-    if (!open_path.empty()) {
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setString(_prefs_path, open_path);
-    }
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    prefs->setString(_prefs_path, open_path);
 
     _script_entry.set_text(file->get_parse_name());
 }
@@ -1537,6 +1527,8 @@ void DocumentProperties::update_widgets()
     _page->set_check(PageProperties::Check::PageLabelStyle, page_manager.label_style != "default");
     _page->set_check(PageProperties::Check::AntiAlias, nv->antialias_rendering);
     _page->set_check(PageProperties::Check::ClipToPage, nv->clip_to_page);
+    _page->set_check(PageProperties::Check::YAxisPointsDown, nv->is_y_axis_down());
+    _page->set_check(PageProperties::Check::OriginCurrentPage, nv->get_origin_follows_page());
 
     //-----------------------------------------------------------guide page
 
@@ -1743,6 +1735,7 @@ GridWidget::GridWidget(SPGrid *grid)
         dimensions[Geom::X] *= align % 3 * 0.5;
         dimensions[Geom::Y] *= align / 3 * 0.5;
         dimensions *= grid->document->doc2dt();
+        dimensions *= grid->document->getDocumentScale().inverse();
         grid->setOrigin(dimensions);
     });
 
@@ -1943,6 +1936,7 @@ GridWidget::GridWidget(SPGrid *grid)
     box->append(*_id);
     _grid_type.set_hexpand();
     _grid_type.set_halign(Gtk::Align::END);
+    _grid_type.set_active_by_id(static_cast<int>(_grid->getType()));
     _grid_type.signal_changed().connect([&,this](int index){
         // change grid type
         if (index < 0) return;
@@ -1970,8 +1964,6 @@ GridWidget::GridWidget(SPGrid *grid)
     int first_row = row;
     left_col->attach(*_units, 0, row++, 2);
 
-    int angle_row = 0;
-    auto left_side = true;
     auto cur_grid = left_col;
     for (auto rs : std::to_array<Scalar*>({
             // left
@@ -2002,7 +1994,11 @@ GridWidget::GridWidget(SPGrid *grid)
     left_col->attach(*_no_of_lines, 0, row++, 2);
 
     _modified_signal = grid->connectModified([this, grid](SPObject const * /*obj*/, unsigned /*flags*/) {
-        update();
+        if (!_wr.isUpdating()) {
+            _modified_signal.block();
+            update();
+            _modified_signal.unblock();
+        }
     });
     update();
 
@@ -2101,7 +2097,7 @@ void GridWidget::update()
     _id->set_label(id);
     _id->set_tooltip_text(id);
 
-    _wr.setUpdating (false);
+    _wr.setUpdating(false);
 }
 
 } // namespace Widget

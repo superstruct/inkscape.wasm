@@ -27,6 +27,9 @@
     <property name="step-increment">1</property>
     <property name="page-increment">4</property>
   </object>
+  <object class="GtkPopover" id="settings-popover">
+  </object>
+
   <object class="GtkBox" id="measure-toolbar">
     <property name="halign">start</property>
     <property name="valign">center</property>
@@ -36,7 +39,7 @@
         <property name="tooltip-text" translatable="yes">The font size to be used in the measurement labels</property>
         <child>
           <object class="GtkLabel">
-            <property name="label" translatable="yes">Font Size:</property>
+            <property name="label" translatable="yes">Font Size</property>
           </object>
         </child>
         <child>
@@ -57,7 +60,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">5</property>
-            <property name="label" translatable="yes">Precision:</property>
+            <property name="label" translatable="yes">Precision</property>
           </object>
         </child>
         <child>
@@ -80,7 +83,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">5</property>
-            <property name="label" translatable="yes">Scale %:</property>
+            <property name="label" translatable="yes">Scale %</property>
           </object>
         </child>
         <child>
@@ -102,7 +105,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">5</property>
-            <property name="label" translatable="yes">Units:</property>
+            <property name="label" translatable="yes">Units</property>
             <property name="use-markup">True</property>
           </object>
         </child>
@@ -281,7 +284,7 @@
         <child>
           <object class="GtkLabel">
             <property name="margin-start">5</property>
-            <property name="label" translatable="yes">Offset:</property>
+            <property name="label" translatable="yes">Offset</property>
           </object>
         </child>
         <child>
@@ -294,6 +297,43 @@
             <property name="digits">2</property>
           </object>
         </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparator">
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuButton" id="settings_btn">
+        <property name="valign">center</property>
+        <property name="focusable">True</property>
+        <property name="focus-on-click">False</property>
+        <property name="receives-default">True</property>
+        <property name="tooltip-text" translatable="yes">Measurement settings</property>
+        <property name="popover">settings-popover</property>
+        <property name="has-frame">True</property>
+        <property name="direction">down</property>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">2</property>
+            <child>
+              <object class="GtkImage">
+                <property name="icon-name">settings</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkImage">
+                <property name="icon-name">pan-down-symbolic</property>
+                <style>
+                  <class name="arrow"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <style>
+            <class name="priority1"/>
+        </style>
       </object>
     </child>
     <style>

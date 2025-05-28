@@ -54,7 +54,6 @@
 
 #include "display/curve.h"
 #include "extension/db.h" // extension database
-#include "extension/find_extension_by_mime.h"
 #include "extension/input.h"
 #include "extension/output.h"
 #include "live_effects/lpe-bspline.h"
@@ -91,6 +90,7 @@
 #include "ui/tools/node-tool.h"
 #include "ui/tools/text-tool.h"
 #include "util/scope_exit.h"
+#include "util/value-utils.h"
 #include "xml/repr.h"
 #include "xml/sp-css-attr.h"
 
@@ -98,6 +98,9 @@
 #undef NOGDI
 #include <windows.h>
 #endif
+#include <glibmm/convert.h>
+
+using namespace Inkscape::Util;
 
 namespace Inkscape::UI {
 namespace {
@@ -155,10 +158,7 @@ auto const mime_uti = make_bimap<std::string, std::string>({
 #endif
 
 /// Type used to represent the Inkscape clipboard on the GTK clipboard.
-struct ClipboardSvg
-{
-    static auto type() { return Glib::Value<ClipboardSvg>::value_type(); }
-};
+struct ClipboardSvg {};
 
 /*
  * Fixme: Get rid of all event pumpers.
@@ -178,6 +178,13 @@ void pump_until(F const &f)
 }
 
 // Fixme: Get rid of temporary files hack.
+/** Get a temporary file name.
+ * 
+ * @arg suffix file suffix. May only contain ASCII characters.
+ * 
+ * @returns Filename with absolute path.
+ * Value is in platform-native encoding (see Glib::filename_to_utf8).
+ */
 std::string get_tmp_filename(char const *suffix)
 {
     return Glib::build_filename(Glib::get_user_cache_dir(), suffix);
@@ -191,6 +198,7 @@ class ClipboardManagerImpl : public ClipboardManager
 public:
     void copy(ObjectSet *set) override;
     void copyPathParameter(Inkscape::LivePathEffect::PathParam *) override;
+    bool copyString(Glib::ustring str) override;
     void copySymbol(Inkscape::XML::Node* symbol, gchar const* style, SPDocument *source, const char* symbol_set, Geom::Rect const &bbox, bool set_clipboard) override;
     void insertSymbol(SPDesktop *desktop, Geom::Point const &shift_dt, bool read_clipboard) override;
     bool paste(SPDesktop *desktop, bool in_place, bool on_page) override;
@@ -368,6 +376,20 @@ void ClipboardManagerImpl::copyPathParameter(Inkscape::LivePathEffect::PathParam
 
     fit_canvas_to_drawing(_clipboardSPDoc.get());
     _setClipboardTargets();
+}
+
+/**
+ * @brief copies a string to the clipboard
+ *
+ * @param str string to copy
+ */
+bool ClipboardManagerImpl::copyString(Glib::ustring str) {
+    if (!str.empty()) {
+        _discardInternalClipboard();
+        _clipboard->set_text(str);
+        return true;
+    }
+    return false;
 }
 
 /**
@@ -884,7 +906,7 @@ bool ClipboardManagerImpl::pasteSize(ObjectSet *set, bool separately, bool apply
         // resize the selection as a whole
         Geom::OptRect sel_size = set->preferredBounds();
         if (sel_size) {
-            set->setScaleRelative(sel_size->midpoint(),
+            set->scaleRelative(sel_size->midpoint(),
                                          _getScale(set->desktop(), min, max, *sel_size, apply_x, apply_y));
         }
     }
@@ -1137,6 +1159,7 @@ void ClipboardManagerImpl::_copySelection(ObjectSet *selection)
             auto &group = groups[item->parent];
             if (!group) {
                 group = _doc->createElement("svg:g");
+                group->setAttribute("id", item->parent->getId()); // avoid getting a clashing id
                 _root->appendChild(group);
                 Inkscape::GC::release(group);
 
@@ -1236,10 +1259,16 @@ void ClipboardManagerImpl::_copyCompleteStyle(SPItem *item, Inkscape::XML::Node 
  */
 void ClipboardManagerImpl::_copyUsedDefs(SPItem *item)
 {
-    auto use = cast<SPUse>(item);
-    if (use && use->get_original()) {
-        if(cloned_elements.insert(use->get_original()).second)
-            _copyUsedDefs(use->get_original());
+    bool recurse = true;
+
+    if (auto use = cast<SPUse>(item)) {
+        if (auto original = use->get_original()) {
+            if (original->document != use->document) {
+                recurse = false;
+            } else {
+                cloned_elements.insert(original);
+            }
+        }
     }
 
     // copy fill and stroke styles (patterns and gradients)
@@ -1357,6 +1386,10 @@ void ClipboardManagerImpl::_copyUsedDefs(SPItem *item)
                 }
             }
         }
+    }
+
+    if (!recurse) {
+        return;
     }
 
     // recurse
@@ -1503,15 +1536,18 @@ bool ClipboardManagerImpl::_pasteImage(SPDocument *doc)
     auto prefs = Preferences::get();
     auto attr_saved = prefs->getString("/dialogs/import/link");
     bool ask_saved = prefs->getBool("/dialogs/import/ask");
+    auto mode_saved = prefs->getString("/dialogs/import/import_mode_svg");
     prefs->setString("/dialogs/import/link", "embed");
     prefs->setBool("/dialogs/import/ask", false);
+    prefs->setString("/dialogs/import/import_mode_svg", "embed");
 
-    auto png = Extension::find_by_mime("image/png");
+    auto png = Extension::Input::find_by_mime("image/png");
     png->set_gui(false);
     file_import(doc, filename, png);
 
     prefs->setString("/dialogs/import/link", attr_saved);
     prefs->setBool("/dialogs/import/ask", ask_saved);
+    prefs->setString("/dialogs/import/import_mode_svg", mode_saved);
     png->set_gui(true);
 
     unlink(filename.c_str());
@@ -1608,12 +1644,7 @@ void ClipboardManagerImpl::_retrieveClipboard(Glib::ustring best_target)
             _discardInternalClipboard();
         }
 
-        auto value = Glib::ValueBase{};
-        value.init(ClipboardSvg::type());
-
-        try {
-            content->get_value(value);
-        } catch (Glib::Error const &) {
+        if (!GlibValue::from_content_provider<ClipboardSvg>(*content)) {
             _discardInternalClipboard();
         }
 
@@ -1769,7 +1800,7 @@ void ClipboardManagerImpl::_onGet(char const *mime_type, Glib::RefPtr<Gio::Outpu
             auto height = static_cast<unsigned long>(area.height() + 0.5);
 
             // read from namedview
-            auto const raster_file = get_tmp_filename("inkscape-clipboard-export-raster");
+            auto const raster_file = Glib::filename_to_utf8(get_tmp_filename("inkscape-clipboard-export-raster"));
             sp_export_png_file(_clipboardSPDoc.get(), raster_file.c_str(), area, width, height, dpi, dpi, bgcolor, nullptr, nullptr, true, {});
             (*out)->export_raster(_clipboardSPDoc.get(), raster_file.c_str(), filename.c_str(), true);
             unlink(raster_file.c_str());
@@ -1960,7 +1991,7 @@ void ClipboardManagerImpl::_registerSerializers()
     target_list.emplace_back("image/png");
 
     for (auto const &tgt : target_list) {
-        gdk_content_register_serializer(ClipboardSvg::type(), tgt.c_str(), +[] (GdkContentSerializer *serializer) {
+        gdk_content_register_serializer(GlibValue::type<ClipboardSvg>(), tgt.c_str(), +[] (GdkContentSerializer *serializer) {
             auto mime = gdk_content_serializer_get_mime_type(serializer);
             auto out = Glib::wrap(gdk_content_serializer_get_output_stream(serializer), true);
             auto self = reinterpret_cast<decltype(this)>(gdk_content_serializer_get_user_data(serializer));
@@ -2017,10 +2048,7 @@ void ClipboardManagerImpl::_setClipboardTargets()
     }
 #endif
 
-    auto value = Glib::Value<ClipboardSvg>{};
-    value.init(ClipboardSvg::type());
-    auto provider = Gdk::ContentProvider::create(value);
-    _clipboard->set_content(provider);
+    _clipboard->set_content(Gdk::ContentProvider::create(GlibValue::create<ClipboardSvg>()));
 }
 
 /**

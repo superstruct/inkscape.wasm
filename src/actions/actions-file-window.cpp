@@ -23,6 +23,7 @@
 #include "desktop.h"
 #include "file.h"
 #include "preferences.h"
+#include "ui/dialog/choose-file.h"
 #include "ui/dialog/save-template-dialog.h"
 #include "ui/dialog/new-from-template.h"
 
@@ -35,14 +36,20 @@ document_new(InkscapeWindow* win)
 void
 document_dialog_templates(InkscapeWindow* win)
 {
-    Inkscape::UI::NewFromTemplate::load_new_from_template();
+    if (win) {
+        Inkscape::UI::NewFromTemplate::load_new_from_template(*win);
+    }
 }
 
 void
 document_open(InkscapeWindow* win)
 {
     // Open File Dialog
-    sp_file_open_dialog(*win, nullptr, nullptr);
+    auto files = Inkscape::choose_file_open_images(_("Select file(s) to open"), win, "/dialog/open/path", _("Open"));
+    auto *app = InkscapeApplication::instance();
+    for (auto& file : files) {
+        app->create_window(file);
+    }
 }
 
 void
@@ -82,9 +89,12 @@ document_save_template(InkscapeWindow* win)
 void
 document_import(InkscapeWindow* win)
 {
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-
-    sp_file_import(*win);
+    // Import File Dialog
+    auto files = Inkscape::choose_file_open_images(_("Select file(s) to import"), win, "/dialog/import/path", _("Import"));
+    auto document = win->get_document(); // Target document.
+    for (auto file : files) {
+        file_import(document, file->get_path(), nullptr);
+    }
 }
 
 void
@@ -107,24 +117,26 @@ document_close(InkscapeWindow* win)
 {
     // Close
     auto app = InkscapeApplication::instance();
-    app->destroy_window(win, true); // true == keep alive last window
+    app->destroyDesktop(win->get_desktop(), true); // true == keep alive last window
 }
+
+const Glib::ustring SECTION = NC_("Action Section", "Window-File");
 
 std::vector<std::vector<Glib::ustring>> raw_data_dialog_window =
 {
     // clang-format off
-    {"win.document-new",                N_("New"),                  "Window-File",     N_("Create new document from the default template")},
-    {"win.document-dialog-templates",   N_("New from Template"),   "Window-File",     N_("Create new project from template")},
-    {"win.document-open",               N_("Open File Dialog"),     "Window-File",     N_("Open an existing document")},
-    {"win.document-revert",             N_("Revert"),               "Window-File",     N_("Revert to the last saved version of document (changes will be lost)")},
-    {"win.document-save",               N_("Save"),                 "Window-File",     N_("Save document")},
-    {"win.document-save-as",            N_("Save As"),              "Window-File",     N_("Save document under a new name")},
-    {"win.document-save-copy",          N_("Save a Copy"),          "Window-File",     N_("Save a copy of the document under a new name")},
-    {"win.document-save-template",      N_("Save Template"),        "Window-File",     N_("Save a copy of the document as template")},
-    {"win.document-import",             N_("Import"),               "Window-File",     N_("Import a bitmap or SVG image into this document")},
-    {"win.document-print",              N_("Print"),                "Window-File",     N_("Print document")},
-    {"win.document-cleanup",            N_("Clean Up Document"),    "Window-File",     N_("Remove unused definitions (such as gradients or clipping paths) from the document")},
-    {"win.document-close",              N_("Close"),                "Window-File",     N_("Close window (unless last window)")},
+    {"win.document-new",              N_("New"),               SECTION,   N_("Create new document from the default template")},
+    {"win.document-dialog-templates", N_("New from Template"), SECTION,   N_("Create new project from template")},
+    {"win.document-open",             N_("Open File Dialog"),  SECTION,   N_("Open an existing document")},
+    {"win.document-revert",           N_("Revert"),            SECTION,   N_("Revert to the last saved version of document (changes will be lost)")},
+    {"win.document-save",             N_("Save"),              SECTION,   N_("Save document")},
+    {"win.document-save-as",          N_("Save As"),           SECTION,   N_("Save document under a new name")},
+    {"win.document-save-copy",        N_("Save a Copy"),       SECTION,   N_("Save a copy of the document under a new name")},
+    {"win.document-save-template",    N_("Save Template"),     SECTION,   N_("Save a copy of the document as template")},
+    {"win.document-import",           N_("Import"),            SECTION,   N_("Import a bitmap or SVG image into this document")},
+    {"win.document-print",            N_("Print"),             SECTION,   N_("Print document")},
+    {"win.document-cleanup",          N_("Clean Up Document"), SECTION,   N_("Remove unused definitions (such as gradients or clipping paths) from the document")},
+    {"win.document-close",            N_("Close"),             SECTION,   N_("Close window (unless last window)")},
     // clang-format on
 };
 

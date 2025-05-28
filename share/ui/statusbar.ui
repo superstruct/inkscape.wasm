@@ -92,55 +92,11 @@
       </object>
     </child>
     <child>
-      <object class="GtkGrid" id="statusbar-coordinates">
+      <object class="GtkLabel" id="statusbar-coordinates">
         <property name="name">StatusbarCoordinates</property>
-        <property name="column-spacing">10</property>
-        <property name="margin-end">10</property>
-        <property name="tooltip-text" translatable="yes">Cursor coordinates</property>
-        <child>
-          <object class="GtkLabel">
-            <property name="halign">start</property>
-            <property name="label" translatable="yes">X:</property>
-            <layout>
-              <property name="column">0</property>
-              <property name="row">0</property>
-            </layout>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="halign">start</property>
-            <property name="label" translatable="yes">Y:</property>
-            <layout>
-              <property name="column">0</property>
-              <property name="row">1</property>
-            </layout>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="statusbar-coordinate-x">
-            <property name="name">StatusbarCoordinateX</property>
-            <property name="halign">end</property>
-            <property name="label" translatable="no">   0.00 </property>
-            <property name="use-markup">True</property>
-            <layout>
-              <property name="column">1</property>
-              <property name="row">0</property>
-            </layout>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="statusbar-coordinate-y">
-            <property name="name">StatusbarCoordinateY</property>
-            <property name="halign">end</property>
-            <property name="label" translatable="no">   0.00 </property>
-            <property name="use-markup">True</property>
-            <layout>
-              <property name="column">1</property>
-              <property name="row">1</property>
-            </layout>
-          </object>
-        </child>
+	<property name="margin-end">10</property>
+	<property name="tooltip-text" translatable="yes">Cursor coordinates</property>
+        <property name="label" translatable="no">(0.00, 0.00)</property>
       </object>
     </child>
     <child>
@@ -150,7 +106,7 @@
           <object class="GtkLabel" id="statusbar-label-z">
             <property name="name">StatusbarZoomLabel</property>
             <property name="halign">start</property>
-            <property name="label" translatable="yes">Z:</property>
+            <property name="label" translatable="yes" context="Abbreviation for canvas zoom level">Z</property>
             <property name="margin-start">2</property>
             <property name="margin-end">4</property>
           </object>
@@ -174,7 +130,7 @@
           <object class="GtkLabel" id="statusbar-label-R">
             <property name="name">StatusbarRotateLabel</property>
             <property name="halign">start</property>
-            <property name="label" translatable="yes">R:</property>
+            <property name="label" translatable="yes" context="Abbreviation for canvas rotation">R</property>
             <property name="margin-start">10</property>
             <property name="margin-end">4</property>
           </object>

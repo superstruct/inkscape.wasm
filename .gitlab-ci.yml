@@ -78,6 +78,7 @@ workflow:
 
 inkscape:linux:
   stage: build
+  timeout: 3h
   rules:
     - *do_not_run_for_schedules
     - *run_otherwise
@@ -102,6 +103,7 @@ inkscape:linux:
 
 appimage:linux:
   stage: build
+  timeout: 3h
   rules:
     - *do_not_run_for_schedules
     - *run_otherwise
@@ -122,32 +124,56 @@ inkscape:macos:
   stage: build
   parallel:
     matrix:
-      - RUNNER: [ "macosarm" ]
+      - ARCHITECTURE: [ "arm64" ]
   rules:
     - *do_not_run_for_schedules
-    # Mac runner is restricted to "inkscape" and "dehesselle" namespaces; only generate pipelines for those
+    # Create macOS jobs only for the "inkscape" namespace as the runner is
+    # restricted to that group. ("dehesselle" namespace has its own runner)
     - if: $CI_PROJECT_NAMESPACE != "inkscape" && $CI_PROJECT_NAMESPACE != "dehesselle"
       when: never
-    # Intel runner
-    - if: $RUNNER == "macosintel"
+    - if: $ARCHITECTURE == "x86_64"
       variables:
         MACOSX_DEPLOYMENT_TARGET: "10.13"
-    # Apple Silicon runner
-    - if: $RUNNER == "macosarm"
+    - if: $ARCHITECTURE == "arm64"
       variables:
         SDKROOT: /opt/sdks/MacOSX11.3.sdk
+  cache:
+    - key: $CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+      fallback_keys:
+        - $CI_JOB_NAME_SLUG-master
+      paths:
+        - ccache
   tags:
-    - ${RUNNER}
+    - macos
+    - ${ARCHITECTURE}
   variables:
+    CCACHE_DIR: $CI_PROJECT_DIR/ccache
+    CCACHE_MAXSIZE: "300Mi"
     INK_BUILD: $CI_PIPELINE_IID
     WRK_DIR: /Users/Shared/work
+    # ICM = inkscape ci macos
+    # https://gitlab.com/inkscape/infra/inkscape-ci-macos
+    ICM_VERSION: 1.3
+  before_script:
+    - |
+      git clone https://gitlab.com/inkscape/infra/inkscape-ci-macos icm
+      git -C icm checkout v$ICM_VERSION
+      git -C icm submodule update --init --recursive
+    # persistent runner only: for more robustness in case a previous job failed
+    # - icm/jhb/usr/bin/archive uninstall_dmg
   script:
-    - packaging/macos/build.sh
+    - icm/jhb/usr/bin/archive install_dmg
+    - icm/build_inkscape.sh
+    - icm/jhb/usr/bin/archive uninstall_dmg
+    # Replace the command above with this one to keep the shadow file.
+    #- icm/jhb/usr/bin/archive uninstall_dmg archive
   artifacts:
     expire_in: 1 year
     paths:
       - Inkscape*.dmg
-      - toolset_overlay.tar.xz
+      # This artifact has been disabled for now (see above) until the test job
+      # is reinstated.
+      #- "*.shadow.bz2"
 
 
 .windows:
@@ -162,18 +188,19 @@ inkscape:macos:
   variables:
     MSYSTEM: UCRT64
     CCACHE_DIR: $CI_PROJECT_DIR/ccache
-    CCACHE_MAXSIZE: "1.0G"
+    CCACHE_MAXSIZE: "500M"
     # IDW = Inkscape Deps Windows, https://gitlab.com/inkscape/deps/windows
-    IDW_VERSION: 69
+    IDW_VERSION: 115
     IDW_NAME: ink$IDW_VERSION
-    IDW_RELEASE_URL: $CI_API_V4_URL/projects/46863172/packages/generic/windows/r$IDW_VERSION/$IDW_NAME.7z
+    IDW_RELEASE_URL: $CI_API_V4_URL/projects/46863172/packages/generic/windows/r$IDW_VERSION/${IDW_NAME}_$MSYSTEM.7z
   before_script:
     - wget.exe --quiet --no-check-certificate $IDW_RELEASE_URL
-    - 7z x -oC:/ "$Env:IDW_NAME.7z"
+    - 7z x -oC:/ "${Env:IDW_NAME}_${Env:MSYSTEM}.7z"
 
 
 inkscape:windows:
   extends: .windows
+  timeout: 3h
   retry: 2
   parallel:
     matrix:
@@ -185,7 +212,13 @@ inkscape:windows:
       allow_failure: true
     - *run_otherwise
   script:
+    # install Windows SDK for exe and msi jobs to provide
+    # 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe'
+    - if ( $Env:DIST -ne "7z" ) { choco install windows-sdk-10.1 -y }
+    # configure with CMake
     - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "cmake -B build -G Ninja -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+    # If we are building the MSI package, install extra build dependencies
+    - if ("${DIST}" -eq "msi") { & "$Env:CI_PROJECT_DIR\buildtools\windows-deps-install-wix4.ps1" }
     # Kill the job before hitting runner's timeout. This way we can preserve the cache so the next retry
     # will be able to advance the build further and eventually finish (after up to two retries, 3 jobs in total).
     # Calculation is:  20 minutes for download and extraction of msys2
@@ -194,6 +227,7 @@ inkscape:windows:
     #                 --- --------------------------------
     #                 120 minutes runner timeout
     - Start-Job -ScriptBlock{sleep 4800; taskkill /t /F /IM "ninja.exe"}
+    # build with Ninja
     - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "ninja -C build dist-win-${DIST}"
   artifacts:
     paths:
@@ -223,9 +257,22 @@ test:linux:
   stage: test
   parallel:
     matrix:
-      - RUNNER: [ "macosintel" ]
+      - ARCHITECTURE: [ "arm64" ]
+  needs:
+    - job: inkscape:macos
+      parallel:
+        matrix:
+          - ARCHITECTURE: arm64
   script:
-    - packaging/macos/test.sh
+    - icm/jhb/usr/bin/archive install_dmg
+    - |
+      if ! icm/310-inkscape_test.sh; then
+        tar -C $(icm/jhb/usr/bin/config get INK_BLD_DIR) -cpJf testfiles.tar.xz testfiles Testing
+        icm/jhb/usr/bin/archive uninstall_dmg
+        exit 1
+      else
+        icm/jhb/usr/bin/archive uninstall_dmg
+      fi
   artifacts:
     paths:
       - testfiles.tar.xz
@@ -251,7 +298,7 @@ codequality:
   script:
     - git fetch $CI_MERGE_REQUEST_PROJECT_URL.git $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
     - echo "Your commit does not comply exactly with the clang-format style checker.\nPlease review the following diff or apply it with\n \$ git apply <<EOF"
-    - git diff $CI_MERGE_REQUEST_DIFF_BASE_SHA -U0 --no-color | clang-format-diff -p1 -style file | tee clang_format.diff
+    - bash buildtools/codequality.sh $CI_MERGE_REQUEST_DIFF_BASE_SHA | tee clang_format.diff
     - echo "EOF"
     - if [[ -s clang_format.diff ]]; then false; fi
   allow_failure: true
@@ -337,11 +384,7 @@ clangtidy:linux:
     - *run_for_MR
   script:
     - git fetch $CI_MERGE_REQUEST_PROJECT_URL.git $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
-    # "borrow" a 3rdparty file to dump header includes
-    - git diff $CI_MERGE_REQUEST_DIFF_BASE_SHA --name-only -- '**.h' | sed 's!.*!#include"../../../../&"!' | tee src/3rdparty/adaptagrams/libcola/box.cpp
-    - git diff $CI_MERGE_REQUEST_DIFF_BASE_SHA --name-only -- '**.cpp' | tee clang_tidy_files
-    - bash buildtools/clangtidy-helper.sh $(cat clang_tidy_files)
-
+    - bash buildtools/clangtidy.sh $CI_MERGE_REQUEST_DIFF_BASE_SHA
 
 # ... here on master commits
 clangtidyfull:linux:

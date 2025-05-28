@@ -714,6 +714,14 @@ void SPGradient::ensureVector()
     }
 }
 
+SPGradientVector const &SPGradient::getGradientVector() const
+{
+    if (!vector.built) {
+        rebuildVector();
+    }
+    return vector;
+}
+
 /**
  * Forces the array to be built, if not present (i.e., changed).
  *
@@ -854,9 +862,10 @@ SPGradient *SPGradient::getArray(bool force_vector)
  *
  * \pre is<SPGradient>(gradient).
  */
-SPGradientSpread SPGradient::fetchSpread()
+SPGradientSpread SPGradient::fetchSpread() const
 {
-    SPGradient const *src = chase_hrefs(this, has_spread_set);
+    // TODO: chase_hrefs should allow for const
+    SPGradient const *src = chase_hrefs(const_cast<SPGradient *>(this), has_spread_set);
     return ( src
              ? src->spread
              : SP_GRADIENT_SPREAD_PAD ); // pad is the default
@@ -975,7 +984,7 @@ bool SPGradient::invalidateArray()
 }
 
 /** Creates normalized color vector */
-void SPGradient::rebuildVector()
+void SPGradient::rebuildVector() const
 {
     gint len = 0;
     for (auto& child: children) {
@@ -983,8 +992,6 @@ void SPGradient::rebuildVector()
             len ++;
         }
     }
-
-    has_stops = (len != 0);
 
     vector.stops.clear();
 
@@ -1117,8 +1124,23 @@ SPGradient::set_gs2d_matrix(Geom::Affine const &ctm,
     requestModified(SP_OBJECT_MODIFIED_FLAG);
 }
 
+/**
+ * Return a visual bounding box that covers every item this gradient
+ * would paint added together.
+ */
+Geom::OptRect SPGradient::getAllItemsBox() const
+{
+    std::vector<SPObject *> links;
+    getLinkedRecursive(links, SPObject::LinkedObjectNature::DEPENDENT);
 
-
+    Geom::OptRect bbox;
+    for (auto obj : links) {
+        if (auto item = cast<SPItem>(obj)) {
+            bbox.unionWith(item->visualBounds(Geom::identity(), true, false, true));
+        }
+    }
+    return bbox;
+}
 
 /* CAIRO RENDERING STUFF */
 
@@ -1170,7 +1192,9 @@ SPGradient::create_preview_pattern(double width)
         pat = cairo_pattern_create_linear(0, 0, width, 0);
 
         for (auto & stop : vector.stops) {
-            ink_cairo_pattern_add_color_stop(pat, stop.offset, *stop.color);
+            if (stop.color.has_value()) {
+                ink_cairo_pattern_add_color_stop(pat, stop.offset, *stop.color);
+            }
         }
     } else if (unsigned const num_columns = array.patch_columns()) {
         // For the moment, use the top row of nodes for preview.
@@ -1180,7 +1204,9 @@ SPGradient::create_preview_pattern(double width)
 
         for (unsigned i = 0; i < num_columns + 1; ++i) {
             SPMeshNode* node = array.node( 0, i*3 );
-            ink_cairo_pattern_add_color_stop(pat, i * offset, *node->color);
+            if (node->color.has_value()) {
+                ink_cairo_pattern_add_color_stop(pat, i * offset, *node->color);
+            }
         }
     }
 

@@ -81,19 +81,19 @@
         <col id="1" translatable="yes">Draw missing fonts</col>
       </row>
       <row>
-        <col id="0">1</col>
+        <col id="0">2</col>
         <col id="1" translatable="yes">Substitute missing fonts</col>
       </row>
       <row>
-        <col id="0">2</col>
+        <col id="0">3</col>
         <col id="1" translatable="yes">Keep missing fonts' names</col>
       </row>
       <row>
-        <col id="0">3</col>
+        <col id="0">4</col>
         <col id="1" translatable="yes">Delete missing font text</col>
       </row>
       <row>
-        <col id="0">4</col>
+        <col id="0">1</col>
         <col id="1" translatable="yes">Draw all text</col>
       </row>
       <row>
@@ -306,7 +306,7 @@
                   <object class="GtkLabel">
                     <property name="halign">start</property>
                     <property name="margin-start">8</property>
-                    <property name="label" translatable="yes">Precision of approximating gradient meshes:</property>
+                    <property name="label" translatable="yes">Precision of approximating gradient meshes</property>
                     <layout>
                       <property name="column">0</property>
                       <property name="row">5</property>
@@ -348,7 +348,7 @@
                     <property name="model">font-options</property>
                     <property name="active">0</property>
                     <property name="id-column">0</property>
-                    <property name="active-id">1</property>
+                    <property name="active-id">2</property>
                     <child>
                       <object class="GtkCellRendererText"/>
                       <attributes>
@@ -366,7 +366,7 @@
                     <property name="halign">end</property>
                     <property name="margin-start">12</property>
                     <property name="margin-end">4</property>
-                    <property name="label" translatable="yes">Fonts:</property>
+                    <property name="label" translatable="yes">Fonts</property>
                     <property name="justify">right</property>
                     <layout>
                       <property name="column">0</property>
@@ -379,7 +379,7 @@
                     <property name="halign">end</property>
                     <property name="margin-start">12</property>
                     <property name="margin-end">4</property>
-                    <property name="label" translatable="yes">Pages:</property>
+                    <property name="label" translatable="yes">Pages</property>
                     <property name="justify">right</property>
                     <layout>
                       <property name="column">0</property>
@@ -405,7 +405,7 @@
                     <property name="halign">end</property>
                     <property name="margin-start">12</property>
                     <property name="margin-end">4</property>
-                    <property name="label" translatable="yes">Clip to:</property>
+                    <property name="label" translatable="yes">Clip to</property>
                     <property name="justify">right</property>
                     <layout>
                       <property name="column">0</property>

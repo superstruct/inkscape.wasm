@@ -23,10 +23,13 @@
 #include <gtkmm/overlay.h>
 #include <gtkmm/scrollbar.h>
 #include <gtkmm/togglebutton.h>
+#include <gtkmm/label.h>
 
 #include "display/control/canvas-item-ptr.h"
-#include "helper/auto-connection.h"
+#include "preferences.h"
+#include <sigc++/scoped_connection.h>
 #include "ui/widget/popover-bin.h"
+#include "util/action-accel.h"
 
 namespace Gtk {
 class Adjustment;
@@ -36,6 +39,7 @@ class EventControllerMotion;
 class GestureClick;
 } // namespace Gtk
 
+class SPDesktop;
 class SPDocument;
 class SPDesktopWidget;
 
@@ -55,6 +59,8 @@ namespace Widget {
 class Canvas;
 class CanvasNotice;
 class Ruler;
+class Stack;
+class TabsWidget;
 
 /**
  * A Gtk::Grid widget that contains rulers, scrollbars, buttons, and, of course, the canvas.
@@ -82,7 +88,11 @@ public:
 
     void setPopover(Gtk::Popover *popover) { _popoverbin.setPopover(popover); }
 
-    Inkscape::UI::Widget::Canvas *GetCanvas() { return _canvas.get(); };
+    void addTab(Canvas *canvas);
+    void removeTab(Canvas *canvas);
+    void switchTab(Canvas *canvas);
+
+    Canvas *GetCanvas() { return _canvas; };
 
     // Hopefully temp.
     Inkscape::UI::Widget::Ruler *GetHRuler() { return _vruler.get(); };
@@ -93,6 +103,7 @@ public:
     Gtk::ToggleButton *GetCmsAdjust()  { return &_cms_adjust; }
     Gtk::CheckButton  *GetStickyZoom();
     Dialog::CommandPalette *getCommandPalette() { return _command_palette.get(); }
+    Inkscape::UI::Widget::TabsWidget *getTabsWidget() { return _tabs_widget.get(); }
 
     // Motion event handler, and delayed snap event callback.
     void rulerMotion(MotionEvent const &event, bool horiz);
@@ -105,13 +116,22 @@ private:
     void size_allocate_vfunc(int width, int height, int baseline) override;
     void on_realize() override;
 
+    PrefObserver _box_observer;
+
     // The widgets
+    Gtk::Label* _quick_preview_label = nullptr;
+    Gtk::Label* _quick_zoom_label = nullptr;
+    Inkscape::Util::ActionAccel _preview_accel{"tool.all.quick-preview"};
+    Inkscape::Util::ActionAccel _zoom_accel{"tool.all.quick-zoom"};
+
     Inkscape::UI::Widget::PopoverBin _popoverbin;
-    std::unique_ptr<Inkscape::UI::Widget::Canvas> _canvas;
+    Inkscape::UI::Widget::Canvas *_canvas = nullptr;
     std::unique_ptr<Dialog::CommandPalette> _command_palette;
     CanvasNotice *_notice;
     Gtk::Overlay _canvas_overlay;
     Gtk::Grid _subgrid;
+    Inkscape::UI::Widget::Stack *_canvas_stack;
+    std::unique_ptr<Inkscape::UI::Widget::TabsWidget> _tabs_widget;
 
     Glib::RefPtr<Gtk::Adjustment> _hadj;
     Glib::RefPtr<Gtk::Adjustment> _vadj;
@@ -138,11 +158,13 @@ private:
     int _width{}, _height{};
 
     // Connections for page and selection tracking
-    auto_connection _page_selected_connection;
-    auto_connection _page_modified_connection;
-    auto_connection _sel_changed_connection;
-    auto_connection _sel_modified_connection;
-    auto_connection _blink_lock_button_timeout;
+    sigc::scoped_connection _update_preview_connection;
+    sigc::scoped_connection _update_zoom_connection;
+    sigc::scoped_connection _page_selected_connection;
+    sigc::scoped_connection _page_modified_connection;
+    sigc::scoped_connection _sel_changed_connection;
+    sigc::scoped_connection _sel_modified_connection;
+    sigc::scoped_connection _blink_lock_button_timeout;
 
     // Ruler event handling.
     bool _ruler_clicked = false; ///< True if the ruler has been clicked

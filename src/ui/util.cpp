@@ -18,6 +18,7 @@
 #include <cairomm/pattern.h>
 #include <glibmm/i18n.h>
 #include <glibmm/regex.h>
+#include <glibmm/spawn.h>
 #include <gtkmm/adjustment.h>
 #include <gtkmm/cssprovider.h>
 #include <gtkmm/image.h>
@@ -138,15 +139,17 @@ void gui_warning(const std::string &msg, Gtk::Window *parent_window) {
     }
 }
 
-void resize_widget_children(Gtk::Widget *widget) {
-    /* TODO: GTK4: Figure out if actually needed, and if so, needs reworked.
-    if(widget) {
-        Gtk::Allocation allocation;
-        int             baseline;
-        widget->get_allocated_size(allocation, baseline);
-        widget->size_allocate(allocation, baseline);
-    }
-    */
+void system_open(const Glib::ustring &path)
+{
+#ifdef _WIN32
+    ShellExecute(nullptr, "open", path.c_str(), nullptr, nullptr, SW_SHOWDEFAULT);
+#elif defined(__APPLE__)
+    Glib::spawn_async("", { "open", path.raw() }, Glib::SpawnFlags::SEARCH_PATH);
+#else
+    char * const uripath = g_filename_to_uri(path.c_str(), nullptr, nullptr);
+    Glib::spawn_async("", { "xdg-open", uripath }, Glib::SpawnFlags::SEARCH_PATH);
+    g_free(uripath);
+#endif
 }
 
 std::vector<Gtk::Widget *> get_children(Gtk::Widget &widget)

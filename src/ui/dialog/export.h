@@ -20,7 +20,7 @@
 
 #include <glibmm/refptr.h>
 
-#include "helper/auto-connection.h"
+#include <sigc++/scoped_connection.h>
 #include "ui/dialog/dialog-base.h"
 
 namespace Gtk {
@@ -76,7 +76,7 @@ private:
     void setDefaultNotebookPage();
     std::map<notebook_page, int> pages;
 
-    auto_connection notebook_signal;
+    sigc::scoped_connection notebook_signal;
 
     // signals callback
     void onNotebookPageSwitch(Widget *page, unsigned page_number);
@@ -89,8 +89,9 @@ public:
     static std::string absolutizePath(SPDocument *doc, const std::string &filename);
     static bool unConflictFilename(SPDocument *doc, std::string &filename, std::string const extension);
     static std::string filePathFromObject(SPDocument *doc, SPObject *obj, const std::string &file_entry_text);
-    static std::string prependDirectory(Glib::ustring id, const std::string &orig, SPDocument *doc = nullptr);
-    static std::string defaultFilename(SPDocument *doc, std::string &filename_entry_text, std::string extension);
+    static std::string prependDirectory(const std::string &name, const std::string &orig, SPDocument *doc = nullptr);
+    static std::string defaultFilename(SPDocument *doc, const std::string &filename_entry_text,
+                                       const std::string &extension);
     static bool checkOrCreateDirectory(std::string const &filename);
 
     static bool exportRaster(

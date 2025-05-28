@@ -208,26 +208,6 @@ void item_to_outline_add_marker_child( SPItem const *item, Geom::Affine marker_t
     }
 }
 
-static
-void item_to_outline_add_marker( SPObject const *marker_object, Geom::Affine marker_transform,
-                              Geom::Scale stroke_scale, Geom::PathVector* pathv_in )
-{
-    SPMarker const * marker = cast<SPMarker>(marker_object);
-
-    Geom::Affine tr(marker_transform);
-    if (marker->markerUnits == SP_MARKER_UNITS_STROKEWIDTH) {
-        tr = stroke_scale * tr;
-    }
-    // total marker transform
-    tr = marker->c2p * tr;
-
-    SPItem const * marker_item = sp_item_first_item_child(marker_object); // why only consider the first item? can a marker only consist of a single item (that may be a group)?
-    if (marker_item) {
-        item_to_outline_add_marker_child(marker_item, tr, pathv_in);
-    }
-}
-
-
 /**
  *  Returns a pathvector that is the outline of the stroked item, with markers.
  *  item must be an SPShape or an SPText.
@@ -261,73 +241,9 @@ Geom::PathVector* item_to_outline(SPItem const *item, bool exclude_markers)
 
     auto shape = cast<SPShape>(item);
     if (shape && shape->hasMarkers()) {
-
-        SPStyle *style = shape->style;
-        Geom::Scale scale(style->stroke_width.computed);
-
-        // START marker
-        for (int i = 0; i < 2; i++) {  // SP_MARKER_LOC and SP_MARKER_LOC_START
-            if ( SPObject *marker_obj = shape->_marker[i] ) {
-                Geom::Affine const m (sp_shape_marker_get_transform_at_start(fill.front().front()));
-                item_to_outline_add_marker( marker_obj, m, scale, ret_pathv );
-            }
-        }
-
-        // MID marker
-        for (int i = 0; i < 3; i += 2) {  // SP_MARKER_LOC and SP_MARKER_LOC_MID
-            SPObject *midmarker_obj = shape->_marker[i];
-            if (!midmarker_obj) continue;
-            for(Geom::PathVector::const_iterator path_it = fill.begin(); path_it != fill.end(); ++path_it) {
-
-                // START position
-                if ( path_it != fill.begin() &&
-                     ! ((path_it == (fill.end()-1)) && (path_it->size_default() == 0)) ) // if this is the last path and it is a moveto-only, there is no mid marker there
-                {
-                    Geom::Affine const m (sp_shape_marker_get_transform_at_start(path_it->front()));
-                    item_to_outline_add_marker( midmarker_obj, m, scale, ret_pathv);
-                }
-
-                // MID position
-                if (path_it->size_default() > 1) {
-                    Geom::Path::const_iterator curve_it1 = path_it->begin();      // incoming curve
-                    Geom::Path::const_iterator curve_it2 = ++(path_it->begin());  // outgoing curve
-                    while (curve_it2 != path_it->end_default())
-                    {
-                        /* Put marker between curve_it1 and curve_it2.
-                         * Loop to end_default (so including closing segment), because when a path is closed,
-                         * there should be a midpoint marker between last segment and closing straight line segment
-                         */
-                        Geom::Affine const m (sp_shape_marker_get_transform(*curve_it1, *curve_it2));
-                        item_to_outline_add_marker( midmarker_obj, m, scale, ret_pathv);
-
-                        ++curve_it1;
-                        ++curve_it2;
-                    }
-                }
-
-                // END position
-                if ( path_it != (fill.end()-1) && !path_it->empty()) {
-                    Geom::Curve const &lastcurve = path_it->back_default();
-                    Geom::Affine const m = sp_shape_marker_get_transform_at_end(lastcurve);
-                    item_to_outline_add_marker( midmarker_obj, m, scale, ret_pathv );
-                }
-            }
-        }
-
-        // END marker
-        for (int i = 0; i < 4; i += 3) {  // SP_MARKER_LOC and SP_MARKER_LOC_END
-            if ( SPObject *marker_obj = shape->_marker[i] ) {
-                /* Get reference to last curve in the path.
-                 * For moveto-only path, this returns the "closing line segment". */
-                Geom::Path const &path_last = fill.back();
-                unsigned int index = path_last.size_default();
-                if (index > 0) {
-                    index--;
-                }
-                Geom::Curve const &lastcurve = path_last[index];
-
-                Geom::Affine const m = sp_shape_marker_get_transform_at_end(lastcurve);
-                item_to_outline_add_marker( marker_obj, m, scale, ret_pathv );
+        for (auto const &[_, marker, tr] : shape->get_markers()) {
+            if (auto const marker_item = sp_item_first_item_child(marker)) {
+                item_to_outline_add_marker_child(marker_item, marker->c2p * tr, ret_pathv);
             }
         }
     }
@@ -335,42 +251,29 @@ Geom::PathVector* item_to_outline(SPItem const *item, bool exclude_markers)
     return ret_pathv;
 }
 
-
-
 // ========================= Stroke to Path ====================== //
-
-static
-void item_to_paths_add_marker( SPItem *context,
-                               SPObject *marker_object,
-                               Geom::Affine marker_transform,
-                               double linewidth,
-                               bool start_marker,
-                               Inkscape::XML::Node *g_repr,
-                               bool legacy)
+static void item_to_paths_add_marker(SPItem *context, SPMarker const *marker, Geom::Affine const &marker_transform,
+                                     Inkscape::XML::Node *g_repr, bool legacy)
 {
     auto doc = context->document;
-    auto marker = cast<SPMarker>(marker_object);
-    SPItem* marker_item = sp_item_first_item_child(marker_object);
-    if (!marker_item) {
-        return;
-    }
+    for (auto &obj : marker->children) {
+        if (auto item = cast<SPItem>(&obj)) {
+            // NOTE: The SVG spec says that a <marker> cannot have a transform attribute, even if it's set, it should be ignored.
+            // The SPMarker in Inkscape inherits from SPGroup so it does allow a transform, even though it shouldn't.
+            auto const tr = item->transform * marker_transform;
 
+            Inkscape::XML::Node *m_repr = obj.getRepr()->duplicate(doc->getReprDoc());
+            g_repr->appendChild(m_repr);
 
-    // total marker transform
-    auto tr = marker->get_marker_transform(marker_transform, linewidth, start_marker);
-    tr = marker_item->transform * marker->c2p * tr;
-
-    if (marker_item->getRepr()) {
-        Inkscape::XML::Node *m_repr = marker_item->getRepr()->duplicate(doc->getReprDoc());
-        g_repr->addChildAtPos(m_repr, 0);
-        SPItem *marker_item = (SPItem *) doc->getObjectByRepr(m_repr);
-        marker_item->doWriteTransform(tr);
-        if (!legacy) {
-            item_to_paths(marker_item, legacy, context);
+            if (auto m_item = cast<SPItem>(doc->getObjectByRepr(m_repr))) {
+                m_item->doWriteTransform(tr);
+                if (!legacy) {
+                    item_to_paths(m_item, legacy, context);
+                }
+            }
         }
     }
 }
-
 
 /*
  * Find an outline that represents an item.
@@ -543,10 +446,11 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
     // The stroke ------------------------
     Inkscape::XML::Node *stroke = nullptr;
     if (s_val && g_strcmp0(s_val,"none") != 0 && stroke_path.size() > 0) {
+        auto stroke_style = std::make_unique<SPStyle>(doc);
+        stroke_style->mergeCSS(ncss);
+
         stroke = xml_doc->createElement("svg:path");
-        style->clear();
-        style->mergeCSS(ncss);
-        stroke->setAttribute("style", style->writeIfDiff(item->parent->style));
+        stroke->setAttribute("style", stroke_style->writeIfDiff(item->parent->style));
         stroke->setAttribute("d", sp_svg_write_path(stroke_path));
     }
     sp_repr_css_attr_unref(ncss);
@@ -554,10 +458,11 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
     // The fill --------------------------
     Inkscape::XML::Node *fill = nullptr;
     if (f_val && g_strcmp0(f_val,"none") != 0 && !legacy) {
+        auto fill_style = std::make_unique<SPStyle>(doc);
+        fill_style->mergeCSS(ncsf);
+
         fill = xml_doc->createElement("svg:path");
-        style->clear();
-        style->mergeCSS(ncsf);
-        fill->setAttribute("style", style->writeIfDiff(item->parent->style));
+        fill->setAttribute("style", fill_style->writeIfDiff(item->parent->style));
         fill->setAttribute("d", sp_svg_write_path(fill_path));
     }
     sp_repr_css_attr_unref(ncsf);
@@ -566,7 +471,6 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
     Inkscape::XML::Node *markers = nullptr;
 
     if (shape->hasMarkers()) {
-        auto linewidth = style->stroke_width.computed;
         if (!legacy) {
             markers = xml_doc->createElement("svg:g");
             g_repr->addChildAtPos(markers, pos);
@@ -574,69 +478,8 @@ item_to_paths(SPItem *item, bool legacy, SPItem *context)
             markers = g_repr;
         }
 
-        // START marker
-        for (int i = 0; i < 2; i++) {  // SP_MARKER_LOC and SP_MARKER_LOC_START
-            if ( SPObject *marker_obj = shape->_marker[i] ) {
-                Geom::Affine const m (sp_shape_marker_get_transform_at_start(fill_path.front().front()));
-                item_to_paths_add_marker(item, marker_obj, m, linewidth, true, markers, legacy);
-            }
-        }
-
-        // MID marker
-        for (int i = 0; i < 3; i += 2) {  // SP_MARKER_LOC and SP_MARKER_LOC_MID
-            SPObject *midmarker_obj = shape->_marker[i];
-            if (!midmarker_obj) continue; // TODO use auto below
-            for(Geom::PathVector::const_iterator path_it = fill_path.begin(); path_it != fill_path.end(); ++path_it) {
-
-                // START position
-                if ( path_it != fill_path.begin() &&
-                     ! ((path_it == (fill_path.end()-1)) && (path_it->size_default() == 0)) ) // if this is the last path and it is a moveto-only, there is no mid marker there
-                {
-                    Geom::Affine const m (sp_shape_marker_get_transform_at_start(path_it->front()));
-                    item_to_paths_add_marker(item, midmarker_obj, m, linewidth, false, markers, legacy);
-                }
-
-                // MID position
-                if (path_it->size_default() > 1) {
-                    Geom::Path::const_iterator curve_it1 = path_it->begin();      // incoming curve
-                    Geom::Path::const_iterator curve_it2 = ++(path_it->begin());  // outgoing curve
-                    while (curve_it2 != path_it->end_default()) {
-                        /* Put marker between curve_it1 and curve_it2.
-                         * Loop to end_default (so including closing segment), because when a path is closed,
-                         * there should be a midpoint marker between last segment and closing straight line segment
-                         */
-                        Geom::Affine const m (sp_shape_marker_get_transform(*curve_it1, *curve_it2));
-                        item_to_paths_add_marker(item, midmarker_obj, m, linewidth, false, markers, legacy);
-
-                        ++curve_it1;
-                        ++curve_it2;
-                    }
-                }
-
-                // END position
-                if ( path_it != (fill_path.end()-1) && !path_it->empty()) {
-                    Geom::Curve const &lastcurve = path_it->back_default();
-                    Geom::Affine const m = sp_shape_marker_get_transform_at_end(lastcurve);
-                    item_to_paths_add_marker(item, midmarker_obj, m, linewidth, false, markers, legacy);
-                }
-            }
-        }
-
-        // END marker
-        for (int i = 0; i < 4; i += 3) {  // SP_MARKER_LOC and SP_MARKER_LOC_END
-            if ( SPObject *marker_obj = shape->_marker[i] ) {
-                /* Get reference to last curve in the path.
-                 * For moveto-only path, this returns the "closing line segment". */
-                Geom::Path const &path_last = fill_path.back();
-                unsigned int index = path_last.size_default();
-                if (index > 0) {
-                    index--;
-                }
-                Geom::Curve const &lastcurve = path_last[index];
-
-                Geom::Affine const m = sp_shape_marker_get_transform_at_end(lastcurve);
-                item_to_paths_add_marker(item, marker_obj, m, linewidth, false, markers, legacy);
-            }
+        for (auto const &[_, marker, tr] : shape->get_markers()) {
+            item_to_paths_add_marker(item, marker, marker->c2p * tr, markers, legacy);
         }
     }
 

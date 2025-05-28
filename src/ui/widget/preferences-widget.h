@@ -22,13 +22,16 @@
 #include <sigc++/signal.h>
 #include <glibmm/refptr.h>
 #include <gtkmm/checkbutton.h>
-#include <gtkmm/comboboxtext.h>
 #include <gtkmm/drawingarea.h>
+#include <gtkmm/entry.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/scrolledwindow.h>
+#include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/textview.h>
 
+#include "io/query-file-info.h"
 #include "ui/widget/color-picker.h"
+#include "ui/widget/drop-down-list.h"
 #include "ui/widget/unit-menu.h"
 #include "ui/widget/spinbutton.h"
 #include "ui/widget/scalar-unit.h"
@@ -186,7 +189,7 @@ private:
     bool freeze; // used to block recursive updates of slider and spinbutton
 };
 
-class PrefCombo : public Gtk::ComboBoxText
+class PrefCombo : public DropDownList
 {
 public:
     void init(Glib::ustring const &prefs_path,
@@ -203,7 +206,7 @@ private:
     Glib::ustring _prefs_path;
     std::vector<int> _values;
     std::vector<Glib::ustring> _ustr_values;    ///< string key values used optionally instead of numeric _values
-    void on_changed() override;
+    void on_changed();
 };
 
 class PrefEntry : public Gtk::Entry
@@ -279,6 +282,42 @@ private:
     Gtk::Button *relatedButton;
     Gtk::Entry *relatedEntry;
     void onRelatedButtonClickedCallback();
+};
+
+class PrefEditFolder : public Gtk::Box {
+public:
+    enum Fileis
+    {
+        DIRECTORY,
+        NONEXISTENT,
+        OTHER
+    };
+
+    PrefEditFolder() : Gtk::Box(Gtk::Orientation::HORIZONTAL) {}
+
+    void init(Glib::ustring const &entry_string, Glib::ustring const &prefs_path, Glib::ustring const &reset_string);
+
+private:
+    Glib::ustring _prefs_path;
+    Glib::ustring _reset_string;
+    Gtk::Box *relatedPathBox;
+    Gtk::Entry *relatedEntry;
+    Gtk::Button *selectButton;
+    Gtk::Button *openButton;
+    Gtk::Button *resetButton;
+    Gtk::Box *warningPopup;
+    Gtk::Label *warningPopupLabel;
+    Gtk::Button *warningPopupButton;
+    Gtk::Popover *popover;
+    std::unique_ptr<QueryFileInfo> _fileInfo;
+    void setFolderPath(Glib::RefPtr<Gio::File const> folder);
+    void checkPathValidity();
+    void checkPathValidityResults(Glib::RefPtr<Gio::FileInfo> info);
+    void onChangeButtonClickedCallback();
+    void onOpenButtonClickedCallback();
+    void onResetButtonClickedCallback();
+    void onRelatedEntryChangedCallback();
+    void onCreateButtonClickedCallback();
 };
 
 class PrefColorPicker : public ColorPicker

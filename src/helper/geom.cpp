@@ -192,6 +192,43 @@ bool pathv_similar(Geom::PathVector const &apv, Geom::PathVector const &bpv, dou
     return true;
 }
 
+/*
+* Checks if the path describes a simple rectangle, returning true and populating rect if it does.
+*/
+bool is_simple_rect(Geom::PathVector const &pathv, Geom::OptRect &rect, double precision)
+{
+    // "Simple rectangle" is a single path with 4 line segments.
+    if (pathv.size() != 1) {
+        return false;
+    }
+
+    auto const &path = pathv.front();
+    // might be a better way to check if all the curves are line segments
+    if (!path.closed() || path.size() != 4 ||
+        std::any_of(path.begin(), path.end(), [](auto const &curve) { return !curve.isLineSegment(); })) {
+        return false;
+    }
+
+    auto p0 = path.initialPoint();
+    auto start = p0;
+    int prev_change = 0;
+    for (auto const &seg : path) {
+        auto end = seg.finalPoint();
+        // define a change in X as 1, change in Y as -1. Both is 0
+        int change = (abs(end[X] - start[X]) < precision ? 0 : 1) + (abs(end[Y] - start[Y]) < precision ? 0 : -1);
+        if (change == 0 || change == prev_change) {
+            // Changing in both x and y, or continuing the same direction as the previous segment.
+            return false;
+        }
+        start = end;
+        prev_change = change;
+    }
+    // if we've made it this far, we can assume that the final point of the second segment is the opposite corner
+    auto p1 = path[1].finalPoint();
+    rect = Geom::OptRect(p0, p1);
+    return true;
+}
+
 static void
 geom_line_wind_distance (Geom::Coord x0, Geom::Coord y0, Geom::Coord x1, Geom::Coord y1, Geom::Point const &pt, int *wind, Geom::Coord *best)
 {
@@ -507,6 +544,43 @@ bool pathvs_have_nonempty_overlap(Geom::PathVector const &a, Geom::PathVector co
 }
 
 /*
+ * Checks whether pathvector b is completely within the bounds of pathvector a.
+ */
+bool pathv_fully_contains(Geom::PathVector const &a, Geom::PathVector const &b)
+{
+    Geom::OptRect a_bounds;
+    bool a_is_rect = is_simple_rect(a, a_bounds);
+    if (!a_is_rect) {
+        a_bounds = a.boundsExact();
+    }
+
+    // At minimum, BBox of a must contain bbox of b
+    if (!a_bounds.contains(b.boundsExact())) {
+        return false;
+    } else if (a_is_rect) {
+        // If a is a rectangle, then it is the same as its bounding box
+        return true;
+    }
+
+    // check winding numbers - all nodes of b need to be contained by a to be fully contained.
+    // Non-zero winding is a necessary but not sufficient condition.
+    for (auto &node : b.nodes()) {
+        if (!a.winding(node)) {
+            return false;
+        }
+    }
+
+    // As in pathvs_have_nonempty_overlap, windings may not account for nodeless Bézier arc intersections.
+    auto intersections = a.intersect(b);
+    if (!intersections.empty()) {
+        return false;
+    }
+
+    // BBox is fully contained, passed the winding test, no intersections, the path must be contained
+    return true;
+}
+
+/*
  * Converts all segments in all paths to Geom::LineSegment or Geom::HLineSegment or
  * Geom::VLineSegment or Geom::CubicBezier.
  */
@@ -691,6 +765,12 @@ count_pathvector_degenerations(Geom::PathVector const &pathv) {
 
 size_t count_path_degenerations(Geom::Path const &path)
 {
+    if (path.empty()) {
+        std::cerr << "count_path_degenerates: path is empty!" << std::endl;
+        // Hmm, a path always contains a closing segment which has two nodes which are degenerate if path is empty.
+        return 0;
+    }
+
     size_t tot = 0;
     Geom::Path::const_iterator curve_it = path.begin();
     Geom::Path::const_iterator curve_endit = path.end_default();
@@ -717,6 +797,12 @@ size_t count_path_degenerations(Geom::Path const &path)
 
 size_t count_path_nodes(Geom::Path const &path)
 {
+    if (path.empty()) {
+        std::cerr << "count_path_nodes: path is empty!" << std::endl;
+        // Hmm, a path always contains a closing segment which has two (degenerate) nodes...
+        return 0;
+    }
+
     size_t tot = path.size_default() + 1; // if degenerate closing line one is erased no need to duple
     if (path.closed()) {
         tot -= 1;
@@ -736,6 +822,11 @@ size_t count_path_nodes(Geom::Path const &path)
 
 size_t count_path_curves(Geom::Path const &path)
 {
+    if (path.empty()) {
+        std::cerr << "count_path_curves: path is empty!" << std::endl;
+        return 0;
+    }
+
     size_t tot = path.size_default(); // if degenerate closing line one is erased no need to duple
     if (path.closed()) {
         auto const &closingline = path.back_closed();

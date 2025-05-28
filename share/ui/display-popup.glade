@@ -15,7 +15,7 @@
           <object class="GtkLabel">
             <property name="halign">start</property>
             <property name="margin-bottom">5</property>
-            <property name="label" translatable="yes">Display mode:</property>
+            <property name="label" translatable="yes">Display mode</property>
             <layout>
               <property name="column">0</property>
               <property name="row">0</property>
@@ -116,7 +116,7 @@
         <child>
           <object class="GtkLabel">
             <property name="halign">start</property>
-            <property name="label" translatable="yes">Quick zoom:</property>
+            <property name="label" translatable="yes">Quick zoom</property>
             <layout>
               <property name="column">0</property>
               <property name="row">8</property>
@@ -126,7 +126,7 @@
         <child>
           <object class="GtkLabel">
             <property name="halign">start</property>
-            <property name="label" translatable="yes">Quick preview:</property>
+            <property name="label" translatable="yes">Quick preview</property>
             <layout>
               <property name="column">0</property>
               <property name="row">9</property>
@@ -168,7 +168,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="quick_zoom_label">
             <property name="tooltip-text" translatable="yes">Hold this key to activate quick zoom</property>
             <property name="halign">center</property>
             <property name="margin-top">1</property>
@@ -187,7 +187,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="quick_preview_label">
             <property name="tooltip-text" translatable="yes">Hold this key for document preview, hiding grids, guides, handles etc.</property>
             <property name="halign">center</property>
             <property name="margin-top">1</property>

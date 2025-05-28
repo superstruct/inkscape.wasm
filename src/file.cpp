@@ -65,7 +65,8 @@
 #include "selection.h"
 #include "style.h"
 #include "svg/svg.h" // for sp_svg_transform_write, used in sp_import_document
-#include "ui/dialog/filedialog.h"
+#include "ui/dialog/choose-file.h"
+#include "ui/dialog/choose-file-utils.h"
 #include "ui/icon-names.h"
 #include "ui/interface.h"
 #include "ui/tools/tool-base.h"
@@ -90,15 +91,12 @@ SPDesktop *sp_file_new(const std::string &templ)
 {
     auto *app = InkscapeApplication::instance();
 
-    SPDocument* doc = app->document_new (templ);
+    auto doc = app->document_new(templ);
     if (!doc) {
         std::cerr << "sp_file_new: failed to open document: " << templ << std::endl;
     }
-    InkscapeWindow* win = app->window_open (doc);
 
-    SPDesktop* desktop = win->get_desktop();
-
-    return desktop;
+    return app->desktopOpen(doc);
 }
 
 std::string sp_file_default_template_uri()
@@ -156,53 +154,6 @@ void sp_file_revert_dialog()
     }
 }
 
-/**
- *  Display an file Open selector.  Open a document if OK is pressed.
- *  Can select single or multiple files for opening.
- */
-void
-sp_file_open_dialog(Gtk::Window &parentWindow, gpointer /*object*/, gpointer /*data*/)
-{
-    // Get the current directory for finding files.
-    static std::string open_path;
-    Inkscape::UI::Dialog::get_start_directory(open_path, "/dialogs/open/path", true);
-
-    // Create a dialog.
-    auto openDialogInstance = Inkscape::UI::Dialog::FileOpenDialog::create(
-        parentWindow,
-        open_path,
-        Inkscape::UI::Dialog::SVG_TYPES,
-        _("Select file to open"));
-
-    // Show the dialog.
-    bool const success = openDialogInstance->show();
-
-    // Save the folder the user selected for later.
-    open_path = openDialogInstance->getCurrentDirectory()->get_path();
-
-    if (!success) {
-        return;
-    }
-
-    // Open selected files.
-    auto *app = InkscapeApplication::instance();
-    auto files = openDialogInstance->getFiles();
-    for (int i = 0; i < files->get_n_items(); i++) {
-        auto file = files->get_typed_object<Gio::File>(i);
-        app->create_window(file);
-    }
-
-    // Save directory to preferences (if only one file selected as we could have files from
-    // multiple directories).
-    if (files->get_n_items() == 1) {
-        open_path = Glib::path_get_dirname(files->get_typed_object<Gio::File>(0)->get_path());
-        open_path.append(G_DIR_SEPARATOR_S);
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setString("/dialogs/open/path", open_path);
-    }
-
-    return;
-}
 
 /*######################
 ## V A C U U M
@@ -265,7 +216,7 @@ file_save(Gtk::Window &parentWindow,
                                   checkoverwrite, official,
                                   save_method);
     } catch (Inkscape::Extension::Output::no_extension_found &e) {
-        gchar *text = g_strdup_printf(_("No Inkscape extension found to save document (%s).  This may have been caused by an unknown filename extension."), display_name.c_str());
+        gchar *text = g_strdup_printf(_("No Inkscape extension found to save document (%s).  This may have been caused by an unknown or missing filename extension."), display_name.c_str());
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
         sp_ui_error_dialog(text);
         g_free(text);
@@ -309,7 +260,7 @@ file_save(Gtk::Window &parentWindow,
         doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
         return false;
     } catch (...) {
-        g_critical("Extension '%s' threw an unspecified exception.", key->get_id());
+        g_critical("Extension '%s' threw an unspecified exception.", key ? key->get_id() : nullptr);
         gchar *text = g_strdup_printf(_("File %s could not be saved."), display_name.c_str());
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
         sp_ui_error_dialog(text);
@@ -388,43 +339,54 @@ sp_file_save_dialog(Gtk::Window &parentWindow, SPDocument *doc, Inkscape::Extens
     }
 
     // Show the SaveAs dialog.
-    char const *dialog_title = is_copy ?
-        (char const *) _("Select file to save a copy to") :
-        (char const *) _("Select file to save to");
+    const Glib::ustring dialog_title = is_copy ?
+        _("Select file to save a copy to") :
+        _("Select file to save to");
 
-    gchar* doc_title = doc->getRoot()->title();
-    auto saveDialog =
-        Inkscape::UI::Dialog::FileSaveDialog::create(
-            parentWindow,
-            save_loc,
-            Inkscape::UI::Dialog::SVG_TYPES,
-            dialog_title,
-            default_extension,
-            doc_title ? doc_title : "",
-            save_method);
+    // Note, there are currently multiple modules per filename extension (.svg, .dxf, .zip).
+    // We cannot distinguish between them.
+    std::string basename = Glib::path_get_basename(save_loc);
+    std::string dirname = Glib::path_get_dirname(save_loc);
+    auto file = choose_file_save( dialog_title, &parentWindow,
+                                  Inkscape::UI::Dialog::create_export_filters(true),
+                                  basename,
+                                  dirname);
 
-    saveDialog->setExtension(extension); // Use default extension from preferences!
-
-    bool success = saveDialog->show();
-    if (!success) {
-        if (doc_title) {
-            g_free(doc_title);
-        }
-        return success;
+    if (!file) {
+        return false; // Cancelled
     }
 
-    // set new title here (call RDF to ensure metadata and title element are updated)
-    rdf_set_work_entity(doc, rdf_find_entity("title"), saveDialog->getDocTitle().c_str());
-
-    auto file = saveDialog->getFile();
-    Inkscape::Extension::Extension *selectionType = saveDialog->getExtension();
-
-    saveDialog.reset();
+    // Set title here (call RDF to ensure metadata and title element are updated).
+    // Is this necessary? In 1.4.x, the Windows native dialog shows the title in
+    // an entry which can be changed but 1.5.x doesn't allow that.
+    gchar* doc_title = doc->getRoot()->title();
     if (doc_title) {
+        rdf_set_work_entity(doc, rdf_find_entity("title"), doc_title);
         g_free(doc_title);
     }
 
-    if (file_save(parentWindow, doc, file, selectionType, true, !is_copy, save_method)) {
+    // Find output module from file extension.
+    auto file_extension = Inkscape::IO::get_file_extension(file->get_path());
+
+    Inkscape::Extension::DB::OutputList extension_list;
+    Inkscape::Extension::db.get_output_list(extension_list);
+    bool found = false;
+
+    for (auto omod : extension_list) {
+        if (file_extension == omod->get_extension()) {
+            extension = omod;
+            found = true;
+            break;
+        }
+    }
+
+    if (!found) {
+        std::cerr << "sp_file_save_dialog(): Cannot find output module for file type: "
+                  << file_extension << "!" << std::endl;
+        return false;
+    }
+
+     if (file_save(parentWindow, doc, file, extension, true, !is_copy, save_method)) {
 
         if (doc->getDocumentFilename()) {
             Glib::RefPtr<Gtk::RecentManager> recent = Gtk::RecentManager::get_default();
@@ -434,7 +396,7 @@ sp_file_save_dialog(Gtk::Window &parentWindow, SPDocument *doc, Inkscape::Extens
         save_path = Glib::path_get_dirname(file->get_path());
         Inkscape::Extension::store_save_path_in_prefs(save_path, save_method);
 
-        return success;
+        return true;
     }
 
     return false;
@@ -655,6 +617,8 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place, 
     auto layer = desktop->layerManager().currentLayer();
     Inkscape::XML::Node *target_parent = layer->getRepr();
 
+    Inkscape::XML::rebase_hrefs(clipdoc, target_document->getDocumentBase(), false);
+
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
     // Get page manager for on_page pasting, this must be done before selection changes
@@ -703,8 +667,6 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place, 
         node_after = obj_copy;
         Inkscape::GC::release(obj_copy);
 
-        pasted_objects.push_back(obj_copy);
-
         // if we are pasting a clone to an already existing object, its
         // transform is relative to the document, not to its original (see ui/clipboard.cpp)
         auto spobject = target_document->getObjectByRepr(obj_copy);
@@ -715,6 +677,10 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place, 
                 Geom::Affine relative_use_transform = original->transform.inverse() * use->transform;
                 obj_copy->setAttributeOrRemoveIfEmpty("transform", sp_svg_transform_write(relative_use_transform));
             }
+        }
+
+        if (is<SPItem>(spobject)) {
+            pasted_objects.push_back(obj_copy);
         }
     }
 
@@ -798,7 +764,8 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place, 
 }
 
 /**
- *  Import a resource.  Called by sp_file_import() (Drag and Drop)
+ *  Import a resource.  Called by document_import() and Drag and Drop.
+ *  The only place 'key' is used non-null is in drag-and-drop of a GDK_TYPE_TEXTURE.
  */
 SPObject *
 file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Extension *key)
@@ -810,6 +777,11 @@ file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Ex
     // Store mouse pointer location before opening any dialogs, so we can drop the item where initially intended.
     auto pointer_location = desktop->point();
 
+    // We need access to the module locally for our import logic
+    if (!key) {
+        key = Inkscape::Extension::Input::find_by_filename(path.c_str());
+    }
+
     //DEBUG_MESSAGE( fileImport, "file_import( in_doc:%p uri:[%s], key:%p", in_doc, uri, key );
     std::unique_ptr<SPDocument> doc;
     try {
@@ -820,11 +792,13 @@ file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Ex
         cancelled = true;
     }
 
-    if (prefs->getString("/dialogs/import/import_mode_svg") == "new") {
+    bool is_svg = key && !strcmp(key->get_id(), SP_MODULE_KEY_INPUT_SVG);
+
+    if (doc && is_svg && prefs->getString("/dialogs/import/import_mode_svg") == "new") {
         // Opened instead of imported, open and return nothing
         auto *app = InkscapeApplication::instance();
         auto doc_ptr = app->document_add(std::move(doc));
-        app->window_open(doc_ptr);
+        app->desktopOpen(doc_ptr);
         return nullptr;
     } else if (doc) {
         // Always preserve any imported text kerning / formatting
@@ -993,52 +967,6 @@ void file_import_pages(SPDocument *this_doc, SPDocument *that_doc)
         }
     }
     set.applyAffine(tr, true, false, true);
-}
-
-/**
- *  Display an Open dialog, import a resource if OK pressed.
- */
-void
-sp_file_import(Gtk::Window &parentWindow)
-{
-    SPDocument *doc = SP_ACTIVE_DOCUMENT;
-    if (!doc) {
-        return;
-    }
-
-    static std::string import_path;
-    Inkscape::UI::Dialog::get_start_directory(import_path, "/dialogs/import/path");
-
-    // Create new dialog (don't use an old one, because parentWindow has probably changed)
-    auto importDialogInstance =
-        Inkscape::UI::Dialog::FileOpenDialog::create(
-            parentWindow,
-            import_path,
-            Inkscape::UI::Dialog::IMPORT_TYPES,
-            (char const *)_("Select file to import"));
-
-    bool success = importDialogInstance->show();
-    if (!success) {
-        return;
-    }
-
-    auto files = importDialogInstance->getFiles();
-    auto extension = importDialogInstance->getExtension();
-    for (int i = 0; i < files->get_n_items(); i++) {
-        auto file = files->get_typed_object<Gio::File>(i);
-        file_import(doc, file->get_path(), extension);
-    }
-
-    // Save directory to preferences (if only one file selected as we could have files from
-    // multiple directories).
-    if (files->get_n_items() == 1) {
-        import_path = Glib::path_get_dirname(files->get_typed_object<Gio::File>(0)->get_path());
-        import_path.append(G_DIR_SEPARATOR_S);
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setString("/dialogs/import/path", import_path);
-    }
-
-    return;
 }
 
 /*######################

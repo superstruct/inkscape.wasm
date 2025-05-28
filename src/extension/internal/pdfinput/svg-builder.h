@@ -26,6 +26,7 @@ namespace Inkscape {
 }
 
 #define Operator Operator_Gfx
+#include <gdkmm/enums.h>
 #include <poppler/Gfx.h>
 #undef Operator
 
@@ -75,8 +76,12 @@ struct SvgGlyph {
     Geom::Point position;      // Absolute glyph coords
     Geom::Point text_position; // Absolute glyph coords in text space
     Geom::Point origin;        // Origin of glyph (used for fixing vertical text position)
-    Geom::Point delta;         // X, Y advance values
-    double rise;               // Text rise parameter
+    Geom::Point delta;         // X, Y displacement values (distance between glyph origins)
+    Geom::Point advance;       // X, Y advance values
+    double rise;               // Text rise parameter (Ts operator)
+    double char_space;         // Character spacing   (Tc operator)
+    double word_space;         // Word spacing        (Tw operator)
+    double horiz_scaling;      // Horizontal scaling  (Tz operator)
     Glib::ustring code;        // UTF-8 coded character
     bool is_space;
 
@@ -146,6 +151,7 @@ public:
     void endString(GfxState *state);
     void addChar(GfxState *state, double x, double y,
                  double dx, double dy,
+                 double ax, double ay,
                  double originX, double originY,
                  CharCode code, int nBytes, Unicode const *u, int uLen);
     void beginTextObject(GfxState *state);
@@ -222,7 +228,8 @@ private:
     std::vector<GfxState *> _mask_groups;
     int _clip_groups = 0;
 
-    Inkscape::XML::Node *_getClip(const Geom::Affine &node_tr);
+    Inkscape::XML::Node *_getClip(const Inkscape::XML::Node *node);
+    bool _shouldClip(const Inkscape::XML::Node *node) const;
     Inkscape::XML::Node *_addToContainer(const char *name);
     Inkscape::XML::Node *_renderText(std::shared_ptr<CairoFont> cairo_font, double font_size,
                                      const Geom::Affine &transform,
@@ -283,6 +290,9 @@ private:
     ClipHistoryEntry *_clip_history; // clip path stack
     Inkscape::XML::Node *_clip_text = nullptr;
     Inkscape::XML::Node *_clip_text_group = nullptr;
+    
+    // Keep track of the previously created clip path
+    Inkscape::XML::Node *_prev_clip = nullptr;
 };
 
 

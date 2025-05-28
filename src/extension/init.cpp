@@ -27,6 +27,7 @@
 #include "db.h"
 #include "internal/emf-inout.h"
 #include "internal/emf-print.h"
+#include "internal/gif.h"
 #include "internal/svgz.h"
 #include "internal/template-from-file.h"
 #include "internal/template-other.h"
@@ -40,6 +41,9 @@
 
 #ifdef WITH_POPPLER
 #include "internal/pdfinput/pdf-input.h"
+#endif
+#ifdef WITH_CAPYPDF
+#include "internal/pdfoutput/pdf-output.h"
 #endif
 #include <cairo.h>
 #ifdef CAIRO_HAS_PDF_SURFACE
@@ -166,6 +170,9 @@ init()
     Internal::TemplateSocial::init();
     Internal::TemplateOther::init();
 
+#ifdef WITH_CAPYPDF
+    Internal::PdfOutput::init();
+#endif
 #ifdef CAIRO_HAS_PDF_SURFACE
     Internal::CairoRendererPdfOutput::init();
 #endif
@@ -194,6 +201,7 @@ init()
 #ifdef WITH_LIBCDR
     Internal::CdrInput::init();
 #endif
+    Internal::Gif::init();
 
     /* Effects */
     Internal::BlurEdge::init();

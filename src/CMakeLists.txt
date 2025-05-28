@@ -298,6 +298,7 @@ list(APPEND inkscape_SRC
 add_subdirectory(actions)
 add_subdirectory(async)
 add_subdirectory(colors)
+add_subdirectory(css)
 add_subdirectory(debug)
 add_subdirectory(display)
 add_subdirectory(extension)
@@ -407,6 +408,9 @@ if(NOT GTKMM4_FOUND)
     SET(CMAKE_EXE_LINKER_FLAGS "-Wl,--disable-new-dtags")
 endif()
 
+if(WITH_CAPYPDF)
+    add_dependencies(inkscape_base capypdf)
+endif()
 
 # added so that locally installed inkscape can find lib2geom if it's not installed systemwide
 if(NOT APPLE)

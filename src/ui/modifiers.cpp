@@ -36,7 +36,7 @@ ModifierIdToTypeMap const &modifier_type_from_id()
         {"select-in-groups", Type::SELECT_IN_GROUPS},
         {"select-touch-path", Type::SELECT_TOUCH_PATH},
         {"select-always-box", Type::SELECT_ALWAYS_BOX},
-        {"select-first-hit", Type::SELECT_FIRST_HIT},
+        {"select-remove-from", Type::SELECT_REMOVE_FROM},
         {"select-force-drag", Type::SELECT_FORCE_DRAG},
         {"select-cycle", Type::SELECT_CYCLE},
         {"move-confine", Type::MOVE_CONFINE},
@@ -94,7 +94,7 @@ Modifier::Container &Modifier::_modifiers()
         make_modifier("select-in-groups", _("Select inside groups"), _("Ignore groups when selecting items"), CTRL, SELECT, CLICK),
         make_modifier("select-touch-path", _("Select with touch-path"), _("Draw a band around items to select them"), ALT, SELECT, DRAG),
         make_modifier("select-always-box", _("Select with box"), _("Don't drag items, select more with a box"), SHIFT, SELECT, DRAG),
-        make_modifier("select-first-hit", _("Select the first"), _("Drag the first item the mouse hits"), CTRL, SELECT, DRAG),
+        make_modifier("select-remove-from", _("Remove from selection"), _("Remove items from existing selection"), SHIFT | CTRL, SELECT, DRAG),
         make_modifier("select-force-drag", _("Forced Drag"), _("Drag objects even if the mouse isn't over them"), ALT, SELECT, DRAG),
         make_modifier("select-cycle", _("Cycle through objects"), _("Scroll through objects under the cursor"), ALT, SELECT, SCROLL),
 
@@ -233,29 +233,29 @@ std::string generate_label(KeyMask mask, std::string sep)
         return "-";
     }
     if(mask == NEVER) {
-        ret.append("[NEVER]");
+        ret.append(_("[NEVER]"));
         return ret;
     }
-    if(mask & CTRL) ret.append("Ctrl");
+    if(mask & CTRL) ret.append(_("Ctrl"));
     if(mask & SHIFT) {
         if(!ret.empty()) ret.append(sep);
-        ret.append("Shift");
+        ret.append(_("Shift"));
     }
     if(mask & ALT) {
         if(!ret.empty()) ret.append(sep);
-        ret.append("Alt");
+        ret.append(_("Alt"));
     }
     if(mask & SUPER) {
         if(!ret.empty()) ret.append(sep);
-        ret.append("Super");
+        ret.append(_("Super"));
     }
     if(mask & HYPER) {
         if(!ret.empty()) ret.append(sep);
-        ret.append("Hyper");
+        ret.append(_("Hyper"));
     }
     if(mask & META) {
         if(!ret.empty()) ret.append(sep);
-        ret.append("Meta");
+        ret.append(_("Meta"));
     }
     return ret;
 }

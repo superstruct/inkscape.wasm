@@ -79,7 +79,7 @@
       </object>
     </child>
     <child>
-      <object class="GtkWidget" id="spin1">
+      <object class="gtkmm__CustomObject_InkSpinButton" id="spin1">
         <property name="visible">True</property>
         <layout>
           <property name="column">2</property>
@@ -88,7 +88,7 @@
       </object>
     </child>
     <child>
-      <object class="GtkWidget" id="spin2">
+      <object class="gtkmm__CustomObject_InkSpinButton" id="spin2">
         <property name="visible">True</property>
         <layout>
           <property name="column">2</property>
@@ -97,7 +97,7 @@
       </object>
     </child>
     <child>
-      <object class="GtkWidget" id="spin3">
+      <object class="gtkmm__CustomObject_InkSpinButton" id="spin3">
         <property name="visible">True</property>
         <layout>
           <property name="column">2</property>
@@ -106,7 +106,7 @@
       </object>
     </child>
     <child>
-      <object class="GtkWidget" id="spin4">
+      <object class="gtkmm__CustomObject_InkSpinButton" id="spin4">
         <property name="visible">True</property>
         <layout>
           <property name="column">2</property>
@@ -115,7 +115,7 @@
       </object>
     </child>
     <child>
-      <object class="GtkWidget" id="spin5">
+      <object class="gtkmm__CustomObject_InkSpinButton" id="spin5">
         <property name="visible">True</property>
         <layout>
           <property name="column">2</property>
@@ -124,7 +124,7 @@
       </object>
     </child>
     <child>
-      <object class="GtkWidget" id="spin6">
+      <object class="gtkmm__CustomObject_InkSpinButton" id="spin6">
         <property name="visible">True</property>
         <layout>
           <property name="column">2</property>
@@ -137,7 +137,7 @@
         <property name="visible">True</property>
         <property name="can-focus">False</property>
         <property name="halign">end</property>
-        <property name="label" translatable="yes">L:</property>
+        <property name="label" translatable="yes">L</property>
         <property name="justify">right</property>
         <layout>
           <property name="column">0</property>
@@ -150,7 +150,7 @@
         <property name="visible">True</property>
         <property name="can-focus">False</property>
         <property name="halign">end</property>
-        <property name="label" translatable="yes">L:</property>
+        <property name="label" translatable="yes">L</property>
         <property name="use-markup">True</property>
         <property name="justify">right</property>
         <layout>
@@ -164,7 +164,7 @@
         <property name="visible">True</property>
         <property name="can-focus">False</property>
         <property name="halign">end</property>
-        <property name="label" translatable="yes">L:</property>
+        <property name="label" translatable="yes">L</property>
         <property name="use-markup">True</property>
         <property name="justify">right</property>
         <layout>
@@ -178,7 +178,7 @@
         <property name="visible">True</property>
         <property name="can-focus">False</property>
         <property name="halign">end</property>
-        <property name="label" translatable="yes">L:</property>
+        <property name="label" translatable="yes">L</property>
         <property name="use-markup">True</property>
         <property name="justify">right</property>
         <layout>
@@ -192,7 +192,7 @@
         <property name="visible">True</property>
         <property name="can-focus">False</property>
         <property name="halign">end</property>
-        <property name="label" translatable="yes">L:</property>
+        <property name="label" translatable="yes">L</property>
         <property name="use-markup">True</property>
         <property name="justify">right</property>
         <layout>
@@ -206,7 +206,7 @@
         <property name="visible">True</property>
         <property name="can-focus">False</property>
         <property name="halign">end</property>
-        <property name="label" translatable="yes">L:</property>
+        <property name="label" translatable="yes">L</property>
         <property name="use-markup">True</property>
         <property name="justify">right</property>
         <layout>

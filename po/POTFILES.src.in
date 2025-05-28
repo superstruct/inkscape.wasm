@@ -44,7 +44,6 @@ ${_build_dir}/share/templates/templates.h
 ../src/colors/spaces/components.cpp
 ../src/context-fns.cpp
 ../src/desktop-events.cpp
-../src/desktop-style.cpp
 ../src/desktop.cpp
 ../src/display/control/canvas-item-text.cpp
 ../src/display/control/ctrl-handle-manager.cpp
@@ -114,12 +113,14 @@ ${_build_dir}/share/templates/templates.h
 ../src/extension/internal/filter/textures.h
 ../src/extension/internal/filter/transparency.h
 ../src/extension/internal/gdkpixbuf-input.cpp
+../src/extension/internal/gif.cpp
 ../src/extension/internal/gimpgrad.cpp
 ../src/extension/internal/grid.cpp
 ../src/extension/internal/latex-pstricks-out.cpp
 ../src/extension/internal/latex-pstricks.cpp
 ../src/extension/internal/odf.cpp
 ../src/extension/internal/pdfinput/pdf-input.cpp
+../src/extension/internal/pdfoutput/pdf-output.cpp
 ../src/extension/internal/png-output.cpp
 ../src/extension/internal/pov-out.cpp
 ../src/extension/internal/rvng-import-dialog.cpp
@@ -144,10 +145,8 @@ ${_build_dir}/share/templates/templates.h
 ../src/filter-enums.cpp
 ../src/gradient-chemistry.cpp
 ../src/gradient-drag.cpp
-../src/helper/choose-file.cpp
 ../src/helper/gettext.cpp
 ../src/helper/gettext.h
-../src/helper/save-image.cpp
 ../src/inkscape-application.cpp
 ../src/inkscape.cpp
 ../src/inkview-application.cpp
@@ -267,6 +266,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/rdf.cpp
 ../src/selection-chemistry.cpp
 ../src/selection-describer.cpp
+../src/selection.cpp
 ../src/seltrans-handles.cpp
 ../src/seltrans.cpp
 ../src/text-chemistry.cpp
@@ -278,10 +278,11 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/desktop/menubar.cpp
 ../src/ui/dialog/attrdialog.cpp
 ../src/ui/dialog/calligraphic-profile-rename.cpp
+../src/ui/dialog/choose-file-utils.cpp
+../src/ui/dialog/choose-file.cpp
 ../src/ui/dialog/clonetiler.cpp
 ../src/ui/dialog/color-item.cpp
 ../src/ui/dialog/command-palette.cpp
-../src/ui/dialog/dialog-container.cpp
 ../src/ui/dialog/dialog-data.cpp
 ../src/ui/dialog/dialog-data.h
 ../src/ui/dialog/dialog-multipaned.cpp
@@ -293,7 +294,6 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/dialog/export-single.cpp
 ../src/ui/dialog/export.cpp
 ../src/ui/dialog/extensions-gallery.cpp
-../src/ui/dialog/filedialogimpl-gtkmm.cpp
 ../src/ui/dialog/fill-and-stroke.cpp
 ../src/ui/dialog/filter-effects-dialog.cpp
 ../src/ui/dialog/find.cpp
@@ -310,16 +310,17 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/dialog/livepatheffect-editor.cpp
 ../src/ui/dialog/lpe-fillet-chamfer-properties.cpp
 ../src/ui/dialog/lpe-powerstroke-properties.cpp
-../src/ui/dialog/memory.cpp
-../src/ui/dialog/messages.cpp
 ../src/ui/dialog/new-from-template.cpp
+../src/ui/dialog/new-from-template.h
 ../src/ui/dialog/object-attributes.cpp
 ../src/ui/dialog/object-properties.cpp
 ../src/ui/dialog/objects.cpp
 ../src/ui/dialog/paint-servers.cpp
 ../src/ui/dialog/polar-arrange-tab.cpp
 ../src/ui/dialog/print.cpp
+../src/ui/dialog/save-image.cpp
 ../src/ui/dialog/save-template-dialog.cpp
+../src/ui/dialog/save-template-dialog.h
 ../src/ui/dialog/selectorsdialog.cpp
 ../src/ui/dialog/spellcheck.cpp
 ../src/ui/dialog/startup.cpp
@@ -377,6 +378,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/tools/gradient-tool.cpp
 ../src/ui/tools/lpe-tool.cpp
 ../src/ui/tools/measure-tool.cpp
+../src/ui/tools/measure-tool.h
 ../src/ui/tools/mesh-tool.cpp
 ../src/ui/tools/node-tool.cpp
 ../src/ui/tools/pages-tool.cpp
@@ -390,6 +392,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/tools/star-tool.cpp
 ../src/ui/tools/text-tool.cpp
 ../src/ui/tools/tool-base.cpp
+../src/ui/tools/tool-data.cpp
 ../src/ui/tools/tweak-tool.cpp
 ../src/ui/util.cpp
 ../src/ui/widget/canvas-grid.cpp
@@ -399,6 +402,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/widget/combo-enums.h
 ../src/ui/widget/dash-selector.cpp
 ../src/ui/widget/desktop-widget.cpp
+../src/ui/widget/document-templates.cpp
 ../src/ui/widget/entity-entry.cpp
 ../src/ui/widget/export-lists.cpp
 ../src/ui/widget/fill-style.cpp
@@ -415,6 +419,8 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/widget/layer-selector.cpp
 ../src/ui/widget/licensor.cpp
 ../src/ui/widget/marker-combo-box.cpp
+../src/ui/widget/memory.cpp
+../src/ui/widget/messages.cpp
 ../src/ui/widget/object-composite-settings.cpp
 ../src/ui/widget/page-properties.cpp
 ../src/ui/widget/page-selector.cpp
@@ -428,6 +434,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/widget/stroke-style.cpp
 ../src/ui/widget/style-swatch.cpp
 ../src/ui/widget/swatch-selector.cpp
+../src/ui/widget/tabs-widget.cpp
 ../src/ui/widget/template-list.cpp
 ../src/util/enums.h
 ../src/util/font-collections.h

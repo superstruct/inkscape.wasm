@@ -9,6 +9,7 @@
  */
 #include "live_effects/effect.h"
 #include "live_effects/parameter/togglebutton.h"
+#include "live_effects/parameter/bool.h"
 #include "live_effects/lpegroupbbox.h"
 
 namespace Inkscape {
@@ -47,7 +48,7 @@ private:
     ScalarParam steps;
     ScalarParam smooth_angles;
     ScalarParam helper_size;
-    ToggleButtonParam simplify_individual_paths;
+    BoolParam simplify_individual_paths;
     ToggleButtonParam simplify_just_coalesce;
 
     double radius_helper_nodes;

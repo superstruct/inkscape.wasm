@@ -38,9 +38,9 @@ public:
     static void clearRedo(SPDocument *document);
 
     /* undo_icon is only used in History dialog. */
-    static void done(SPDocument *document, Glib::ustring const &event_description, Glib::ustring const &undo_icon);
+    static void done(SPDocument *document, Glib::ustring const &event_description, Glib::ustring const &undo_icon, unsigned int object_modified_tag = 0);
 
-    static void maybeDone(SPDocument *document, const gchar *keyconst, Glib::ustring const &event_description, Glib::ustring const &undo_icon);
+    static void maybeDone(SPDocument *document, const gchar *keyconst, Glib::ustring const &event_description, Glib::ustring const &undo_icon, unsigned int object_modified_tag = 0);
 
 private:
     static void finish_incomplete_transaction(SPDocument &document);
@@ -49,6 +49,11 @@ private:
 
 public:
     static void resetKey(SPDocument *document);
+
+    /**
+     * Set the timeout for the last maybeDone call.
+     */
+    static void setKeyExpires(SPDocument *document, double timeout);
 
     static void cancel(SPDocument *document);
 

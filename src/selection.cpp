@@ -22,6 +22,7 @@
 #include "selection.h"
 
 #include <cmath>
+#include <glibmm/i18n.h>
 
 #include "desktop.h"
 #include "document-undo.h"
@@ -32,8 +33,8 @@
 
 #include "object/sp-defs.h"
 #include "object/sp-page.h"
-#include "object/sp-path.h"
 #include "object/sp-shape.h"
+#include "ui/icon-names.h"
 #include "ui/tool/control-point-selection.h"
 #include "ui/tool/path-manipulator.h"
 #include "ui/tools/node-tool.h"
@@ -42,25 +43,13 @@ static constexpr auto SP_SELECTION_UPDATE_PRIORITY = G_PRIORITY_HIGH_IDLE + 1;
 
 namespace Inkscape {
 
-Selection::Selection(SPDesktop *desktop):
-    ObjectSet(desktop),
-    _selection_context(nullptr),
-    _flags(0),
-    _idle(0),
-    anchor_x(0.0),
-    anchor_y(0.0)
-{
-}
+Selection::Selection(SPDesktop *desktop)
+    : ObjectSet(desktop)
+{}
 
-Selection::Selection(SPDocument *document):
-    ObjectSet(document),
-    _selection_context(nullptr),
-    _flags(0),
-    _idle(0),
-    anchor_x(0.0),
-    anchor_y(0.0)
-{
-}
+Selection::Selection(SPDocument *document)
+    : ObjectSet(document)
+{}
 
 Selection::~Selection() {
     if (_idle) {
@@ -96,14 +85,7 @@ gboolean Selection::_emit_modified(Selection *selection)
 
 void Selection::_emitModified(guint flags)
 {
-    for (auto it = _modified_signals.begin(); it != _modified_signals.end(); ) {
-        if (it->empty()) {
-            it = _modified_signals.erase(it);
-        } else {
-            it->emit(this, flags);
-            ++it;
-        }
-    }
+    _modified_signal.emit(this, flags);
 
     if (!_desktop || isEmpty()) {
         return;
@@ -125,7 +107,8 @@ void Selection::_emitModified(guint flags)
     }
 }
 
-void Selection::_emitChanged(bool persist_selection_context/* = false */) {
+void Selection::_emitChanged(bool persist_selection_context)
+{
     ObjectSet::_emitChanged();
     if (persist_selection_context) {
         if (nullptr == _selection_context) {
@@ -156,20 +139,14 @@ void Selection::_emitChanged(bool persist_selection_context/* = false */) {
         DocumentUndo::resetKey(_document);
     }
 
-    for (auto it = _changed_signals.begin(); it != _changed_signals.end(); ) {
-        if (it->empty()) {
-            it = _changed_signals.erase(it);
-        } else {
-            it->emit(this);
-            ++it;
-        }
-    }
+    _changed_signal.emit(this);
 }
 
 void Selection::_releaseContext(SPObject *obj)
 {
-    if (nullptr == _selection_context || _selection_context != obj)
+    if (!_selection_context || _selection_context != obj) {
         return;
+    }
 
     _context_release_connection.disconnect();
 
@@ -177,9 +154,11 @@ void Selection::_releaseContext(SPObject *obj)
     _selection_context = nullptr;
 }
 
-SPObject *Selection::activeContext() {
-    if (nullptr != _selection_context)
+SPObject *Selection::activeContext()
+{
+    if (_selection_context) {
         return _selection_context;
+    }
     return _desktop->layerManager().currentLayer();
 }
 
@@ -205,38 +184,89 @@ std::vector<Inkscape::SnapCandidatePoint> Selection::getSnapPoints(SnapPreferenc
     return p;
 }
 
-sigc::connection Selection::connectChanged(sigc::slot<void (Selection *)> slot)
-{
-    if (_changed_signals.empty()) _changed_signals.emplace_back();
-    return _changed_signals.back().connect(std::move(slot));
-}
-
-sigc::connection Selection::connectChangedFirst(sigc::slot<void (Selection *)> slot)
-{
-    return _changed_signals.emplace_front().connect(std::move(slot));
-}
-
 void Selection::setAnchor(double x, double y, bool set)
 {
-    double const epsilon = 1e-12;
-    if (std::fabs(anchor_x - x) > epsilon || std::fabs(anchor_y - y) > epsilon || set != has_anchor) {
-        anchor_x = x;
-        anchor_y = y;
+    constexpr double epsilon = 1e-12;
+    auto const pt = Geom::Point{x, y};
+    if (Geom::LInfty(anchor - pt) > epsilon || set != has_anchor) {
+        anchor = pt;
         has_anchor = set;
-        this->_emitModified(SP_OBJECT_MODIFIED_FLAG);
+        _emitModified(SP_OBJECT_MODIFIED_FLAG);
+
+        // This allows each anchored-event to have it's own maybeDone
+        DocumentUndo::resetKey(document());
     }
 }
 
-sigc::connection Selection::connectModified(sigc::slot<void (Selection *, unsigned)> slot)
+void Selection::scaleAnchored(double amount, bool fixed)
 {
-    if (_modified_signals.empty()) _modified_signals.emplace_back();
-    return _modified_signals.back().connect(std::move(slot));
+    if (Geom::OptRect bbox = visualBounds()) {
+        // Scale the amount by the size to get the final scale amount
+        if (fixed) {
+            double const max_len = bbox->maxExtent();
+            if (max_len + amount <= 1e-3) {
+                return;
+            }
+            amount = 1.0 + amount / max_len;
+        }
+
+        auto center = has_anchor ? bbox->min() + bbox->dimensions() * Geom::Scale(anchor) : bbox->midpoint();
+        scaleRelative(center, Geom::Scale(amount, amount));
+
+        DocumentUndo::maybeDone(document(),
+                                ((amount > 0) ? "selector:grow:larger" : "selector:grow:smaller" ),
+                                ((amount > 0) ? _("Grow") : _("Shrink")), INKSCAPE_ICON("tool-pointer"));
+    }
 }
 
-sigc::connection Selection::connectModifiedFirst(sigc::slot<void (Selection *, unsigned)> slot)
+void Selection::rotateAnchored(double angle_degrees, double zoom)
 {
-    return _modified_signals.emplace_front().connect(std::move(slot));
+    if (Geom::OptRect bbox = visualBounds()) {
+        auto actionkey = document()->action_key();
+
+        auto mid = center() ? *center() : bbox->midpoint();
+        auto center = has_anchor ? bbox->min() + bbox->dimensions() * Geom::Scale(anchor) : mid;
+
+        // Remember the center for previous rotations with the same undo action
+        if (has_anchor && (actionkey == "selector:rotate:ccw" || actionkey == "selector:rotate:cw")) {
+            center = _previous_rotate_anchor;
+        }
+
+        if (auto d = desktop()) {
+            angle_degrees = d->yaxisdir() ? angle_degrees : -angle_degrees;
+        }
+
+        if (zoom != 1.0) {
+            Geom::Point m = bbox->midpoint();
+            unsigned i = 0;
+            if (center[Geom::X] < m[Geom::X]) { 
+                i = 1;
+            }
+            if (center[Geom::Y] < m[Geom::Y]) {
+                i = 3 - i;
+            }
+
+            double const r = Geom::L2(bbox->corner(i) - center);
+            angle_degrees = 180 * atan2(angle_degrees / zoom, r) / M_PI;
+        }
+
+        rotateRelative(center, angle_degrees);
+
+        // Remember the rotation anchor for multiple rotation events.
+        _previous_rotate_anchor = center;
+
+        if (angle_degrees == 90.0) {
+            DocumentUndo::maybeDone(document(), "selector:rotate:cw", _("Rotate 90\xc2\xb0 CW"), INKSCAPE_ICON("object-rotate-right"));
+        } else if (angle_degrees == -90.0) {
+            DocumentUndo::maybeDone(document(), "selector:rotate:ccw", _("Rotate 90\xc2\xb0 CCW"), INKSCAPE_ICON("object-rotate-left"));
+        } else {
+            DocumentUndo::maybeDone(document(),
+                                ( ( angle_degrees > 0 )? "selector:rotate:ccw": "selector:rotate:cw" ),
+                                _("Rotate"), INKSCAPE_ICON("tool-pointer"));
+        }
+    }
 }
+
 
 SPObject *Selection::_objectForXMLNode(Inkscape::XML::Node *repr) const {
     g_return_val_if_fail(repr != nullptr, NULL);
@@ -274,78 +304,64 @@ void Selection::_releaseSignals(SPObject *object) {
     _modified_connections.erase(object);
 }
 
-void
-Selection::emptyBackup(){
-    _selected_ids.clear();
-    _seldata.clear();
-    params.clear();
-}
-
-void
-Selection::setBackup ()
+SelectionState Selection::getState()
 {
-    SPDesktop *desktop = this->desktop();
-    Inkscape::UI::Tools::NodeTool *tool = nullptr;
-    if (desktop) {
-        if (auto nt = dynamic_cast<Inkscape::UI::Tools::NodeTool*>(desktop->getTool())) {
-            tool = nt;
-        }
-    }
+    SelectionState state;
 
-    emptyBackup();
-
+    // Get IDs of selected objects
     for (auto const * const item : items()) {
-        auto id = item->getId();
-        if (!id) continue;
-
-        std::string selected_id;
-        selected_id += "--id=";
-        selected_id += id;
-        params.push_back(std::move(selected_id));
-
-        _selected_ids.emplace_back(std::move(id));
+        if (auto id = item->getId()) {
+            state.selected_ids.emplace_back(id);
+        }
     }
 
-    if (!tool) return;
+    // If node tool is active, get selected nodes
+    if (SPDesktop *desktop = this->desktop()) {
+        if (auto tool = dynamic_cast<Inkscape::UI::Tools::NodeTool *>(desktop->getTool())) {
+            for (auto const point : tool->_selected_nodes->_points_list) {
+                auto const node = dynamic_cast<Inkscape::UI::Node const *>(point);
+                if (!node)
+                    continue;
 
-    for (auto const point : tool->_selected_nodes->_points_list) {
-        auto const node = dynamic_cast<Inkscape::UI::Node const *>(point);
-        if (!node) continue;
+                auto const &nodeList = node->nodeList();
+                auto const &subpathList = nodeList.subpathList();
 
-        auto const &nodeList = node->nodeList();
-        auto const &subpathList = nodeList.subpathList();
+                // Find subpath index
+                int sp = 0;
+                bool found_sp = false;
+                for (auto i = subpathList.begin(), e = subpathList.end(); i != e; ++i, ++sp) {
+                    if (&**i == &nodeList) {
+                        found_sp = true;
+                        break;
+                    }
+                }
 
-        int sp = 0;
-        bool found_sp = false;
-        for (auto i = subpathList.begin(), e = subpathList.end(); i != e; ++i, ++sp) {
-            if (&**i == &nodeList) {
-                found_sp = true;
-                break;
+                // Find node index
+                int nl = 0;
+                bool found_nl = false;
+                for (auto j = nodeList.begin(), e = nodeList.end(); j != e; ++j, ++nl) {
+                    if (&*j == node) {
+                        found_nl = true;
+                        break;
+                    }
+                }
+
+                if (!(found_nl && found_sp)) {
+                    g_warning("Something went wrong while trying to get node info. Please report a bug.");
+                    continue;
+                }
+
+                if (auto id = subpathList.pm().item()->getId()) {
+                    state.selected_nodes.emplace_back(id, sp, nl);
+                }
             }
         }
-
-        int nl = 0;
-        bool found_nl = false;
-        for (auto j = nodeList.begin(), e = nodeList.end(); j != e; ++j, ++nl) {
-            if (&*j == node){
-                found_nl = true;
-                break;
-            }
-        }
-
-        if (!(found_nl && found_sp)) {
-            g_warning("Something went wrong while trying to pass selected nodes to extension. Please report a bug.");
-            return;
-        }
-
-        auto id = subpathList.pm().item()->getId();
-        params.push_back(Glib::ustring::compose("--selected-nodes=%1:%2:%3", id, sp, nl));
-        _seldata.emplace_back(std::move(id), std::make_pair(sp, nl));
     }
+
+    return state;
 }
 
-void
-Selection::restoreBackup()
+void Selection::setState(SelectionState const &state)
 {
     SPDesktop *desktop = this->desktop();
     SPDocument *document = SP_ACTIVE_DOCUMENT;
@@ -359,13 +375,14 @@ Selection::restoreBackup()
 
     // update selection
     std::vector<SPItem *> new_selection;
-    for (auto const &selected_id : _selected_ids) {
+    for (auto const &selected_id : state.selected_ids) {
         auto const item = cast<SPItem>(document->getObjectById(selected_id.c_str()));
         if (item && !defs->isAncestorOf(item)) {
             new_selection.push_back(item);
         }
     }
-    clear();
+    if (size())
+        clear();
     add(new_selection.begin(), new_selection.end());
     new_selection.clear();
 
@@ -381,14 +398,15 @@ Selection::restoreBackup()
     if (!node) return;
 
     auto const &sp = node->nodeList().subpathList();
-    for (auto & l : _seldata) {
+    for (auto const &node_state : state.selected_nodes) {
         int sp_count = 0;
         for (auto j = sp.begin(); j != sp.end(); ++j, ++sp_count) {
-            if (sp_count != l.second.first) continue;
+            if (sp_count != node_state.subpath_index)
+                continue;
 
             int nt_count = 0;
             for (auto k = (*j)->begin(); k != (*j)->end(); ++k, ++nt_count) {
-                if (nt_count == l.second.second) {
+                if (nt_count == node_state.node_index) {
                     cps->insert(k.ptr());
                     break;
                 }

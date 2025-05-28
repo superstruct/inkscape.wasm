@@ -23,9 +23,11 @@
 #include <glibmm/spawn.h>
 #include <glibmm/ustring.h>
 #include <gtkmm/enums.h>
+#include <sigc++/scoped_connection.h>
 
-#include "helper/auto-connection.h"
 #include "implementation.h"
+#include "selection.h"
+#include "undo-stack-observer.h"
 #include "xml/node.h"
 
 namespace Glib {
@@ -74,7 +76,7 @@ private:
     Glib::RefPtr<Glib::MainLoop> _main_loop;
 
     void _change_extension(Inkscape::Extension::Extension *mod, ExecutionEnv *executionEnv, SPDocument *doc,
-                           std::list<std::string> &params, bool ignore_stderr);
+                           std::list<std::string> &params, bool ignore_stderr, bool pipe_diffs = false);
 
     /**
      * The command that has been derived from
@@ -101,7 +103,7 @@ private:
 
     class file_listener {
         Glib::ustring _string;
-        auto_connection _conn;
+        sigc::scoped_connection _conn;
         Glib::RefPtr<Glib::IOChannel> _channel;
         Glib::RefPtr<Glib::MainLoop> _main_loop;
         bool _dead = false;
@@ -117,11 +119,34 @@ private:
         bool toFile(const std::string &name);
     };
 
-    int execute (const std::list<std::string> &in_command,
-                 const std::list<std::string> &in_params,
-                 const Glib::ustring &filein,
-                 file_listener &fileout,
-                 bool ignore_stderr = false);
+    class PreviewObserver : public UndoStackObserver
+    {
+    public:
+        PreviewObserver(Glib::RefPtr<Glib::IOChannel> channel);
+        void connect(SPDesktop const *desktop, SPDocument *document);
+        void disconnect(SPDocument *document);
+
+    private:
+        void selectionChanged(Inkscape::Selection *selection);
+        void notifyUndoCommitEvent(Event *log) override;
+        void notifyUndoEvent(Event *log) override;
+        void notifyRedoEvent(Event *log) override;
+        void notifyClearUndoEvent() override;
+        void notifyClearRedoEvent() override;
+        void notifyUndoExpired(Event *log) override;
+        void createAndSendEvent(
+            std::function<void(Inkscape::XML::Document *doc, Inkscape::XML::Node *)> const &eventPopulator);
+
+        sigc::connection _select_changed;
+        sigc::connection _reconstruction_start_connection;
+        sigc::connection _reconstruction_finish_connection;
+        Glib::RefPtr<Glib::IOChannel> _channel;
+        bool _pause_select_events = false;
+    };
+
+    int execute(std::list<std::string> const &in_command, std::list<std::string> const &in_params,
+                Glib::ustring const &filein, file_listener &fileout, bool ignore_stderr = false,
+                bool pipe_diffs = false);
 
     void pump_events();
 

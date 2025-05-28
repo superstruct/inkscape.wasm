@@ -229,21 +229,17 @@ sp_desktop_set_style(Inkscape::ObjectSet *set, SPDesktop *desktop, SPCSSAttr *cs
         auto itemlist = set->items();
         for (auto i = itemlist.begin(); i!= itemlist.end(); ++i) {
             SPItem *item = *i;
-            if (item->isLocked()) {
-                // If locked, don't apply style
-                desktop->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("<b>Locked</b> object(s) cannot be modified."));
-            } else {
-                // If not text, don't apply text attributes (can a group have text attributes? Yes! FIXME)
-                if (isTextualItem(item)) {
-                    // If any font property has changed, then we have written out the font
-                    // properties in longhand and we need to remove the 'font' shorthand.
-                    if (!sp_repr_css_property_is_unset(css, "font-family")) {
-                        sp_repr_css_unset_property(css, "font");
-                    }
-                    sp_desktop_apply_css_recursive(item, css, true);
-                } else {
-                    sp_desktop_apply_css_recursive(item, css_no_text, true);
+
+            // If not text, don't apply text attributes (can a group have text attributes? Yes! FIXME)
+            if (isTextualItem(item)) {
+                // If any font property has changed, then we have written out the font
+                // properties in longhand and we need to remove the 'font' shorthand.
+                if (!sp_repr_css_property_is_unset(css, "font-family")) {
+                    sp_repr_css_unset_property(css, "font");
                 }
+                sp_desktop_apply_css_recursive(item, css, true);
+            } else {
+                sp_desktop_apply_css_recursive(item, css_no_text, true);
             }
         }
         sp_repr_css_attr_unref(css_no_text);
@@ -376,6 +372,7 @@ sp_desktop_apply_style_tool(SPDesktop *desktop, Inkscape::XML::Node *repr, Glib:
 
     if (prefs->getBool(tool_path + "/usecurrent") && css_current) {
         sp_repr_css_unset_property(css_current, "shape-inside");
+        sp_repr_css_unset_property(css_current, "shape-subtract");
         sp_repr_css_unset_property(css_current, "mix-blend-mode");
         sp_repr_css_unset_property(css_current, "filter");
         sp_repr_css_unset_property(css_current, "stop-color");
@@ -383,6 +380,8 @@ sp_desktop_apply_style_tool(SPDesktop *desktop, Inkscape::XML::Node *repr, Glib:
         sp_repr_css_set(repr, css_current, "style");
     } else {
         SPCSSAttr *css = prefs->getInheritedStyle(tool_path + "/style");
+        sp_repr_css_unset_property(css, "shape-inside");
+        sp_repr_css_unset_property(css, "shape-subtract");
         sp_repr_css_set(repr, css, "style");
         sp_repr_css_attr_unref(css);
     }
@@ -566,7 +565,9 @@ objects_query_fillstroke (const std::vector<SPItem*> &objects, SPStyle *style_re
                 paint_res->setColor(copy);
             }
             // Remove colors from this list somehow?
-            colors.set(obj->getId(), copy);
+            if (auto id = obj->getId()) {
+                colors.set(id, copy);
+            }
         }
 
        paintImpossible = false;

@@ -36,6 +36,7 @@
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/dragsource.h>
+#include <gtkmm/entry.h>
 #include <gtkmm/enums.h>
 #include <gtkmm/eventcontrollermotion.h>
 #include <gtkmm/frame.h>
@@ -82,7 +83,8 @@
 #include "ui/builder-utils.h"
 #include "ui/column-menu-builder.h"
 #include "ui/controller.h"
-#include "ui/dialog/filedialog.h"
+#include "ui/dialog/choose-file.h"
+#include "ui/dialog/choose-file-utils.h"
 #include "ui/icon-names.h"
 #include "ui/pack.h"
 #include "ui/util.h"
@@ -572,8 +574,6 @@ private:
     Gtk::Label _label;
 };
 
-static Inkscape::UI::Dialog::FileOpenDialog * selectFeImageFileInstance = nullptr;
-
 //Displays a chooser for feImage input
 //It may be a filename or the id for an SVG Element
 //described in xlink:href syntax
@@ -639,38 +639,17 @@ private:
         std::string open_path;
         get_start_directory(open_path, "/dialogs/open/path");
 
-        // Create a dialog if we don't already have one.
-        if (!selectFeImageFileInstance) {
-            selectFeImageFileInstance =
-                Inkscape::UI::Dialog::FileOpenDialog::create(
-                    *_dialog.getDesktop()->getInkscapeWindow(),
-                    open_path,
-                    Inkscape::UI::Dialog::SVG_TYPES, /* TODO: any image, not just svg */
-                    (char const *)_("Select an image to be used as input.")).release();
-        }
+        // Create a dialog.
+        auto window = _dialog.getDesktop()->getInkscapeWindow();
+        auto filters = create_open_filters();
+        auto file = choose_file_open(_("Select an image to be used as input."), window, filters, open_path);
 
-        // Show the dialog.
-        bool const success = selectFeImageFileInstance->show();
-        if (!success) {
-            return;
-        }
-
-        // User selected something.  Get name and type.
-        auto file = selectFeImageFileInstance->getFile();
         if (!file) {
-            return;
+            return; // Cancel
         }
-
-        auto path = selectFeImageFileInstance->getCurrentDirectory();
-        if (!path) {
-            return;
-        }
-
-        open_path = path->get_path();
-        open_path.append(G_DIR_SEPARATOR_S);
 
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setString("/dialogs/open/path", open_path);
+        prefs->setString("/dialogs/open/path", file->get_path());
 
         _entry.set_text(file->get_parse_name());
     }
@@ -1070,7 +1049,10 @@ private:
     {
         SPFilterPrimitive* prim = _dialog._primitive_list.get_selected();
         if(prim && _funcNode) {
-            _settings.show_and_update(_type.get_active_data()->id, _funcNode);
+            auto id = _type.get_selected_id();
+            if (id.has_value()) {
+                _settings.show_and_update(*id, _funcNode);
+            }
         }
     }
 
@@ -1172,7 +1154,7 @@ private:
             _locked = true;
 
             SPObject* child = prim->firstChild();
-            const int ls = _light_source.get_active_row_number();
+            const int ls = _light_source.get_selected();
             // Check if the light source type has changed
             if(!(ls == -1 && !child) &&
                !(ls == 0 && is<SPFeDistantLight>(child)) &&
@@ -1184,7 +1166,7 @@ private:
 
                 if(ls != -1) {
                     Inkscape::XML::Document *xml_doc = prim->document->getReprDoc();
-                    Inkscape::XML::Node *repr = xml_doc->createElement(_light_source.get_active_data()->key.c_str());
+                    Inkscape::XML::Node *repr = xml_doc->createElement(_light_source.get_as_attribute().c_str());
                     //XML Tree being used directly here while it shouldn't be.
                     prim->getRepr()->appendChild(repr);
                     Inkscape::GC::release(repr);
@@ -1204,7 +1186,10 @@ private:
 
         SPFilterPrimitive* prim = _dialog._primitive_list.get_selected();
         if (prim && prim->firstChild()) {
-            _settings.show_and_update(_light_source.get_active_data()->id, prim->firstChild());
+            auto id = _light_source.get_selected_id();
+            if (id.has_value()) {
+                _settings.show_and_update(*id, prim->firstChild());
+            }
         }
         else {
             _settings.show_current_only();
@@ -2068,7 +2053,9 @@ void FilterEffectsDialog::PrimitiveList::draw_connection(const Cairo::RefPtr<Cai
     Gtk::TreeModel::iterator res = find_result(input, attr, src_id, pos); 
 
     const bool is_first = input == get_model()->children().begin();
-    const bool is_selected = input == get_selection()->get_selected();
+    const bool is_selected = (get_selection()->get_selected())
+                             ? input == get_selection()->get_selected()
+                             : false; // if get_selected() is invalid, comparison crashes in gtk
     const bool is_merge = is<SPFeMerge>((SPFilterPrimitive*)(*input)[_columns.primitive]);
     const bool use_default = !res && !is_merge;
     int arc_radius = 4;
@@ -2863,7 +2850,6 @@ FilterEffectsDialog::FilterEffectsDialog()
                 get_widget<Gtk::Box>(_builder, "connect-box-wide").remove(*_show_sources);
                 get_widget<Gtk::Box>(_builder, "connect-box").append(*_show_sources);
                 _narrow_dialog = true;
-                ensure_size();
             }
         } else if (ratio > 1 + hysteresis && width > threshold_width) {
             // make wide/short
@@ -2876,7 +2862,6 @@ FilterEffectsDialog::FilterEffectsDialog()
                 get_widget<Gtk::Box>(_builder, "connect-box").remove(*_show_sources);
                 get_widget<Gtk::Box>(_builder, "connect-box-wide").append(*_show_sources);
                 _narrow_dialog = false;
-                ensure_size();
             }
         }
     });
@@ -3051,7 +3036,10 @@ void FilterEffectsDialog::add_filter_primitive(Filters::FilterPrimitiveType type
 
 void FilterEffectsDialog::add_primitive()
 {
-    add_filter_primitive(_add_primitive_type.get_active_data()->id);
+    auto id = _add_primitive_type.get_selected_id();
+    if (id.has_value()) {
+        add_filter_primitive(*id);
+    }
 }
 
 void FilterEffectsDialog::duplicate_primitive()
@@ -3222,8 +3210,6 @@ void FilterEffectsDialog::update_settings_view()
         _filter_general_settings->show_and_update(0, filter);
         _no_filter_selected.set_visible(false);
     }
-
-    ensure_size();
 }
 
 void FilterEffectsDialog::update_settings_sensitivity()

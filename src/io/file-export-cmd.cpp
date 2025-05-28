@@ -67,13 +67,14 @@ InkFileExportCmd::InkFileExportCmd()
     , export_ignore_filters(false)
     , export_text_to_path(false)
     , export_ps_level(3)
-    , export_pdf_level("1.5")
+    , export_pdf_level("1.7")
     , export_latex(false)
     , export_id_only(false)
     , export_background_opacity(-1) // default is unset != actively set to 0
     , export_plain_svg(false)
-    ,export_png_compression(6)
-    ,export_png_antialias(2)
+    , export_png_compression(6)
+    , export_png_antialias(2)
+    , make_paths(false)
 {
 }
 
@@ -165,6 +166,18 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
 
     // Export filename should be used when specified as the output file
     auto const filename_out = !export_filename.empty() ? export_filename : filename_in;
+
+    auto path_out = Glib::path_get_dirname(filename_out);
+    if (make_paths && !Inkscape::IO::file_test(path_out.c_str(), (GFileTest)(G_FILE_TEST_EXISTS | G_FILE_TEST_IS_DIR))) {
+        g_mkdir_with_parents(path_out.c_str(), 0755);
+    }
+
+    if (!Inkscape::IO::file_test(path_out.c_str(), (GFileTest)(G_FILE_TEST_EXISTS | G_FILE_TEST_IS_DIR))) {
+        std::cerr << "InkFileExportCmd::do_export: "
+                  << "file directory doesn't exist for export: "
+                  << path_out.c_str() << std::endl;
+        return;
+    }
 
     for (auto const &Type : export_type_list) {
         // use lowercase type for following comparisons
@@ -354,6 +367,7 @@ int InkFileExportCmd::do_export_vector(SPDocument *doc, std::string const &expor
 
     // Export pages instead of objects
     if (!export_page.empty()) {
+        auto &pm = doc->getPageManager();
         std::string base = export_filename;
         std::string ext = "svg";
         // Strip any possible extension
@@ -364,7 +378,7 @@ int InkFileExportCmd::do_export_vector(SPDocument *doc, std::string const &expor
             ext = tmp_out.substr(extension_pos+1);
         }
 
-        auto pages = Inkscape::parseIntRange(export_page);
+        auto pages = Inkscape::parseIntRange(export_page, 1, pm.getPageCount());
         for (auto page_num : pages) {
             // And if only one page is selected then we assume the user knows the filename they intended.
             std::string filename_out = base + (pages.size() > 1 ? "_p" + std::to_string(page_num) : "") + "." + ext;
@@ -525,7 +539,7 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &export_filen
         if (extension_pos != std::string::npos)
             base = export_filename.substr(0, extension_pos);
 
-        auto pages = Inkscape::parseIntRange(export_page);
+        auto pages = Inkscape::parseIntRange(export_page, 1, pm.getPageCount());
         for (auto page_num : pages) {
             // We always use the png extension and ignore the extension given by the user
             // And if only one page is selected then we assume the user knows the filename they intended.
@@ -671,6 +685,9 @@ InkFileExportCmd::do_export_png(SPDocument *doc, std::string const &export_filen
     return 0;
 }
 
+/**
+ * @param filename_out Filename and path. Value is UTF8 encoded.
+ */
 void
 InkFileExportCmd::do_export_png_now(SPDocument *doc, std::string const &filename_out, Geom::Rect area, double dpi_in, const std::vector<SPItem const *> &items)
 {
@@ -849,8 +866,6 @@ int InkFileExportCmd::do_export_ps_pdf(SPDocument *doc, std::string const &filen
         extension.set_param_optiongroup("textToPath", "paths");
     } else if (export_latex) {
         extension.set_param_optiongroup("textToPath", "LaTeX");
-    } else {
-        extension.set_param_optiongroup("textToPath", "embed");
     }
 
     if (export_ignore_filters) {

@@ -10,7 +10,7 @@
 
 #include "font-discovery.h"
 #include "async/progress.h"
-#include "helper/auto-connection.h"
+#include <sigc++/scoped_connection.h>
 #include "inkscape-application.h"
 #include "io/resource.h"
 
@@ -368,9 +368,8 @@ std::shared_ptr<const std::vector<FontInfo>> get_all_fonts(Async::Progress<doubl
                         info.variable_font = !font->get_opentype_varaxes().empty();
                         auto glyph = font->LoadGlyph(font->MapUnicodeChar('E'));
                         if (glyph) {
-                            // bbox: L T R B
-                            caps_height = glyph->bbox[3] - glyph->bbox[1]; // caps height normalized to 0..1
-                            auto& path = glyph->pathvector;
+                            // caps height normalized to 0..1
+                            caps_height = glyph->bbox_exact.height();
                         }
                     }
                 }
@@ -431,17 +430,14 @@ FontDiscovery::FontDiscovery() {
             // cache results
             _fonts = *result;
         }
-        else if (auto progress = Async::Msg::get_progress(msg)) {
-            // 
-        }
         // propagate events
         _events.emit(msg);
     });
 }
 
-auto_connection FontDiscovery::connect_to_fonts(std::function<void (const MessageType&)> fn) {
+sigc::scoped_connection FontDiscovery::connect_to_fonts(std::function<void (const MessageType&)> fn) {
 
-    auto_connection con = static_cast<sigc::connection>(_events.connect(fn));
+    sigc::scoped_connection con = static_cast<sigc::connection>(_events.connect(fn));
 
     if (!_fonts && !_loading.is_running()) {
         // load fonts async
@@ -459,3 +455,14 @@ auto_connection FontDiscovery::connect_to_fonts(std::function<void (const Messag
 }
 
 } // namespace
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim: filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99 :

@@ -177,6 +177,9 @@ if(WIN32)
     install(FILES ${MAGICK_LIBS} DESTINATION bin)
   endif()
 
+  if(WITH_CAPYPDF)
+    install(FILES ${CAPY_PREFIX}/bin/libcapypdf-0.dll DESTINATION bin)
+  endif()
   # Install hicolor/index.theme to avoid bug 1635207
   install(FILES
     ${MINGW_PATH}/share/icons/hicolor/index.theme
@@ -352,7 +355,7 @@ if(WIN32)
 
     # Python packages for the extensions manager, and clipart importer extensions
     set(packages
-        "python-appdirs" "python-msgpack" "python-lockfile" "python-cachecontrol"
+        "python-appdirs" "python-msgpack" "python-cachecontrol"
         "python-idna" "python-urllib3" "python-chardet" "python-certifi" "python-requests" "python-beautifulsoup4" "python-filelock")
     foreach(package ${packages})
       list_files_pacman(${package} paths)

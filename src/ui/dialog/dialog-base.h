@@ -21,7 +21,8 @@
 
 namespace Gtk {
 class EventControllerKey;
-}
+class ScrolledWindow;
+} // namespace Gtk
 
 class SPDesktop;
 
@@ -60,16 +61,10 @@ public:
 
     void on_map() override;
 
-    /*
-     * Often the dialog won't request the right size until the window has
-     * been pushed to resize all it's children. We do this on dialog creation
-     * and destruction.
-     */
-    void ensure_size();
-
     Glib::ustring const &get_name    () const { return _name       ; }
     Glib::ustring const &getPrefsPath() const { return _prefs_path ; }
     Glib::ustring const &get_type    () const { return _dialog_type; }
+    const Glib::ustring& get_icon() const { return _icon_name; }
 
     void blink();
     // find focusable widget to grab focus
@@ -78,7 +73,8 @@ public:
     void defocus_dialog();
     bool getShowing() { return _showing; }
     // fix children scrolled windows to send outer scroll when his own reach limits
-    void fix_inner_scroll(Gtk::Widget *child);
+    void fix_inner_scroll(Gtk::ScrolledWindow &scrollwin);
+
     // Too many dialogs have unprotected calls to ask for this data
     SPDesktop *getDesktop() const { return desktop; }
 
@@ -123,6 +119,7 @@ private:
     SPDesktop  *desktop   = nullptr;
     SPDocument *document  = nullptr;
     Selection  *selection = nullptr;
+    Glib::ustring _icon_name;
 };
 
 } // namespace Inkscape::UI::Dialog

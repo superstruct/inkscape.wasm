@@ -92,7 +92,7 @@ void SPGuide::set(SPAttr key, const gchar *value) {
         if (auto c = Inkscape::Colors::Color::parse(value)) {
             if (!c->hasOpacity())
                 c->addOpacity(0.5);
-            color = c->toRGBA();
+            setColor(c->toRGBA());
         }
         break;
     case SPAttr::INKSCAPE_LABEL:
@@ -195,6 +195,14 @@ void SPGuide::set(SPAttr key, const gchar *value) {
     	SPObject::set(key, value);
         break;
     }
+}
+
+void SPGuide::fix_orientation() {
+    if (!document) return;
+
+    // refresh orientation and position taking current Y-axis orientation into account
+    readAttr(SPAttr::ORIENTATION);
+    readAttr(SPAttr::POSITION);
 }
 
 /* Only used internally and in sp-line.cpp */
@@ -488,7 +496,9 @@ char* SPGuide::description(bool const verbose) const
         Glib::ustring position_string_x = x_q.string(namedview->display_units);
         Glib::ustring position_string_y = y_q.string(namedview->display_units);
 
-        gchar *shortcuts = g_strdup_printf("; %s", _("<b>Shift+drag</b> to rotate, <b>Ctrl+drag</b> to move origin, <b>Del</b> to delete"));
+        gchar *shortcuts =
+            g_strdup_printf("; %s", _("<b>Shift+drag</b> to rotate, <b>Ctrl+drag</b> to move origin, <b>Del</b> to "
+                                      "delete; <b>double-click</b> to edit this guide's properties"));
 
         if ( are_near(this->normal_to_line, Geom::Point(1., 0.)) ||
              are_near(this->normal_to_line, -Geom::Point(1., 0.)) ) {

@@ -69,9 +69,6 @@ namespace Inkscape::UI {
 void set_icon_sizes(Gtk::Widget *parent, int pixel_size);
 void set_icon_sizes(GtkWidget *parent, int pixel_size);
 
-/// Utility function to ensure correct sizing after adding child widgets.
-void resize_widget_children(Gtk::Widget *widget);
-
 void gui_warning(const std::string &msg, Gtk::Window * parent_window = nullptr);
 
 /// Whether for_each_*() will continue or stop after calling Func per child.
@@ -81,6 +78,8 @@ enum class ForEachResult {
     _skip      // do not recurse into current widget, go to the next one
 };
 
+/// Opens the given path with platform-specific tools.
+void system_open(const Glib::ustring &path);
 /// Get a vector of the widgetʼs children, from get_first_child() through each get_next_sibling().
 std::vector<Gtk::Widget *> get_children(Gtk::Widget &widget);
 /// Get the widgetʼs child at the given position. Throws std::out_of_range if the index is invalid.
