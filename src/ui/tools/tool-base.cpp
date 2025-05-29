@@ -330,7 +330,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     }
 
     static Geom::Point button_w;
-    static Geom::Point panZoom; //Initial click point used for pan zooming when using a graphics tablet
+    static Geom::Point panZoom; //Initial click point used for pan zooming when using a graphics tablet //zxc
     static unsigned int panning_cursor = 0;
     static unsigned int zoom_rb = 0;
 
@@ -349,7 +349,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         return Geom::deg_from_rad(Geom::atan2(cursor - Geom::Point(_desktop->getCanvas()->get_dimensions()) / 2.0));
     };
 
-    inspect_event(event,
+    inspect_event(event, 
     [&] (ButtonPressEvent const &event) {
 
         if (event.num_press == 2) {
@@ -358,15 +358,16 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 ungrabCanvasEvents();
                 ret = true;
             }
-        } else if (event.num_press == 1) {
+        } 
+        else if (event.num_press == 1) {
             // save drag origin
-            panZoom = _desktop->point();
+            panZoom = _desktop->point(); //zxc
             xyp = event.pos.floor();
             within_tolerance = true;
 
             button_w = event.pos;
 
-            switch (event.button) {
+            switch (event.button) {  
             case 1:
                 // TODO Does this make sense? Panning starts on passive mouse motion while space
                 // bar is pressed, it's not necessary to press the mouse button.
@@ -418,7 +419,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                     if (_uses_snap) {
                         discard_delayed_snap_event();
                     }
-                    panning = PANNING_BUTTON3;
+                    panning = PANNING_BUTTON3; 
 
                     grabCanvasEvents(EventType::BUTTON_RELEASE | EventType::MOTION);
                     ret = true;
@@ -434,7 +435,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         }
     },
 
-    [&] (MotionEvent const &event) {
+    [&] (MotionEvent const &event) {  
         if (panning) {
             if (panning == 4 && !xyp.x() && !xyp.y()) {
                 // <Space> + mouse panning started, save location and grab canvas
@@ -446,15 +447,18 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                                  EventType::MOTION);
             }
 
-            if ((panning == 2 && !(event.modifiers & GDK_BUTTON2_MASK)) ||
-                (panning == 1 && !(event.modifiers & GDK_BUTTON1_MASK)) ||
-                (panning == 3 && !(event.modifiers & GDK_BUTTON3_MASK)))
+            else if ((panning == 2 && !(event.modifiers & GDK_BUTTON2_MASK)) ||
+                    (panning == 1 && !(event.modifiers & GDK_BUTTON1_MASK)) ||
+                    (panning == 3 && !(event.modifiers & GDK_BUTTON3_MASK)))
             {
                 // Gdk seems to lose button release for us sometimes :-(
+                xyp = event.pos.floor();
                 panning = PANNING_NONE;
                 ungrabCanvasEvents();
                 ret = true;
-            } else {
+            }
+
+            else {
                 // To fix https://bugs.launchpad.net/inkscape/+bug/1458200
                 // we increase the tolerance because no sensible data for panning
                 if (within_tolerance && Geom::LInfty(event.pos.floor() - xyp) < tolerance * 3) {
@@ -476,6 +480,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                                      ? GDK_BUTTON1_MASK
                                      : GDK_BUTTON3_MASK);
 
+
                 if (panning_cursor == 0) {
                     panning_cursor = 1;
                     auto window = dynamic_cast<Gtk::Window *>(_desktop->getCanvas()->get_root());
@@ -483,21 +488,25 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                     window->set_cursor(cursor);
                 }
 
-                //While panning, zoom if Ctrl is being held ( useful for graphics tablets )
-                if (event.modifiers & GDK_CONTROL_MASK)  {
-                    static auto zoomFactor = std::pow( 2, 1.0 / 7 ); //using a factor of 2^1/7 instead of sqrt2 which zooms too coarse 
-                    double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", zoomFactor, 1.0, 10);
-                    _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoomFactor : zoomFactor ); 
-                }
-                 
+                using Modifiers::Type;
+                using Modifiers::Triggers;
+                auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::PAN, event.modifiers);
+
+                if (action == Type::CANVAS_PAN_ZOOM && action != Type::CANVAS_PAN) { //zxc
+                    //While panning, zoom if Ctrl is being held ( for graphics tablets )
+                    double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
+                    _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoom_inc : zoom_inc );  
+                 }
+
                 else  {
                     auto const motion_w = event.pos;
                     auto const moved_w = motion_w - button_w;
                     _desktop->scroll_relative(moved_w); 
-                 }  
-                        
+                 }
+                 
                 ret = true;
             }
+
         } else if (zoom_rb) {
             if (!checkDragMoved(event.pos)) {
                 return;
@@ -549,6 +558,10 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     [&] (ButtonReleaseEvent const &event) {
         bool middle_mouse_zoom = prefs->getBool("/options/middlemousezoom/value");
 
+        using Modifiers::Type;
+        using Modifiers::Triggers;
+        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::PAN, event.modifiers);
+
         xyp = {};
 
         if (panning_cursor == 1) {
@@ -576,7 +589,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
             _desktop->zoom_relative(event_dt, (event.modifiers & GDK_SHIFT_MASK) ? 1 / zoom_inc : zoom_inc);
             ret = true;
-        } else if (panning == event.button && !(event.modifiers & GDK_CONTROL_MASK) ) { //If not pan zooming, finish panning
+        } else if (panning == event.button && action != Type::CANVAS_PAN_ZOOM ) { //If not pan zooming, finish panning //zxc
             panning = PANNING_NONE;
             ungrabCanvasEvents();
 
@@ -645,7 +658,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             }
             ret = true;
             break;
-
+        
         case GDK_KEY_W:
         case GDK_KEY_w:
 #ifndef __APPLE__
@@ -793,13 +806,13 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         }
     },
 
-    [&] (ScrollEvent const &event) {
+    [&] (ScrollEvent const &event) { 
         // Factor of 2 for legacy reasons: previously we did two wheel_scrolls for each mouse scroll.
         auto get_scroll_inc = [&] { return prefs->getIntLimited("/options/wheelscroll/value", 40, 0, 1000) * 2; };
 
         using Modifiers::Type;
         using Modifiers::Triggers;
-        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL, event.modifiers);
+        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL | Triggers::PAN, event.modifiers);
 
         if (action == Type::CANVAS_ROTATE) {
             // Rotate by the amount vertically scrolled.
@@ -843,7 +856,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             _desktop->scroll_relative({-delta_y, 0});
             ret = true;
 
-        } else if (action == Type::CANVAS_ZOOM) {
+        } else if (action == Type::CANVAS_ZOOM) { 
             // Zoom by the amount vertically scrolled.
 
             double const delta_y = event.delta.y();
@@ -878,7 +891,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 delta *= 8; // subjective factor
             }
 
-            _desktop->scroll_relative(-delta);
+            _desktop->scroll_relative(-delta); 
             ret = true;
 
         } else {
