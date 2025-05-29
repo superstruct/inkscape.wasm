@@ -492,7 +492,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 using Modifiers::Triggers;
                 auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::PAN, event.modifiers);
 
-                if (action == Type::CANVAS_PAN_ZOOM && action != Type::CANVAS_PAN) { //zxc
+                if (action == Type::CANVAS_PAN_ZOOM) { //zxc
                     //While panning, zoom if Ctrl is being held ( for graphics tablets )
                     double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
                     _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoom_inc : zoom_inc );  
@@ -812,7 +812,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
         using Modifiers::Type;
         using Modifiers::Triggers;
-        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL | Triggers::PAN, event.modifiers);
+        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL, event.modifiers);
 
         if (action == Type::CANVAS_ROTATE) {
             // Rotate by the amount vertically scrolled.
