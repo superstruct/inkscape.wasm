@@ -61,11 +61,7 @@ private:
     void labelEdited();
     void bleedsEdited();
     void marginsEdited();
-    void marginTopEdited();
-    void marginRightEdited();
-    void marginBottomEdited();
-    void marginLeftEdited();
-    void marginSideEdited(int side, const Glib::ustring &value);
+    void marginSideEdited(BoxSide side, const UI::Widget::SpinButton &entry);
     void sizeChoose(const std::string &preset_key);
     void sizeChanged();
     void setLabelText(SPPage *page = nullptr);
@@ -101,10 +97,12 @@ private:
     Glib::RefPtr<Gtk::ListStore> _sizes_list;
     Glib::RefPtr<Gtk::ListStore> _sizes_search;
 
-    Inkscape::UI::Widget::MathSpinButton &_margin_top;
-    Inkscape::UI::Widget::MathSpinButton &_margin_right;
-    Inkscape::UI::Widget::MathSpinButton &_margin_bottom;
-    Inkscape::UI::Widget::MathSpinButton &_margin_left;
+    UI::Widget::SpinButton &_margin_top;
+    UI::Widget::SpinButton &_margin_right;
+    UI::Widget::SpinButton &_margin_bottom;
+    UI::Widget::SpinButton &_margin_left;
+
+    UI::Widget::UnitMenu *unitSelector;
 
     double _unit_to_size(std::string number, std::string unit_str, std::string const &backup);
 };
