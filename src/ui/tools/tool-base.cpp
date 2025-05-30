@@ -436,7 +436,17 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     },
 
     [&] (MotionEvent const &event) {  
-        if (panning) {
+        using Modifiers::Type;
+        using Modifiers::Triggers;
+        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::PAN, event.modifiers);
+
+        if ( _button2on && action == Type::CANVAS_PAN_ZOOM) { //zxc
+            //Zoom if Ctrl and Middle mouse button is being held ( for graphics tablets )
+            double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
+            _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoom_inc : zoom_inc );  
+         }
+
+        if (panning && action != Type::CANVAS_PAN_ZOOM) {
             if (panning == 4 && !xyp.x() && !xyp.y()) {
                 // <Space> + mouse panning started, save location and grab canvas
                 xyp = event.pos.floor();
@@ -488,21 +498,9 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                     window->set_cursor(cursor);
                 }
 
-                using Modifiers::Type;
-                using Modifiers::Triggers;
-                auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::PAN, event.modifiers);
-
-                if (action == Type::CANVAS_PAN_ZOOM) { //zxc
-                    //While panning, zoom if Ctrl is being held ( for graphics tablets )
-                    double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
-                    _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoom_inc : zoom_inc );  
-                 }
-
-                else  {
-                    auto const motion_w = event.pos;
-                    auto const moved_w = motion_w - button_w;
-                    _desktop->scroll_relative(moved_w); 
-                 }
+                auto const motion_w = event.pos;
+                auto const moved_w = motion_w - button_w;
+                _desktop->scroll_relative(moved_w); 
                  
                 ret = true;
             }
