@@ -58,7 +58,7 @@ enum class Type {
     // {TOOL_NAME}_{ACTION_NAME}
 
     // Canvas tools (applies to any tool selection)
-    CANVAS_PAN,           // Pan the canvas {BUTTON2+DRAG}
+    CANVAS_QUICK_PAN,     // Pan the canvas {BUTTON2+DRAG}
     CANVAS_PAN_Y,         // Pan up and down {NOTHING+SCROLL}
     CANVAS_PAN_X,         // Pan left and right {SHIFT+SCROLL}
     CANVAS_ZOOM,          // Zoom in and out {CTRL+SCROLL}
