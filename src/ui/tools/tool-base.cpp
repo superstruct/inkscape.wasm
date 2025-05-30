@@ -330,7 +330,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     }
 
     static Geom::Point button_w;
-    static Geom::Point panZoom; //Initial click point used for pan zooming when using a graphics tablet //zxc
+    static Geom::Point panZoom; //Initial click point used for pan zooming when using a graphics tablet 
     static unsigned int panning_cursor = 0;
     static unsigned int zoom_rb = 0;
 
@@ -361,7 +361,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         } 
         else if (event.num_press == 1) {
             // save drag origin
-            panZoom = _desktop->point(); //zxc
+            panZoom = _desktop->point(); 
             xyp = event.pos.floor();
             within_tolerance = true;
 
@@ -438,15 +438,16 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     [&] (MotionEvent const &event) {  
         using Modifiers::Type;
         using Modifiers::Triggers;
-        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::PAN, event.modifiers);
+        auto const action = Modifiers::Modifier::which( Triggers::CLICK | Triggers::MOVE, event.modifiers);
 
-        if ( _button2on && action == Type::CANVAS_PAN_ZOOM) { //zxc
-            //Zoom if Ctrl and Middle mouse button is being held ( for graphics tablets )
+        if (action == Type::CANVAS_PEN_ZOOM && _button3on ) { //zxc
+            //Zoom while holding SHIFT + MB3 ( for graphics tablets )
             double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
             _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoom_inc : zoom_inc );  
+            return;
          }
 
-        if (panning && action != Type::CANVAS_PAN_ZOOM) {
+        if (panning) {
             if (panning == 4 && !xyp.x() && !xyp.y()) {
                 // <Space> + mouse panning started, save location and grab canvas
                 xyp = event.pos.floor();
@@ -556,10 +557,6 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     [&] (ButtonReleaseEvent const &event) {
         bool middle_mouse_zoom = prefs->getBool("/options/middlemousezoom/value");
 
-        using Modifiers::Type;
-        using Modifiers::Triggers;
-        auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::PAN, event.modifiers);
-
         xyp = {};
 
         if (panning_cursor == 1) {
@@ -587,7 +584,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
             _desktop->zoom_relative(event_dt, (event.modifiers & GDK_SHIFT_MASK) ? 1 / zoom_inc : zoom_inc);
             ret = true;
-        } else if (panning == event.button && action != Type::CANVAS_PAN_ZOOM ) { //If not pan zooming, finish panning //zxc
+        } else if (panning == event.button) { 
             panning = PANNING_NONE;
             ungrabCanvasEvents();
 

@@ -48,7 +48,6 @@ enum Triggers : Trigger {
     CLICK = 32,
     DRAG = 64,
     SCROLL = 128,
-    PAN = 256,
 };
 
 /**
@@ -58,11 +57,10 @@ enum class Type {
     // {TOOL_NAME}_{ACTION_NAME}
 
     // Canvas tools (applies to any tool selection)
-    CANVAS_QUICK_PAN,     // Pan the canvas {BUTTON2+DRAG}
     CANVAS_PAN_Y,         // Pan up and down {NOTHING+SCROLL}
     CANVAS_PAN_X,         // Pan left and right {SHIFT+SCROLL}
     CANVAS_ZOOM,          // Zoom in and out {CTRL+SCROLL}
-    CANVAS_PAN_ZOOM,      // Pan and zoom the canvas {CTRL+PAN}
+    CANVAS_PEN_ZOOM,      // Pan and zoom the canvas {SHIFT+MBUTTON3}
     CANVAS_ROTATE,        // Rotate CW and CCW {CTRL+SHIFT+SCROLL}
 
     // Select tool (minus transform)
