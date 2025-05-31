@@ -2,6 +2,7 @@
 
 #include <glibmm/i18n.h>
 #include <gtkmm/button.h>
+#include <gtkmm/checkbutton.h>
 #include <gtkmm/cssprovider.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/image.h>
@@ -9,6 +10,7 @@
 
 #include "actions/actions-tools.h"
 #include "canvas.h"
+#include "color-notebook.h"
 #include "desktop-style.h"
 #include "desktop.h"
 #include "document-undo.h"
@@ -31,7 +33,6 @@
 #include "ui/builder-utils.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/icon-names.h"
-#include "ui/widget/color-notebook.h"
 
 namespace Inkscape {
 namespace UI {
@@ -46,8 +47,14 @@ RecolorArt::RecolorArt()
     set_name("RecolorArt");
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
     _solid_colors->set(Color(0x000000ff));
+
     _layoutColorPicker();
-    _colorList = _builder->get_widget<Gtk::Box>("colors-list");
+    _color_list = _builder->get_widget<Gtk::Box>("colors-list");
+    _apply = _builder->get_widget<Gtk::Button>("apply");
+    _live_preview = _builder->get_widget<Gtk::CheckButton>("liveP");
+
+    _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
+    _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::_onLivePreviewToggled));
 }
 RecolorArt::~RecolorArt() {}
 
@@ -127,41 +134,55 @@ void RecolorArt::_extractItemStyle(SPItem *item)
 }
 void RecolorArt::_generateVisualList()
 {
-    if (_colorList) {
+    if (_color_list) {
         for (auto [key, value] : _selected_colors) {
-            auto box = std::make_unique<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 24);
+            auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 24);
             box->set_halign(Gtk::Align::CENTER);
             box->set_valign(Gtk::Align::CENTER);
-             auto original = std::make_unique<Gtk::Button>();
-            original->set_name("original_" + key);
-            _colorButtons(original.get(), key, "original_" + key);
-
-            auto recolored = std::make_unique<Gtk::Button>();
-            auto arrow = std::make_unique<Gtk::Image>();
+            auto original = Gtk::make_managed<Gtk::Button>();
+            original->set_name(key);
+            _colorButtons(original, key);
+            original->signal_clicked().connect(
+                sigc::bind(sigc::mem_fun(*this, &RecolorArt::_onOriginalColorClicked), original->get_name()));
+            auto recolored = Gtk::make_managed<Gtk::Button>();
+            recolored->set_name("recolored_from" + key);
+            _colorButtons(recolored, Color(0xffffff00).toString());
+            buttons[key] = {original, recolored};
+            auto arrow = Gtk::make_managed<Gtk::Image>();
             arrow->set_from_icon_name("arrow");
             // TODO : set recolored when getting signals from clicked original
             box->append(*original);
             box->append(*arrow);
             box->append(*recolored);
-            _colorList->append(*box);
+            _color_list->append(*box);
         }
     }
 }
-void RecolorArt::_layoutColorPicker()
+void RecolorArt::_layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color)
 {
-    _colorPickerWdgt = Gtk::make_managed<ColorNotebook>(_solid_colors);
-    _colorPickerWdgt->set_visible(true);
-    _colorPickerWdgt->set_label(_("<b>Selected Color</b>"));
+    if (updated_color)
+        _solid_colors = updated_color;
+    _color_picker_wdgt = Gtk::make_managed<ColorNotebook>(_solid_colors);
+    _color_picker_wdgt->set_visible(true);
+    _color_picker_wdgt->set_label(_("<b>Selected Color</b>"));
+    _solid_colors->signal_changed.connect(sigc::mem_fun(*this, &RecolorArt::_onColorPickerChanged));
 
     auto container = _builder->get_widget<Gtk::Box>("color-picker");
     if (container) {
-        container->append(*_colorPickerWdgt);
+        for (auto child : container->get_children())
+            container->remove(*child);
+        container->append(*_color_picker_wdgt);
     } else {
         g_warning("color picker not found");
     }
 }
-void RecolorArt::_colorButtons(Gtk::Button *button, std::string color, std::string id)
+void RecolorArt::_colorButtons(Gtk::Button *button, std::string color)
 {
+    if (color.empty() || color.size() < 7 || color[0] != '#') {
+        g_warning("Invalid color string: %s", color.c_str());
+        return;
+    }
+
     if (button) {
         auto css_provider = Gtk::CssProvider::create();
         Glib::ustring css = "button { background-color: " + Glib::ustring(color) + "; background-image: none;}";
@@ -172,11 +193,50 @@ void RecolorArt::_colorButtons(Gtk::Button *button, std::string color, std::stri
         g_message("button not found");
     }
 }
+
+void RecolorArt::_onOriginalColorClicked(std::string color_id)
+{
+    _current_color_id = color_id;
+    auto it = _selected_colors.find(color_id);
+    if (it != _selected_colors.end() && it->second.second.has_value()) {
+        Color color = it->second.second.value();
+        std::shared_ptr<Colors::ColorSet> updated_color = std::make_shared<Colors::ColorSet>();
+        updated_color->set(color);
+        _layoutColorPicker(updated_color);
+        // g_message("original color selected at color %s", color_id.c_str());
+    }
+}
+void RecolorArt::_onColorPickerChanged()
+{
+    auto it = buttons.find(_current_color_id);
+    if (it == buttons.end()) {
+        g_message("couldn't find the color id %s", _current_color_id.c_str());
+        return;
+    }
+    Gtk::Button *_current_recolor_button = it->second.second;
+    std::optional<Color> new_color = _solid_colors->get();
+    if (!new_color.has_value()) {
+        g_message("there is no color");
+        return;
+    }
+    _colorButtons(_current_recolor_button, new_color.value().toString());
+    g_message("color picker changed");
+}
+void RecolorArt::_onLivePreviewToggled()
+{
+    g_message("LP toggled");
+}
+void RecolorArt::_onApplyButtonClicked()
+{
+    g_message("apply clicked");
+}
 void RecolorArt::performUpdate()
 {
-    for (auto child : _colorList->get_children()) {
-        _colorList->remove(*child);
+    for (auto child : _color_list->get_children()) {
+        _color_list->remove(*child);
     }
+    buttons.clear();
+    _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
         std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());
         _collectColors(vec);
