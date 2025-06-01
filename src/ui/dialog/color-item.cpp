@@ -57,6 +57,7 @@
 #include "ui/util.h"
 #include "util/value-utils.h"
 #include "util/variant-visitor.h"
+#include "object/sp-stop.h"
 
 namespace Inkscape::UI::Dialog {
 namespace {
@@ -218,13 +219,22 @@ void ColorItem::draw_color(Cairo::RefPtr<Cairo::Context> const &cr, int w, int h
         auto grad = graddata.gradient;
         if (!grad) return;
 
-        auto pat_checkerboard = Cairo::RefPtr<Cairo::Pattern>(new Cairo::Pattern(ink_cairo_pattern_create_checkerboard(), true));
-        auto pat_gradient     = Cairo::RefPtr<Cairo::Pattern>(new Cairo::Pattern(grad->create_preview_pattern(w),         true));
+        auto pat_checkerboard = Cairo::RefPtr<Cairo::Pattern>(
+            new Cairo::Pattern(ink_cairo_pattern_create_checkerboard(), true));
+        auto pat_gradient = Cairo::RefPtr<Cairo::Pattern>(
+            new Cairo::Pattern(grad->create_preview_pattern(w), true));
 
         cr->set_source(pat_checkerboard);
         cr->paint();
         cr->set_source(pat_gradient);
         cr->paint();
+
+        // Draw 
+        auto const fg = get_color();
+        cr->rectangle(0.5, 0.5, w - 1, h - 1);
+        cr->set_source_rgba(fg.get_red(), fg.get_green(), fg.get_blue(), 0.07);
+        cr->set_line_width(1);
+        cr->stroke();
     }}, data);
 }
 
@@ -234,42 +244,45 @@ void ColorItem::snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot)
     [&] (Undefined) {
         // there's no color to paint; indicate clearly that there is nothing to select:
 
-        // Calculate the position and size for the rectangle
+        // Calculate the position and size for the horizontal rectangle
         auto const y = get_allocated_height() / 2 + 0.5;
         auto const w = get_allocated_width() / 4;
         auto const x = (get_allocated_width() - w) / 2 - 0.5;
         auto const h = get_allocated_height();
 
-        // Get the foreground color and Set the color with 50% opacity
+        // Define the color for the line and border
         auto const fg = get_color();
         auto const color = Gdk::RGBA(fg.get_red(), fg.get_green(), fg.get_blue(), 0.5);
 
-        // Append a rectangle of the specified color to the snapshot
+        // Append a horizontal line to the snapshot
         snapshot->append_color(color, Gdk::Graphene::Rect(x, y, w, 1));
 
-        // Create a graphene rectangle for the border
-        graphene_rect_t rect = GRAPHENE_RECT_INIT(0.5f, 0.5f, static_cast<float>(w - 1), static_cast<float>(h - 1));
+        // Define the outer rectangle (border)
+        graphene_rect_t outer = GRAPHENE_RECT_INIT(
+            0.5f, 0.5f,
+            static_cast<float>(w - 1),
+            static_cast<float>(h - 1)
+        );
 
-        // Create a gsk path builder for the border
-        auto const builder = gsk_path_builder_new ();
-        gsk_path_builder_move_to (builder, 0.5, 0.5);
-        gsk_path_builder_line_to (builder, w - 1.5, 0.5);
-        gsk_path_builder_line_to (builder, w - 1.5, h - 1.5);
-        gsk_path_builder_line_to (builder, 0.5, h - 1.5);
-        gsk_path_builder_close (builder);
+        // Draw the border as a filled rectangle
+        snapshot->append_color(color, &outer);
 
-        // Create a gsk path
-        auto path = gsk_path_builder_free_to_path (builder);
+        // Set the thickness of the border
+        constexpr float thickness = 1.0f;
 
-        // Create a gsk stroke
-        auto const stroke = gsk_stroke_new (1.0f);
+        // Define the inner rectangle (the part that is transparent inside the border)
+        graphene_rect_t inner = GRAPHENE_RECT_INIT(
+            outer.origin.x + thickness,
+            outer.origin.y + thickness,
+            outer.size.width - 2 * thickness,
+            outer.size.height - 2 * thickness
+        );
 
-        // Append the stroke to the snapshot
-        gtk_snapshot_append_stroke(snapshot->gobj(), path, stroke, color.gobj());
-
-        // Release resources
-        gsk_stroke_free (stroke);
-        gsk_path_unref (path);
+        // Draw the interior with transparency (or background color)
+        if (inner.size.width > 0 && inner.size.height > 0) {
+            auto bg = Gdk::RGBA(0, 0, 0, 0);
+            snapshot->append_color(bg, &inner);
+        }
     },
     [&] (PaintNone) {
         if (auto const pixbuf = get_removecolor()) {
@@ -309,11 +322,26 @@ void ColorItem::snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot)
         // Create the gradient pattern
         auto pat_gradient = Cairo::RefPtr<Cairo::Pattern>(new Cairo::Pattern(grad->create_preview_pattern(w), true));
 
-        // Define the gradient stops (example with black to white)
-        GskColorStop stops[] = {
-            {0.0f, {0.0f, 0.0f, 0.0f, 1.0f}},  // Black at the start
-            {1.0f, {1.0f, 1.0f, 1.0f, 1.0f}}   // White at the end
-        };
+        // Define the gradient stops
+        int stop_count = grad->getStopCount();
+        std::vector<GskColorStop> stops(stop_count);
+        for (int i = 0; i < stop_count; ++i) {
+            auto const stop = grad->getFirstStop();
+            if (stop) {
+                stops[i].offset = stop->offset;
+                stops[i].color.red = stop->getColor().get(0);
+                stops[i].color.green = stop->getColor().get(1);
+                stops[i].color.blue = stop->getColor().get(2);
+                stops[i].color.alpha = stop->getColor().get(3);
+            } else {
+                // If there are no stops, use a Black color
+                stops[i].offset = 0.0f;
+                stops[i].color.red = 0.0f;
+                stops[i].color.green = 0.0f;
+                stops[i].color.blue = 0.0f;
+                stops[i].color.alpha = 1.0f;
+            }
+        }
 
         // Initialize the rectangle for the gradient
         graphene_rect_t graphene_rect = GRAPHENE_RECT_INIT(0.5f, 0.5f, static_cast<float>(w - 1), static_cast<float>(h - 1));
@@ -324,7 +352,7 @@ void ColorItem::snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot)
             &graphene_rect,
             start.gobj(),
             end.gobj(),
-            stops,
+            stops.data(),
             G_N_ELEMENTS(stops)
         );
     }}, data);
