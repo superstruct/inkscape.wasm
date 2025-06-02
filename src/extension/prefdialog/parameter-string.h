@@ -14,6 +14,10 @@
 
 #include <glibmm/ustring.h>
 
+namespace Gtk {
+class Box;
+}
+
 namespace Inkscape::Extension {
 
 class ParamString : public InxParameter {
@@ -50,6 +54,10 @@ private:
     int _width = -1;
     /** \brief Starting height of the widget (-1 is unset) */
     int _height = -1;
+
+    void set_multiline_size(Gtk::Box& box);
+    void set_singleline_size(Gtk::Box& box);
+    void set_size_helper(Gtk::Box& box, bool setHeight);
 };
 
 } // namespace Inkscape::Extension
