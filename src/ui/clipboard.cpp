@@ -92,7 +92,7 @@
 #include "util/scope_exit.h"
 #include "util/value-utils.h"
 #include "xml/repr.h"
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 
 #ifdef _WIN32
 #undef NOGDI

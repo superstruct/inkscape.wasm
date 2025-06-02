@@ -41,7 +41,7 @@
 #include "ui/icon-names.h"
 #include "ui/pack.h"
 #include "util-string/ustring-format.h"
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 
 // this is only to flatten nonzero fillrule
 #include "livarot/Path.h"

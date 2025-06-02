@@ -24,6 +24,7 @@
 #include "svg/svg-length.h"
 
 #include "xml/repr.h"
+#include "xml/repr-css.h"
 #include "xml/repr-sorting.h"
 
 

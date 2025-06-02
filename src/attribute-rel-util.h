@@ -14,7 +14,7 @@
 
 #include <glibmm/ustring.h>
 
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 
 using Inkscape::XML::Node;
 

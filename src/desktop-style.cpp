@@ -53,7 +53,7 @@
 #include "ui/tools/tool-base.h"
 
 #include <glibmm/i18n.h>
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 #include "xml/attribute-record.h"
 
 static bool isTextualItem(SPObject const *obj)

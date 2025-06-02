@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
- * TODO: insert short description here
+ * CSSAttr - interface for CSS Attributes
  *//*
  * Authors: see git history
  *
- * Copyright (C) 2018 Authors
+ * Copyright (C) 2010-2025 Authors
+ *
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 /*
  *   bulia byak <buliabyak@users.sf.net>
  *   Tavmjong Bah <tavmjong@free.fr>  (Documentation)
  *
- * Functions to manipulate SPCSSAttr which is a class derived from Inkscape::XML::Node See
- * sp-css-attr.h and node.h
+ * Functions to manipulate SPCSSAttr which is a class derived from Inkscape::XML::Node
  *
  * SPCSSAttr is a special node type where the "attributes" are the properties in an element's style
  * attribute. For example, style="fill:blue;stroke:none" is stored in a List (Inkscape::Util:List)
@@ -20,8 +20,6 @@
  * (e.g. "blue" or "none"). An element's properties are manipulated by adding, removing, or
  * changing an item in the List. Utility functions are provided to go back and forth between the
  * two ways of representing properties (by a string or by a list).
- *
- * Use sp_repr_css_write_string to go from a property list to a style string.
  *
  */
 
@@ -38,8 +36,8 @@
 #include "svg/css-ostringstream.h"
 
 #include "xml/repr.h"
+#include "xml/repr-css.h"
 #include "xml/simple-document.h"
-#include "xml/sp-css-attr.h"
 
 using Inkscape::XML::SimpleNode;
 using Inkscape::XML::Node;

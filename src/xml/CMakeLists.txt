@@ -44,11 +44,11 @@ set(xml_SRC
 	quote.h
 	rebase-hrefs.h
 	repr-action-test.h
+	repr-css.h
 	repr-sorting.h
 	repr.h
 	simple-document.h
 	simple-node.h
-	sp-css-attr.h
 	subtree.h
 	text-node.h
 	href-attribute-helper.h

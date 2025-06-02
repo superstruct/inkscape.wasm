@@ -38,6 +38,8 @@
 #include "ui/cache/svg_preview_cache.h"
 #include "ui/util.h"
 #include "xml/href-attribute-helper.h"
+#include "xml/repr-css.h"
+
 using namespace std::literals;
 
 namespace Inkscape {

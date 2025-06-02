@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/** @file
- * SPCSSAttr - interface for CSS Attributes
- *//*
- * Authors: see git history
+/**
+ * @file
+ * Test SPCSSAttr node
+ */
+/*
+ * Authors:
+ *   Martin Owens
  *
- * Copyright (C) 2010 Authors
- * Copyright 2005 Kees Cook <kees@outflux.net>
- * 
+ * Copyright (C) 2025 Authors
+ *
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#ifndef SEEN_INKSCAPE_XML_SP_SPCSSATTR_H
-#define SEEN_INKSCAPE_XML_SP_SPCSSATTR_H
+#include <list>
+#include <memory>
+#include <string>
+#include <gtest/gtest.h>
+#include "xml/repr-css.h"
 
-#include "xml/node.h"
+TEST(XmlCssTest, parse)
+{
+}
 
-class SPCSSAttr : virtual public Inkscape::XML::Node {
-};
-
-#endif
 /*
   Local Variables:
   mode:c++

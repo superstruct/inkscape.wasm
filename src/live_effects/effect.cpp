@@ -88,7 +88,7 @@
 #include "ui/pack.h"
 #include "ui/tools/node-tool.h"
 #include "ui/tools/pen-tool.h"
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 #include "helper/geom.h"
 
 namespace Inkscape {

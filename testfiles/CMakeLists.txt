@@ -127,6 +127,7 @@ set(TEST_SOURCES
     svg-extension-test
     curve-test
     2geom-characterization-test
+    xml-css-test
     xml-test
     sp-item-group-test
     store-test

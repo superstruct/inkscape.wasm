@@ -34,7 +34,7 @@
 #include "ui/util.h"
 #include "ui/widget/color-preview.h"
 #include "util/units.h"
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 
 static constexpr int STYLE_SWATCH_WIDTH = 135;
 

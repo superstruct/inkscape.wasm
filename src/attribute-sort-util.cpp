@@ -31,7 +31,7 @@
 
 #include "xml/repr.h"
 #include "xml/attribute-record.h"
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 
 #include "attributes.h"
 

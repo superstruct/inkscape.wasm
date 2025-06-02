@@ -51,7 +51,7 @@
 #include "xml/document.h"
 #include "xml/node.h"
 #include "xml/repr.h"
-#include "xml/sp-css-attr.h"
+#include "xml/repr-css.h"
 #include "helper/geom.h"
 
 namespace Inkscape {
