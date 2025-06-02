@@ -459,6 +459,9 @@ std::string Export::prependDirectory(Glib::ustring name, const std::string &orig
     if (Glib::path_is_absolute(name) || name.empty())
         return name;
 
+    if (!(Glib::path_get_basename(name) == name))
+        return name;
+
     std::string directory;
 
     if (!orig.empty()) {
