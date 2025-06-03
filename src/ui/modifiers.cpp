@@ -1,6 +1,3 @@
-
-
-
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
  * Modifiers for inkscape
@@ -31,10 +28,13 @@ using ModifierIdToTypeMap = std::map<std::string, Type>;
 ModifierIdToTypeMap const &modifier_type_from_id()
 {
     static ModifierIdToTypeMap const static_id_to_type_map {
+        {"canvas-quick-pan", Type::CANVAS_QUICK_PAN},
+        {"canvas-ctrl-pan", Type::CANVAS_PAN_RCLICK},
         {"canvas-pan-y", Type::CANVAS_PAN_Y},
         {"canvas-pan-x", Type::CANVAS_PAN_X},
         {"canvas-zoom", Type::CANVAS_ZOOM},
-        {"canvas-pan-zoom", Type::CANVAS_PEN_ZOOM},
+        {"canvas-pan-zoom", Type::CANVAS_PAN_ZOOM},
+        {"canvas-shift-zoom", Type::CANVAS_SHIFT_ZOOM},
         {"canvas-rotate", Type::CANVAS_ROTATE},
         {"select-add-to", Type::SELECT_ADD_TO},
         {"select-in-groups", Type::SELECT_IN_GROUPS},
@@ -90,10 +90,13 @@ Modifier::Container &Modifier::_modifiers()
     // these must be in the same order as the * enum in "modifiers.h"
     static Modifier::Container static_modifiers {
     // Canvas modifiers
+        make_modifier("canvas-quick-pan", _("Quick pan"), _("Pan by holding the wheel mouse button pressed"), ALWAYS, CANVAS, DRAG_MCLICK),
+        make_modifier("canvas-ctrl-pan", _("Quick pan"), _("Pan by holding right click and Ctrl"), CTRL, CANVAS, DRAG_RCLICK),
         make_modifier("canvas-pan-y", _("Vertical pan"), _("Pan/Scroll up and down"), ALWAYS, CANVAS, SCROLL),
         make_modifier("canvas-pan-x", _("Horizontal pan"), _("Pan/Scroll left and right"), SHIFT, CANVAS, SCROLL),
         make_modifier("canvas-zoom", _("Canvas zoom"), _("Zoom in and out with scroll wheel"), CTRL, CANVAS, SCROLL),
-        make_modifier("canvas-pan-zoom", _("Canvas pen zoom"), _("Zoom in and out with Shift + right mouse"), SHIFT, CLICK, MOVE),
+        make_modifier("canvas-pan-zoom", _("Canvas zoom"), _("Zoom in and out with Ctrl + middle mouse button"), CTRL, CANVAS, DRAG_MCLICK),
+        make_modifier("canvas-shift-zoom", _("Canvas zoom"), _("Zoom in and out with Shift + right mouse button"), SHIFT, CANVAS, DRAG_RCLICK),
         make_modifier("canvas-rotate", _("Canvas rotate"), _("Rotate the canvas with scroll wheel"), SHIFT | CTRL, CANVAS, SCROLL),
 
     // Select tool modifiers (minus transforms)

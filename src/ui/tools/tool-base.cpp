@@ -19,6 +19,7 @@
 
 #include <set>
 #include <utility>
+#include <algorithm>
 #include <gdk/gdkkeysyms.h>
 #include <gdkmm/device.h>
 #include <gdkmm/display.h>
@@ -26,6 +27,8 @@
 #include <gtkmm/eventcontrollerkey.h>
 #include <gtkmm/window.h>
 #include <glibmm/i18n.h>
+#include <2geom/point.h>
+#include <2geom/bezier-curve.h>
 
 #include "desktop-events.h"
 #include "desktop-style.h"
@@ -329,8 +332,12 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         dump_event(event, "ToolBase::root_handler");
     }
 
+    using Modifiers::Type;
+    using Modifiers::Triggers;
+
     static Geom::Point button_w;
-    static Geom::Point panZoom; //Initial click point used for pan zooming when using a graphics tablet 
+    static Geom::Point panZoomPoint; //Initial cursor point used for zooming when using a graphics tablet 
+    static float increaseAccel;
     static unsigned int panning_cursor = 0;
     static unsigned int zoom_rb = 0;
 
@@ -348,6 +355,23 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         auto cursor = pt * _desktop->getCanvas()->get_geom_affine().inverse() * _desktop->getCanvas()->get_affine() - _desktop->getCanvas()->get_pos();
         return Geom::deg_from_rad(Geom::atan2(cursor - Geom::Point(_desktop->getCanvas()->get_dimensions()) / 2.0));
     };
+      
+    //The default value for zooming accounts for using mouse scrolling and it's too large
+    float const targetAccel = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
+    //Using a cubic bezier interpolation for zooming slow at start and speeding up towards the end
+    //The second argument is used only to reset the acceleration
+    static auto cubicEaseIn = [ step = .0f ]( float targetAccel_, float increaseAccel_ ) mutable -> float {
+        using namespace Geom;
+        float start = 1.01f, end = targetAccel_, increase;
+        if( increaseAccel == .0f ) step = .0f; //Reset acceleration each time zooming starts
+
+        //Bezier curve tested here https://cubic-bezier.com/#.56,0,.63,.1
+        CubicBezier curve( Point(.0f, .0f), Point(.56f, .0f), Point(.63f, .1f), Point(1.0f, 1.0f ) );
+
+        step += 0.01f; //Smaller values zoom slower and viceversa
+        increase = start + (end - start) * curve.pointAt( std::clamp( step, .0f, 1.0f ) )[Geom::Y];
+        return increase;
+    };
 
     inspect_event(event, 
     [&] (ButtonPressEvent const &event) {
@@ -358,10 +382,11 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 ungrabCanvasEvents();
                 ret = true;
             }
-        } 
-        else if (event.num_press == 1) {
+        } else if (event.num_press == 1) {
             // save drag origin
-            panZoom = _desktop->point(); 
+            panZoomPoint = _desktop->point(); //Resetting the zooming point each time zooming starts
+            increaseAccel = .0f; //Reset acceleration each time zooming starts
+
             xyp = event.pos.floor();
             within_tolerance = true;
 
@@ -436,14 +461,12 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     },
 
     [&] (MotionEvent const &event) {  
-        using Modifiers::Type;
-        using Modifiers::Triggers;
-        auto const action = Modifiers::Modifier::which( Triggers::CLICK | Triggers::MOVE, event.modifiers);
+        //Zoom while holding Shift + RightClick and moving the cursor( for graphics tablets )
+        if (Modifiers::Modifier::which( Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) == Type::CANVAS_SHIFT_ZOOM && _button3on ) { 
+            increaseAccel = cubicEaseIn( targetAccel, increaseAccel );
 
-        if (action == Type::CANVAS_PEN_ZOOM && _button3on ) { //zxc
-            //Zoom while holding SHIFT + MB3 ( for graphics tablets )
-            double const zoom_inc = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
-            _desktop->zoom_relative( panZoom, panZoom.y() > _desktop->point().y() ? 1 / zoom_inc : zoom_inc );  
+            if( increaseAccel != 0 )
+                _desktop->zoom_relative( panZoomPoint, panZoomPoint.y() > _desktop->point().y() ? 1 / increaseAccel : increaseAccel );  
             return;
          }
 
@@ -556,7 +579,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
     [&] (ButtonReleaseEvent const &event) {
         bool middle_mouse_zoom = prefs->getBool("/options/middlemousezoom/value");
-
+        
         xyp = {};
 
         if (panning_cursor == 1) {
@@ -569,7 +592,9 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             ungrabCanvasEvents();
         }
 
-        if (middle_mouse_zoom && within_tolerance && (panning || zoom_rb)) {
+        if (middle_mouse_zoom && within_tolerance && (panning || zoom_rb) &&
+               Modifiers::Modifier::which(Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) != 
+               Modifiers::Type::CANVAS_SHIFT_ZOOM) {
             zoom_rb = 0;
 
             if (panning) {
@@ -805,8 +830,6 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         // Factor of 2 for legacy reasons: previously we did two wheel_scrolls for each mouse scroll.
         auto get_scroll_inc = [&] { return prefs->getIntLimited("/options/wheelscroll/value", 40, 0, 1000) * 2; };
 
-        using Modifiers::Type;
-        using Modifiers::Triggers;
         auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL, event.modifiers);
 
         if (action == Type::CANVAS_ROTATE) {
@@ -851,7 +874,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             _desktop->scroll_relative({-delta_y, 0});
             ret = true;
 
-        } else if (action == Type::CANVAS_ZOOM) { 
+        } else if (action == Type::CANVAS_ZOOM && ( action != Type::CANVAS_SHIFT_ZOOM ) ) { 
             // Zoom by the amount vertically scrolled.
 
             double const delta_y = event.delta.y();
