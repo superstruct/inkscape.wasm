@@ -593,8 +593,8 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         }
 
         if (middle_mouse_zoom && within_tolerance && (panning || zoom_rb) &&
-               Modifiers::Modifier::which(Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) != 
-               Modifiers::Type::CANVAS_SHIFT_ZOOM) {
+            Modifiers::Modifier::which(Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) != 
+            Modifiers::Type::CANVAS_SHIFT_ZOOM) {
             zoom_rb = 0;
 
             if (panning) {
@@ -609,7 +609,9 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
             _desktop->zoom_relative(event_dt, (event.modifiers & GDK_SHIFT_MASK) ? 1 / zoom_inc : zoom_inc);
             ret = true;
-        } else if (panning == event.button) { 
+        } else if (panning == event.button && 
+                   Modifiers::Modifier::which(Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) != 
+                   Modifiers::Type::CANVAS_SHIFT_ZOOM) {
             panning = PANNING_NONE;
             ungrabCanvasEvents();
 
