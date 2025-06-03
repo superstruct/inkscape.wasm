@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
- * TODO: insert short description here
+ * URI functions as per 4.3.4 of CSS 2.1
+ *   http://www.w3.org/TR/CSS21/syndata.html#uri
+ *
  *//*
  * Authors: see git history
  *
- * Copyright (C) 2018 Authors
+ * Copyright (C) 2006-2024 Authors
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
-#ifndef SEEN_EXTRACT_URI_H
-#define SEEN_EXTRACT_URI_H
+#ifndef SEEN_UTIL_URI_H
+#define SEEN_UTIL_URI_H
 
 #include <optional>
 #include <string>
+
+enum class Base64Data
+{
+    NONE,
+    RASTER,
+    SVG,
+};
 
 /**
  * Parse functional URI notation, as per 4.3.4 of CSS 2.1
@@ -53,7 +62,17 @@ std::optional<std::string> try_extract_uri(const char* url);
  */
 std::optional<std::string> try_extract_uri_id(const char* url);
 
-#endif /* !SEEN_EXTRACT_URI_H */
+/**
+ * @brief Attempt to extract the data in a data uri, but does not decode the base64.
+ *
+ * @param uri_data pointer to the uri data encoded in base64
+ * @param base64_type the detected base64 type based on the mime-type.
+ *
+ * @return The same uri_data pointer advanced to just after the uri components.
+ */
+std::tuple<char const *, Base64Data> extract_uri_data(char const *uri_data);
+
+#endif /* !SEEN_UTIL_URI_H */
 
 /*
   Local Variables:
