@@ -72,7 +72,7 @@
 #include "ui/tools/tool-base.h"
 #include "util/recently-used-fonts.h"
 #include "xml/rebase-hrefs.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::IO::Resource::TEMPLATES;

@@ -63,7 +63,7 @@
 #include "ui/widget/events/canvas-event.h"
 
 #include "xml/node.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 #define DDC_MIN_PRESSURE      0.0
 #define DDC_MAX_PRESSURE      1.0

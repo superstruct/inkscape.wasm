@@ -10,7 +10,6 @@ set(xml_SRC
 	node-iterators.cpp
 	quote.cpp
 	repr.cpp
-	repr-css.cpp
 	repr-io.cpp
 	repr-sorting.cpp
 	repr-util.cpp
@@ -44,7 +43,6 @@ set(xml_SRC
 	quote.h
 	rebase-hrefs.h
 	repr-action-test.h
-	repr-css.h
 	repr-sorting.h
 	repr.h
 	simple-document.h

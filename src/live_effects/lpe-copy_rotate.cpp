@@ -37,7 +37,7 @@
 #include "svg/path-string.h"
 #include "svg/svg.h"
 #include "ui/pack.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 // TODO due to internal breakage in glibmm headers, this must be last:
 #include <glibmm/i18n.h>

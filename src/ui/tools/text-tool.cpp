@@ -63,7 +63,7 @@
 #include "ui/widget/events/debug.h"
 #include "util/callback-converter.h"
 #include "util/units.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 using Inkscape::DocumentUndo;
 

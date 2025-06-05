@@ -45,6 +45,31 @@ class SPStyle
 {
 public:
     SPStyle(SPDocument *document = nullptr, SPObject *object = nullptr); // document is ignored if valid object given
+
+    // Create detached SPStyle from css string
+    SPStyle(Glib::ustring const &css);
+
+    // Make a detached copy of the SPStyle, for temporary mutations
+    SPStyle copy() const;
+
+    // Replacement for sp_repr_css_attr_add_from_string
+    void addItemFromString(Glib::ustring const &css);
+
+    // Manage the concept of an "attached" style vs. a parsed CSS
+    void attach(SPDocument *document);
+    void attach(SPObject *object);
+    bool isAttached() const { return _document || _object; }
+
+    // Remove the style from it's current SPObject, cascade and SPDocument context
+    // When unset uris is true, it acts like sp_css_attr_unset_uris
+    void detach(bool unset_uris=false);
+
+    // A detached style can remember ids as strings, but can't resolve them
+    // to Paint objects. So we add some errors to this effect.
+    // Later we might want to invent the concept of a detached gradient, pattern
+    // etc which can be encoded in memory without a document (or id) and so when
+    // the style is 'attached' it can be added to the document at that point.
+
     ~SPStyle();
     std::vector<SPIBase *> const &properties() const { return _properties; }
     void clear();
@@ -66,7 +91,7 @@ public:
     void cascade(SPStyle const *parent);
     void merge(  SPStyle const *parent);
     void mergeString(char const *p);
-    void mergeCSS(SPCSSAttr *css);
+    // DROP void mergeCSS(SPCSSAttr *css);
     void mergeStatement(CRStatement *statement);
     bool operator==(SPStyle const &rhs) const;
 
@@ -368,12 +393,14 @@ double sp_style_css_size_px_to_units(double size, int unit, double font_size = S
 double sp_style_css_size_units_to_px(double size, int unit, double font_size = SP_CSS_FONT_SIZE_DEFAULT); // No change?
 
 
+/*
 SPCSSAttr *sp_css_attr_from_style (SPStyle const *const style, unsigned int flags);
 SPCSSAttr *sp_css_attr_from_object(SPObject *object, unsigned int flags = SP_STYLE_FLAG_IFSET);
 SPCSSAttr *sp_css_attr_unset_text(SPCSSAttr *css);
 SPCSSAttr *sp_css_attr_unset_blacklist(SPCSSAttr *css);
 SPCSSAttr *sp_css_attr_unset_uris(SPCSSAttr *css);
 SPCSSAttr *sp_css_attr_scale(SPCSSAttr *css, double ex);
+*/
 
 void sp_style_unset_property_attrs(SPObject *o);
 

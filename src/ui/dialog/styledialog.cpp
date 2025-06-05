@@ -66,7 +66,7 @@
 #include "util/trim.h"
 #include "xml/attribute-record.h"
 #include "xml/node-observer.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 // G_MESSAGES_DEBUG=DEBUG_STYLEDIALOG  gdb ./inkscape
 // #define DEBUG_STYLEDIALOG

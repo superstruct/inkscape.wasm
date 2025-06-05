@@ -45,7 +45,7 @@
 #include "ui/widget/iconrenderer.h"
 #include "util/trim.h"
 #include "xml/attribute-record.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 // G_MESSAGES_DEBUG=DEBUG_SELECTORSDIALOG  gdb ./inkscape
 // #define DEBUG_SELECTORSDIALOG

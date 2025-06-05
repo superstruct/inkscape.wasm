@@ -33,7 +33,6 @@
 #include "svg/svg.h"
 #include "xml/attribute-record.h"
 #include "xml/node.h"
-#include "xml/repr-css.h"
 
 /*
  * Removes all sodipodi and inkscape elements and attributes from an xml tree.

@@ -33,7 +33,6 @@
 #include "sp-marker-loc.h"
 #include "display/drawing-item-ptr.h"
 #include "xml/repr.h"
-#include "xml/repr-css.h"
 
 class SPGroup;
 class SPClipPath;

@@ -13,7 +13,7 @@
 #include "layer-manager.h"
 #include "selection.h"
 
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 namespace Inkscape {
 namespace UI {

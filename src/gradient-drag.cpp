@@ -51,7 +51,7 @@
 #include "ui/tools/tool-base.h"
 #include "ui/widget/events/canvas-event.h"
 
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::allPaintTargets;

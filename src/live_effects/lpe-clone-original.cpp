@@ -34,7 +34,7 @@
 #include "ui/pack.h"
 #include "ui/tools/node-tool.h"
 #include "util/optstr.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 namespace Inkscape {
 namespace LivePathEffect {

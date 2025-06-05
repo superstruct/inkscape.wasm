@@ -53,7 +53,7 @@
 #include "util/units.h"
 #include "util-string/ustring-format.h"
 #include "xml/node.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 
 using namespace Geom;

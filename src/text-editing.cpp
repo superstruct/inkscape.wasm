@@ -38,7 +38,7 @@
 #include "util/units.h"
 
 #include "xml/attribute-record.h"
-#include "xml/repr-css.h"
+#include "xml/sp-css-attr.h"
 
 static const gchar *tref_edit_message = _("You cannot edit <b>cloned character data</b>.");
 static void move_child_nodes(Inkscape::XML::Node *from_repr, Inkscape::XML::Node *to_repr, bool prepend = false);
