@@ -355,7 +355,8 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         return Geom::deg_from_rad(Geom::atan2(cursor - Geom::Point(_desktop->getCanvas()->get_dimensions()) / 2.0));
     };
 
-    static Geom::Point panZoomPoint, lastZoomPoint; //Initial cursor point used for zooming when using a graphics tablet 
+    static Geom::Point panZoomPoint = Geom::Point(); //Initial cursor point used for zooming when using a graphics tablet 
+    static Geom::Point lastZoomPoint = Geom::Point(); //Used to determine the zoom direction and amount when using a graphics tablet
 
     inspect_event(event, 
     [&] (ButtonPressEvent const &event) {
@@ -367,16 +368,18 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 ret = true;
             }
         } else if (event.num_press == 1) {
+            //Resetting the points used by zooming with Shift + RMB each time zooming starts
+            panZoomPoint = _desktop->point();
+            lastZoomPoint = _desktop->point();
+
             // save drag origin
-            panZoomPoint = _desktop->point(); //Resetting the zooming point each time zooming starts
-            lastZoomPoint = _desktop->point(); //Resetting the zooming point each time zooming starts
 
             xyp = event.pos.floor();
             within_tolerance = true;
 
             button_w = event.pos;
 
-            switch (event.button) {  
+            switch (event.button) {
             case 1:
                 // TODO Does this make sense? Panning starts on passive mouse motion while space
                 // bar is pressed, it's not necessary to press the mouse button.
@@ -451,11 +454,25 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 lastZoomPoint = panZoomPoint; 
 
             //Keeping canvas area relative to the amount it was zoomed in/out
-            double canvasHeight = _desktop->getCanvas()->get_area_world().height() / _desktop->current_zoom() / 4; //The 4 is to speed it up a bit
-            double positionDelta = _desktop->point().y() - lastZoomPoint.y();
-        
-            double discreteZoomFactor = positionDelta > 0 ? 1 + positionDelta / canvasHeight : 1 - std::abs( positionDelta ) / canvasHeight;
-            _desktop->zoom_relative( panZoomPoint, discreteZoomFactor );  
+            double zoomSpeed = 8;
+            double maxZoom = zoomSpeed / 10;
+            auto worldHeight = _desktop->getCanvas()->get_area_world().height();
+            auto currentZoom = _desktop->current_zoom();
+
+            if( currentZoom && worldHeight )  {
+                double canvasHeight = worldHeight / currentZoom / zoomSpeed; 
+
+                double positionDelta = _desktop->point().y() - lastZoomPoint.y();
+                
+                if( positionDelta != 0 )  {
+                    double discreteZoomFactor = std::clamp( std::abs( positionDelta / canvasHeight ), .01, maxZoom );
+         
+                    if( std::abs( positionDelta / canvasHeight ) <= maxZoom )  { //Prevents zooming in too much when lastPosition doesn't get updated ( prb a missed button event )
+                        double zoom = positionDelta > 0 ? 1 + discreteZoomFactor : 1 - discreteZoomFactor;
+                        _desktop->zoom_relative( panZoomPoint, zoom );  
+                     }
+                 }
+             }
 
             lastZoomPoint = _desktop->point(); 
             return;
