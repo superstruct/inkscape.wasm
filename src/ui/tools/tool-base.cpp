@@ -336,8 +336,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     using Modifiers::Triggers;
 
     static Geom::Point button_w;
-    static Geom::Point panZoomPoint; //Initial cursor point used for zooming when using a graphics tablet 
-    static float increaseAccel;
+
     static unsigned int panning_cursor = 0;
     static unsigned int zoom_rb = 0;
 
@@ -355,23 +354,8 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         auto cursor = pt * _desktop->getCanvas()->get_geom_affine().inverse() * _desktop->getCanvas()->get_affine() - _desktop->getCanvas()->get_pos();
         return Geom::deg_from_rad(Geom::atan2(cursor - Geom::Point(_desktop->getCanvas()->get_dimensions()) / 2.0));
     };
-      
-    //The default value for zooming accounts for using mouse scrolling and it's too large
-    float const targetAccel = prefs->getDoubleLimited("/options/zoomincrement/value", M_SQRT2, 1.01, 10);
-    //Using a cubic bezier interpolation for zooming slow at start and speeding up towards the end
-    //The second argument is used only to reset the acceleration
-    static auto cubicEaseIn = [ step = .0f ]( float targetAccel_, float increaseAccel_ ) mutable -> float {
-        using namespace Geom;
-        float start = 1.01f, end = targetAccel_, increase;
-        if( increaseAccel == .0f ) step = .0f; //Reset acceleration each time zooming starts
 
-        //Bezier curve tested here https://cubic-bezier.com/#.56,0,.63,.1
-        CubicBezier curve( Point(.0f, .0f), Point(.56f, .0f), Point(.63f, .1f), Point(1.0f, 1.0f ) );
-
-        step += 0.01f; //Smaller values zoom slower and viceversa
-        increase = start + (end - start) * curve.pointAt( std::clamp( step, .0f, 1.0f ) )[Geom::Y];
-        return increase;
-    };
+    static Geom::Point panZoomPoint, lastZoomPoint; //Initial cursor point used for zooming when using a graphics tablet 
 
     inspect_event(event, 
     [&] (ButtonPressEvent const &event) {
@@ -385,7 +369,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         } else if (event.num_press == 1) {
             // save drag origin
             panZoomPoint = _desktop->point(); //Resetting the zooming point each time zooming starts
-            increaseAccel = .0f; //Reset acceleration each time zooming starts
+            lastZoomPoint = _desktop->point(); //Resetting the zooming point each time zooming starts
 
             xyp = event.pos.floor();
             within_tolerance = true;
@@ -463,10 +447,17 @@ bool ToolBase::root_handler(CanvasEvent const &event)
     [&] (MotionEvent const &event) {  
         //Zoom while holding Shift + RightClick and moving the cursor( for graphics tablets )
         if (Modifiers::Modifier::which( Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) == Type::CANVAS_SHIFT_ZOOM && _button3on ) { 
-            increaseAccel = cubicEaseIn( targetAccel, increaseAccel );
+            if( lastZoomPoint.y() == 0 ) //First time zooming starts
+                lastZoomPoint = panZoomPoint; 
 
-            if( increaseAccel != 0 )
-                _desktop->zoom_relative( panZoomPoint, panZoomPoint.y() > _desktop->point().y() ? 1 / increaseAccel : increaseAccel );  
+            //Keeping canvas area relative to the amount it was zoomed in/out
+            double canvasHeight = _desktop->getCanvas()->get_area_world().height() / _desktop->current_zoom() / 4; //The 4 is to speed it up a bit
+            double positionDelta = _desktop->point().y() - lastZoomPoint.y();
+        
+            double discreteZoomFactor = positionDelta > 0 ? 1 + positionDelta / canvasHeight : 1 - std::abs( positionDelta ) / canvasHeight;
+            _desktop->zoom_relative( panZoomPoint, discreteZoomFactor );  
+
+            lastZoomPoint = _desktop->point(); 
             return;
          }
 
@@ -579,7 +570,6 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
     [&] (ButtonReleaseEvent const &event) {
         bool middle_mouse_zoom = prefs->getBool("/options/middlemousezoom/value");
-        
         xyp = {};
 
         if (panning_cursor == 1) {
