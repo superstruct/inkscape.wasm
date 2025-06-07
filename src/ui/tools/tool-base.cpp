@@ -19,6 +19,7 @@
 
 #include <set>
 #include <utility>
+#include <algorithm>
 #include <gdk/gdkkeysyms.h>
 #include <gdkmm/device.h>
 #include <gdkmm/display.h>
@@ -26,6 +27,8 @@
 #include <gtkmm/eventcontrollerkey.h>
 #include <gtkmm/window.h>
 #include <glibmm/i18n.h>
+#include <2geom/point.h>
+#include <2geom/bezier-curve.h>
 
 #include "desktop-events.h"
 #include "desktop-style.h"
@@ -329,7 +332,11 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         dump_event(event, "ToolBase::root_handler");
     }
 
+    using Modifiers::Type;
+    using Modifiers::Triggers;
+
     static Geom::Point button_w;
+
     static unsigned int panning_cursor = 0;
     static unsigned int zoom_rb = 0;
 
@@ -348,7 +355,10 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         return Geom::deg_from_rad(Geom::atan2(cursor - Geom::Point(_desktop->getCanvas()->get_dimensions()) / 2.0));
     };
 
-    inspect_event(event,
+    static Geom::Point panZoomPoint = Geom::Point(); //Initial cursor point used for zooming when using a graphics tablet 
+    static Geom::Point lastZoomPoint = Geom::Point(); //Used to determine the zoom direction and amount when using a graphics tablet
+
+    inspect_event(event, 
     [&] (ButtonPressEvent const &event) {
 
         if (event.num_press == 2) {
@@ -358,7 +368,12 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 ret = true;
             }
         } else if (event.num_press == 1) {
+            //Resetting the points used by zooming with Shift + RMB each time zooming starts
+            panZoomPoint = _desktop->point();
+            lastZoomPoint = _desktop->point();
+
             // save drag origin
+
             xyp = event.pos.floor();
             within_tolerance = true;
 
@@ -416,7 +431,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                     if (_uses_snap) {
                         discard_delayed_snap_event();
                     }
-                    panning = PANNING_BUTTON3;
+                    panning = PANNING_BUTTON3; 
 
                     grabCanvasEvents(EventType::BUTTON_RELEASE | EventType::MOTION);
                     ret = true;
@@ -432,7 +447,37 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         }
     },
 
-    [&] (MotionEvent const &event) {
+    [&] (MotionEvent const &event) {  
+        //Zoom while holding Shift + RightClick and moving the cursor( for graphics tablets )
+        if (Modifiers::Modifier::which( Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) == Type::CANVAS_SHIFT_ZOOM && _button3on ) { 
+            if( lastZoomPoint.y() == 0 ) //First time zooming starts
+                lastZoomPoint = panZoomPoint; 
+
+            //Keeping canvas area relative to the amount it was zoomed in/out
+            double zoomSpeed = 8;
+            double maxZoom = zoomSpeed / 10;
+            auto worldHeight = _desktop->getCanvas()->get_area_world().height();
+            auto currentZoom = _desktop->current_zoom();
+
+            if( currentZoom && worldHeight )  {
+                double canvasHeight = worldHeight / currentZoom / zoomSpeed; 
+
+                double positionDelta = _desktop->point().y() - lastZoomPoint.y();
+                
+                if( positionDelta != 0 )  {
+                    double discreteZoomFactor = std::clamp( std::abs( positionDelta / canvasHeight ), .01, maxZoom );
+         
+                    if( std::abs( positionDelta / canvasHeight ) <= maxZoom )  { //Prevents zooming in too much when lastPosition doesn't get updated ( prb a missed button event )
+                        double zoom = positionDelta > 0 ? 1 + discreteZoomFactor : 1 - discreteZoomFactor;
+                        _desktop->zoom_relative( panZoomPoint, zoom );  
+                     }
+                 }
+             }
+
+            lastZoomPoint = _desktop->point(); 
+            return;
+         }
+
         if (panning) {
             if (panning == 4 && !xyp.x() && !xyp.y()) {
                 // <Space> + mouse panning started, save location and grab canvas
@@ -444,15 +489,18 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                                  EventType::MOTION);
             }
 
-            if ((panning == 2 && !(event.modifiers & GDK_BUTTON2_MASK)) ||
-                (panning == 1 && !(event.modifiers & GDK_BUTTON1_MASK)) ||
-                (panning == 3 && !(event.modifiers & GDK_BUTTON3_MASK)))
+            else if ((panning == 2 && !(event.modifiers & GDK_BUTTON2_MASK)) ||
+                    (panning == 1 && !(event.modifiers & GDK_BUTTON1_MASK)) ||
+                    (panning == 3 && !(event.modifiers & GDK_BUTTON3_MASK)))
             {
                 // Gdk seems to lose button release for us sometimes :-(
+                xyp = event.pos.floor();
                 panning = PANNING_NONE;
                 ungrabCanvasEvents();
                 ret = true;
-            } else {
+            }
+
+            else {
                 // To fix https://bugs.launchpad.net/inkscape/+bug/1458200
                 // we increase the tolerance because no sensible data for panning
                 if (within_tolerance && Geom::LInfty(event.pos.floor() - xyp) < tolerance * 3) {
@@ -474,6 +522,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                                      ? GDK_BUTTON1_MASK
                                      : GDK_BUTTON3_MASK);
 
+
                 if (panning_cursor == 0) {
                     panning_cursor = 1;
                     auto window = dynamic_cast<Gtk::Window *>(_desktop->getCanvas()->get_root());
@@ -483,9 +532,11 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
                 auto const motion_w = event.pos;
                 auto const moved_w = motion_w - button_w;
-                _desktop->scroll_relative(moved_w);
+                _desktop->scroll_relative(moved_w); 
+                 
                 ret = true;
             }
+
         } else if (zoom_rb) {
             if (!checkDragMoved(event.pos)) {
                 return;
@@ -536,7 +587,6 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
     [&] (ButtonReleaseEvent const &event) {
         bool middle_mouse_zoom = prefs->getBool("/options/middlemousezoom/value");
-
         xyp = {};
 
         if (panning_cursor == 1) {
@@ -549,7 +599,9 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             ungrabCanvasEvents();
         }
 
-        if (middle_mouse_zoom && within_tolerance && (panning || zoom_rb)) {
+        if (middle_mouse_zoom && within_tolerance && (panning || zoom_rb) &&
+            Modifiers::Modifier::which(Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) != 
+            Modifiers::Type::CANVAS_SHIFT_ZOOM) {
             zoom_rb = 0;
 
             if (panning) {
@@ -564,7 +616,9 @@ bool ToolBase::root_handler(CanvasEvent const &event)
 
             _desktop->zoom_relative(event_dt, (event.modifiers & GDK_SHIFT_MASK) ? 1 / zoom_inc : zoom_inc);
             ret = true;
-        } else if (panning == event.button) {
+        } else if (panning == event.button && 
+                   Modifiers::Modifier::which(Triggers::CANVAS | Triggers::DRAG_RCLICK, event.modifiers) != 
+                   Modifiers::Type::CANVAS_SHIFT_ZOOM) {
             panning = PANNING_NONE;
             ungrabCanvasEvents();
 
@@ -633,7 +687,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             }
             ret = true;
             break;
-
+        
         case GDK_KEY_W:
         case GDK_KEY_w:
 #ifndef __APPLE__
@@ -781,12 +835,10 @@ bool ToolBase::root_handler(CanvasEvent const &event)
         }
     },
 
-    [&] (ScrollEvent const &event) {
+    [&] (ScrollEvent const &event) { 
         // Factor of 2 for legacy reasons: previously we did two wheel_scrolls for each mouse scroll.
         auto get_scroll_inc = [&] { return prefs->getIntLimited("/options/wheelscroll/value", 40, 0, 1000) * 2; };
 
-        using Modifiers::Type;
-        using Modifiers::Triggers;
         auto const action = Modifiers::Modifier::which(Triggers::CANVAS | Triggers::SCROLL, event.modifiers);
 
         if (action == Type::CANVAS_ROTATE) {
@@ -831,7 +883,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
             _desktop->scroll_relative({-delta_y, 0});
             ret = true;
 
-        } else if (action == Type::CANVAS_ZOOM) {
+        } else if (action == Type::CANVAS_ZOOM && ( action != Type::CANVAS_SHIFT_ZOOM ) ) { 
             // Zoom by the amount vertically scrolled.
 
             double const delta_y = event.delta.y();
@@ -866,7 +918,7 @@ bool ToolBase::root_handler(CanvasEvent const &event)
                 delta *= 8; // subjective factor
             }
 
-            _desktop->scroll_relative(-delta);
+            _desktop->scroll_relative(-delta); 
             ret = true;
 
         } else {
