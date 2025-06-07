@@ -66,6 +66,7 @@
 #include "actions/actions-pages.h"
 #include "actions/actions-svg-processing.h"
 #include "actions/actions-undo-document.h"
+#include "debug/console-output-undo-observer.h"
 #include "display/control/canvas-item-drawing.h"
 #include "display/drawing.h"
 #include "io/dir-util.h"
@@ -84,7 +85,6 @@
 #include "util/units.h"
 #include "xml/croco-node-iface.h"
 #include "xml/rebase-hrefs.h"
-#include "xml/simple-document.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::Util::UnitTable;
@@ -103,22 +103,23 @@ static int doc_mem_count = 0;
 
 static unsigned long next_serial = 0;
 
-SPDocument::SPDocument() :
-    keepalive(false),
-    virgin(true),
-    rdoc(nullptr),
-    rroot(nullptr),
-    root(nullptr),
-    style_cascade(cr_cascade_new(nullptr, nullptr, nullptr)),
-    document_filename(nullptr),
-    document_base(nullptr),
-    document_name(nullptr),
-    actionkey(),
-    object_id_counter(1),
-    _router(std::make_unique<Avoid::Router>(Avoid::PolyLineRouting|Avoid::OrthogonalRouting)),
-    current_persp3d(nullptr),
-    current_persp3d_impl(nullptr),
-    _activexmltree(nullptr)
+SPDocument::SPDocument()
+    : keepalive(false)
+    , virgin(true)
+    , rdoc(nullptr)
+    , rroot(nullptr)
+    , root(nullptr)
+    , style_cascade(cr_cascade_new(nullptr, nullptr, nullptr))
+    , document_filename(nullptr)
+    , document_base(nullptr)
+    , document_name(nullptr)
+    , console_output_undo_observer{create_console_output_observer()}
+    , actionkey()
+    , object_id_counter(1)
+    , _router(std::make_unique<Avoid::Router>(Avoid::PolyLineRouting | Avoid::OrthogonalRouting))
+    , current_persp3d(nullptr)
+    , current_persp3d_impl(nullptr)
+    , _activexmltree(nullptr)
 {
     // This is kept here so that members are not accessed before they are initialized
 
@@ -143,7 +144,7 @@ SPDocument::SPDocument() :
     undoStackObservers.add(*_event_log);
 
     // XXX only for testing!
-    undoStackObservers.add(console_output_undo_observer);
+    undoStackObservers.add(*console_output_undo_observer);
 
     // Actions
     action_group = Gio::SimpleActionGroup::create();
@@ -507,25 +508,9 @@ std::unique_ptr<SPDocument> SPDocument::createDoc(
  */
 std::unique_ptr<SPDocument> SPDocument::copy() const
 {
-    // New SimpleDocument object where we will put all the same data
-    Inkscape::XML::Document *new_rdoc = new Inkscape::XML::SimpleDocument();
-
-    // Duplicate the svg root node AND any PI and COMMENT nodes, this should be put
-    // into xml/simple-document.h at some point to fix it's duplicate implementation.
-    for (Inkscape::XML::Node *child = rdoc->firstChild(); child; child = child->next()) {
-        if (child) {
-            // Get a new xml repr for the svg root node
-            Inkscape::XML::Node *new_child = child->duplicate(new_rdoc);
-
-            // Add the duplicated svg node as the document's rdoc
-            new_rdoc->appendChild(new_child);
-            Inkscape::GC::release(new_child);
-        }
-    }
-
+    auto *new_rdoc = rdoc->duplicate(nullptr);
     auto doc = createDoc(new_rdoc, document_filename, document_base, document_name, keepalive);
     doc->_original_document = this;
-
     return doc;
 }
 

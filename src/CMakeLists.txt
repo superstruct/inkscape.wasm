@@ -15,7 +15,6 @@ set(inkscape_SRC
   composite-undo-stack-observer.cpp
   conditions.cpp
   conn-avoid-ref.cpp
-  console-output-undo-observer.cpp
   context-fns.cpp
   desktop-events.cpp
   desktop-style.cpp
@@ -25,7 +24,6 @@ set(inkscape_SRC
   document-undo.cpp
   document.cpp
   event-log.cpp
-  extract-uri.cpp
   file.cpp
   file-update.cpp
   filter-chemistry.cpp
@@ -92,7 +90,6 @@ set(inkscape_SRC
   composite-undo-stack-observer.h
   conditions.h
   conn-avoid-ref.h
-  console-output-undo-observer.h
   context-fns.h
   desktop-events.h
   desktop-style.h
@@ -104,7 +101,6 @@ set(inkscape_SRC
   enums.h
   event-log.h
   event.h
-  extract-uri.h
   file.h
   fill-or-stroke.h
   filter-chemistry.h

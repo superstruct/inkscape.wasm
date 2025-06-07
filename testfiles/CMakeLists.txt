@@ -91,10 +91,11 @@ set(TEST_SOURCES
     colors/xml-color-test
     uri-test
     util-test
+    util-units-test
+    util-uri-test
     drag-and-drop-svgz
     drawing-pattern-test
     poppler-utils-test
-    extract-uri-test
     attributes-test
     dir-util-test
     sp-item-test
@@ -177,6 +178,8 @@ add_unit_test(xslt-extension-test TEST_SOURCE "xslt-extension-test.cpp"
 add_unit_test(mod360-test TEST_SOURCE "mod360-test.cpp"
                               SOURCES "mod360.cpp"
                            EXTRA_LIBS 2Geom::2geom)
+add_unit_test(treeify-test TEST_SOURCE "treeify-test.cpp"
+                               SOURCES "util/treeify.cpp")
 
 add_dependencies(tests unit_tests)
 
