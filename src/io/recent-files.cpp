@@ -42,21 +42,6 @@ std::vector<Glib::RefPtr<Gtk::RecentInfo>> getInkscapeRecentFiles(unsigned max_f
         return !valid_file;
     });
 
-    // Sort by "last modified" time, which puts the most recently opened files first.
-    auto sort_by_time = [&](){
-        std::sort(std::begin(recent_files), std::end(recent_files), [](auto const &a, auto const &b) -> bool {
-            // a should precede b if a->get_modified() is later than b->get_modified()
-            return a->get_modified().compare(b->get_modified()) > 0;
-        });
-    };
-
-    sort_by_time(); // Initial sort so the longest-unused files are removed
-
-    // Truncate to user-specified max_files.
-    if (max_files && recent_files.size() > max_files) {
-        recent_files.resize(max_files);
-    }
-
     // Ensure that display uri's are unique. It is possible that an XBEL file
     // has multiple entries for the same file as a path can be written in equivalent
     // ways: i.e. with a ';' or '%3B', or with a drive name of 'c' or 'C' on Windows.
@@ -71,7 +56,16 @@ std::vector<Glib::RefPtr<Gtk::RecentInfo>> getInkscapeRecentFiles(unsigned max_f
     auto it_u = std::unique (recent_files.begin(), recent_files.end(), unique_comparator_uri);
     recent_files.erase(it_u, recent_files.end());
 
-    sort_by_time(); // Final order
+    // Sort by "last modified" time, which puts the most recently opened files first.
+    std::sort(std::begin(recent_files), std::end(recent_files), [](auto const &a, auto const &b) -> bool {
+        // a should precede b if a->get_modified() is later than b->get_modified()
+        return a->get_modified().compare(b->get_modified()) > 0;
+    });
+
+    // Truncate to user-specified max_files.
+    if (max_files && recent_files.size() > max_files) {
+        recent_files.resize(max_files);
+    }
 
     return recent_files;
 }
