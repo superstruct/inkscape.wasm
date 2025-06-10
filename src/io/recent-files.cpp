@@ -28,7 +28,7 @@ std::vector<Glib::RefPtr<Gtk::RecentInfo>> getInkscapeRecentFiles(unsigned max_f
     std::vector<std::pair<std::string, Glib::ustring>> output;
 
     auto recent_manager = Gtk::RecentManager::get_default();
-    // all recent files not necessarily inkscape only (std::vector)
+    // All recent files, not necessarily inkscape only (std::vector)
     auto recent_files = recent_manager->get_items();
 
     // Remove non-inkscape files.
@@ -37,15 +37,22 @@ std::vector<Glib::RefPtr<Gtk::RecentInfo>> getInkscapeRecentFiles(unsigned max_f
         bool valid_file =
             recent_file->has_application(g_get_prgname())         ||
             recent_file->has_application("org.inkscape.Inkscape") ||
-            recent_file->has_application("inkscape")
-#ifdef _WIN32
-            || recent_file->has_application("inkscape.exe")
-#endif
-;
+            recent_file->has_application("inkscape")              ||
+            recent_file->has_application("inkscape.exe");
         return !valid_file;
     });
-  
-    // Truncate to user specified max_files.
+
+    // Sort by "last modified" time, which puts the most recently opened files first.
+    auto sort_by_time = [&](){
+        std::sort(std::begin(recent_files), std::end(recent_files), [](auto const &a, auto const &b) -> bool {
+            // a should precede b if a->get_modified() is later than b->get_modified()
+            return a->get_modified().compare(b->get_modified()) > 0;
+        });
+    };
+
+    sort_by_time(); // Initial sort so the longest-unused files are removed
+
+    // Truncate to user-specified max_files.
     if (max_files && recent_files.size() > max_files) {
         recent_files.resize(max_files);
     }
@@ -64,11 +71,7 @@ std::vector<Glib::RefPtr<Gtk::RecentInfo>> getInkscapeRecentFiles(unsigned max_f
     auto it_u = std::unique (recent_files.begin(), recent_files.end(), unique_comparator_uri);
     recent_files.erase(it_u, recent_files.end());
 
-    // Sort by "last modified" time, which puts the most recently opened files first.
-    std::sort(std::begin(recent_files), std::end(recent_files), [](auto const &a, auto const &b) -> bool {
-        // a should precede b if a->get_modified() is later than b->get_modified()
-        return a->get_modified().compare(b->get_modified()) > 0;
-    });
+    sort_by_time(); // Final order
 
     return recent_files;
 }
@@ -165,7 +168,6 @@ std::map<Glib::ustring, std::string> getShortenedPathMap(std::vector<Glib::RefPt
 
     return shortened_path_map;
 }
-
 
 } // namespace Inkscape
 
