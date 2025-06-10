@@ -417,6 +417,12 @@ public:
     SPCurve convertToCurves(iterator const &from_glyph, iterator const &to_glyph) const;
     SPCurve convertToCurves() const;
 
+    // Return true if the given glyph is an SVG glyph
+    bool isSvgGlyph(iterator const &glyph) const;
+
+    // Get the glyph as an SVG document instead of a curve.
+    std::optional<Glib::ustring> convertToSvg(iterator const &iter, Geom::Affine &glyph_matrix) const;
+
     /** Apply the given transform to all the output presently stored in
     this object. This only transforms the glyph positions, The glyphs
     themselves will not be transformed. */

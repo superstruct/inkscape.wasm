@@ -609,16 +609,50 @@ Inkscape::Pixbuf const *FontInstance::PixBuf(unsigned int glyph_id)
         return nullptr; // out of range
     }
 
-    // Glyphs are layed out in the +x, -y quadrant (assuming viewBox origin is 0,0).
-    // We need to shift the viewBox by the height inorder to generate pixbuf!
-    // To do: glyphs must draw overflow so we actually need larger pixbuf!
-    // To do: Error handling.
-
     if (glyph_iter->second.pixbuf) {
         return glyph_iter->second.pixbuf.get(); // already loaded
     }
 
+    if (auto svg = SvgGlyph(glyph_id)) {
+        // Finally create pixbuf!
+        auto pixbuf = Inkscape::Pixbuf::create_from_buffer(svg->raw());
+
+        // Ensure exists in cairo format before locking it down. (Rendering code requires cairo format.)
+        pixbuf->ensurePixelFormat(Inkscape::Pixbuf::PF_CAIRO);
+
+        // And cache it.
+        glyph_iter->second.pixbuf.reset(pixbuf);
+
+        return pixbuf;
+    }
+    return nullptr;
+}
+
+/**
+ * Return true if this glyph has an SVG glyph
+ */
+bool FontInstance::isSvgGlyph(int glyph_id) const
+{
+    auto glyph_iter = data->openTypeSVGGlyphs.find(glyph_id);
+    return glyph_iter != data->openTypeSVGGlyphs.end();
+}
+
+/**
+ * Load the glyph's SVG data as an SVG document.
+ */
+std::optional<Glib::ustring> FontInstance::SvgGlyph(int glyph_id) const
+{
+    auto glyph_iter = data->openTypeSVGGlyphs.find(glyph_id);
+    if (glyph_iter == data->openTypeSVGGlyphs.end()) {
+        return {}; // out of range
+    }
+
     Glib::ustring svg = data->openTypeSVGData[glyph_iter->second.entry_index];
+
+    // Glyphs are layed out in the +x, -y quadrant (assuming viewBox origin is 0,0).
+    // We need to shift the viewBox by the height inorder to generate pixbuf!
+    // To do: glyphs must draw overflow so we actually need larger pixbuf!
+    // To do: Error handling.
 
     // Create new viewbox which determines pixbuf size.
     Glib::ustring viewbox("viewBox=\"0 ");
@@ -707,16 +741,7 @@ Inkscape::Pixbuf const *FontInstance::PixBuf(unsigned int glyph_id)
     auto regex2 = Glib::Regex::create(pattern, Glib::Regex::CompileFlags::OPTIMIZE);
     svg = regex2->replace(svg, 0, "\\1", static_cast<Glib::Regex::MatchFlags>(0));
 
-    // Finally create pixbuf!
-    auto pixbuf = Inkscape::Pixbuf::create_from_buffer(svg.raw());
-
-    // Ensure exists in cairo format before locking it down. (Rendering code requires cairo format.)
-    pixbuf->ensurePixelFormat(Inkscape::Pixbuf::PF_CAIRO);
-
-    // And cache it.
-    glyph_iter->second.pixbuf.reset(pixbuf);
-
-    return pixbuf;
+    return svg;
 }
 
 double FontInstance::Advance(unsigned int glyph_id, bool vertical)

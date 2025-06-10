@@ -841,6 +841,24 @@ SPCurve Layout::convertToCurves(iterator const &from_glyph, iterator const &to_g
     return curve;
 }
 
+bool Layout::isSvgGlyph(iterator const &iter) const
+{
+    Glyph const &glyph = _glyphs[iter._glyph_index];
+    Span const &span = glyph.span(this);
+    return span.font->isSvgGlyph(glyph.glyph);
+}
+
+std::optional<Glib::ustring> Layout::convertToSvg(iterator const &iter, Geom::Affine &glyph_matrix) const
+{
+    auto glyph_index = iter._glyph_index;
+    Span const &span = _glyphs[glyph_index].span(this);
+
+    // Replace this with glyph->transform(...) when that refactoring lands
+    _getGlyphTransformMatrix(glyph_index, &glyph_matrix);
+    glyph_matrix = Geom::Scale(span.font->GetDesignUnits()).inverse() * glyph_matrix;
+    return span.font->SvgGlyph(_glyphs[glyph_index].glyph);
+}
+
 void Layout::transform(Geom::Affine const &transform)
 {
     // this is all massively oversimplified
