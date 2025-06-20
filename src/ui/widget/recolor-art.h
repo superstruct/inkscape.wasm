@@ -86,6 +86,7 @@ public:
     RecolorArt();
     ~RecolorArt();
     void performUpdate();
+    bool isInPreviewMode() { return _is_preview; }
     void setDesktop(SPDesktop *desktop);
 };
 
