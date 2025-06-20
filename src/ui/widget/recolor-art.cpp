@@ -228,20 +228,20 @@ void RecolorArt::_onColorPickerChanged()
     auto _selected = _selected_colors.find(_current_color_id);
     if (_selected != _selected_colors.end())
         _selected->second.second.value().new_color = new_color.value();
-    // if (_live_preview && _live_preview->property_active()) {
-    //     auto _selected = _selected_colors.find(_current_color_id);
-    //     if (_selected == _selected_colors.end()) {
-    //         g_message("no items found");
-    //         return;
-    //     }
-    //     _selected->second.second.value().new_color = new_color.value();
-    //     for (auto &item : _selected->second.first) {
-    //         SPCSSAttr *css = sp_repr_css_attr_new();
-    //         sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
-    //         sp_desktop_apply_css_recursive(item.item, css, true);
-    //         sp_repr_css_attr_unref(css);
-    //     }
-    // }
+    if (_live_preview && _live_preview->property_active()) {
+        auto _selected = _selected_colors.find(_current_color_id);
+        if (_selected == _selected_colors.end()) {
+            g_message("no items found");
+            return;
+        }
+        _selected->second.second.value().new_color = new_color.value();
+        for (auto &item : _selected->second.first) {
+            SPCSSAttr *css = sp_repr_css_attr_new();
+            sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
+            sp_desktop_apply_css_recursive(item.item, css, true);
+            sp_repr_css_attr_unref(css);
+        }
+    }
     g_message("color picker changed");
 }
 void RecolorArt::_onApplyButtonClicked()
@@ -259,6 +259,8 @@ void RecolorArt::_onApplyButtonClicked()
 }
 void RecolorArt::_onLivePreviewToggled()
 {
+    _is_preview = _live_preview->property_active();
+    g_message(_is_preview?"is true":"is false");
     g_message("LP toggled");
 }
 void RecolorArt::performUpdate()
@@ -282,18 +284,3 @@ void RecolorArt::performUpdate()
 } // namespace UI
 } // namespace Inkscape
 
-// for (auto [key, value] : _selected_colors) {
-//                 std::cout << key << " : ";
-//                 for (auto item : value.first) {
-//                     std::cout << item.item << " ,  ";
-//                     if (item.kind == "fill" && key == "#000000") {
-//                         uint32_t rgba = 0xFF00FFFF;
-//                         Color c(rgba, true);
-//                         SPCSSAttr *css = sp_repr_css_attr_new();
-//                         sp_repr_css_set_property_string(css, "fill", c.toString(false));
-//                         sp_desktop_apply_css_recursive(item.item, css, true);
-//                         sp_repr_css_attr_unref(css);
-//                     }
-//                 }
-//                 std::cout << std::endl;
-//             }

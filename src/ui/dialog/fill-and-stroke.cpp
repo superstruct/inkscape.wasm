@@ -23,8 +23,8 @@
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
 
-#include "desktop.h"
 #include "desktop-style.h"
+#include "desktop.h"
 #include "preferences.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
@@ -102,7 +102,8 @@ void FillAndStroke::selectionChanged(Selection *selection)
         strokeStyleWdgt->selectionChangedCB();
     }
     if (recolorArtWdgt && npage == 3) {
-        recolorArtWdgt->performUpdate();
+        if (!recolorArtWdgt->isInPreviewMode())
+            recolorArtWdgt->performUpdate();
     }
 }
 
@@ -121,8 +122,9 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
     if (strokeStyleWdgt && npage == 2) {
         strokeStyleWdgt->selectionModifiedCB(flags);
     }
-     if (recolorArtWdgt && npage == 3) {
-        recolorArtWdgt->performUpdate();
+    if (recolorArtWdgt && npage == 3) {
+        if (!recolorArtWdgt->isInPreviewMode())
+            recolorArtWdgt->performUpdate();
     }
 }
 
@@ -141,13 +143,13 @@ void FillAndStroke::desktopReplaced()
     if (strokeStyleWdgt) {
         strokeStyleWdgt->setDesktop(getDesktop());
     }
-     if (recolorArtWdgt) {
+    if (recolorArtWdgt) {
         recolorArtWdgt->setDesktop(getDesktop());
     }
     _subject.setDesktop(getDesktop());
 }
 
-void FillAndStroke::_onSwitchPage(Gtk::Widget * page, guint pagenum)
+void FillAndStroke::_onSwitchPage(Gtk::Widget *page, guint pagenum)
 {
     npage = pagenum;
     if (page->is_visible()) {
