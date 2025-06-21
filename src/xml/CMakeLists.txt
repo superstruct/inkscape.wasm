@@ -10,7 +10,6 @@ set(xml_SRC
 	node-iterators.cpp
 	quote.cpp
 	repr.cpp
-	repr-css.cpp
 	repr-io.cpp
 	repr-sorting.cpp
 	repr-util.cpp
@@ -48,7 +47,6 @@ set(xml_SRC
 	repr.h
 	simple-document.h
 	simple-node.h
-	sp-css-attr.h
 	subtree.h
 	text-node.h
 	href-attribute-helper.h
