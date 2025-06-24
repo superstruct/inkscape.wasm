@@ -127,6 +127,7 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
             recolorArtWdgt->performUpdate();
     }
 }
+}
 
 void FillAndStroke::desktopReplaced()
 {
