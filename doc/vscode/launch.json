@@ -17,7 +17,7 @@
             // Those can be set in the user settings.json, in a workspace file, or in .vscode/settings.json.
             "externalConsole": false,
             "MIMode": "gdb",
-            "miDebuggerPath": "C:/Small/msys64/ucrt64/bin/gdb.exe",
+            "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
             "filterStdout": true,
             "filterStderr": false
         },
