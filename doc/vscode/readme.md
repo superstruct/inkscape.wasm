@@ -48,7 +48,25 @@
 
 0. Open the folder with your clone of the Inkscape repository. You can open a folder with `File > Open Folder...`.
 
-0. To build Inkscape, I recommend trying via the terminal first to make it easier to troubleshoot. You can do that in VS Code: in the command palette, enter `> Create New Terminal (With Profile)` and choose `UCRT`. Enter the commands as instructed from the compilation tutorial ([§ _Building Inkscape with MSYS2_](../building/windows.md#building-inkscape-with-msys2)).
+0. To build Inkscape, I recommend trying via the terminal first to make it easier to troubleshoot. You can do that in VS Code: in the command palette, enter `> Create New Terminal (With Profile)` and choose `UCRT`.
+
+    At this point you can follow [the commands from the compilation tutorial](../building/windows.md#building-inkscape-with-msys2), but for debugging and IntelliSense you will want to include some CMake flags:
+
+    ```
+    cd build
+
+    cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug -DBUILD_SHARED_LIBS=OFF -G Ninja ..
+
+    ninja install
+    ```
+
+    Here is what they mean:
+
+    - `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` tells CMake to output `build/compile_commands.json`. [c_cpp_properties.json](./c_cpp_properties.json) tells IntelliSense to use this to understand the code, preventing a lot of false errors.
+
+    - `-DCMAKE_BUILD_TYPE=Debug` is for debug symbols.
+
+    - `-DBUILD_SHARED_LIBS=OFF` seems to be needed to prevent a debug build error.
 
 0. To make the build process more convenient, [tasks.json](./tasks.json) defines tasks called `CMake` and `Ninja Install` that you can run via the command palette by entering `task ` followed by the name. These require the `build` folder to exist.
 
