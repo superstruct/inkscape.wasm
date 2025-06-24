@@ -50,11 +50,11 @@ RecolorArt::RecolorArt()
 
     _layoutColorPicker();
     _color_list = _builder->get_widget<Gtk::Box>("colors-list");
-    _apply = _builder->get_widget<Gtk::Button>("apply");
     _live_preview = _builder->get_widget<Gtk::CheckButton>("liveP");
-
-    _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
+    // _apply = _builder->get_widget<Gtk::Button>("apply");
+    // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
     _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::_onLivePreviewToggled));
+    _live_preview->set_active(true);
 }
 RecolorArt::~RecolorArt() {}
 
@@ -244,23 +244,23 @@ void RecolorArt::_onColorPickerChanged()
     }
     g_message("color picker changed");
 }
-void RecolorArt::_onApplyButtonClicked()
-{
-    for (auto [key, items] : _selected_colors) {
-        std::string _color_string = items.second.value().new_color.toString();
-        for (auto &item : items.first) {
-            SPCSSAttr *css = sp_repr_css_attr_new();
-            sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
-            sp_desktop_apply_css_recursive(item.item, css, true);
-            sp_repr_css_attr_unref(css);
-        }
-    }
-    g_message("apply clicked");
-}
+// void RecolorArt::_onApplyButtonClicked()
+// {
+//     for (auto [key, items] : _selected_colors) {
+//         std::string _color_string = items.second.value().new_color.toString();
+//         for (auto &item : items.first) {
+//             SPCSSAttr *css = sp_repr_css_attr_new();
+//             sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
+//             sp_desktop_apply_css_recursive(item.item, css, true);
+//             sp_repr_css_attr_unref(css);
+//         }
+//     }
+//     g_message("apply clicked");
+// }
 void RecolorArt::_onLivePreviewToggled()
 {
     _is_preview = _live_preview->property_active();
-    g_message(_is_preview?"is true":"is false");
+    g_message(_is_preview ? "is true" : "is false");
     g_message("LP toggled");
 }
 void RecolorArt::performUpdate()
@@ -283,4 +283,3 @@ void RecolorArt::performUpdate()
 } // namespace Widget
 } // namespace UI
 } // namespace Inkscape
-
