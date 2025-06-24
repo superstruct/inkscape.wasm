@@ -80,6 +80,7 @@ protected:
     void _onOriginalColorClicked(std::string color_id);
     void _onColorPickerChanged();
     void _onLivePreviewToggled();
+    void _LpChecked(Color new_color, std::string _color_string);
     // void _onApplyButtonClicked();
 
 public:
