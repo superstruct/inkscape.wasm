@@ -229,42 +229,65 @@ void RecolorArt::_onColorPickerChanged()
     if (_selected != _selected_colors.end())
         _selected->second.second.value().new_color = new_color.value();
     if (_live_preview && _live_preview->property_active()) {
-       _LpChecked(new_color.value(),_color_string);
+        _lpChecked();
     }
     g_message("color picker changed");
 }
-void RecolorArt::_LpChecked(Color new_color,std::string _color_string)
+void RecolorArt::_lpChecked()
 {
-     auto _selected = _selected_colors.find(_current_color_id);
-        if (_selected == _selected_colors.end()) {
-            g_message("no items found");
-            return;
-        }
-        _selected->second.second.value().new_color = new_color;
-        for (auto &item : _selected->second.first) {
+    auto _selected = _selected_colors.find(_current_color_id);
+    std::optional<Color> new_color = _solid_colors->get();
+    if (!new_color.has_value()) {
+        g_message("there is no color");
+        return;
+    }
+    std::string _color_string = new_color.value().toString();
+    if (_selected == _selected_colors.end()) {
+        g_message("no items found");
+        return;
+    }
+    _selected->second.second.value().new_color = new_color.value();
+    for (auto &item : _selected->second.first) {
+        SPCSSAttr *css = sp_repr_css_attr_new();
+        sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
+        sp_desktop_apply_css_recursive(item.item, css, true);
+        sp_repr_css_attr_unref(css);
+    }
+    DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
+}
+void RecolorArt::_revertToOriginalColors()
+{
+    for (auto [key, items] : _selected_colors) {
+        for (auto &item : items.first) {
             SPCSSAttr *css = sp_repr_css_attr_new();
-            sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
+            sp_repr_css_set_property_string(css, item.kind.c_str(), key);
             sp_desktop_apply_css_recursive(item.item, css, true);
             sp_repr_css_attr_unref(css);
         }
-        DocumentUndo::done(_desktop->getDocument(),_("Recolored items"),INKSCAPE_ICON("object-recolor-art"));
+    }
 }
-// void RecolorArt::_onApplyButtonClicked()
-// {
-//     for (auto [key, items] : _selected_colors) {
-//         std::string _color_string = items.second.value().new_color.toString();
-//         for (auto &item : items.first) {
-//             SPCSSAttr *css = sp_repr_css_attr_new();
-//             sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
-//             sp_desktop_apply_css_recursive(item.item, css, true);
-//             sp_repr_css_attr_unref(css);
-//         }
-//     }
-//     g_message("apply clicked");
-// }
+void RecolorArt::_convertToRecoloredColors()
+{
+    for (auto [key, items] : _selected_colors) {
+        if (items.second.has_value()) {
+            std::string new_color = items.second.value().new_color.toString();
+            for (auto &item : items.first) {
+                SPCSSAttr *css = sp_repr_css_attr_new();
+                sp_repr_css_set_property_string(css, item.kind.c_str(), new_color);
+                sp_desktop_apply_css_recursive(item.item, css, true);
+                sp_repr_css_attr_unref(css);
+            }
+        }
+    }
+}
 void RecolorArt::_onLivePreviewToggled()
 {
     _is_preview = _live_preview->property_active();
+    if (_is_preview) {
+        _convertToRecoloredColors();
+    } else {
+        _revertToOriginalColors();
+    }
     g_message(_is_preview ? "is true" : "is false");
     g_message("LP toggled");
 }
@@ -280,6 +303,8 @@ void RecolorArt::performUpdate()
         _collectColors(vec);
         if (!_selected_colors.empty()) {
             _generateVisualList();
+            auto first_button_id = buttons.begin()->first;
+            _onOriginalColorClicked(first_button_id);
         }
     }
 
@@ -288,3 +313,17 @@ void RecolorArt::performUpdate()
 } // namespace Widget
 } // namespace UI
 } // namespace Inkscape
+
+// void RecolorArt::_onApplyButtonClicked()
+// {
+//     for (auto [key, items] : _selected_colors) {
+//         std::string _color_string = items.second.value().new_color.toString();
+//         for (auto &item : items.first) {
+//             SPCSSAttr *css = sp_repr_css_attr_new();
+//             sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
+//             sp_desktop_apply_css_recursive(item.item, css, true);
+//             sp_repr_css_attr_unref(css);
+//         }
+//     }
+//     g_message("apply clicked");
+// }
