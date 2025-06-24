@@ -87,14 +87,14 @@
             <property name="halign">start</property>
           </object>
         </child>
-        <child>
+        <!-- <child>
           <object class="GtkButton" id="apply">
             <property name="name">apply</property>
             <property name="label">Apply</property>
             <property name="valign">end</property>
             <property name="halign">end</property>
           </object>
-        </child>
+        </child> -->
       </object>
     </child>
 

@@ -31,6 +31,8 @@
 #include "ui/widget/stroke-style.h"
 #include "ui/widget/recolor-art.h"
 #include "ui/widget/notebook-page.h"
+#include "ui/widget/recolor-art.h"
+#include "ui/widget/stroke-style.h"
 
 namespace Inkscape::UI::Dialog {
 
@@ -100,8 +102,8 @@ void FillAndStroke::selectionChanged(Selection *selection)
         strokeStyleWdgt->selectionChangedCB();
     }
     if (recolorArtWdgt && npage == 3) {
-        if (!recolorArtWdgt->isInPreviewMode())
-            recolorArtWdgt->performUpdate();
+        // if (!recolorArtWdgt->isInPreviewMode())
+        recolorArtWdgt->performUpdate();
     }
 }
 
@@ -121,7 +123,7 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
         strokeStyleWdgt->selectionModifiedCB(flags);
     }
     if (recolorArtWdgt && npage == 3) {
-        if (!recolorArtWdgt->isInPreviewMode())
+        if (!recolorArtWdgt->isInPreviewMode()) {
             recolorArtWdgt->performUpdate();
     }
 }
