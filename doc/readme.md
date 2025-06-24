@@ -9,5 +9,4 @@ For user-facing documentation, please refer to the [Inkscape website](https://in
 - [Contributing and Developing](../CONTRIBUTING.md)
 - [Compiling Inkscape](./building/readme.md)
 - [Style guide for developer documentation](./documentation_style.md)
-- [Developing Inkscape with Visual Studio Code](./vscode/readme.md)
-
+- [Developing Inkscape with Visual Studio Code on Windows](./vscode/readme.md)
