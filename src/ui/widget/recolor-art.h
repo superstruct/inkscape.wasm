@@ -58,12 +58,12 @@ private:
     std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr;
     Gtk::Box *_color_list = nullptr;
-    Gtk::Button *_apply = nullptr;
+    // Gtk::Button *_apply = nullptr;
     Gtk::CheckButton *_live_preview = nullptr;
     std::string _current_color_id;
     std::map<std::string, std::pair<Gtk::Button *, Gtk::Button *>> buttons; // color_id :  {original , recolored}
     bool _is_preview = false;
-    sigc::connection _color_changed_connection;
+    // sigc::connection _color_changed_connection;
 
 protected:
     Glib::RefPtr<Gtk::Builder> _builder;
@@ -80,7 +80,7 @@ protected:
     void _onOriginalColorClicked(std::string color_id);
     void _onColorPickerChanged();
     void _onLivePreviewToggled();
-    void _onApplyButtonClicked();
+    // void _onApplyButtonClicked();
 
 public:
     RecolorArt();
