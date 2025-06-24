@@ -58,7 +58,7 @@ FillAndStroke::FillAndStroke()
     _notebook.append_page(*_page_fill, _createPageTabLabel(_("_Fill"), INKSCAPE_ICON("object-fill")));
     _notebook.append_page(*_page_stroke_paint, _createPageTabLabel(_("Stroke _paint"), INKSCAPE_ICON("object-stroke")));
     _notebook.append_page(*_page_stroke_style, _createPageTabLabel(_("Stroke st_yle"), INKSCAPE_ICON("object-stroke-style")));
-    _notebook.append_page(*_page_recolor_art, _createPageTabLabel(_("Recolor Art"), INKSCAPE_ICON("object-recolor-art")));
+    _notebook.append_page(*_page_recolor_art, _createPageTabLabel(_("Recolor"), INKSCAPE_ICON("object-recolor-art")));
     _notebook.set_vexpand(true);
 
     _switch_page_conn = _notebook.signal_switch_page().connect(sigc::mem_fun(*this, &FillAndStroke::_onSwitchPage));
@@ -123,9 +123,9 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
         strokeStyleWdgt->selectionModifiedCB(flags);
     }
     if (recolorArtWdgt && npage == 3) {
-        if (!recolorArtWdgt->isInPreviewMode()) {
-            recolorArtWdgt->performUpdate();
-    }
+    //     if (!recolorArtWdgt->isInPreviewMode()) {
+    //         recolorArtWdgt->performUpdate();
+    // }
 }
 }
 
