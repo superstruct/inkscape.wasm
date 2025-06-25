@@ -21,7 +21,8 @@
           </object>
         </child>
         <child>
-          <object class="GtkButton">
+          <object class="GtkButton" id="reset">
+            <property name="name">reset</property>
             <property name="visible">true</property>
             <property name="has-frame">false</property>
             <property name="hexpand">false</property>
