@@ -59,6 +59,7 @@ private:
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr;
     Gtk::Box *_color_list = nullptr;
     // Gtk::Button *_apply = nullptr;
+    Gtk::Button *_reset = nullptr;
     Gtk::CheckButton *_live_preview = nullptr;
     std::string _current_color_id;
     std::map<std::string, std::pair<Gtk::Button *, Gtk::Button *>> buttons; // color_id :  {original , recolored}
@@ -78,6 +79,7 @@ protected:
 
     // signals handelrs
     void _onOriginalColorClicked(std::string color_id);
+    void _onResetClicked();
     void _onColorPickerChanged();
     void _onLivePreviewToggled();
     void _lpChecked();

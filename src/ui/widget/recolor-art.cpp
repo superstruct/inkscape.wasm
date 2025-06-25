@@ -51,10 +51,12 @@ RecolorArt::RecolorArt()
     _layoutColorPicker();
     _color_list = _builder->get_widget<Gtk::Box>("colors-list");
     _live_preview = _builder->get_widget<Gtk::CheckButton>("liveP");
-    // _apply = _builder->get_widget<Gtk::Button>("apply");
-    // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
     _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::_onLivePreviewToggled));
     _live_preview->set_active(true);
+    _reset = _builder->get_widget<Gtk::Button>("reset");
+    _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onResetClicked));
+    // _apply = _builder->get_widget<Gtk::Button>("apply");
+    // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
 }
 RecolorArt::~RecolorArt() {}
 
@@ -254,6 +256,14 @@ void RecolorArt::_lpChecked()
         sp_repr_css_attr_unref(css);
     }
     DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
+}
+void RecolorArt::_onResetClicked()
+{
+    for (auto [key, btns] : buttons) {
+        _colorButtons(btns.second, Color(0xffffff00).toString());
+    }
+    _revertToOriginalColors();
+    _onOriginalColorClicked(buttons.begin()->first);
 }
 void RecolorArt::_revertToOriginalColors()
 {
