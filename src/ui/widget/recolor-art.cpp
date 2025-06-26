@@ -8,6 +8,7 @@
 #include <gtkmm/grid.h>
 #include <gtkmm/gridview.h>
 #include <gtkmm/image.h>
+#include <gtkmm/label.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
 
@@ -156,21 +157,29 @@ void RecolorArt::_generateVisualList()
         _color_model->append(ColorItem::create(key, old_color, new_color));
     }
 
-    _color_factory->signal_setup().connect([](const Glib::RefPtr<Gtk::ListItem>  &list_item) {
-        auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 24);
+    _color_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
+        auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
         auto original = Gtk::make_managed<Gtk::Button>();
-        auto arrow = Gtk::make_managed<Gtk::Image>();
+        auto arrow = Gtk::make_managed<Gtk::Label>();
         auto recolored = Gtk::make_managed<Gtk::Button>();
 
-        arrow->set_from_icon_name("arrow");
+        arrow->set_use_markup(true);
+        arrow->set_width_chars(3);
+        arrow->set_markup("<b>➔</b>");
+        arrow->set_halign(Gtk::Align::CENTER);
+        arrow->set_valign(Gtk::Align::CENTER);
 
+        box->set_name("original-recolor-box");
+        box->set_spacing(14);
+        box->set_margin_top(2);
+        box->set_margin_bottom(2);
         box->append(*original);
         box->append(*arrow);
         box->append(*recolored);
         list_item->set_child(*box);
     });
 
-    _color_factory->signal_bind().connect([this](const Glib::RefPtr<Gtk::ListItem> &list_item) {
+    _color_factory->signal_bind().connect([this](Glib::RefPtr<Gtk::ListItem> const &list_item) {
         auto item = std::dynamic_pointer_cast<ColorItem>(list_item->get_item());
         if (!item)
             return;
@@ -186,9 +195,10 @@ void RecolorArt::_generateVisualList()
             _colorButtons(original, item->old_color);
             _colorButtons(recolored, item->new_color);
 
-            original->set_name(item->key);
-            recolored->set_name("recolored-from" + item->key);
-
+            original->set_name("original");
+            original->set_hexpand(false);
+            recolored->set_name("recolored");
+            recolored->set_hexpand(false);
             original->signal_clicked().connect(
                 sigc::bind(sigc::mem_fun(*this, &RecolorArt::_onOriginalColorClicked), item->key));
 
@@ -197,7 +207,6 @@ void RecolorArt::_generateVisualList()
     });
 
     _grid_view->set_model(_selection_model);
-    _selection_model->unselect_all();
     _grid_view->set_factory(_color_factory);
     _grid_view->set_max_columns(1);
     _grid_view->set_min_columns(1);
@@ -238,16 +247,33 @@ void RecolorArt::_colorButtons(Gtk::Button *button, std::string color)
         g_message("button not found");
     }
 }
-
+void RecolorArt::_colorBorderOnClick(Gtk::Button *button, bool kind)
+{
+    auto &_last_button = kind == 1 ? _last_original_button : _last_recolored_button;
+    if (_last_button && _last_button != button) {
+        auto style_context = _last_button->get_style_context();
+        style_context->remove_class("selected-button");
+    }
+    if (button) {
+        auto style_context = button->get_style_context();
+        style_context->add_class("selected-button");
+        _last_button = button;
+    } else {
+        g_warning("button not found for border coloring");
+    }
+}
 void RecolorArt::_onOriginalColorClicked(std::string color_id)
 {
     _current_color_id = color_id;
     auto it = _selected_colors.find(color_id);
-    if (it != _selected_colors.end() && it->second.second.has_value()) {
+    auto btns = buttons.find(color_id);
+    if (it != _selected_colors.end() && it->second.second.has_value() && btns != buttons.end()) {
         Color color = it->second.second.value().new_color;
         std::shared_ptr<Colors::ColorSet> updated_color = std::make_shared<Colors::ColorSet>();
         updated_color->set(color);
         _layoutColorPicker(updated_color);
+        _colorBorderOnClick(btns->second.first, 1);
+        _colorBorderOnClick(btns->second.second, 0);
         // g_message("original color selected at color %s", color_id.c_str());
     }
 }
