@@ -91,6 +91,10 @@ private:
     Glib::RefPtr<Gio::ListStore<ColorItem>> _color_model;
     Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
     Glib::RefPtr<Gtk::SingleSelection> _selection_model;
+
+    Gtk::Button *_last_original_button = nullptr;
+    Gtk::Button *_last_recolored_button = nullptr;
+
     // Gtk::Button *_apply = nullptr;
 protected:
     Glib::RefPtr<Gtk::Builder> _builder;
@@ -102,6 +106,7 @@ protected:
     void _generateVisualList();
     void _layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
     void _colorButtons(Gtk::Button *button, std::string color);
+    void _colorBorderOnClick(Gtk::Button *button , bool kind);
 
     // signals handelrs
     void _onOriginalColorClicked(std::string color_id);
