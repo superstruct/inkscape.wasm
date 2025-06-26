@@ -70,6 +70,7 @@ Preferences::Preferences()
 
     _loadDefaults();
     _load();
+    _applyMigrations();
 
     _initialized = true;
 }
@@ -156,6 +157,7 @@ void Preferences::_load()
             return;
         }
 
+        // XXX When will this be true?
         if ( migrateFromDoc ) {
             migrateDetails( migrateFromDoc, _prefs_doc );
         }
@@ -226,6 +228,19 @@ static Inkscape::XML::Document *loadImpl( std::string const& prefsFilename, Glib
     return prefs_read;
 }
 
+/**
+ * Apply migrations to the preferences, and set migrate status to 1 when done.
+ */
+void Preferences::_applyMigrations()
+{
+    // 20250625: Migrate text style application to 2 (tool-specific style).
+    if (!getBool("/migrations/textToolOwnStyle", false)) {
+        setInt("/tools/text/usecurrent", 2);
+        setBool("/migrations/textToolOwnStyle", true);
+    }
+}
+
+// XXX Are there any code path that reaches here?
 static void migrateDetails( Inkscape::XML::Document *from, Inkscape::XML::Document *to )
 {
     // TODO pull in additional prefs with more granularity
@@ -284,6 +299,7 @@ void Preferences::reset()
     _prefs_doc = nullptr;
     _loadDefaults();
     _load();
+    _applyMigrations();
     save();
 }
 

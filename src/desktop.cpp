@@ -1112,7 +1112,7 @@ void SPDesktop::applyCurrentOrToolStyle(SPObject *obj, Glib::ustring const &tool
     SPCSSAttr *css_current = sp_desktop_get_style(this, with_text);
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
-    if (prefs->getBool(tool_path + "/usecurrent") && css_current) {
+    if (prefs->getInt(tool_path + "/usecurrent") != 0 && css_current) {
         obj->setCSS(css_current,"style");
     } else {
         SPCSSAttr *css = prefs->getInheritedStyle(tool_path + "/style");

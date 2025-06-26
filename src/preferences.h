@@ -735,6 +735,7 @@ private:
     ~Preferences();
     void _loadDefaults();
     void _load();
+    void _applyMigrations();
     std::optional<Glib::ustring> _getRawValue(Glib::ustring const &path);
     void _setRawValue(Glib::ustring const &path, Glib::ustring const &value);
     void _reportError(Glib::ustring const &, Glib::ustring const &);

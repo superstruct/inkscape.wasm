@@ -288,7 +288,7 @@ sp_desktop_get_master_opacity_tool(SPDesktop *desktop, Glib::ustring const &tool
     gfloat value = 1.0; // default if nothing else found
     if (has_opacity)
         *has_opacity = false;
-    if (prefs->getBool(tool + "/usecurrent")) {
+    if (prefs->getInt(tool + "/usecurrent") != 0) {
         css = sp_desktop_get_style(desktop, true);
     } else {
         css = prefs->getStyle(tool + "/style");
@@ -317,7 +317,7 @@ sp_desktop_get_opacity_tool(SPDesktop *desktop, Glib::ustring const &tool, bool 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     SPCSSAttr *css = nullptr;
     gfloat value = 1.0; // default if nothing else found
-    if (prefs->getBool(tool + "/usecurrent")) {
+    if (prefs->getInt(tool + "/usecurrent") != 0) {
         css = sp_desktop_get_style(desktop, true);
     } else {
         css = prefs->getStyle(tool + "/style");
@@ -343,7 +343,7 @@ sp_desktop_get_color_tool(SPDesktop *desktop, Glib::ustring const &tool, bool is
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     SPCSSAttr *css = nullptr;
-    bool styleFromCurrent = prefs->getBool(tool + "/usecurrent");
+    bool styleFromCurrent = prefs->getInt(tool + "/usecurrent") != 0;
     if (styleFromCurrent) {
         css = sp_desktop_get_style(desktop, true);
     } else {
@@ -370,7 +370,7 @@ sp_desktop_apply_style_tool(SPDesktop *desktop, Inkscape::XML::Node *repr, Glib:
     SPCSSAttr *css_current = sp_desktop_get_style(desktop, with_text);
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
-    if (prefs->getBool(tool_path + "/usecurrent") && css_current) {
+    if (prefs->getInt(tool_path + "/usecurrent") != 0 && css_current) {
         sp_repr_css_unset_property(css_current, "shape-inside");
         sp_repr_css_unset_property(css_current, "shape-subtract");
         sp_repr_css_unset_property(css_current, "mix-blend-mode");
@@ -401,7 +401,7 @@ sp_desktop_get_font_size_tool(SPDesktop *desktop)
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     Glib::ustring desktop_style = prefs->getString("/desktop/style");
     Glib::ustring style_str;
-    if ((prefs->getBool("/tools/text/usecurrent")) && !desktop_style.empty()) {
+    if ((prefs->getInt("/tools/text/usecurrent") != 0) && !desktop_style.empty()) {
         style_str = desktop_style;
     } else {
         style_str = prefs->getString("/tools/text/style");
