@@ -36,21 +36,35 @@
         </child>
         <child>
           <object class="GtkLabel">
-            <property name="label">Recolored</property>
+            <property name="label">New Color</property>
             <property name="halign">center</property>
           </object>
         </child>
       </object>
     </child>
-
     <child>
-      <object class="GtkBox" id="colors-list">
-        <property name="name">colors-list</property>
-        <property name="orientation">vertical</property>
-        <property name="halign">center</property>
-        <property name="valign">center</property>
-        <property name="spacing">24</property>
-        <!-- <child>
+      <object class="GtkScrolledWindow">
+        <property name="focusable">True</property>
+        <property name="hexpand">True</property>
+        <property name="vexpand">True</property>
+        <property name="hscrollbar-policy">never</property>
+        <property name="overlay-scrolling">False</property>
+        <child>
+          <object class="GtkBox" id="colors-list">
+            <property name="name">colors-list</property>
+            <property name="orientation">vertical</property>
+            <property name="halign">center</property>
+            <property name="valign">center</property>
+            <property name="spacing">24</property>
+            <child>
+              <object class="GtkGridView" id="grid">
+                <property name="focusable">True</property>
+                <style>
+                  <class name="darker-background" />
+                </style>
+              </object>
+            </child>
+            <!-- <child>
           <object class="GtkButton" id="original">
             <property name="halign">center</property>
           </object>
@@ -66,6 +80,8 @@
             <property name="halign">center</property>
           </object>
         </child>-->
+          </object>
+        </child>
       </object>
     </child>
     <child>
