@@ -786,8 +786,6 @@ void InkscapeApplication::create_window(Glib::RefPtr<Gio::File> const &file)
         return;
     }
 
-    startup_close();
-
     SPDocument* document = nullptr;
     SPDesktop *desktop = nullptr;
     bool cancelled = false;
@@ -954,14 +952,6 @@ void InkscapeApplication::process_document(SPDocument *document, std::string out
  */
 void InkscapeApplication::on_startup()
 {
-    // Add the start/splash screen to the app as soon as possible
-    if (_with_gui && !_use_pipe && !_use_command_line_argument && gtk_app() &&
-        Inkscape::UI::Dialog::StartScreen::get_start_mode() > 0) {
-        _start_screen = std::make_unique<Inkscape::UI::Dialog::StartScreen>();
-        _start_screen->show_now();
-        gtk_app()->add_window(*_start_screen);
-    }
-
     // Autosave
     Inkscape::AutoSave::getInstance().init(this);
 
@@ -1001,40 +991,46 @@ void InkscapeApplication::on_startup()
 // Open document window with default document or pipe. Either this or on_open() is called.
 void InkscapeApplication::on_activate()
 {
-    std::string output;
+    using Inkscape::UI::Dialog::StartScreen;
 
+    std::string output;
     // Create new document, either from pipe or from template.
     SPDocument *document = nullptr;
 
-    if (_use_pipe) {
+#ifdef __APPLE__
+    /*
+     * Defers execution to on_open() if an open signal is on queue when opening a file other
+     * than via command line or splash screen.
+     * It however loses the window focus when launching via command line without file arguments.
+     * Removing this line will open a new document before opening your file.
+    */
+    Glib::MainContext::get_default()->iteration(false);
+#endif
 
+    if (_use_pipe) {
         // Create document from pipe in.
         std::istreambuf_iterator<char> begin(std::cin), end;
         std::string s(begin, end);
         document = document_open(s);
         output = "-";
-
-    } else if (_start_screen && Inkscape::UI::Dialog::StartScreen::get_start_mode() == 2) {
-        _start_screen->show_welcome();
-        Inkscape::UI::dialog_run(*_start_screen);
-        document = _start_screen->get_document();
-        if (!document) {
-            _start_screen.reset();
-            return; // Start screen forcefully closed.
+     } else if (_with_gui && gtk_app() && !INKSCAPE.active_document())  {
+        if (Inkscape::UI::Dialog::StartScreen::get_start_mode()) {
+            auto start_screen = std::make_unique<Inkscape::UI::Dialog::StartScreen>();
+            start_screen->show_welcome();
+            Inkscape::UI::dialog_run(*start_screen);
+            document = start_screen->get_document();
+            //In case the welcome screen gets closed before a file was picked
+            if (!document)
+                document = document_new();
+        } else {
+            document = document_new();
         }
-    } else {
-
-        // Create a blank document from template
-        document = document_new();
-    }
-    if (_start_screen) {
-        _start_screen.reset();
-    }
-
-    if (!document) {
+     } else if (_use_command_line_argument) {
+         document = document_new();
+     } else {
         std::cerr << "InkscapeApplication::on_activate: failed to create document!" << std::endl;
         return;
-    }
+     }
 
     // Process document (command line actions, shell, create window)
     process_document (document, output);
@@ -1045,10 +1041,6 @@ void InkscapeApplication::on_activate()
     }
 }
 
-void InkscapeApplication::startup_close()
-{
-    _start_screen.reset();
-}
 
 void InkscapeApplication::windowClose(InkscapeWindow *window)
 {
@@ -1064,8 +1056,6 @@ void InkscapeApplication::windowClose(InkscapeWindow *window)
 void InkscapeApplication::on_open(Gio::Application::type_vec_files const &files, Glib::ustring const &hint)
 {
     // on_activate isn't called in this instance
-    _start_screen.reset();
-
     if(_pdf_poppler)
         INKSCAPE.set_pdf_poppler(_pdf_poppler);
     if(!_pages.empty())
