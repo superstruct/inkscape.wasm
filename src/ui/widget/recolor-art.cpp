@@ -149,10 +149,10 @@ void RecolorArt::_generateVisualList()
                 sigc::bind(sigc::mem_fun(*this, &RecolorArt::_onOriginalColorClicked), original->get_name()));
             auto recolored = Gtk::make_managed<Gtk::Button>();
             recolored->set_name("recolored_from" + key);
-            Color new_color = (value.second.value().old_color == value.second.value().new_color)
-                                  ? Color(0xffffff00)
-                                  : value.second.value().new_color;
-            _colorButtons(recolored, new_color.toString());
+            // Color new_color = (value.second.value().old_color == value.second.value().new_color)
+            //                       ? Color(0xffffff00)
+            //                       : value.second.value().new_color;
+            _colorButtons(recolored, value.second.value().old_color.toString());
             buttons[key] = {original, recolored};
             auto arrow = Gtk::make_managed<Gtk::Image>();
             arrow->set_from_icon_name("arrow");
@@ -260,7 +260,7 @@ void RecolorArt::_lpChecked()
 void RecolorArt::_onResetClicked()
 {
     for (auto [key, btns] : buttons) {
-        _colorButtons(btns.second, Color(0xffffff00).toString());
+        _colorButtons(btns.second, key);
     }
     _revertToOriginalColors();
     _onOriginalColorClicked(buttons.begin()->first);
