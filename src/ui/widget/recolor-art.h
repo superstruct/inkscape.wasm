@@ -3,9 +3,15 @@
 #ifndef SEEN_DIALOGS_SP_RECOLOR_ART_H
 #define SEEN_DIALOGS_SP_RECOLOR_ART_H
 
+#include <giomm/liststore.h>
+#include <glibmm/refptr.h>
+#include <glibmm/ustring.h>
 #include <gtkmm/box.h>
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
+#include <gtkmm/gridview.h>
+#include <gtkmm/signallistitemfactory.h>
+#include <gtkmm/singleselection.h>
 
 #include "canvas.h"
 #include "style-internal.h"
@@ -25,6 +31,7 @@ class AnySpace;
 namespace Gtk {
 class Widget;
 class Builder;
+class ListStore;
 } // namespace Gtk
 
 class SPDesktop;
@@ -50,6 +57,22 @@ struct ColorPair
     Color new_color;
 };
 
+struct ColorItem : public Glib::Object
+{
+    Glib::ustring key;
+    Glib::ustring old_color;
+    Glib::ustring new_color;
+
+    static Glib::RefPtr<ColorItem> create(Glib::ustring const &k, Glib::ustring const &old_c,
+                                          Glib::ustring const &new_c)
+    {
+        auto item = Glib::make_refptr_for_instance<ColorItem>(new ColorItem());
+        item->key = k;
+        item->old_color = old_c;
+        item->new_color = new_c;
+        return item;
+    }
+};
 class RecolorArt : public Gtk::Box
 {
 private:
@@ -58,14 +81,17 @@ private:
     std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr;
     Gtk::Box *_color_list = nullptr;
-    // Gtk::Button *_apply = nullptr;
+    Gtk::GridView *_grid_view = nullptr;
     Gtk::Button *_reset = nullptr;
     Gtk::CheckButton *_live_preview = nullptr;
     std::string _current_color_id;
     std::map<std::string, std::pair<Gtk::Button *, Gtk::Button *>> buttons; // color_id :  {original , recolored}
     bool _is_preview = false;
-    // sigc::connection _color_changed_connection;
 
+    Glib::RefPtr<Gio::ListStore<ColorItem>> _color_model;
+    Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
+    Glib::RefPtr<Gtk::SingleSelection> _selection_model;
+    // Gtk::Button *_apply = nullptr;
 protected:
     Glib::RefPtr<Gtk::Builder> _builder;
     void _populateMap(Color color, SPItem *style, std::string kind);

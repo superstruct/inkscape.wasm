@@ -57,11 +57,8 @@
             <property name="valign">center</property>
             <property name="spacing">24</property>
             <child>
-              <object class="GtkGridView" id="grid">
+              <object class="GtkGridView" id="recolor-art-grid">
                 <property name="focusable">True</property>
-                <style>
-                  <class name="darker-background" />
-                </style>
               </object>
             </child>
             <!-- <child>
