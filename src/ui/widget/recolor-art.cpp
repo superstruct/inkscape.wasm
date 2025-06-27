@@ -66,6 +66,62 @@ RecolorArt::RecolorArt()
     _color_model = Gio::ListStore<ColorItem>::create();
     _selection_model = Gtk::SingleSelection::create(_color_model);
     _color_factory = Gtk::SignalListItemFactory::create();
+
+    _color_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
+        auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
+        auto original = Gtk::make_managed<Gtk::Button>();
+        auto arrow = Gtk::make_managed<Gtk::Label>();
+        auto recolored = Gtk::make_managed<Gtk::Button>();
+
+        arrow->set_use_markup(true);
+        arrow->set_width_chars(3);
+        arrow->set_markup("<b>➔</b>");
+        arrow->set_halign(Gtk::Align::CENTER);
+        arrow->set_valign(Gtk::Align::CENTER);
+
+        box->set_name("original-recolor-box");
+        box->set_spacing(14);
+        box->set_margin_top(2);
+        box->set_margin_bottom(2);
+        box->append(*original);
+        box->append(*arrow);
+        box->append(*recolored);
+        list_item->set_child(*box);
+    });
+
+    _color_factory->signal_bind().connect([this](Glib::RefPtr<Gtk::ListItem> const &list_item) {
+        auto item = std::dynamic_pointer_cast<ColorItem>(list_item->get_item());
+        if (!item)
+            return;
+
+        auto box = dynamic_cast<Gtk::Box *>(list_item->get_child());
+        if (!box || box->get_first_child() == nullptr || box->get_last_child() == nullptr)
+            return;
+
+        auto original = dynamic_cast<Gtk::Button *>(box->get_first_child());
+        auto recolored = dynamic_cast<Gtk::Button *>(box->get_last_child());
+
+        if (original && recolored) {
+            _colorButtons(original, item->old_color);
+            _colorButtons(recolored, item->new_color);
+
+            original->set_name("original");
+            original->set_hexpand(false);
+            recolored->set_name("recolored");
+            recolored->set_hexpand(false);
+            original->signal_clicked().connect(
+                sigc::bind(sigc::mem_fun(*this, &RecolorArt::_onOriginalColorClicked), item->key));
+
+            buttons[item->key] = {original, recolored};
+        }
+    });
+
+    _grid_view->set_model(_selection_model);
+    _grid_view->set_factory(_color_factory);
+    _grid_view->set_max_columns(1);
+    _grid_view->set_min_columns(1);
+    _grid_view->set_hexpand(false);
+    _grid_view->set_vexpand(false);
     // _apply = _builder->get_widget<Gtk::Button>("apply");
     // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
 }
@@ -150,66 +206,11 @@ void RecolorArt::_generateVisualList()
 {
     _color_model->remove_all();
     buttons.clear();
-
     for (auto &[key, value] : _selected_colors) {
         auto old_color = value.second.value().old_color.toString();
         auto new_color = value.second.value().old_color.toString();
         _color_model->append(ColorItem::create(key, old_color, new_color));
     }
-
-    _color_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
-        auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
-        auto original = Gtk::make_managed<Gtk::Button>();
-        auto arrow = Gtk::make_managed<Gtk::Label>();
-        auto recolored = Gtk::make_managed<Gtk::Button>();
-
-        arrow->set_use_markup(true);
-        arrow->set_width_chars(3);
-        arrow->set_markup("<b>➔</b>");
-        arrow->set_halign(Gtk::Align::CENTER);
-        arrow->set_valign(Gtk::Align::CENTER);
-
-        box->set_name("original-recolor-box");
-        box->set_spacing(14);
-        box->set_margin_top(2);
-        box->set_margin_bottom(2);
-        box->append(*original);
-        box->append(*arrow);
-        box->append(*recolored);
-        list_item->set_child(*box);
-    });
-
-    _color_factory->signal_bind().connect([this](Glib::RefPtr<Gtk::ListItem> const &list_item) {
-        auto item = std::dynamic_pointer_cast<ColorItem>(list_item->get_item());
-        if (!item)
-            return;
-
-        auto box = dynamic_cast<Gtk::Box *>(list_item->get_child());
-        if (!box || box->get_first_child() == nullptr || box->get_last_child() == nullptr)
-            return;
-
-        auto original = dynamic_cast<Gtk::Button *>(box->get_first_child());
-        auto recolored = dynamic_cast<Gtk::Button *>(box->get_last_child());
-
-        if (original && recolored) {
-            _colorButtons(original, item->old_color);
-            _colorButtons(recolored, item->new_color);
-
-            original->set_name("original");
-            original->set_hexpand(false);
-            recolored->set_name("recolored");
-            recolored->set_hexpand(false);
-            original->signal_clicked().connect(
-                sigc::bind(sigc::mem_fun(*this, &RecolorArt::_onOriginalColorClicked), item->key));
-
-            buttons[item->key] = {original, recolored};
-        }
-    });
-
-    _grid_view->set_model(_selection_model);
-    _grid_view->set_factory(_color_factory);
-    _grid_view->set_max_columns(1);
-    _grid_view->set_min_columns(1);
     _color_list->append(*_grid_view);
 }
 void RecolorArt::_layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color)
