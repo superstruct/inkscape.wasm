@@ -1679,12 +1679,14 @@ button.reduced-padding {
 * Recolor Art class  *
 **********************
 */
+
 #original, #recolored {
     min-width: 180px;
     min-height: 14px; 
     border-radius: 4px;
     padding: 0;
     margin: 0px;
+    border: 2px solid black;
 }
 #original-recolor-box button#original:hover {
     border-color: white;
@@ -1706,6 +1708,7 @@ button.reduced-padding {
 #original-recolor-box {
      min-width: 180px;
     min-height: 14px; 
+    margin-left:36px;
 }
 
 #recolor-art gridview child:selected {
@@ -1716,4 +1719,33 @@ button.reduced-padding {
 {
     padding: 0px;
     margin: 0px;
+    background-color:#2A2A2A ;
+}
+
+#original-recolor-colors-list-box
+{
+    background-color:#2A2A2A ;
+}
+#reset
+{
+  background-color:#474747;
+  color:white;
+  border: 2px solid #000 ;
+  margin-top:6px;
+}
+
+#list-wheel-box
+{
+    background-color:#2A2A2A;
+    margin:4px;
+    border: 2px solid #000 ;
+    
+}
+
+#list-wheel-box label
+{
+    font-size: 16px;
+    color: white;
+    font-weight: 200;
+    background-image: none;
 }
