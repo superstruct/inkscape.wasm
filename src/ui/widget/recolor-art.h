@@ -9,7 +9,7 @@
 #include <gtkmm/box.h>
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
-#include <gtkmm/gridview.h>
+#include <gtkmm/listview.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
 
@@ -81,7 +81,7 @@ private:
     std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr;
     Gtk::Box *_color_list = nullptr;
-    Gtk::GridView *_grid_view = nullptr;
+    Gtk::ListView *_list_view = nullptr;
     Gtk::Button *_reset = nullptr;
     Gtk::CheckButton *_live_preview = nullptr;
     std::string _current_color_id;

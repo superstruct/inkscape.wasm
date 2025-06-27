@@ -66,8 +66,11 @@
                     <property name="halign">center</property>
                     <property name="valign">center</property>
                     <child>
-                      <object class="GtkGridView" id="recolor-art-grid">
-                        <property name="focusable">True</property>
+                      <object class="GtkListView" id="recolor-art-list">
+                        <property name="focusable">false</property>
+                        <property name="halign">center</property>
+                        <property name="hexpand">true</property>
+                        <property name="valign">center</property>
                       </object>
                     </child>
                   </object>
