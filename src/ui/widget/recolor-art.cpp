@@ -373,6 +373,8 @@ void RecolorArt::performUpdate()
         _color_list->remove(*child);
     }
     buttons.clear();
+    _last_original_button = nullptr;
+    _last_recolored_button = nullptr;
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
         std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());
