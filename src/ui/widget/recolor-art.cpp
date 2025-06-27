@@ -6,9 +6,11 @@
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/cssprovider.h>
 #include <gtkmm/grid.h>
-#include <gtkmm/gridview.h>
+#include <gtkmm/gridlayout.h>
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
+#include <gtkmm/layoutmanager.h>
+#include <gtkmm/listview.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
 
@@ -62,7 +64,7 @@ RecolorArt::RecolorArt()
     _reset = _builder->get_widget<Gtk::Button>("reset");
     _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onResetClicked));
 
-    _grid_view = _builder->get_widget<Gtk::GridView>("recolor-art-grid");
+    _list_view = _builder->get_widget<Gtk::ListView>("recolor-art-list");
     _color_model = Gio::ListStore<ColorItem>::create();
     _selection_model = Gtk::SingleSelection::create(_color_model);
     _color_factory = Gtk::SignalListItemFactory::create();
@@ -73,6 +75,14 @@ RecolorArt::RecolorArt()
         auto arrow = Gtk::make_managed<Gtk::Label>();
         auto recolored = Gtk::make_managed<Gtk::Button>();
 
+        original->set_hexpand(false);
+        original->set_vexpand(false);
+        original->set_valign(Gtk::Align::CENTER);
+
+        recolored->set_hexpand(false);
+        recolored->set_vexpand(false);
+        recolored->set_valign(Gtk::Align::CENTER);
+
         arrow->set_use_markup(true);
         arrow->set_width_chars(3);
         arrow->set_markup("<b>➔</b>");
@@ -81,8 +91,10 @@ RecolorArt::RecolorArt()
 
         box->set_name("original-recolor-box");
         box->set_spacing(14);
-        box->set_margin_top(2);
-        box->set_margin_bottom(2);
+        box->set_margin_top(0);
+        box->set_margin_bottom(0);
+        box->set_margin_start(0);
+        box->set_margin_end(0);
         box->append(*original);
         box->append(*arrow);
         box->append(*recolored);
@@ -106,22 +118,37 @@ RecolorArt::RecolorArt()
             _colorButtons(recolored, item->new_color);
 
             original->set_name("original");
-            original->set_hexpand(false);
             recolored->set_name("recolored");
-            recolored->set_hexpand(false);
-            original->signal_clicked().connect(
-                sigc::bind(sigc::mem_fun(*this, &RecolorArt::_onOriginalColorClicked), item->key));
-
+            original->signal_clicked().connect([this, item, index = list_item->get_position()] {
+                // _selection_model->set_selected(index);
+                _onOriginalColorClicked(item->key);
+            });
             buttons[item->key] = {original, recolored};
         }
     });
 
-    _grid_view->set_model(_selection_model);
-    _grid_view->set_factory(_color_factory);
-    _grid_view->set_max_columns(1);
-    _grid_view->set_min_columns(1);
-    _grid_view->set_hexpand(false);
-    _grid_view->set_vexpand(false);
+    _list_view->set_model(_selection_model);
+    _list_view->set_factory(_color_factory);
+    auto lm = _list_view->get_layout_manager();
+    if (auto grid_layout = std::dynamic_pointer_cast<Gtk::GridLayout>(lm)) {
+        grid_layout->set_row_spacing(0);
+    }
+    _list_view->set_hexpand(false);
+    _list_view->set_vexpand(false);
+
+    // _selection_model->signal_selection_changed().connect([this](guint pos, guint n_items) {
+    //     int index = _selection_model->get_selected();
+    //     if (index < 0)
+    //         return;
+
+    //     auto item = _color_model->get_item(index);
+    //     auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+    //     if (!color_item)
+    //         return;
+
+    //     _onOriginalColorClicked(color_item->key);
+    // });
+
     // _apply = _builder->get_widget<Gtk::Button>("apply");
     // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
 }
@@ -211,7 +238,7 @@ void RecolorArt::_generateVisualList()
         auto new_color = value.second.value().old_color.toString();
         _color_model->append(ColorItem::create(key, old_color, new_color));
     }
-    _color_list->append(*_grid_view);
+    _color_list->append(*_list_view);
 }
 void RecolorArt::_layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color)
 {

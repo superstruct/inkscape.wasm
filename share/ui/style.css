@@ -1581,20 +1581,27 @@ listview row.top-separator {
 
 #original, #recolored {
     min-width: 180px;
-    min-height: 14px; 
+    min-height: 14px;
     border-radius: 4px;
     padding: 0;
     margin: 0px;
     border: 2px solid black;
 }
 #original-recolor-box button#original:hover {
-    border-color: white;
-    border-width: 1px;
-    border-style: solid;
+    min-width: 180px;
+    min-height: 14px;
+    border-radius: 4px;
+    padding: 0;
+    margin: 0px;
+    border: 2px solid white;
 }
 #original-recolor-box button.selected-button {
-    border: 1px solid white;
+    min-width: 180px;
+    min-height: 14px;
     border-radius: 4px;
+    padding: 0;
+    margin: 0px;
+    border: 2px solid white;
 }
 
 #original-reset-recolor label
@@ -1604,17 +1611,27 @@ listview row.top-separator {
 
 }
 
+#original-reset-recolor 
+{
+    margin-right: 24px;
+    margin-bottom: 12px;
+
+}
+
 #original-recolor-box {
-     min-width: 180px;
-    min-height: 14px; 
-    margin-left:36px;
+    min-width: 180px;
+    min-height: 14px;
+    /* margin-left:36px;
+    margin-right:36px; */
 }
 
-#recolor-art gridview child:selected {
+#recolor-art listview row:selected {
     background-color: transparent;
+    border-radius: 4px;
+    border: 2px solid #0D57C3;
 }
 
-#recolor-art gridview
+#recolor-art listview
 {
     padding: 0px;
     margin: 0px;
@@ -1633,12 +1650,19 @@ listview row.top-separator {
   margin-top:6px;
 }
 
+#reset:hover {
+    background-color: #202020;
+    color: white;
+    border: 2px solid #000;
+    margin-top: 6px;
+}
+
 #list-wheel-box
 {
     background-color:#2A2A2A;
     margin:4px;
     border: 2px solid #000 ;
-    
+
 }
 
 #list-wheel-box label
