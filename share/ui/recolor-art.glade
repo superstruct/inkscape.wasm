@@ -36,7 +36,7 @@
         </child>
         <child>
           <object class="GtkLabel">
-            <property name="label">New Color</property>
+            <property name="label">New</property>
             <property name="halign">center</property>
           </object>
         </child>
