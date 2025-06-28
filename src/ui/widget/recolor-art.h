@@ -95,6 +95,8 @@ private:
     Gtk::Button *_last_original_button = nullptr;
     Gtk::Button *_last_recolored_button = nullptr;
 
+    std::map<std::string,std::vector<SPStop*>>_gradient_stops;
+
     // Gtk::Button *_apply = nullptr;
     
     Glib::RefPtr<Gtk::Builder> _builder;
@@ -117,6 +119,9 @@ private:
     void revertToOriginalColors();
     void convertToRecoloredColors();
     // void _onApplyButtonClicked();
+
+    void populateStopsMap(SPStop* stop);
+    void recolorStops(std::string old_color ,Color new_color);
 
 public:
     RecolorArt();
