@@ -186,11 +186,27 @@ void RecolorArt::extractGradientStops(SPItem *item, std::string kind, bool isFil
     SPPaintServer *paint_server = isFill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer();
     if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
         SPGradient *gradient = dynamic_cast<SPGradient *>(paint_server);
-        for (auto stop : gradient->getGradientVector().stops) {
+        SPGradient *vectorGradient = gradient->getVector();
+        if (vectorGradient) {
+            vectorGradient->ensureVector();
+            int stopCount = vectorGradient->getStopCount();
+            std::cout << "Stops count : " << stopCount << std::endl;
+            populateStopsMap(vectorGradient->getFirstStop());
+        }
+        for (auto stop : vectorGradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
                 populateMap(stop.color.value(), item, kind);
             }
         }
+    }
+}
+void RecolorArt::populateStopsMap(SPStop *stop)
+{
+    g_message("populateStopsMap in");
+    while (stop) {
+        std::string color = stop->getColor().toString();
+        _gradient_stops[color].push_back(stop);
+        stop = stop->getNextStop();
     }
 }
 void RecolorArt::populateMap(Color color, SPItem *item, std::string kind)
@@ -217,7 +233,7 @@ void RecolorArt::extractItemStyle(SPItem *item)
     }
     // get gradient stops strokes
     else if (style->fill.isPaintserver()) {
-        extractGradientStops(item, "stop-fill", true);
+        extractGradientStops(item, "stop", true);
     }
 
     if (style->stroke.isColor()) {
@@ -226,7 +242,7 @@ void RecolorArt::extractItemStyle(SPItem *item)
     }
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
-        extractGradientStops(item, "stop-stoke", false);
+        extractGradientStops(item, "stop", false);
     }
 }
 void RecolorArt::generateVisualList()
@@ -343,11 +359,14 @@ void RecolorArt::lpChecked()
     }
     _selected->second.second.value().new_color = new_color.value();
     for (auto &item : _selected->second.first) {
+        if (item.kind == "stop")
+            continue;
         SPCSSAttr *css = sp_repr_css_attr_new();
         sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
         sp_desktop_apply_css_recursive(item.item, css, true);
         sp_repr_css_attr_unref(css);
     }
+    recolorStops(_selected->first, new_color.value());
     DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
 }
 void RecolorArt::onResetClicked()
@@ -362,11 +381,14 @@ void RecolorArt::revertToOriginalColors()
 {
     for (auto [key, items] : _selected_colors) {
         for (auto &item : items.first) {
+            if (item.kind == "stop")
+                continue;
             SPCSSAttr *css = sp_repr_css_attr_new();
             sp_repr_css_set_property_string(css, item.kind.c_str(), key);
             sp_desktop_apply_css_recursive(item.item, css, true);
             sp_repr_css_attr_unref(css);
         }
+        recolorStops(key, items.second.value().old_color);
     }
 }
 void RecolorArt::convertToRecoloredColors()
@@ -375,11 +397,23 @@ void RecolorArt::convertToRecoloredColors()
         if (items.second.has_value()) {
             std::string new_color = items.second.value().new_color.toString();
             for (auto &item : items.first) {
+                if (item.kind == "stop")
+                    continue;
                 SPCSSAttr *css = sp_repr_css_attr_new();
                 sp_repr_css_set_property_string(css, item.kind.c_str(), new_color);
                 sp_desktop_apply_css_recursive(item.item, css, true);
                 sp_repr_css_attr_unref(css);
             }
+            recolorStops(key, items.second.value().new_color);
+        }
+    }
+}
+void RecolorArt::recolorStops(std::string old_color, Color new_color)
+{
+    auto stops_vector = _gradient_stops.find(old_color);
+    if (stops_vector != _gradient_stops.end()) {
+        for (auto stop : stops_vector->second) {
+            stop->setColor(new_color);
         }
     }
 }
@@ -400,6 +434,7 @@ void RecolorArt::performUpdate()
         _color_list->remove(*child);
     }
     buttons.clear();
+    _gradient_stops.clear();
     _last_original_button = nullptr;
     _last_recolored_button = nullptr;
     // _current_color_id = "";
@@ -412,7 +447,18 @@ void RecolorArt::performUpdate()
             onOriginalColorClicked(first_button_id);
         }
     }
+    if (!_gradient_stops.empty()) {
+        for (auto [key, value] : _gradient_stops) {
+            std::cout << key << " : ";
+            for (auto stop : value)
+                std::cout << stop << " ";
+            std::cout << std::endl;
+        }
+        g_message("filled stops map");
 
+    } else {
+        g_message("empty stops map");
+    }
     g_message("Performing Update\n");
 }
 } // namespace Widget
