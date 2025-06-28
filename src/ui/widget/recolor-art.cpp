@@ -56,13 +56,13 @@ RecolorArt::RecolorArt()
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
     _solid_colors->set(Color(0x000000ff));
 
-    _layoutColorPicker();
+    layoutColorPicker();
     _color_list = _builder->get_widget<Gtk::Box>("colors-list");
     _live_preview = _builder->get_widget<Gtk::CheckButton>("liveP");
-    _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::_onLivePreviewToggled));
+    _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::onLivePreviewToggled));
     _live_preview->set_active(true);
     _reset = _builder->get_widget<Gtk::Button>("reset");
-    _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onResetClicked));
+    _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
 
     _list_view = _builder->get_widget<Gtk::ListView>("recolor-art-list");
     _color_model = Gio::ListStore<ColorItem>::create();
@@ -114,14 +114,14 @@ RecolorArt::RecolorArt()
         auto recolored = dynamic_cast<Gtk::Button *>(box->get_last_child());
 
         if (original && recolored) {
-            _colorButtons(original, item->old_color);
-            _colorButtons(recolored, item->new_color);
+            colorButtons(original, item->old_color);
+            colorButtons(recolored, item->new_color);
 
             original->set_name("original");
             recolored->set_name("recolored");
             original->signal_clicked().connect([this, item, index = list_item->get_position()] {
                 // _selection_model->set_selected(index);
-                _onOriginalColorClicked(item->key);
+                onOriginalColorClicked(item->key);
             });
             buttons[item->key] = {original, recolored};
         }
@@ -146,7 +146,7 @@ RecolorArt::RecolorArt()
     //     if (!color_item)
     //         return;
 
-    //     _onOriginalColorClicked(color_item->key);
+    //     onOriginalColorClicked(color_item->key);
     // });
 
     // _apply = _builder->get_widget<Gtk::Button>("apply");
@@ -161,39 +161,39 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
     }
     g_message("setDesktop\n");
 }
-void RecolorArt::_collectColors(std::vector<SPItem *> items)
+void RecolorArt::collectColors(std::vector<SPItem *> items)
 {
     _selected_colors.clear();
     for (auto item : items) {
-        _extractItemColors(item);
+        extractItemColors(item);
     }
 }
-void RecolorArt::_extractItemColors(SPItem *item)
+void RecolorArt::extractItemColors(SPItem *item)
 {
     if (item) {
-        _extractItemStyle(item);
+        extractItemStyle(item);
     }
     if (auto group = dynamic_cast<SPGroup *>(item)) {
         for (SPObject &child : group->children) {
             if (auto childItem = dynamic_cast<SPItem *>(&child)) {
-                _extractItemColors(childItem);
+                extractItemColors(childItem);
             }
         }
     }
 }
-void RecolorArt::_extractGradientStops(SPItem *item, std::string kind, bool isFill)
+void RecolorArt::extractGradientStops(SPItem *item, std::string kind, bool isFill)
 {
     SPPaintServer *paint_server = isFill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer();
     if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
         SPGradient *gradient = dynamic_cast<SPGradient *>(paint_server);
         for (auto stop : gradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
-                _populateMap(stop.color.value(), item, kind);
+                populateMap(stop.color.value(), item, kind);
             }
         }
     }
 }
-void RecolorArt::_populateMap(Color color, SPItem *item, std::string kind)
+void RecolorArt::populateMap(Color color, SPItem *item, std::string kind)
 {
     ColorRef ref = ColorRef(item, kind);
     ColorPair pair = ColorPair(color, color);
@@ -203,7 +203,7 @@ void RecolorArt::_populateMap(Color color, SPItem *item, std::string kind)
         _selected_colors.emplace(color.toString(), std::make_pair(std::vector<ColorRef>{ref}, pair));
     }
 }
-void RecolorArt::_extractItemStyle(SPItem *item)
+void RecolorArt::extractItemStyle(SPItem *item)
 {
     // check item style
     if (!item || !item->style)
@@ -213,23 +213,23 @@ void RecolorArt::_extractItemStyle(SPItem *item)
     // get flat fills
     if (style->fill.isColor()) {
         auto color = style->fill.getColor();
-        _populateMap(color, item, "fill");
+        populateMap(color, item, "fill");
     }
     // get gradient stops strokes
     else if (style->fill.isPaintserver()) {
-        _extractGradientStops(item, "stop-fill", true);
+        extractGradientStops(item, "stop-fill", true);
     }
 
     if (style->stroke.isColor()) {
         auto color = style->stroke.getColor();
-        _populateMap(color, item, "stroke");
+        populateMap(color, item, "stroke");
     }
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
-        _extractGradientStops(item, "stop-stoke", false);
+        extractGradientStops(item, "stop-stoke", false);
     }
 }
-void RecolorArt::_generateVisualList()
+void RecolorArt::generateVisualList()
 {
     _color_model->remove_all();
     buttons.clear();
@@ -240,14 +240,14 @@ void RecolorArt::_generateVisualList()
     }
     _color_list->append(*_list_view);
 }
-void RecolorArt::_layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color)
+void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color)
 {
     if (updated_color)
         _solid_colors = updated_color;
     _color_picker_wdgt = Gtk::make_managed<ColorNotebook>(_solid_colors);
     _color_picker_wdgt->set_visible(true);
     _color_picker_wdgt->set_label(_("<b>Selected Color</b>"));
-    _solid_colors->signal_changed.connect(sigc::mem_fun(*this, &RecolorArt::_onColorPickerChanged));
+    _solid_colors->signal_changed.connect(sigc::mem_fun(*this, &RecolorArt::onColorPickerChanged));
 
     auto container = _builder->get_widget<Gtk::Box>("color-picker");
     if (container) {
@@ -258,7 +258,7 @@ void RecolorArt::_layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_co
         g_warning("color picker not found");
     }
 }
-void RecolorArt::_colorButtons(Gtk::Button *button, std::string color)
+void RecolorArt::colorButtons(Gtk::Button *button, std::string color)
 {
     if (color.empty() || color.size() < 7 || color[0] != '#') {
         g_warning("Invalid color string: %s", color.c_str());
@@ -275,7 +275,7 @@ void RecolorArt::_colorButtons(Gtk::Button *button, std::string color)
         g_message("button not found");
     }
 }
-void RecolorArt::_colorBorderOnClick(Gtk::Button *button, bool kind)
+void RecolorArt::colorBorderOnClick(Gtk::Button *button, bool kind)
 {
     auto &_last_button = kind == 1 ? _last_original_button : _last_recolored_button;
     if (_last_button && _last_button != button) {
@@ -290,7 +290,7 @@ void RecolorArt::_colorBorderOnClick(Gtk::Button *button, bool kind)
         g_warning("button not found for border coloring");
     }
 }
-void RecolorArt::_onOriginalColorClicked(std::string color_id)
+void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
     _current_color_id = color_id;
     auto it = _selected_colors.find(color_id);
@@ -299,13 +299,13 @@ void RecolorArt::_onOriginalColorClicked(std::string color_id)
         Color color = it->second.second.value().new_color;
         std::shared_ptr<Colors::ColorSet> updated_color = std::make_shared<Colors::ColorSet>();
         updated_color->set(color);
-        _layoutColorPicker(updated_color);
-        _colorBorderOnClick(btns->second.first, 1);
-        _colorBorderOnClick(btns->second.second, 0);
+        layoutColorPicker(updated_color);
+        colorBorderOnClick(btns->second.first, 1);
+        colorBorderOnClick(btns->second.second, 0);
         // g_message("original color selected at color %s", color_id.c_str());
     }
 }
-void RecolorArt::_onColorPickerChanged()
+void RecolorArt::onColorPickerChanged()
 {
     auto it = buttons.find(_current_color_id);
     if (it == buttons.end()) {
@@ -319,16 +319,16 @@ void RecolorArt::_onColorPickerChanged()
         return;
     }
     std::string _color_string = new_color.value().toString();
-    _colorButtons(_current_recolor_button, _color_string);
+    colorButtons(_current_recolor_button, _color_string);
     auto _selected = _selected_colors.find(_current_color_id);
     if (_selected != _selected_colors.end())
         _selected->second.second.value().new_color = new_color.value();
     if (_live_preview && _live_preview->property_active()) {
-        _lpChecked();
+        lpChecked();
     }
     g_message("color picker changed");
 }
-void RecolorArt::_lpChecked()
+void RecolorArt::lpChecked()
 {
     auto _selected = _selected_colors.find(_current_color_id);
     std::optional<Color> new_color = _solid_colors->get();
@@ -350,15 +350,15 @@ void RecolorArt::_lpChecked()
     }
     DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
 }
-void RecolorArt::_onResetClicked()
+void RecolorArt::onResetClicked()
 {
     for (auto [key, btns] : buttons) {
-        _colorButtons(btns.second, key);
+        colorButtons(btns.second, key);
     }
-    _revertToOriginalColors();
-    _onOriginalColorClicked(buttons.begin()->first);
+    revertToOriginalColors();
+    onOriginalColorClicked(buttons.begin()->first);
 }
-void RecolorArt::_revertToOriginalColors()
+void RecolorArt::revertToOriginalColors()
 {
     for (auto [key, items] : _selected_colors) {
         for (auto &item : items.first) {
@@ -369,7 +369,7 @@ void RecolorArt::_revertToOriginalColors()
         }
     }
 }
-void RecolorArt::_convertToRecoloredColors()
+void RecolorArt::convertToRecoloredColors()
 {
     for (auto [key, items] : _selected_colors) {
         if (items.second.has_value()) {
@@ -383,13 +383,13 @@ void RecolorArt::_convertToRecoloredColors()
         }
     }
 }
-void RecolorArt::_onLivePreviewToggled()
+void RecolorArt::onLivePreviewToggled()
 {
     _is_preview = _live_preview->property_active();
     if (_is_preview) {
-        _convertToRecoloredColors();
+        convertToRecoloredColors();
     } else {
-        _revertToOriginalColors();
+        revertToOriginalColors();
     }
     g_message(_is_preview ? "is true" : "is false");
     g_message("LP toggled");
@@ -405,11 +405,11 @@ void RecolorArt::performUpdate()
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
         std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());
-        _collectColors(vec);
+        collectColors(vec);
         if (!_selected_colors.empty()) {
-            _generateVisualList();
+            generateVisualList();
             auto first_button_id = buttons.begin()->first;
-            _onOriginalColorClicked(first_button_id);
+            onOriginalColorClicked(first_button_id);
         }
     }
 

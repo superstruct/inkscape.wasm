@@ -96,26 +96,26 @@ private:
     Gtk::Button *_last_recolored_button = nullptr;
 
     // Gtk::Button *_apply = nullptr;
-protected:
+    
     Glib::RefPtr<Gtk::Builder> _builder;
-    void _populateMap(Color color, SPItem *style, std::string kind);
-    void _collectColors(std::vector<SPItem *> items);
-    void _extractGradientStops(SPItem *item, std::string kind, bool isFill);
-    void _extractItemColors(SPItem *item);
-    void _extractItemStyle(SPItem *item);
-    void _generateVisualList();
-    void _layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
-    void _colorButtons(Gtk::Button *button, std::string color);
-    void _colorBorderOnClick(Gtk::Button *button , bool kind);
+    void populateMap(Color color, SPItem *style, std::string kind);
+    void collectColors(std::vector<SPItem *> items);
+    void extractGradientStops(SPItem *item, std::string kind, bool isFill);
+    void extractItemColors(SPItem *item);
+    void extractItemStyle(SPItem *item);
+    void generateVisualList();
+    void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
+    void colorButtons(Gtk::Button *button, std::string color);
+    void colorBorderOnClick(Gtk::Button *button , bool kind);
 
     // signals handelrs
-    void _onOriginalColorClicked(std::string color_id);
-    void _onResetClicked();
-    void _onColorPickerChanged();
-    void _onLivePreviewToggled();
-    void _lpChecked();
-    void _revertToOriginalColors();
-    void _convertToRecoloredColors();
+    void onOriginalColorClicked(std::string color_id);
+    void onResetClicked();
+    void onColorPickerChanged();
+    void onLivePreviewToggled();
+    void lpChecked();
+    void revertToOriginalColors();
+    void convertToRecoloredColors();
     // void _onApplyButtonClicked();
 
 public:
