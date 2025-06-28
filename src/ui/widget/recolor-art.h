@@ -95,20 +95,21 @@ private:
     Gtk::Button *_last_original_button = nullptr;
     Gtk::Button *_last_recolored_button = nullptr;
 
-    std::map<std::string,std::vector<SPStop*>>_gradient_stops;
+    std::map<std::string, std::vector<SPStop *>> _gradient_stops;
 
     // Gtk::Button *_apply = nullptr;
-    
+
     Glib::RefPtr<Gtk::Builder> _builder;
     void populateMap(Color color, SPItem *style, std::string kind);
     void collectColors(std::vector<SPItem *> items);
     void extractGradientStops(SPItem *item, std::string kind, bool isFill);
+    void extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPItem *item, std::string kind);
     void extractItemColors(SPItem *item);
     void extractItemStyle(SPItem *item);
     void generateVisualList();
     void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
     void colorButtons(Gtk::Button *button, std::string color);
-    void colorBorderOnClick(Gtk::Button *button , bool kind);
+    void colorBorderOnClick(Gtk::Button *button, bool kind);
 
     // signals handelrs
     void onOriginalColorClicked(std::string color_id);
@@ -120,8 +121,8 @@ private:
     void convertToRecoloredColors();
     // void _onApplyButtonClicked();
 
-    void populateStopsMap(SPStop* stop);
-    void recolorStops(std::string old_color ,Color new_color);
+    void populateStopsMap(SPStop *stop);
+    void recolorStops(std::string old_color, Color new_color);
 
 public:
     RecolorArt();

@@ -188,14 +188,36 @@ void RecolorArt::extractGradientStops(SPItem *item, std::string kind, bool isFil
         SPGradient *gradient = dynamic_cast<SPGradient *>(paint_server);
         SPGradient *vectorGradient = gradient->getVector();
         if (vectorGradient) {
-            vectorGradient->ensureVector();
-            int stopCount = vectorGradient->getStopCount();
-            std::cout << "Stops count : " << stopCount << std::endl;
-            populateStopsMap(vectorGradient->getFirstStop());
+            if (vectorGradient->hasPatches()) {
+                vectorGradient->ensureArray();
+                std::unique_ptr<SPMeshNodeArray> nodeArray;
+                if (auto mesh = dynamic_cast<SPMeshGradient *>(gradient)) {
+                    nodeArray = std::make_unique<SPMeshNodeArray>(mesh);
+                    extractMeshStops(nodeArray->nodes, item, kind);
+                }
+
+            } else {
+                vectorGradient->ensureVector();
+                // int stopCount = vectorGradient->getStopCount();
+                // std::cout << "Stops count : " << stopCount << std::endl;
+                // std::cout << "has patches : " << vectorGradient->hasPatches() << std::endl;
+                populateStopsMap(vectorGradient->getFirstStop());
+            }
         }
         for (auto stop : vectorGradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
                 populateMap(stop.color.value(), item, kind);
+            }
+        }
+    }
+}
+void RecolorArt::extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPItem *item, std::string kind)
+{
+    for (auto nodes : mesh_nodes) {
+        for (auto node : nodes) {
+            populateStopsMap(node->stop);
+            if (node->color.has_value()) {
+                populateMap(node->color.value(), item, kind);
             }
         }
     }
@@ -447,18 +469,6 @@ void RecolorArt::performUpdate()
             onOriginalColorClicked(first_button_id);
         }
     }
-    if (!_gradient_stops.empty()) {
-        for (auto [key, value] : _gradient_stops) {
-            std::cout << key << " : ";
-            for (auto stop : value)
-                std::cout << stop << " ";
-            std::cout << std::endl;
-        }
-        g_message("filled stops map");
-
-    } else {
-        g_message("empty stops map");
-    }
     g_message("Performing Update\n");
 }
 } // namespace Widget
@@ -477,4 +487,16 @@ void RecolorArt::performUpdate()
 //         }
 //     }
 //     g_message("apply clicked");
+// }
+// if (!_gradient_stops.empty()) {
+//     for (auto [key, value] : _gradient_stops) {
+//         std::cout << key << " : ";
+//         for (auto stop : value)
+//             std::cout << stop << " ";
+//         std::cout << std::endl;
+//     }
+//     g_message("filled stops map");
+
+// } else {
+//     g_message("empty stops map");
 // }
