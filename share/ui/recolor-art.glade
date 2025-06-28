@@ -38,7 +38,7 @@
                     <property name="hexpand">false</property>
                     <child>
                       <object class="GtkImage">
-                        <property name="icon-name">reset-colors</property>
+                        <property name="icon-name">reset-settings</property>
                         <property name="icon-size">normal</property>
                       </object>
                     </child>
@@ -87,7 +87,7 @@
             <property name="hexpand">true</property>
             <child>
               <object class="GtkImage">
-                <property name="icon-name">list-symbolic</property>
+                <property name="icon-name">hamburger-menu</property>
                 <property name="icon-size">normal</property>
               </object>
             </child>
@@ -124,13 +124,13 @@
             <property name="hexpand">true</property>
             <child>
               <object class="GtkImage">
-                <property name="icon-name">color-whele-symbolic</property>
+                <property name="icon-name">color-wheel-symbolic</property>
                 <property name="icon-size">normal</property>
               </object>
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">Color Whele</property>
+                <property name="label">Color Wheel</property>
                 <property name="halign">center</property>
                 <property name="valign">center</property>
               </object>
