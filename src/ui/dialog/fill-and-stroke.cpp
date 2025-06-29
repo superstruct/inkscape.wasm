@@ -23,6 +23,7 @@
 
 #include "desktop-style.h"
 #include "desktop.h"
+#include "selection.h"
 #include "preferences.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
@@ -86,6 +87,11 @@ FillAndStroke::~FillAndStroke()
 
 void FillAndStroke::selectionChanged(Selection *selection)
 {
+    if(selection->size()<=1)
+     _page_recolor_art->hide();
+    else
+     _page_recolor_art->show();
+
     if (!page_changed) {
         changed_fill = true;
         changed_stroke = true;
