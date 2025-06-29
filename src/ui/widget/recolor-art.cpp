@@ -15,6 +15,7 @@
 #include <gtkmm/singleselection.h>
 
 // #include <gtkmm/signal_listitemfactory.h>
+#include <gtkmm/notebook.h>
 #include <gtkmm/styleprovider.h>
 
 #include "actions/actions-tools.h"
@@ -63,6 +64,20 @@ RecolorArt::RecolorArt()
     _live_preview->set_active(true);
     _reset = _builder->get_widget<Gtk::Button>("reset");
     _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
+
+    _notebook = _builder->get_widget<Gtk::Notebook>("list-wheel-box");
+    _color_wheel_page = _builder->get_widget<Gtk::Box>("color-wheel-page");
+    _notebook->signal_switch_page().connect([this](Gtk::Widget* page, guint page_num) {
+        int wheel_index = _notebook->page_num(*_color_wheel_page);
+
+        if (static_cast<int>(page_num) == wheel_index) {
+            _color_picker_wdgt->set_visible(false);
+            // std::cout << "Color Wheel tab is active.\n";
+        } else {
+            _color_picker_wdgt->set_visible(true);
+            // std::cout << "Color Wheel tab is NOT active.\n";
+        }
+    });
 
     _list_view = _builder->get_widget<Gtk::ListView>("recolor-art-list");
     _color_model = Gio::ListStore<ColorItem>::create();

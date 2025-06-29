@@ -10,6 +10,7 @@
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/listview.h>
+#include <gtkmm/notebook.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
 
@@ -32,6 +33,7 @@ namespace Gtk {
 class Widget;
 class Builder;
 class ListStore;
+class Notebook;
 } // namespace Gtk
 
 class SPDesktop;
@@ -96,6 +98,9 @@ private:
     Gtk::Button *_last_recolored_button = nullptr;
 
     std::map<std::string, std::vector<SPStop *>> _gradient_stops;
+
+    Gtk::Notebook *_notebook = nullptr;
+    Gtk::Box *_color_wheel_page = nullptr;
 
     // Gtk::Button *_apply = nullptr;
 
