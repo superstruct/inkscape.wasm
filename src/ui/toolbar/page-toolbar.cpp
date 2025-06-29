@@ -32,6 +32,7 @@
 #include "ui/popup-menu.h"
 #include "ui/widget/spinbutton.h"
 #include "ui/widget/unit-menu.h"
+#include "util/units.h"
 
 using Inkscape::IO::Resource::UIS;
 
@@ -121,14 +122,15 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
     unitSelector = Gtk::make_managed<UI::Widget::UnitMenu>();
     unitSelector->setUnitType(Inkscape::Util::UNIT_TYPE_LINEAR);
 
-    const auto pairs = {
-         std::pair<UI::Widget::SpinButton&, BoxSide> { _margin_top, BoxSide::BOX_TOP },
-         std::pair<UI::Widget::SpinButton&, BoxSide> { _margin_right, BoxSide::BOX_RIGHT },
-         std::pair<UI::Widget::SpinButton&, BoxSide> { _margin_bottom, BoxSide::BOX_BOTTOM },
-         std::pair<UI::Widget::SpinButton&, BoxSide> { _margin_left, BoxSide::BOX_LEFT } };
-    for (auto &pair : pairs) {
-        pair.first.setUnitMenu(unitSelector);
-        pair.first.signal_value_changed().connect(std::bind(&PageToolbar::marginSideEdited, this, pair.second, std::ref(pair.first)));
+    auto const pairs = std::to_array({std::pair<UI::Widget::SpinButton &, BoxSide>
+         {_margin_top, BoxSide::BOX_TOP},
+         {_margin_right, BoxSide::BOX_RIGHT},
+         {_margin_bottom, BoxSide::BOX_BOTTOM},
+         {_margin_left, BoxSide::BOX_LEFT}
+    });
+    for (auto &[btn, side] : pairs) {
+        btn.setUnitMenu(unitSelector);
+        btn.signal_value_changed().connect(std::bind(&PageToolbar::marginSideEdited, this, side, std::ref(btn)));
     }
 
     dynamic_cast<Gtk::Entry &>(*_combo_page_sizes.get_child()).set_completion(get_object<Gtk::EntryCompletion>(builder, "_sizes_searcher"));
@@ -275,7 +277,7 @@ void PageToolbar::marginsEdited()
     }
 }
 
-void PageToolbar::marginSideEdited(const BoxSide side, const UI::Widget::SpinButton &entry)
+void PageToolbar::marginSideEdited(BoxSide side, UI::Widget::SpinButton const &entry)
 {
     // And modification to the margin causes pages to be enabled
     auto &pm = _document->getPageManager();

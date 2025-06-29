@@ -61,7 +61,7 @@ private:
     void labelEdited();
     void bleedsEdited();
     void marginsEdited();
-    void marginSideEdited(BoxSide side, const UI::Widget::SpinButton &entry);
+    void marginSideEdited(BoxSide side, UI::Widget::SpinButton const &entry);
     void sizeChoose(const std::string &preset_key);
     void sizeChanged();
     void setLabelText(SPPage *page = nullptr);
