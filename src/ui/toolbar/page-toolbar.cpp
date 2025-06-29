@@ -31,7 +31,7 @@
 #include "ui/icon-names.h"
 #include "ui/popup-menu.h"
 #include "ui/widget/spinbutton.h"
-#include "ui/widget/unit-menu.h"
+#include "ui/widget/unit-tracker.h"
 #include "util/units.h"
 
 using Inkscape::IO::Resource::UIS;
@@ -76,6 +76,7 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
     , _margin_right(UI::get_derived_widget<UI::Widget::SpinButton>(builder, "_margin_right"))
     , _margin_bottom(UI::get_derived_widget<UI::Widget::SpinButton>(builder, "_margin_bottom"))
     , _margin_left(UI::get_derived_widget<UI::Widget::SpinButton>(builder, "_margin_left"))
+    , _unit_tracker{std::make_unique<UI::Widget::UnitTracker>(Util::UNIT_TYPE_LINEAR)}
 {
     set_name("PageToolbar");
 
@@ -107,7 +108,7 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
 
             // Set the unit of the unit-selector, so the units of the margin spin-edits
             // are updated to the selected display unit.
-            unitSelector->setUnit(unit);
+            _unit_tracker->setActiveUnit(_document->getDisplayUnit());
 
             _margin_top.set_value(margin.top().toValue(unit) * scale[Geom::Y]);
             _margin_right.set_value(margin.right().toValue(unit) * scale[Geom::X]);
@@ -119,9 +120,6 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
         UI::popup_at(_margin_popover, _text_page_margins);
     });
 
-    unitSelector = Gtk::make_managed<UI::Widget::UnitMenu>();
-    unitSelector->setUnitType(Inkscape::Util::UNIT_TYPE_LINEAR);
-
     auto const pairs = std::to_array({std::pair<UI::Widget::SpinButton &, BoxSide>
          {_margin_top, BoxSide::BOX_TOP},
          {_margin_right, BoxSide::BOX_RIGHT},
@@ -129,7 +127,7 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
          {_margin_left, BoxSide::BOX_LEFT}
     });
     for (auto &[btn, side] : pairs) {
-        btn.setUnitMenu(unitSelector);
+        btn.addUnitTracker(_unit_tracker.get());
         btn.signal_value_changed().connect(std::bind(&PageToolbar::marginSideEdited, this, side, std::ref(btn)));
     }
 

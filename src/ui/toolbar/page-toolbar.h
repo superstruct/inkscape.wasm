@@ -102,7 +102,7 @@ private:
     UI::Widget::SpinButton &_margin_bottom;
     UI::Widget::SpinButton &_margin_left;
 
-    UI::Widget::UnitMenu *unitSelector;
+    std::unique_ptr<UI::Widget::UnitTracker> _unit_tracker;
 
     double _unit_to_size(std::string number, std::string unit_str, std::string const &backup);
 };
