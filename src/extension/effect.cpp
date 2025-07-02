@@ -18,6 +18,7 @@
 #include <glibmm/miscutils.h>
 
 #include "execution-env.h"
+#include "extension/output.h"
 #include "inkscape-application.h"
 #include "inkscape.h"
 #include "streq.h"
@@ -80,6 +81,9 @@ Effect::Effect(Inkscape::XML::Node *in_repr, ImplementationHolder implementation
                 _workingDialog = false;
                 if (!(child->attribute("show-stderr") && !strcmp(child->attribute("show-stderr"), "true"))) {
                     ignore_stderr = true;    
+                }
+                if (child->attribute("pipe-diffs") && !strcmp(child->attribute("pipe-diffs"), "true")) {
+                    pipe_diffs = true;
                 }
             }
             for (auto effect_child = child->firstChild(); effect_child != nullptr; effect_child = effect_child->next()) {
@@ -169,13 +173,6 @@ void Effect::get_menu(Inkscape::XML::Node * pattern, std::list<Glib::ustring>& s
 void
 Effect::deactivate()
 {
-    /* FIXME: https://gitlab.com/inkscape/inkscape/-/issues/4381
-     * Effects don't have actions anymore, so this is not possible:
-    if (action)
-        action->set_enabled(false);
-    if (action_noprefs)
-        action_noprefs->set_enabled(false);
-    */
     Extension::deactivate();
 }
 
@@ -234,17 +231,24 @@ void Effect::effect(SPDesktop *desktop, SPDocument *document)
     if (!loaded()) return;
     ExecutionEnv executionEnv(this, desktop, nullptr, _workingDialog, true);
     if (document)
-        executionEnv.set_document(document);
+        executionEnv.document = document;
+
+    if (auto evdoc = executionEnv.document) {
+        // This may mutate the document before the execution of the effect
+        run_processing_actions(evdoc);
+    }
+
     timer->lock();
-    executionEnv.run();
-    if (executionEnv.wait()) {
-        executionEnv.commit();
-    } else {
-        executionEnv.cancel();
+    try {
+        executionEnv.run();
+        if (executionEnv.wait()) {
+            executionEnv.commit();
+        } else {
+            executionEnv.cancel();
+        }
+    } catch (Inkscape::Extension::Output::lost_document) {
     }
     timer->unlock();
-
-    return;
 }
 
 /** \brief  Sets which effect was called last
@@ -282,12 +286,6 @@ Effect::find_menu (Inkscape::XML::Node * menustruct, const gchar *name)
     return nullptr;
 }
 
-
-Gtk::Box *
-Effect::get_info_widget()
-{
-    return Extension::get_info_widget();
-}
 
 PrefDialog *
 Effect::get_pref_dialog ()

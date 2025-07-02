@@ -13,8 +13,10 @@
 
 #include <glibmm/main.h>
 #include <glibmm/ustring.h>
-
 #include <gtkmm/dialog.h>
+#include <memory>
+
+#include "selection.h"
 
 class SPDesktop;
 class SPDocument;
@@ -49,9 +51,11 @@ private:
     Glib::RefPtr<Glib::MainLoop> _mainloop;
     /** \brief  The desktop containing the document that we're working on. */
     SPDesktop * _desktop = nullptr;
-    SPDocument *_document = nullptr;
     /** \brief  A document cache if we were passed one. */
     Implementation::ImplementationDocumentCache * _docCache;
+
+    /** \brief  Saved selection state before running the effect. */
+    std::unique_ptr<Inkscape::SelectionState> _selectionState;
 
     /** \brief  The effect that we're executing in this context. */
     Effect * _effect;
@@ -77,8 +81,6 @@ public:
                   bool show_errors = true);
     virtual ~ExecutionEnv ();
 
-    void set_document(SPDocument *document) { _document = document; }
-
     /** \brief Starts the execution of the effect
         \return Returns whether the effect was executed to completion */
     void run ();
@@ -95,6 +97,8 @@ public:
     /** \brief Return reference to working dialog (if any) */
     Gtk::Dialog *get_working_dialog () { return _visibleDialog; };
 
+    // Public according to Core Guideline C.131
+    SPDocument *document = nullptr;
 private:
     void runComplete ();
     void createWorkingDialog ();

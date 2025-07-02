@@ -57,6 +57,7 @@
 #include "auto-save.h"              // Auto-save
 #include "desktop.h"                // Access to window
 #include "document.h"
+#include "document-update.h"
 #include "file.h"                   // sp_file_convert_dpi
 #include "inkscape.h"               // Inkscape::Application
 #include "object/sp-namedview.h"
@@ -360,7 +361,7 @@ void InkscapeApplication::document_fix(SPDesktop *desktop)
         }
 
         // Fix dpi (pre-92 files).
-        if (document->getRoot()->inkscape.getVersion().isInsideRangeInclusive({0, 1}, {0, 92})) {
+        if (document->getRoot()->inkscape_version.isInsideRangeInclusive({0, 1}, {0, 92})) {
             sp_file_convert_dpi(document);
         }
 
@@ -389,6 +390,7 @@ std::vector<SPDocument *> InkscapeApplication::get_documents()
 // Take an already open document and create a new window, adding window to document map.
 SPDesktop *InkscapeApplication::desktopOpen(SPDocument *document)
 {
+    assert(document);
     // Once we've removed Inkscape::Application (separating GUI from non-GUI stuff)
     // it will be more easy to start up the GUI after-the-fact. Until then, prevent
     // opening a window if GUI not selected at start-up time.
@@ -582,26 +584,23 @@ InkscapeApplication::InkscapeApplication()
         _with_gui = false;
     }
 
+    // Garbage Collector
+    Inkscape::GC::init();
+
     auto *gapp = gio_app();
+
+    // Native Language Support
+    Inkscape::initialize_gettext();
 
     gapp->signal_startup().connect([this]() { this->on_startup(); });
     gapp->signal_activate().connect([this]() { this->on_activate(); });
     gapp->signal_open().connect(sigc::mem_fun(*this, &InkscapeApplication::on_open));
 
     // ==================== Initializations =====================
-    // Garbage Collector
-    Inkscape::GC::init();
-
 #ifndef NDEBUG
     // Use environment variable INKSCAPE_DEBUG_LOG=log.txt for event logging
     Inkscape::Debug::Logger::init();
 #endif
-
-    // Native Language Support
-    Inkscape::initialize_gettext();
-
-    // Autosave
-    Inkscape::AutoSave::getInstance().init(this);
 
     // Don't set application name for now. We don't use it anywhere but
     // it overrides the name used for adding recently opened files and breaks the Gtk::RecentFilter
@@ -699,6 +698,7 @@ InkscapeApplication::InkscapeApplication()
     gapp->add_main_option_entry(T::OptionType::STRING,   "export-png-compression", '\0', N_("Compression level for PNG export (0 to 9); default is 6"), N_("LEVEL"));
     // FIXME: Antialias should really be an INT, but an upstream bug means 0 is detected as NULL
     gapp->add_main_option_entry(T::OptionType::STRING,   "export-png-antialias",   '\0', N_("Antialias level for PNG export (0 to 3); default is 2"),   N_("LEVEL"));
+    gapp->add_main_option_entry(T::OptionType::BOOL,     "export-make-paths",      '\0', N_("Attempt to make the export directory if it doesn't exist."), ""); // Bxx
 
     // Query - Geometry
     _start_main_option_section(_("Query object/document geometry"));
@@ -708,6 +708,7 @@ InkscapeApplication::InkscapeApplication()
     gapp->add_main_option_entry(T::OptionType::BOOL,     "query-y",                'Y', N_("Y coordinate of drawing or object (if specified by --query-id)"),          "");
     gapp->add_main_option_entry(T::OptionType::BOOL,     "query-width",            'W', N_("Width of drawing or object (if specified by --query-id)"),                 "");
     gapp->add_main_option_entry(T::OptionType::BOOL,     "query-height",           'H', N_("Height of drawing or object (if specified by --query-id)"),                "");
+    gapp->add_main_option_entry(T::OptionType::BOOL,     "query-pages",            '\0', N_("Number of pages in the opened file."),                                    "");
 
     // Processing
     _start_main_option_section(_("Advanced file processing"));
@@ -790,7 +791,6 @@ void InkscapeApplication::create_window(Glib::RefPtr<Gio::File> const &file)
     bool cancelled = false;
 
     if (file) {
-        startup_close();
         std::tie(document, cancelled) = document_open(file);
         if (document) {
             // Remember document so much that we'll add it to recent documents
@@ -952,6 +952,9 @@ void InkscapeApplication::process_document(SPDocument *document, std::string out
  */
 void InkscapeApplication::on_startup()
 {
+    // Autosave
+    Inkscape::AutoSave::getInstance().init(this);
+
     // Deprecated...
     Inkscape::Application::create(_with_gui);
 
@@ -988,42 +991,46 @@ void InkscapeApplication::on_startup()
 // Open document window with default document or pipe. Either this or on_open() is called.
 void InkscapeApplication::on_activate()
 {
-    std::string output;
+    using Inkscape::UI::Dialog::StartScreen;
 
+    std::string output;
     // Create new document, either from pipe or from template.
     SPDocument *document = nullptr;
-    auto prefs = Inkscape::Preferences::get();
+
+#ifdef __APPLE__
+    /*
+     * Defers execution to on_open() if an open signal is on queue when opening a file other
+     * than via command line or splash screen.
+     * It however loses the window focus when launching via command line without file arguments.
+     * Removing this line will open a new document before opening your file.
+    */
+    Glib::MainContext::get_default()->iteration(false);
+#endif
 
     if (_use_pipe) {
-
         // Create document from pipe in.
         std::istreambuf_iterator<char> begin(std::cin), end;
         std::string s(begin, end);
         document = document_open(s);
         output = "-";
-
-    } else if(prefs->getBool("/options/boot/enabled", true)
-               && !_use_command_line_argument
-               && (gtk_app() && gtk_app()->get_windows().empty())) {
-
-        Inkscape::UI::Dialog::StartScreen start_screen;
-
-        // Add start window to gtk_app to ensure proper closing on quit.
-        gtk_app()->add_window(start_screen);
-
-        Inkscape::UI::dialog_run(start_screen);
-        document = start_screen.get_document();
-    } else {
-
-        // Create a blank document from template
-        document = document_new();
-    }
-    startup_close();
-
-    if (!document) {
+     } else if (_with_gui && gtk_app() && !INKSCAPE.active_document())  {
+        if (Inkscape::UI::Dialog::StartScreen::get_start_mode()) {
+            auto start_screen = std::make_unique<Inkscape::UI::Dialog::StartScreen>();
+            start_screen->show_welcome();
+            Inkscape::UI::dialog_run(*start_screen);
+            document = start_screen->get_document();
+            //In case the welcome screen gets closed before a file was picked
+            if (!document)
+                document = document_new();
+        } else {
+            document = document_new();
+        }
+     } else if (_use_command_line_argument) {
+         document = document_new();
+     } else {
         std::cerr << "InkscapeApplication::on_activate: failed to create document!" << std::endl;
         return;
-    }
+     }
 
     // Process document (command line actions, shell, create window)
     process_document (document, output);
@@ -1034,17 +1041,6 @@ void InkscapeApplication::on_activate()
     }
 }
 
-void InkscapeApplication::startup_close()
-{
-    if (auto app = gtk_app()) {
-        // Close any open start screens preventing double opens
-        for (auto win : app->get_windows()) {
-            if (auto start = dynamic_cast<Inkscape::UI::Dialog::StartScreen *>(win)) {
-                start->close();
-            }
-        }
-    }
-}
 
 void InkscapeApplication::windowClose(InkscapeWindow *window)
 {
@@ -1059,6 +1055,7 @@ void InkscapeApplication::windowClose(InkscapeWindow *window)
 // type_vec_files == std::vector<Glib::RefPtr<Gio::File> >
 void InkscapeApplication::on_open(Gio::Application::type_vec_files const &files, Glib::ustring const &hint)
 {
+    // on_activate isn't called in this instance
     if(_pdf_poppler)
         INKSCAPE.set_pdf_poppler(_pdf_poppler);
     if(!_pages.empty())
@@ -1067,6 +1064,9 @@ void InkscapeApplication::on_open(Gio::Application::type_vec_files const &files,
     INKSCAPE.set_pdf_font_strategy((int)_pdf_font_strategy);
 
     if (files.size() > 1 && !_file_export.export_filename.empty()) {
+        for (auto &file : files) {
+            std::cerr << " * input-filename: '" << file->get_path().c_str() << "'\n";
+        }
         std::cerr << "InkscapeApplication::on_open: "
                      "Can't use '--export-filename' with multiple input files "
                      "(output file would be overwritten for each input file). "
@@ -1075,7 +1075,6 @@ void InkscapeApplication::on_open(Gio::Application::type_vec_files const &files,
         return;
     }
 
-    startup_close();
     for (auto file : files) {
 
         // Open file
@@ -1480,6 +1479,7 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
         options->contains("export-png-use-dithering") ||
         options->contains("export-png-compression") ||
         options->contains("export-png-antialias") ||
+        options->contains("export-make-paths")     ||
 
         options->contains("query-id")              ||
         options->contains("query-x")               ||
@@ -1487,6 +1487,7 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
         options->contains("query-y")               ||
         options->contains("query-width")           ||
         options->contains("query-height")          ||
+        options->contains("query-pages")           ||
 
         options->contains("vacuum-defs")           ||
         options->contains("select")                ||
@@ -1617,7 +1618,7 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
     if (options->contains("query-y"))      _command_line_actions.emplace_back("query-y",     base);
     if (options->contains("query-width"))  _command_line_actions.emplace_back("query-width", base);
     if (options->contains("query-height")) _command_line_actions.emplace_back("query-height",base);
-
+    if (options->contains("query-pages"))  _command_line_actions.emplace_back("query-pages", base);
 
     // =================== PROCESS =====================
 
@@ -1703,6 +1704,7 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
 
     if (options->contains("export-latex"))        _file_export.export_latex       = true;
     if (options->contains("export-use-hints"))    _file_export.export_use_hints   = true;
+    if (options->contains("export-make-paths"))   _file_export.make_paths = true;
 
     if (options->contains("export-background")) {
         options->lookup_value("export-background",_file_export.export_background);
@@ -1894,7 +1896,10 @@ int InkscapeApplication::get_number_of_windows() const {
 */
 void action_effect(Inkscape::Extension::Effect* effect, bool show_prefs) {
     auto desktop = InkscapeApplication::instance()->get_active_desktop();
-    if (effect->_workingDialog && show_prefs && desktop) {
+    if (!effect->check()) {
+        auto handler = ErrorReporter((bool)desktop);
+        handler.handleError(effect->get_name(), effect->getErrorReason());
+    } else if (effect->_workingDialog && show_prefs && desktop) {
         effect->prefs(desktop);
     } else {
         auto document = InkscapeApplication::instance()->get_active_document();

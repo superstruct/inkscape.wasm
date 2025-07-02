@@ -449,6 +449,14 @@ const char* SPImage::displayName() const {
     return _("Image");
 }
 
+/**
+ * Return this image's href as a URI object.
+ */
+Inkscape::URI SPImage::getURI() const
+{
+    return Inkscape::URI::from_href_and_basedir(href, document->getDocumentBase());
+}
+
 gchar* SPImage::description() const {
     char *href_desc;
 
@@ -576,8 +584,8 @@ Inkscape::Pixbuf *SPImage::getBrokenImage(double width, double height)
     // Limit the size of the broken image raster. smaller than the size in cairo-utils.
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     double dpi = prefs->getDouble("/dialogs/import/defaultxdpi/value", 96.0);
-    width = std::min(width, dpi * 20);
-    height = std::min(height, dpi * 20);
+    width = std::max(std::min(width, dpi * 20), 1.0);
+    height = std::max(std::min(height, dpi * 20), 1.0);
 
     // Cheap templating for size allows for dynamic sized svg
     std::string copy = broken_image_svg;
@@ -692,7 +700,7 @@ static void sp_image_set_curve( SPImage *image )
         Geom::OptRect rect = image->bbox(Geom::identity(), SPItem::VISUAL_BBOX);
         
         if (rect->isFinite()) {
-            image->curve.emplace(*rect, true);
+            image->curve = rect_to_open_path(*rect);
         }
     }
 }
@@ -700,7 +708,7 @@ static void sp_image_set_curve( SPImage *image )
 /**
  * Return a borrowed pointer to curve (if any exists) or NULL if there is no curve
  */
-SPCurve const *SPImage::get_curve() const
+Geom::PathVector const *SPImage::get_curve() const
 {
     return curve ? &*curve : nullptr;
 }

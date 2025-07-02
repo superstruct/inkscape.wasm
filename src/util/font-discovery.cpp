@@ -15,6 +15,7 @@
 #include "io/resource.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <cairo-ft.h>
 #include <cairomm/surface.h>
 #include <glibmm/ustring.h>
@@ -31,14 +32,7 @@
 #include <unordered_map>
 #include <vector>
 
-#ifdef G_OS_WIN32
-#include <filesystem>
 namespace filesystem = std::filesystem;
-#else
-// Waiting for compiler on MacOS to catch up to C++x17
-#include <boost/filesystem.hpp>
-namespace filesystem = boost::filesystem;
-#endif // G_OS_WIN32
 
 namespace Inkscape {
 
@@ -368,9 +362,8 @@ std::shared_ptr<const std::vector<FontInfo>> get_all_fonts(Async::Progress<doubl
                         info.variable_font = !font->get_opentype_varaxes().empty();
                         auto glyph = font->LoadGlyph(font->MapUnicodeChar('E'));
                         if (glyph) {
-                            // bbox: L T R B
-                            caps_height = glyph->bbox[3] - glyph->bbox[1]; // caps height normalized to 0..1
-                            auto& path = glyph->pathvector;
+                            // caps height normalized to 0..1
+                            caps_height = glyph->bbox_exact.height();
                         }
                     }
                 }
@@ -431,9 +424,6 @@ FontDiscovery::FontDiscovery() {
             // cache results
             _fonts = *result;
         }
-        else if (auto progress = Async::Msg::get_progress(msg)) {
-            // 
-        }
         // propagate events
         _events.emit(msg);
     });
@@ -459,3 +449,14 @@ sigc::scoped_connection FontDiscovery::connect_to_fonts(std::function<void (cons
 }
 
 } // namespace
+
+/*
+  Local Variables:
+  mode:c++
+  c-file-style:"stroustrup"
+  c-file-offsets:((innamespace . 0)(inline-open . 0)(case-label . +))
+  indent-tabs-mode:nil
+  fill-column:99
+  End:
+*/
+// vim: filetype=cpp:expandtab:shiftwidth=4:tabstop=8:softtabstop=4:fileencoding=utf-8:textwidth=99 :

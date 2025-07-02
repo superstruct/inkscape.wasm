@@ -44,11 +44,9 @@
 #include "filter-chemistry.h"
 #include "gradient-drag.h"
 #include "helper/pixbuf-ops.h"
-#include "io/resource.h"
 #include "layer-manager.h"
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject.h"
-#include "live_effects/parameter/originalpath.h"
 #include "message-stack.h"
 #include "object/box3d.h"
 #include "object/object-set.h"
@@ -59,7 +57,6 @@
 #include "object/sp-ellipse.h"
 #include "object/sp-flowregion.h"
 #include "object/sp-flowtext.h"
-#include "object/sp-gradient-reference.h"
 #include "object/sp-image.h"
 #include "object/sp-item-transform.h"
 #include "object/sp-item.h"
@@ -92,6 +89,7 @@
 #include "ui/icon-names.h"
 #include "ui/tool/control-point-selection.h"
 #include "ui/tool/multi-path-manipulator.h"
+#include "ui/tool/path-manipulator.h"
 #include "ui/tools/connector-tool.h"
 #include "ui/tools/dropper-tool.h"
 #include "ui/tools/gradient-tool.h"
@@ -100,7 +98,6 @@
 #include "ui/widget/canvas.h" // is_dragging()
 #include "xml/href-attribute-helper.h"
 #include "xml/rebase-hrefs.h"
-#include "xml/simple-document.h"
 
 // TODO FIXME: This should be moved into preference repr
 SPCycleType SP_CYCLING = SP_CYCLE_FOCUS;
@@ -242,11 +239,10 @@ void SelectionHelper::fixSelection(SPDesktop *dt)
 
     auto selList = selection->items();
 
-    for(auto i = boost::rbegin(selList); i != boost::rend(selList); ++i) {
-        SPItem *item = *i;
-        if( item &&
+    for (auto item : selList | boost::adaptors::reversed) {
+        if (item &&
             !dt->layerManager().isLayer(item) &&
-            (!item->isLocked()))
+            !item->isLocked())
         {
             items.push_back(item);
         }
@@ -256,7 +252,6 @@ void SelectionHelper::fixSelection(SPDesktop *dt)
 }
 
 } // namespace Inkscape
-
 
 /**
  * Copies repr and its inherited css style elements, along with the accumulated transform 'full_t',
@@ -307,7 +302,7 @@ static std::vector<Inkscape::XML::Node *> sp_selection_paste_impl(SPDocument *do
     Inkscape::XML::Document *xml_doc = doc->getReprDoc();
 
     auto parentItem = cast<SPItem>(parent);
-    g_assert(parentItem != nullptr);
+    g_assert(parentItem);
 
     std::vector<Inkscape::XML::Node*> copied;
     // add objects to document
@@ -315,16 +310,17 @@ static std::vector<Inkscape::XML::Node *> sp_selection_paste_impl(SPDocument *do
         Inkscape::XML::Node *copy = repr->duplicate(xml_doc);
 
         // premultiply the item transform by the accumulated parent transform in the paste layer
-        Geom::Affine local(parentItem->i2doc_affine());
+        auto const local = parentItem->i2doc_affine();
         if (!local.isIdentity()) {
-            gchar const *t_str = copy->attribute("transform");
-            Geom::Affine item_t(Geom::identity());
-            if (t_str)
+            char const *t_str = copy->attribute("transform");
+            Geom::Affine item_t;
+            if (t_str) {
                 sp_svg_transform_read(t_str, &item_t);
+            }
             item_t *= local.inverse();
             // (we're dealing with unattached repr, so we write to its attr instead of using sp_item_set_transform)
             copy->setAttributeOrRemoveIfEmpty("transform", sp_svg_transform_write(item_t));
-            if (copy->attribute("inkscape:original-d") != NULL) {
+            if (copy->attribute("inkscape:original-d")) {
                 copy->setAttribute("d", copy->attribute("inkscape:original-d"));
             }
         }
@@ -348,7 +344,6 @@ static void sp_selection_delete_impl(std::vector<SPItem*> const &items, bool pro
         sp_object_unref(item, nullptr);
     }
 }
-
 
 void ObjectSet::deleteItems(bool skip_undo)
 {
@@ -607,7 +602,7 @@ void ObjectSet::duplicate(bool suppressDone, bool duplicateLayer)
         if (auto label = new_layer->label()) {
             if (std::string(label).find("copy") == std::string::npos) {
                 gchar* name = g_strdup_printf(_("%s copy"), label);
-                desktop()->layerManager().renameLayer( new_layer, name, TRUE );
+                desktop()->layerManager().renameLayer(new_layer, name, true);
                 g_free(name);
             }
         }
@@ -625,7 +620,7 @@ void sp_edit_clear_all(Inkscape::Selection *selection)
     selection->clear();
 
     auto group = desktop->layerManager().currentLayer();
-    g_return_if_fail(group != nullptr);
+    g_return_if_fail(group);
     std::vector<SPItem*> items = group->item_list();
 
     for(auto & item : items){
@@ -699,24 +694,22 @@ static void sp_edit_select_all_full(SPDesktop *dt, bool force_all_layers, bool i
 
     switch (inlayer) {
         case PREFS_SELECTION_LAYER: {
-        if ((onlysensitive && layer->isLocked()) || (onlyvisible && dt->itemIsHidden(layer)))
-        return;
+            if ((onlysensitive && layer->isLocked()) || (onlyvisible && dt->itemIsHidden(layer))) {
+                return;
+            }
 
-        std::vector<SPItem*> all_items = layer->item_list();
-
-        for (std::vector<SPItem*>::const_reverse_iterator i=all_items.rbegin();i!=all_items.rend();++i) {
-            SPItem *item = *i;
-
-            if (item && (!onlysensitive || !item->isLocked())) {
-                if (!onlyvisible || !dt->itemIsHidden(item)) {
-                    if (!dt->layerManager().isLayer(item)) {
-                        if (!invert || exclude.end() == std::find(exclude.begin(),exclude.end(),item)) {
-                            items.push_back(item); // leave it in the list
+            auto const item_list = layer->item_list();
+            for (auto item : item_list | boost::adaptors::reversed) {
+                if (item && (!onlysensitive || !item->isLocked())) {
+                    if (!onlyvisible || !dt->itemIsHidden(item)) {
+                        if (!dt->layerManager().isLayer(item)) {
+                            if (!invert || exclude.end() == std::find(exclude.begin(),exclude.end(),item)) {
+                                items.push_back(item); // leave it in the list
+                            }
                         }
                     }
                 }
             }
-        }
 
             break;
         }
@@ -727,11 +720,10 @@ static void sp_edit_select_all_full(SPDesktop *dt, bool force_all_layers, bool i
         default: {
             items = get_all_items(dt->layerManager().currentRoot(), dt, onlyvisible, onlysensitive, FALSE, exclude);
             break;
-    }
+        }
     }
 
     selection->setList(items);
-
 }
 
 void sp_edit_select_all(SPDesktop *desktop)
@@ -882,7 +874,7 @@ static SPUse *find_clone_to_group(Objects const &objects, std::set<SPGroup *> co
     for (auto *obj : objects) {
         if (auto *use = cast<SPUse>(obj)) {
             if (auto root = use->root()) {
-                if (groups.count(static_cast<SPGroup *>(root->clone_original))) {
+                if (groups.count(cast_unsafe<SPGroup>(root->clone_original))) {
                     return use;
                 }
             }
@@ -969,9 +961,11 @@ sp_item_list_common_parent_group(const SPItemRange &items)
     if (!is<SPGroup>(parent)) {
         return nullptr;
     }
-    for (auto item=items.begin();item!=items.end();++item) {
-        if((*item)==items.front())continue;
-        if ((*item)->parent != parent) {
+    for (auto item : items) {
+        if (item == items.front()) {
+            continue;
+        }
+        if (item->parent != parent) {
             return nullptr;
         }
     }
@@ -1065,7 +1059,6 @@ void ObjectSet::raiseToTop(bool skip_undo) {
         return;
     }
 
-
     std::vector<Inkscape::XML::Node*> rl(xmlNodes().begin(), xmlNodes().end());
     sort(rl.begin(),rl.end(),sp_repr_compare_position_bool);
 
@@ -1077,7 +1070,8 @@ void ObjectSet::raiseToTop(bool skip_undo) {
     }
 }
 
-void ObjectSet::lower(bool skip_undo){
+void ObjectSet::lower(bool skip_undo)
+{
     if(isEmpty()){
         selection_display_message(desktop(), Inkscape::WARNING_MESSAGE, _("Select <b>object(s)</b> to lower."));
         return;
@@ -1101,8 +1095,7 @@ void ObjectSet::lower(bool skip_undo){
 
     // Iterate over all objects in the selection (starting from top).
     if (selected) {
-        for (std::vector<SPItem*>::const_reverse_iterator item=rev.rbegin();item!=rev.rend();++item) {
-            SPObject *child = *item;
+        for (auto child : rev | boost::adaptors::reversed) {
             // for each selected object, find the prev sibling
             for (SPObject *newref = prev_sibling(child); newref; newref = prev_sibling(newref)) {
                 // if the sibling is an item AND overlaps our selection,
@@ -1111,10 +1104,9 @@ void ObjectSet::lower(bool skip_undo){
                     Geom::OptRect ref_bbox = newItem->documentVisualBounds();
                     if ( ref_bbox && selected->intersects(*ref_bbox) ) {
                         // AND if it's not one of our selected objects,
-                        if (items_copy.end()==std::find(items_copy.begin(),items_copy.end(),newref)) {
+                        if (std::find(items_copy.begin(), items_copy.end(), newref) == items_copy.end()) {
                             // move the selected object before that sibling
-                            SPObject *put_after = prev_sibling(newref);
-                            if (put_after)
+                            if (auto put_after = prev_sibling(newref))
                                 grepr->changeOrder(child->getRepr(), put_after->getRepr());
                             else
                                 child->getRepr()->setPosition(0);
@@ -1130,7 +1122,8 @@ void ObjectSet::lower(bool skip_undo){
 }
 
 
-void ObjectSet::lowerToBottom(bool skip_undo){
+void ObjectSet::lowerToBottom(bool skip_undo)
+{
     if(!document())
         return;
     if (isEmpty()) {
@@ -1147,18 +1140,15 @@ void ObjectSet::lowerToBottom(bool skip_undo){
     std::vector<Inkscape::XML::Node*> rl(xmlNodes().begin(), xmlNodes().end());
     sort(rl.begin(),rl.end(),sp_repr_compare_position_bool);
 
-    for (std::vector<Inkscape::XML::Node*>::const_reverse_iterator l=rl.rbegin();l!=rl.rend();++l) {
-        gint minpos;
-        SPObject *pp;
-        Inkscape::XML::Node *repr = (*l);
-        pp = document()->getObjectByRepr(repr->parent());
-        minpos = 0;
+    for (auto const repr : rl | boost::adaptors::reversed) {
+        int minpos = 0;
+        auto const pp = document()->getObjectByRepr(repr->parent());
         g_assert(is<SPGroup>(pp));
-        for (auto& pc: pp->children) {
+        for (auto &pc : pp->children) {
             if (is<SPItem>(&pc)) {
                 break;
             }
-            minpos += 1;
+            minpos++;
         }
         repr->setPosition(minpos);
     }
@@ -1176,7 +1166,7 @@ void ObjectSet::stackUp(bool skip_undo) {
     std::vector<SPItem*> selection(items().begin(), items().end());
     sort(selection.begin(), selection.end(), sp_item_repr_compare_position_bool);
 
-    for (auto item: selection | boost::adaptors::reversed) {
+    for (auto item : selection | boost::adaptors::reversed) {
         if (!item->raiseOne()) { // stop if top was reached
             if(document() && !skip_undo)
                 DocumentUndo::cancel(document());
@@ -1212,28 +1202,6 @@ void ObjectSet::stackDown(bool skip_undo) {
     }
 }
 
-void
-sp_undo(SPDesktop *desktop, SPDocument *)
-{
-    // No re/undo while dragging, too dangerous.
-    if (desktop->getCanvas()->is_dragging()) return;
-
-    if (!DocumentUndo::undo(desktop->getDocument())) {
-        desktop->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("Nothing to undo."));
-    }
-}
-
-void
-sp_redo(SPDesktop *desktop, SPDocument *)
-{
-    // No re/undo while dragging, too dangerous.
-    if (desktop->getCanvas()->is_dragging()) return;
-
-    if (!DocumentUndo::redo(desktop->getDocument())) {
-        desktop->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("Nothing to redo."));
-    }
-}
-
 void ObjectSet::cut()
 {
     copy();
@@ -1250,7 +1218,7 @@ void ObjectSet::cut()
     if (node_tool && node_tool->_selected_nodes) {
         auto prefs = Preferences::get();
         // This takes care of undo internally
-        node_tool->_multipath->deleteNodes(prefs->getBool("/tools/nodes/delete_preserves_shape", true));
+        node_tool->_multipath->deleteNodes((Inkscape::UI::NodeDeleteMode)prefs->getInt("/tools/node/delete-mode-cut", (int)Inkscape::UI::NodeDeleteMode::gap_lines));
         return;
     }
 
@@ -1267,19 +1235,18 @@ take_style_from_item(SPObject *object)
     // This function should only take SPItems, but currently SPString is not an Item.
 
     // write the complete cascaded style, context-free
-    SPCSSAttr *css = sp_css_attr_from_object(object, SP_STYLE_FLAG_ALWAYS);
-    if (css == nullptr)
+    SPCSSAttr *css = sp_css_attr_from_object(object, SP_STYLE_FLAG_IFSET);
+    if (!css) {
         return nullptr;
+    }
 
     if ((is<SPGroup>(object) && object->firstChild()) ||
         (is<SPText>(object) && object->firstChild() && !object->firstChild()->getNext())) {
         // if this is a text with exactly one tspan child, merge the style of that tspan as well
         // If this is a group, merge the style of its topmost (last) child with style
-        auto list = object->children | boost::adaptors::reversed;
-        for (auto& element: list) {
-            if (element.style ) {
-                SPCSSAttr *temp = sp_css_attr_from_object(&element, SP_STYLE_FLAG_IFSET);
-                if (temp) {
+        for (auto &element : object->children | boost::adaptors::reversed) {
+            if (element.style) {
+                if (auto temp = sp_css_attr_from_object(&element, SP_STYLE_FLAG_IFSET)) {
                     sp_repr_css_merge(css, temp);
                     sp_repr_css_attr_unref(temp);
                 }
@@ -2909,12 +2876,10 @@ void ObjectSet::cloneOriginal()
             Geom::OptRect b = original->desktopVisualBounds();
             if ( a && b && desktop()) {
                 // draw a flashing line between the objects
-                SPCurve curve;
-                curve.moveto(a->midpoint());
-                curve.lineto(b->midpoint());
+                auto line = Geom::LineSegment{a->midpoint(), b->midpoint()};
 
                 // We use a bpath as it supports dashes.
-                auto canvas_item_bpath = new Inkscape::CanvasItemBpath(desktop()->getCanvasTemp(), curve.get_pathvector());
+                auto canvas_item_bpath = new Inkscape::CanvasItemBpath(desktop()->getCanvasTemp(), path_from_curve(line));
                 canvas_item_bpath->set_stroke(0x0000ddff);
                 canvas_item_bpath->set_dashes({5.0, 3.0});
                 canvas_item_bpath->set_visible(true);
@@ -2985,19 +2950,17 @@ void ObjectSet::cloneOriginalPathLPE(bool allow_transforms, bool sync, bool skip
             // create the new path
             clone = xml_doc->createElement("svg:path");
             if (sync && !multiple && shape) {
-                std::optional<SPCurve> c = SPCurve::ptr_to_opt(shape->curveForEdit());
-                if (c) {
+                if (auto c = ptr_to_opt(shape->curveForEdit())) {
                     if (path) {
-                        clone->setAttribute("original-d", sp_svg_write_path(c->get_pathvector()));
+                        clone->setAttribute("original-d", sp_svg_write_path(*c));
                     }
-                    clone->setAttribute("d", sp_svg_write_path(c->get_pathvector()));
+                    clone->setAttribute("d", sp_svg_write_path(*c));
                 } else {
                     clone->setAttribute("d", "M 0 0");
                 }
             } else {
                 clone->setAttribute("d", "M 0 0");
             }
-
         }
         if (clone) {
             // add the new clone to the top of the original's parent
@@ -3730,7 +3693,7 @@ void ObjectSet::chameleonFill()
         if (auto shape = cast<SPShape>(item)) {
             bool evenodd = shape->style->fill_rule.computed == SP_WIND_RULE_EVENODD;
             if (auto curve = shape->curve()) {
-                auto color = drawing.averageColor(curve->get_pathvector() * shape->i2dt_affine(), evenodd);
+                auto color = drawing.averageColor(*curve * shape->i2dt_affine(), evenodd);
                 auto style = sp_repr_css_attr_new();
                 sp_repr_css_set_property_double(style, "fill-opacity", color.stealOpacity());
                 sp_repr_css_set_property_string(style, "fill", color.toString(false));
@@ -3808,24 +3771,24 @@ void ObjectSet::chameleonFill()
         apply_to_items.push_back(desktop()->layerManager().currentLayer());
     }
 
-    for (std::vector<SPItem*>::const_iterator i=items_.begin();i!=items_.end();++i) {
-        if((!topmost && !apply_to_layer && *i == items_.front())
-                || (topmost && !apply_to_layer && *i == items_.back())
+    for (auto i : items_) {
+        if((!topmost && !apply_to_layer && i == items_.front())
+                || (topmost && !apply_to_layer && i == items_.back())
                 || apply_to_layer){
 
-            Inkscape::XML::Node *dup = (*i)->getRepr()->duplicate(xml_doc);
-            mask_items.emplace_back(dup, (*i)->i2doc_affine());
+            Inkscape::XML::Node *dup = i->getRepr()->duplicate(xml_doc);
+            mask_items.emplace_back(dup, i->i2doc_affine());
 
             if (remove_original) {
-                items_to_delete.push_back(*i);
+                items_to_delete.push_back(i);
             }
             else {
-                items_to_select.push_back(*i);
+                items_to_select.push_back(i);
             }
             continue;
         }else{
-            apply_to_items.push_back(*i);
-            items_to_select.push_back(*i);
+            apply_to_items.push_back(i);
+            items_to_select.push_back(i);
         }
     }
 
@@ -3834,35 +3797,32 @@ void ObjectSet::chameleonFill()
     if (grouping == PREFS_MASKOBJECT_GROUPING_ALL) {
         // group all those objects into one group
         // and apply mask to that
-        ObjectSet* set = new ObjectSet(document());
-        set->add(apply_to_items.begin(), apply_to_items.end());
+        auto set = ObjectSet{document()};
+        set.add(apply_to_items.begin(), apply_to_items.end());
 
         items_to_select.clear();
 
-        Inkscape::XML::Node *group = set->group();
+        Inkscape::XML::Node *group = set.group();
         group->setAttribute("inkscape:groupmode", "maskhelper");
 
         // apply clip/mask only to newly created group
         apply_to_items.clear();
         apply_to_items.push_back(cast<SPItem>(doc->getObjectByRepr(group)));
 
-        items_to_select.push_back((SPItem*)(doc->getObjectByRepr(group)));
+        items_to_select.push_back(cast<SPItem>(doc->getObjectByRepr(group)));
 
-        delete set;
         Inkscape::GC::release(group);
     }
     if (grouping == PREFS_MASKOBJECT_GROUPING_SEPARATE) {
         items_to_select.clear();
     }
 
-
     gchar const *attributeName = apply_clip_path ? "clip-path" : "mask";
-    for (auto i = apply_to_items.rbegin(); i != apply_to_items.rend(); ++i) {
-        SPItem *item = *i;
+    for (auto item : apply_to_items | boost::adaptors::reversed) {
         std::vector<Inkscape::XML::Node*> mask_items_dup;
         std::map<Inkscape::XML::Node*, Geom::Affine> dup_transf;
-        for (auto & mask_item : mask_items) {
-            Inkscape::XML::Node *dup = (mask_item.first)->duplicate(xml_doc);
+        for (auto const &mask_item : mask_items) {
+            Inkscape::XML::Node *dup = mask_item.first->duplicate(xml_doc);
             mask_items_dup.push_back(dup);
             dup_transf[dup] = mask_item.second;
         }
@@ -3891,7 +3851,7 @@ void ObjectSet::chameleonFill()
             Inkscape::GC::release(group);
         }
 
-        gchar const *mask_id = nullptr;
+        char const *mask_id = nullptr;
         if (apply_clip_path) {
             mask_id = SPClipPath::create(mask_items_dup, doc);
         } else {
@@ -3900,7 +3860,7 @@ void ObjectSet::chameleonFill()
 
         // inverted object transform should be applied to a mask object,
         // as mask is calculated in user space (after applying transform)
-        for (auto & it : mask_items_dup) {
+        for (auto const &it : mask_items_dup) {
             auto clip_item = cast<SPItem>(doc->getObjectByRepr(it));
             clip_item->doWriteTransform(dup_transf[it]);
             clip_item->doWriteTransform(clip_item->transform * item->i2doc_affine().inverse());
@@ -3909,8 +3869,7 @@ void ObjectSet::chameleonFill()
         apply_mask_to->setAttribute(attributeName, Glib::ustring("url(#") + mask_id + ')');
     }
 
-    for (auto i : items_to_delete) {
-        SPObject *item = reinterpret_cast<SPObject*>(i);
+    for (auto item : items_to_delete) {
         item->deleteObject(false);
         items_to_select.erase(std::remove(items_to_select.begin(), items_to_select.end(), item), items_to_select.end());
     }
@@ -3945,7 +3904,6 @@ void ObjectSet::unsetMask(const bool apply_clip_path,
     std::vector<SPGroup *> items_to_ungroup;
     std::vector<SPItem*> items_to_select(items_);
 
-
     // SPObject* refers to a group containing the clipped path or mask itself,
     // whereas SPItem* refers to the item being clipped or masked
     for (auto i : items_){
@@ -3970,14 +3928,13 @@ void ObjectSet::unsetMask(const bool apply_clip_path,
 
         auto group = cast<SPGroup>(i);
         if (ungroup_masked && group && delete_helper_group) {
-                // if we had previously enclosed masked object in group,
-                // add it to list so we can ungroup it later
+            // if we had previously enclosed masked object in group,
+            // add it to list so we can ungroup it later
 
-                // ungroup only groups we created when setting clip/mask
-                if (group->layerMode() == SPGroup::MASK_HELPER) {
-                    items_to_ungroup.push_back(group);
-                }
-
+            // ungroup only groups we created when setting clip/mask
+            if (group->layerMode() == SPGroup::MASK_HELPER) {
+                items_to_ungroup.push_back(group);
+            }
         }
     }
 
@@ -4010,9 +3967,7 @@ void ObjectSet::unsetMask(const bool apply_clip_path,
         Inkscape::XML::Node *ref_repr = referenced_object.second->getRepr();
 
         // Iterate through all clipped paths / masks
-        for (auto i=items_to_move.rbegin();i!=items_to_move.rend();++i) {
-            Inkscape::XML::Node *repr = *i;
-
+        for (auto const repr : items_to_move | boost::adaptors::reversed) {
             // insert into parent, restore pos
             parent->addChild(repr, ref_repr);
 
@@ -4023,15 +3978,12 @@ void ObjectSet::unsetMask(const bool apply_clip_path,
             items_to_select.push_back(mask_item);
 
             // transform mask, so it is moved the same spot where mask was applied
-            Geom::Affine transform(mask_item->transform);
-            transform *= referenced_object.second->transform;
-            mask_item->doWriteTransform(transform);
+            mask_item->doWriteTransform(mask_item->transform * referenced_object.second->transform);
         }
     }
 
     // ungroup marked groups added when setting mask
-    for (auto i=items_to_ungroup.rbegin();i!=items_to_ungroup.rend();++i) {
-        SPGroup *group = *i;
+    for (auto group : items_to_ungroup | boost::adaptors::reversed) {
         if (group) {
             items_to_select.erase(std::remove(items_to_select.begin(), items_to_select.end(), group), items_to_select.end());
             std::vector<SPItem*> children;
@@ -4053,7 +4005,7 @@ void ObjectSet::unsetMask(const bool apply_clip_path,
  */
 bool ObjectSet::fitCanvas(bool with_margins, bool skip_undo)
 {
-    g_return_val_if_fail(document() != nullptr, false);
+    g_return_val_if_fail(document(), false);
 
     if (isEmpty()) {
         if(desktop())
@@ -4073,15 +4025,11 @@ bool ObjectSet::fitCanvas(bool with_margins, bool skip_undo)
 
 void ObjectSet::swapFillStroke()
 {
-
     SPIPaint *paint;
     SPPaintServer *server;
     Glib::ustring _paintserver_id;
 
-    auto list= items();
-    for (auto itemlist=list.begin();itemlist!=list.end();++itemlist) {
-        SPItem *item = *itemlist;
-
+    for (auto const item : items()) {
         SPCSSAttr *css = sp_repr_css_attr_new ();
 
         _paintserver_id.clear();
@@ -4276,7 +4224,7 @@ ObjectSet::clearSiblingStates()
 bool
 fit_canvas_to_drawing(SPDocument *doc, bool with_margins)
 {
-    g_return_val_if_fail(doc != nullptr, false);
+    g_return_val_if_fail(doc, false);
 
     doc->ensureUpToDate();
     SPItem const *const root = doc->getRoot();
@@ -4299,9 +4247,8 @@ fit_canvas_to_drawing(SPDesktop *desktop)
 
 static void itemtree_map(void (*f)(SPItem *, SPDesktop *), SPObject *root, SPDesktop *desktop) {
     // don't operate on layers
-    {
-        auto item = cast<SPItem>(root);
-        if (item && !desktop->layerManager().isLayer(item)) {
+    if (auto item = cast<SPItem>(root)) {
+        if (!desktop->layerManager().isLayer(item)) {
             f(item, desktop);
         }
     }
@@ -4316,13 +4263,13 @@ static void itemtree_map(void (*f)(SPItem *, SPDesktop *), SPObject *root, SPDes
 
 static void unlock(SPItem *item, SPDesktop */*desktop*/) {
     if (item->isLocked()) {
-        item->setLocked(FALSE);
+        item->setLocked(false);
     }
 }
 
 static void unhide(SPItem *item, SPDesktop *desktop) {
     if (desktop->itemIsHidden(item)) {
-        item->setExplicitlyHidden(FALSE);
+        item->setExplicitlyHidden(false);
     }
 }
 
@@ -4354,7 +4301,6 @@ void unhide_all(SPDesktop *dt) {
 void unhide_all_in_all_layers(SPDesktop *dt) {
     process_all(&unhide, dt, false);
 }
-
 
 /*
   Local Variables:

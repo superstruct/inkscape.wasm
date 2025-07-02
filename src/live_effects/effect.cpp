@@ -230,7 +230,7 @@ const EnumEffectData<EffectType> LPETypeData[] = {
         NC_("path effect", "Interpolate Sub-Paths") ,//label
         "interpolate" ,//key
         "interpolate" ,//icon
-        N_("Create a stepwise transition between the 2 subpaths of a path") ,//description
+        N_("Create a smooth transition between the two subpaths of a path, blending their shapes together in steps.") ,//description
         LPECategory::Generate ,//category
         true  ,//on_path
         false ,//on_shape
@@ -358,7 +358,7 @@ const EnumEffectData<EffectType> LPETypeData[] = {
         NC_("path effect", "Interpolate points") ,//label
         "interpolate_points" ,//key
         "interpolate-points" ,//icon
-        N_("Connect the nodes of the object (e.g. corresponding to data points) by different types of lines.") ,//description
+        N_("Change the type of all nodes on the path. Useful for smoothing the shape or making it sharp.") ,//description 
         LPECategory::Convert ,//category
         true  ,//on_path
         true  ,//on_shape
@@ -1454,9 +1454,9 @@ Effect::doBeforeEffect (SPLPEItem const*/*lpeitem*/)
  * @param lpeitem the element that has this LPE
  * @param curve the curve to pass when in mode path or shape
  */
-void Effect::doAfterEffect (SPLPEItem const* /*lpeitem*/, SPCurve *curve)
+void Effect::doAfterEffect(SPLPEItem const *, Geom::PathVector *curve)
 {
-    //Do nothing for simple effects
+    // Do nothing for simple effects
     update_satellites();
 }
 
@@ -1480,7 +1480,7 @@ void Effect::adjustForNewPath()
 }
 
 //secret impl methods (shhhh!)
-void Effect::doAfterEffect_impl(SPLPEItem const *lpeitem, SPCurve *curve)
+void Effect::doAfterEffect_impl(SPLPEItem const *lpeitem, Geom::PathVector *curve)
 {
     doAfterEffect(lpeitem, curve);
     is_load = false;
@@ -1612,18 +1612,12 @@ Effect::acceptParamPath (SPPath const*/*param_path*/) {
 /*
  *  Here be the doEffect function chain:
  */
-void
-Effect::doEffect (SPCurve * curve)
+void Effect::doEffect(Geom::PathVector &curve)
 {
-    Geom::PathVector orig_pathv = curve->get_pathvector();
-
-    Geom::PathVector result_pathv = doEffect_path(orig_pathv);
-
-    curve->set_pathvector(result_pathv);
+    curve = doEffect_path(curve);
 }
 
-Geom::PathVector
-Effect::doEffect_path (Geom::PathVector const & path_in)
+Geom::PathVector Effect::doEffect_path(Geom::PathVector const &path_in)
 {
     Geom::PathVector path_out;
 
@@ -1677,7 +1671,7 @@ Effect::readallParameters(Inkscape::XML::Node const* repr)
                                        (Glib::ustring)LPETypeConverter.get_key(effectType()).c_str() +
                                        (Glib::ustring)"/" +
                                        (Glib::ustring)key;
-            bool valid = prefs->getEntry(pref_path).isValid();
+            bool valid = prefs->getEntry(pref_path).isSet();
             if(valid){
                 param->param_update_default(prefs->getString(pref_path).c_str());
             } else {
@@ -1874,7 +1868,7 @@ Effect::hasDefaultParameters()
         pref_path += effectkey;
         pref_path +="/";
         pref_path += key;
-        if (prefs->getEntry(pref_path).isValid()) {
+        if (prefs->getEntry(pref_path).isSet()) {
             return true;
         }
         ++it;
@@ -1926,7 +1920,7 @@ void Effect::unsetDefaultParam(Glib::ustring pref_path,Parameter *param)
     Glib::ustring value = param->param_getSVGValue();
     Glib::ustring defvalue  = param->param_getDefaultSVGValue();
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    if (prefs->getEntry(pref_path).isValid()) {
+    if (prefs->getEntry(pref_path).isSet()) {
         prefs->remove(pref_path);
     }
 }

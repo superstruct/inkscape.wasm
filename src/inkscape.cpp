@@ -60,6 +60,7 @@
 #include "ui/themes.h"
 #include "ui/tools/tool-base.h"
 #include "ui/util.h"
+#include "ui/widget/ink-spin-button.h"
 #include "util/font-discovery.h"
 #include "util/units.h"
 
@@ -89,29 +90,6 @@ static constexpr int SP_INDENT = 8;
  *       src/ui/dialog/filedialogimpl-gtkmm.cpp:542:9
  */
 
-
-class InkErrorHandler : public Inkscape::ErrorReporter {
-public:
-    InkErrorHandler(bool useGui) : Inkscape::ErrorReporter(),
-                                   _useGui(useGui)
-    {}
-    ~InkErrorHandler() override = default;
-
-    void handleError( Glib::ustring const& primary, Glib::ustring const& secondary ) const override
-    {
-        if (_useGui) {
-            Gtk::MessageDialog err(primary, false, Gtk::MessageType::WARNING, Gtk::ButtonsType::OK, true);
-            err.set_secondary_text(secondary);
-            Inkscape::UI::dialog_run(err);
-        } else {
-            g_message("%s", primary.data());
-            g_message("%s", secondary.data());
-        }
-    }
-
-private:
-    bool _useGui;
-};
 
 void inkscape_ref(Inkscape::Application & in)
 {
@@ -179,14 +157,6 @@ Application::instance()
     return *Application::_S_inst;
 }
 
-// create font-related singletons in the order in which they will be destroyed
-void create_singletons() {
-    // font discovery first, because it depends on font factory, so it needs to be destroyed first
-    FontDiscovery::get();
-    // font factory next, so it is destroyed after font discovery is stopped
-    FontFactory::get();
-}
-
 /* \brief Constructor for the application.
  *  Creates a new Inkscape::Application.
  *
@@ -217,14 +187,12 @@ Application::Application(bool use_gui) :
     bus_handler  = signal (SIGBUS,  Application::crash_handler);
 #endif
 
-    create_singletons();
-
     // \TODO: this belongs to Application::init but if it isn't here
     // then the Filters and Extensions menus don't work.
     _S_inst = this;
 
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-    InkErrorHandler* handler = new InkErrorHandler(use_gui);
+    ErrorReporter* handler = new ErrorReporter(use_gui);
     prefs->setErrorHandler(handler);
     {
         Glib::ustring msg;
@@ -254,6 +222,8 @@ Application::Application(bool use_gui) :
         auto scale = prefs->getDoubleLimited(UI::ThemeContext::get_font_scale_pref_path(), 100, 50, 150);
         themecontext->adjustGlobalFontScale(scale / 100.0);
         Inkscape::UI::ThemeContext::initialize_source_syntax_styles();
+        // register custom widget types
+        Inkscape::UI::Widget::InkSpinButton::register_type();
     }
 
     /* set language for user interface according setting in preferences */

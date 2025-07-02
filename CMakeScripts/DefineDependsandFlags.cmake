@@ -43,9 +43,9 @@ list(APPEND INKSCAPE_CXX_FLAGS "-Werror=format")                # e.g.: printf("
 list(APPEND INKSCAPE_CXX_FLAGS "-Werror=format-security")       # e.g.: printf(variable);
 list(APPEND INKSCAPE_CXX_FLAGS "-Werror=ignored-qualifiers")    # e.g.: const int foo();
 list(APPEND INKSCAPE_CXX_FLAGS "-Werror=return-type")           # non-void functions that don't return a value
+list(APPEND INKSCAPE_CXX_FLAGS "-Werror=vla")                   # variable-length arrays
 list(APPEND INKSCAPE_CXX_FLAGS "-Wno-switch")                   # See !849 for discussion
 list(APPEND INKSCAPE_CXX_FLAGS "-Wmisleading-indentation")
-list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Og")                     # -Og for _FORTIFY_SOURCE. One could add -Weffc++ here to see approx. 6000 warnings
 list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wcomment")
 list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wunused-function")
 list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wunused-variable")
@@ -125,7 +125,7 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(INKSCAPE_DEP REQUIRED
-                  harfbuzz
+                  harfbuzz>=2.6.5
                   pangocairo>=1.44
                   pangoft2
                   fontconfig
@@ -164,7 +164,7 @@ add_definitions(${Intl_DEFINITIONS})
 
 # Check for system-wide version of 2geom and fallback to internal copy if not found
 if(NOT WITH_INTERNAL_2GEOM)
-    pkg_check_modules(2Geom QUIET IMPORTED_TARGET GLOBAL 2geom>=1.4.0)
+    pkg_check_modules(2Geom QUIET IMPORTED_TARGET GLOBAL 2geom>=${INKSCAPE_VERSION_MAJOR}.${INKSCAPE_VERSION_MINOR})
     if(2Geom_FOUND)
         add_library(2Geom::2geom ALIAS PkgConfig::2Geom)
     else()
@@ -174,6 +174,38 @@ if(NOT WITH_INTERNAL_2GEOM)
 endif()
 if(WITH_INTERNAL_2GEOM)
   set(2Geom_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/src/3rdparty/2geom/include)
+endif()
+
+if(WITH_CAPYPDF)
+  pkg_check_modules(CAPYPDF capypdf>=0.16)
+  if(CAPYPDF_FOUND)
+    sanitize_ldflags_for_libs(CAPYPDF_LDFLAGS)
+    list(APPEND INKSCAPE_INCS_SYS ${CAPYPDF_INCLUDE_DIRS})
+    list(APPEND INKSCAPE_LIBS     ${CAPYPDF_LDFLAGS})
+    add_definitions(-DWITH_CAPYPDF)
+  else()
+    if(APPLE)
+      message(STATUS "New CMYK PDF exporter disabled on macOS")
+      set(WITH_CAPYPDF OFF)
+    else()
+      set(CAPY_PREFIX ${CMAKE_CURRENT_BINARY_DIR}/deps)
+      set(CAPY_LIBDIR ${CAPY_PREFIX}/${CMAKE_INSTALL_LIBDIR})
+      include(ExternalProject)
+      ExternalProject_Add(capypdf
+          URL https://github.com/jpakkane/capypdf/archive/refs/tags/0.16.0.zip
+          URL_HASH SHA512=24b80a384ee2a78c17b3591a8c78a4677867bc3474771ad8e9dc245dfc960959689f0b19a9dbae3cf78d8b4aaaa66f5e7c924e5650341de0af74f654e3259027
+          DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+          CONFIGURE_COMMAND meson setup . ../capypdf --libdir=${CAPY_LIBDIR} --prefix=${CAPY_PREFIX}
+          BUILD_COMMAND meson compile
+          INSTALL_COMMAND meson install
+      )
+      include_directories("${CAPY_PREFIX}/include/capypdf-0")
+      link_directories("${CAPY_LIBDIR}")
+      set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_RPATH}:${CAPY_LIBDIR}")
+      list(APPEND INKSCAPE_LIBS -lcapypdf)
+      add_definitions(-DWITH_CAPYPDF)
+    endif()
+  endif()
 endif()
 
 if(WITH_POPPLER)
@@ -315,6 +347,7 @@ if(NOT GTKMM4_FOUND)
 
     # check we can actually build it
     message("To build gtkmm4, you need the packages glslc, mm-common, and libgstreamer-plugins-bad1.0-dev")
+
     find_program(glslc glslc REQUIRED)
     find_program(mmcp mm-common-prepare REQUIRED)
     pkg_check_modules(TMP-gtkmm-gstreamer gstreamer-player-1.0 REQUIRED)
@@ -346,15 +379,15 @@ endif()
 
 # stacktrace print on crash
 if(WIN32)
-    find_package(Boost 1.19.0 REQUIRED COMPONENTS filesystem stacktrace_windbg)
+    find_package(Boost 1.19.0 REQUIRED COMPONENTS stacktrace_windbg)
     list(APPEND INKSCAPE_LIBS "-lole32")
     list(APPEND INKSCAPE_LIBS "-ldbgeng")
     add_definitions("-DBOOST_STACKTRACE_USE_WINDBG")
 elseif(APPLE)
-    find_package(Boost 1.19.0 REQUIRED COMPONENTS filesystem stacktrace_basic)
+    find_package(Boost 1.19.0 REQUIRED COMPONENTS stacktrace_basic)
     list(APPEND INKSCAPE_CXX_FLAGS "-D_GNU_SOURCE")
 else()
-    find_package(Boost 1.19.0 REQUIRED COMPONENTS filesystem)
+    find_package(Boost 1.19.0 REQUIRED)
     # The package stacktrace_backtrace may not be available on all distros.
     find_package(Boost 1.19.0 COMPONENTS stacktrace_backtrace)
     if (BOOST_FOUND)

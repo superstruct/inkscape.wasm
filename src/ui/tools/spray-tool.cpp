@@ -39,7 +39,6 @@
 #include "message-context.h"
 #include "selection.h"
 
-#include "display/curve.h"
 #include "display/drawing.h"
 #include "display/control/canvas-item-bpath.h"
 #include "display/control/canvas-item-drawing.h"
@@ -112,7 +111,7 @@ static void get_paths(SPItem * item, Geom::PathVector &res, bool root = true) {
             }
         } else if (auto shape = cast<SPShape>(item)) {
             Geom::Affine trans = item->i2doc_affine();
-            for (auto path : shape->curve()->get_pathvector()) {
+            for (auto path : *shape->curve()) {
                 path *= trans;
                 res.insert(res.end(), path);
             }
@@ -208,7 +207,7 @@ void SprayTool::update_cursor(bool /*with_shift*/) {
             this->message_context->setF(Inkscape::NORMAL_MESSAGE, _("%s. Drag, click or click and scroll to spray <b>clones</b> of the initial selection. Right-click + move to update single click item."), sel_message);
             break;
         case SPRAY_MODE_SINGLE_PATH:
-            this->message_context->setF(Inkscape::NORMAL_MESSAGE, _("%s. Drag, click or click and scroll to spray into a <b>single path</b>. Right-click + move to update single click item.."), sel_message);
+            this->message_context->setF(Inkscape::NORMAL_MESSAGE, _("%s. Drag, click or click and scroll to spray into a <b>single path</b>. Right-click + move to update single click item."), sel_message);
             break;
         default:
             break;

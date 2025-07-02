@@ -187,7 +187,7 @@
        patternTransform="matrix(0.35355339,0.35355339,-0.35355339,0.35355339,0,0)"
        x="0"
        y="0"
-       inkscape:label="Diamondplate">
+       inkscape:label="Diamond Plate">
       <path
          id="rect22"
          style="fill-opacity:1;stroke:none"
@@ -891,7 +891,7 @@
        preserveAspectRatio="xMidYMid"
        style="fill:#000000"
        id="pattern23-1"
-       inkscape:label="Pills diagonal">
+       inkscape:label="Reflected drops">
       <path
          d="M 14.12308,0 C 11.77918,0 9.73077,1.163596 8.42351,2.904608 L 0,14.123079 h 14.12308 c 3.89997,0 7.06154,-3.161571 7.06154,-7.06154 C 21.18462,3.161564 18.02305,0 14.12308,0 Z M 7.06154,28.246159 c 2.3439,0 4.39231,-1.1636 5.69957,-2.90461 l 8.42351,-11.21847 H 7.06154 C 3.16157,14.123079 0,17.284649 0,21.184619 c 0,3.89997 3.16157,7.06154 7.06154,7.06154 z"
          style="fill-rule:nonzero;stroke-width:4.85611;stroke-linecap:square;paint-order:stroke markers fill;stop-color:#000000"

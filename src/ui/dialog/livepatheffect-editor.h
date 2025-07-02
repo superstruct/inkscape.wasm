@@ -61,11 +61,7 @@ class LivePathEffectEditor final : public DialogBase
 public:
     LivePathEffectEditor();
     ~LivePathEffectEditor() final;
-
-    LivePathEffectEditor(LivePathEffectEditor const &d) = delete;
-    LivePathEffectEditor operator=(LivePathEffectEditor const &d) = delete;
-
-    static LivePathEffectEditor &getInstance() { return *new LivePathEffectEditor(); }
+    void focus_dialog() override;
     void move_list(int origin, int dest);
 
     using LPEExpander = std::pair<Gtk::Expander *, PathEffectSharedPtr>;

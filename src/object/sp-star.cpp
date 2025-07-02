@@ -83,8 +83,8 @@ Inkscape::XML::Node* SPStar::write(Inkscape::XML::Document *xml_doc, Inkscape::X
     }
 
     this->set_shape();
-    if (this->_curve) {
-        repr->setAttribute("d", sp_svg_write_path(this->_curve->get_pathvector()));
+    if (_curve) {
+        repr->setAttribute("d", sp_svg_write_path(*_curve));
     } else {
         repr->removeAttribute("d");
     }
@@ -362,7 +362,7 @@ void SPStar::set_shape() {
         return;
     }
 
-    SPCurve c;
+    Geom::Path c;
 
     bool not_rounded = (fabs (this->rounded) < 1e-4);
 
@@ -370,13 +370,13 @@ void SPStar::set_shape() {
     // other places that call that function (e.g. the knotholder) need the exact point
 
     // draw 1st segment
-    c.moveto(sp_star_get_xy (this, SP_STAR_POINT_KNOT1, 0, true));
+    c.start(sp_star_get_xy (this, SP_STAR_POINT_KNOT1, 0, true));
 
     if (this->flatsided == false) {
         if (not_rounded) {
-            c.lineto(sp_star_get_xy (this, SP_STAR_POINT_KNOT2, 0, true));
+            c.appendNew<Geom::LineSegment>(sp_star_get_xy (this, SP_STAR_POINT_KNOT2, 0, true));
         } else {
-            c.curveto(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, 0, NEXT),
+            c.appendNew<Geom::CubicBezier>(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, 0, NEXT),
                 sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT2, 0, PREV),
                 sp_star_get_xy (this, SP_STAR_POINT_KNOT2, 0, true));
         }
@@ -385,14 +385,14 @@ void SPStar::set_shape() {
     // draw all middle segments
     for (gint i = 1; i < sides; i++) {
         if (not_rounded) {
-            c.lineto(sp_star_get_xy (this, SP_STAR_POINT_KNOT1, i, true));
+            c.appendNew<Geom::LineSegment>(sp_star_get_xy (this, SP_STAR_POINT_KNOT1, i, true));
         } else {
             if (this->flatsided == false) {
-                c.curveto(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT2, i - 1, NEXT),
+                c.appendNew<Geom::CubicBezier>(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT2, i - 1, NEXT),
                         sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, i, PREV),
                         sp_star_get_xy (this, SP_STAR_POINT_KNOT1, i, true));
             } else {
-                c.curveto(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, i - 1, NEXT),
+                c.appendNew<Geom::CubicBezier>(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, i - 1, NEXT),
                         sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, i, PREV),
                         sp_star_get_xy (this, SP_STAR_POINT_KNOT1, i, true));
             }
@@ -400,9 +400,9 @@ void SPStar::set_shape() {
 
         if (this->flatsided == false) {
             if (not_rounded) {
-                       c.lineto(sp_star_get_xy (this, SP_STAR_POINT_KNOT2, i, true));
+                c.appendNew<Geom::LineSegment>(sp_star_get_xy (this, SP_STAR_POINT_KNOT2, i, true));
             } else {
-                c.curveto(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, i, NEXT),
+                c.appendNew<Geom::CubicBezier>(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, i, NEXT),
                     sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT2, i, PREV),
                     sp_star_get_xy (this, SP_STAR_POINT_KNOT2, i, true));
             }
@@ -412,20 +412,19 @@ void SPStar::set_shape() {
     // draw last segment
 	if (!not_rounded) {
 		if (this->flatsided == false) {
-            c.curveto(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT2, sides - 1, NEXT),
+            c.appendNew<Geom::CubicBezier>(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT2, sides - 1, NEXT),
 				sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, 0, PREV),
 				sp_star_get_xy (this, SP_STAR_POINT_KNOT1, 0, true));
 		} else {
-            c.curveto(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, sides - 1, NEXT),
+            c.appendNew<Geom::CubicBezier>(sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, sides - 1, NEXT),
 				sp_star_get_curvepoint (this, SP_STAR_POINT_KNOT1, 0, PREV),
 				sp_star_get_xy (this, SP_STAR_POINT_KNOT1, 0, true));
 		}
 	}
 
-    c.closepath();
+    c.close();
 
-    prepareShapeForLPE(&c);
-
+    prepareShapeForLPE(std::move(c));
 }
 
 void
@@ -520,6 +519,74 @@ Geom::Affine SPStar::set_transform(Geom::Affine const &xform)
 
 void SPStar::update_patheffect(bool write) {
     SPShape::update_patheffect(write);
+}
+
+/**
+ * Calculate the average side length of the polygon.
+ *
+ * For spoked polygons (stars) this is the radius delta; for non-spoked
+ * polygons this is the regular side length directly.
+ *
+ * @returns the average length of the polygon sides.
+ */
+double SPStar::getSideLength() const
+{
+    if (!flatsided) {
+        // Pointy star
+        double totalLength = 0.0;
+        auto tr = i2doc_affine();
+        
+        for (gint i = 0; i < sides; i++) {
+            Geom::Point outer1 = sp_star_get_xy(this, SP_STAR_POINT_KNOT1, i, false) * tr;
+            Geom::Point inner1 = sp_star_get_xy(this, SP_STAR_POINT_KNOT2, i, false) * tr;
+            
+            totalLength += Geom::distance(outer1, inner1);
+
+            Geom::Point outer2 = sp_star_get_xy(this, SP_STAR_POINT_KNOT1, (i + 1) % sides, false) * tr;
+            totalLength += Geom::distance(inner1, outer2);
+        }
+        
+        // Return the average side length (since we have 2 * sides distances, divide by 2 * sides)
+        return totalLength / (2 * sides);
+    }
+    
+    double diameter = 0.0;
+    auto tr = i2doc_affine();
+    for (gint i = 0; i < sides; i++) {
+        diameter += Geom::distance(sp_star_get_xy(this, SP_STAR_POINT_KNOT1, i, false) * tr,
+                                   sp_star_get_xy(this, SP_STAR_POINT_KNOT1, (i + 1) % sides, false) * tr);
+    }
+    return diameter / sides;
+}
+
+/**
+ * Set the average side length of the polygon.
+ *
+ * For spoked polygons (stars) this is the radius delta; for non-spoked
+ * polygons this is the regular side length directly.
+ *
+ * @param length the new average length of the polygon sides.
+ */
+void SPStar::setSideLength(double length) {
+    double currentLength = getSideLength();
+    if (currentLength <= 0 || length <= 0) {
+        return; // Prevent division by zero or invalid scaling
+    }
+
+    double scale = length / currentLength;
+
+    if (!flatsided) {
+        // Pointy star
+        r[0] *= scale;
+        r[1] *= scale;
+    } else {
+        // Flat star
+        r[0] *= scale;
+    }
+
+    this -> set_shape();
+
+    requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG);
 }
 
 /**

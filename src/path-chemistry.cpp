@@ -23,6 +23,7 @@
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
+#include "helper/geom-pathstroke.h"
 #include "message-stack.h"
 #include "path-chemistry.h"
 #include "text-editing.h"
@@ -115,7 +116,7 @@ void ObjectSet::combine(bool skip_undo, bool silent)
     char const *transform = nullptr;
     char const *path_effect = nullptr;
 
-    SPCurve curve;
+    Geom::PathVector curve;
     SPItem *first = nullptr;
     Inkscape::XML::Node *parent = nullptr; 
 
@@ -145,8 +146,8 @@ void ObjectSet::combine(bool skip_undo, bool silent)
             //c->transform(item->transform);
             curve = std::move(c);
         } else {
-            c.transform(item->getRelativeTransform(first));
-            curve.append(std::move(c));
+            c *= item->getRelativeTransform(first);
+            pathvector_append(curve, std::move(c));
 
             // reduce position only if the same parent
             if (item->getRepr()->parent() == parent) {
@@ -174,7 +175,7 @@ void ObjectSet::combine(bool skip_undo, bool silent)
         repr->setAttribute("inkscape:path-effect", path_effect);
 
         // set path data corresponding to new curve
-        auto dstring = sp_svg_write_path(curve.get_pathvector());
+        auto dstring = sp_svg_write_path(curve);
         if (path_effect) {
             repr->setAttribute("inkscape:original-d", dstring);
         } else {
@@ -230,12 +231,14 @@ ObjectSet::breakApart(bool skip_undo, bool overlapping, bool silent)
         if (!path->curveForEdit()) {
             continue;
         }
-        auto curve = *path->curveForEdit();
+        auto pathv = *path->curveForEdit();
+
         did = true;
 
         Inkscape::XML::Node *parent = item->getRepr()->parent();
         gint pos = item->getRepr()->position();
         char const *id = item->getRepr()->attribute("id");
+        auto const fill_rule = item->style->fill_rule.computed;
 
         // XML Tree being used directly here while it shouldn't be...
         gchar *style = g_strdup(item->getRepr()->attribute("style"));
@@ -246,7 +249,8 @@ ObjectSet::breakApart(bool skip_undo, bool overlapping, bool silent)
         SPDocument *document = item->document;
         item->deleteObject(false);
 
-        auto list = overlapping ? curve.split() : curve.split_non_overlapping();
+        auto list = Inkscape::split_non_intersecting_paths(std::move(pathv),
+                                                           overlapping ? fill_justDont : to_livarot(fill_rule));
 
         std::vector<Inkscape::XML::Node*> reprs;
         for (auto const &curve : list) {
@@ -256,7 +260,7 @@ ObjectSet::breakApart(bool skip_undo, bool overlapping, bool silent)
 
             repr->setAttribute("inkscape:path-effect", path_effect);
 
-            auto str = sp_svg_write_path(curve.get_pathvector());
+            auto str = sp_svg_write_path(curve);
             if (path_effect)
                 repr->setAttribute("inkscape:original-d", str);
             else
@@ -552,7 +556,7 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
             // get path from iter to iter_next:
             auto curve = layout->convertToCurves(iter, iter_next);
             iter = iter_next; // shift to next glyph
-            if (curve.is_empty()) { // whitespace glyph?
+            if (curve.empty()) { // whitespace glyph?
                 continue;
             }
 
@@ -564,9 +568,9 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
                 for (auto sp = pos_obj->parent; sp && sp != item; sp = sp->parent) {
                     style->merge(sp->style);
                 }
-                curves.emplace_back(curve.get_pathvector(), style);
+                curves.emplace_back(curve, style);
             } else {
-                for (auto &path : curve.get_pathvector()) {
+                for (auto &path : curve) {
                     curves.back().first.push_back(path);
                 }
             }
@@ -611,7 +615,7 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
         return result;
     }
 
-    SPCurve curve;
+    Geom::PathVector curve;
 
     if (auto shape = cast<SPShape>(item); shape && shape->curveForEdit()) {
         curve = *shape->curveForEdit();
@@ -621,7 +625,7 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
 
     // Prevent empty paths from being added to the document
     // otherwise we end up with zomby markup in the SVG file
-    if(curve.is_empty()) {
+    if (curve.empty()) {
         return nullptr;
     }
 
@@ -638,7 +642,7 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
     repr->setAttributeOrRemoveIfEmpty("style", style_str);
 
     /* Definition */
-    repr->setAttribute("d", sp_svg_write_path(curve.get_pathvector()));
+    repr->setAttribute("d", sp_svg_write_path(curve));
     return repr;
 }
 
@@ -670,7 +674,7 @@ ObjectSet::pathReverse()
 
         did = true;
 
-        auto str = sp_svg_write_path(path->curveForEdit()->get_pathvector().reversed());
+        auto str = sp_svg_write_path(path->curveForEdit()->reversed());
         if ( path->hasPathEffectRecursive() ) {
             path->setAttribute("inkscape:original-d", str);
         } else {

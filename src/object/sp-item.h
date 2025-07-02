@@ -147,6 +147,7 @@ public:
 
     std::optional<Geom::PathVector> getClipPathVector() const;
     std::optional<Geom::PathVector> getClipPathVector(SPItem const *root) const;
+    SPText const *getClipTextObject() const;
 
     SPAvoidRef &getAvoidRef();
     std::vector<std::pair <Glib::ustring, Glib::ustring> > rootsatellites;
@@ -164,7 +165,7 @@ public:
     sigc::signal<void (Geom::Affine const *, SPItem *)> _transformed_signal;
 
     bool isLocked() const;
-    void setLocked(bool lock);
+    void setLocked(bool lock, bool recursive = false);
 
     bool isHidden() const;
     void setHidden(bool hidden);

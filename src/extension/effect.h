@@ -63,14 +63,15 @@ public:
     /** \brief  If stderr log should be shown, when process return code is 0 */
     bool ignore_stderr = false;
 
+    /** \brief  If changesets should be piped in via stdin */
+    bool pipe_diffs = false;
+
     /** \brief  Static function to get the last effect used */
     static Effect *  get_last_effect () { return _last_effect; };
     static void      set_last_effect (Effect * in_effect);
 
     static void      place_menus ();
     void             place_menu (Inkscape::XML::Node * menus);
-
-    Gtk::Box *    get_info_widget();
 
     bool no_doc; // if true, the effect does not process SVG document at all, so no need to save, read, and watch for errors
     bool no_live_preview; // if true, the effect does not need "live preview" checkbox in its dialog

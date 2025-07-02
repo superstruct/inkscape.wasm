@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-cmake_minimum_required(VERSION 3.5.0)
+cmake_minimum_required(VERSION 3.12.0)
 
-cmake_policy(SET CMP0003 NEW) # don't be prolific with library paths
-cmake_policy(SET CMP0005 NEW) # proper define quoting
-cmake_policy(SET CMP0009 NEW) # don't follow symbolic links when using GLOB
-
-if(POLICY CMP0075)
-    cmake_policy(SET CMP0075 NEW) # link check-executable to CMAKE_REQUIRED_LIBRARIES (CMake 3.12.1)
-endif(POLICY CMP0075)
+if(POLICY CMP0167)
+    cmake_policy(SET CMP0167 NEW) # use FindBoost from boost 1.70+ (cmake 3.30+)
+endif()
 
 message("------------------------------")
 message("Building Makefile for Inkscape")
@@ -69,9 +65,6 @@ else()
     SET(CMAKE_INSTALL_RPATH "$ORIGIN/${INKSCAPE_INSTALL_LIBDIR_RELATIVE_TO_BINDIR}")
 endif()
 
-# this can be removed if/when cmake 3.1 is made the minimum required version
-set(PKG_CONFIG_USE_CMAKE_PREFIX_PATH ON)
-
 # console output is slow as hell on Windows and as a result status messages of the "install" target slow down
 # the whole build process considerably (especially since we also copy a lot of files from the devlibs)
 # TODO: Is this worth to be configurable / also applicable to other platforms?
@@ -116,6 +109,11 @@ option(WITH_PROFILING "Turn on profiling" OFF) # Set to true if compiler/linker 
 option(BUILD_SHARED_LIBS "Compile libraries as shared and not static" ON)
 
 option(WITH_POPPLER "Compile with support of libpoppler" ON)
+if(APPLE)
+    option(WITH_CAPYPDF "Compile with support of libcapypdf" OFF)
+else()
+    option(WITH_CAPYPDF "Compile with support of libcapypdf" ON)
+endif()
 option(ENABLE_POPPLER_CAIRO "Compile with support of libpoppler-cairo for rendering PDF preview (depends on WITH_POPPLER)" ON)
 option(WITH_IMAGE_MAGICK "Compile with support of ImageMagick for raster extensions and image import resolution (requires ImageMagick 6; set to OFF if you prefer GraphicsMagick)" ON)
 option(WITH_GRAPHICS_MAGICK "Compile with support of GraphicsMagick for raster extensions and image import resolution" ON)
@@ -129,7 +127,6 @@ option(WITH_JEMALLOC "Compile with JEMALLOC support" OFF)
 option(WITH_ASAN "Compile with Clang's AddressSanitizer (for debugging purposes)" OFF)
 option(WITH_INTERNAL_2GEOM "Prefer internal copy of lib2geom" OFF)
 option(WITH_CROSSINK "Cross-compiling with Crossroads" OFF)
-cmake_dependent_option(WITH_X11 "Compile with X11 support" ON "UNIX; NOT APPLE" OFF)
 
 option(WITH_FUZZ "Compile for fuzzing purpose (use 'make fuzz' only)" OFF)
 mark_as_advanced(WITH_FUZZ)
@@ -276,6 +273,7 @@ endif()
 # dependency info
 message("ENABLE_LCMS:             ${ENABLE_LCMS}")
 message("WITH_POPPLER:            ${WITH_POPPLER}")
+message("WITH_CAPYPDF:            ${WITH_CAPYPDF}")
 message("ENABLE_POPPLER_CAIRO:    ${ENABLE_POPPLER_CAIRO}")
 message("WITH_GNU_READLINE:       ${WITH_GNU_READLINE}")
 message("WITH_LIBSPELLING:        ${WITH_LIBSPELLING}")
@@ -289,7 +287,6 @@ message("WITH_NLS:                ${WITH_NLS}")
 message("WITH_JEMALLOC:           ${WITH_JEMALLOC}")
 message("WITH_ASAN:               ${WITH_ASAN}")
 message("WITH_INTERNAL_2GEOM:     ${WITH_INTERNAL_2GEOM}")
-message("WITH_X11:                ${WITH_X11}")
 
 message("WITH_PROFILING:          ${WITH_PROFILING}")
 message("BUILD_TESTING:           ${BUILD_TESTING}")

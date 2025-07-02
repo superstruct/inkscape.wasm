@@ -15,7 +15,6 @@ set(inkscape_SRC
   composite-undo-stack-observer.cpp
   conditions.cpp
   conn-avoid-ref.cpp
-  console-output-undo-observer.cpp
   context-fns.cpp
   desktop-events.cpp
   desktop-style.cpp
@@ -23,11 +22,10 @@ set(inkscape_SRC
   distribution-snapper.cpp
   document-subset.cpp
   document-undo.cpp
+  document-update.cpp
   document.cpp
   event-log.cpp
-  extract-uri.cpp
   file.cpp
-  file-update.cpp
   filter-chemistry.cpp
   filter-enums.cpp
   gc-anchored.cpp
@@ -92,7 +90,6 @@ set(inkscape_SRC
   composite-undo-stack-observer.h
   conditions.h
   conn-avoid-ref.h
-  console-output-undo-observer.h
   context-fns.h
   desktop-events.h
   desktop-style.h
@@ -100,11 +97,11 @@ set(inkscape_SRC
   distribution-snapper.h
   document-subset.h
   document-undo.h
+  document-update.h
   document.h
   enums.h
   event-log.h
   event.h
-  extract-uri.h
   file.h
   fill-or-stroke.h
   filter-chemistry.h
@@ -298,6 +295,7 @@ list(APPEND inkscape_SRC
 add_subdirectory(actions)
 add_subdirectory(async)
 add_subdirectory(colors)
+add_subdirectory(css)
 add_subdirectory(debug)
 add_subdirectory(display)
 add_subdirectory(extension)
@@ -407,6 +405,11 @@ if(NOT GTKMM4_FOUND)
     SET(CMAKE_EXE_LINKER_FLAGS "-Wl,--disable-new-dtags")
 endif()
 
+if(WITH_CAPYPDF)
+  if(TARGET capypdf)
+    add_dependencies(inkscape_base capypdf)
+  endif()
+endif()
 
 # added so that locally installed inkscape can find lib2geom if it's not installed systemwide
 if(NOT APPLE)
@@ -414,8 +417,6 @@ if(NOT APPLE)
 else()
     set_target_properties(inkscape_base PROPERTIES INSTALL_RPATH "@loader_path/..")
 endif()
-
-target_link_libraries(inkscape_base PUBLIC Boost::filesystem)
 
 # Link the inkscape_base library against all external dependencies
 target_link_libraries(inkscape_base

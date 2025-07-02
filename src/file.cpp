@@ -35,6 +35,7 @@
 
 #include "desktop.h"
 #include "document-undo.h"
+#include "document-update.h"
 #include "event-log.h"
 #include "extension/db.h"
 #include "extension/effect.h"
@@ -43,7 +44,6 @@
 #include "file.h"
 #include "id-clash.h"
 #include "inkscape-application.h"
-#include "inkscape-version.h"
 #include "inkscape-window.h"
 #include "inkscape.h"
 #include "io/file.h"
@@ -60,12 +60,12 @@
 #include "object/sp-use.h"
 #include "page-manager.h"
 #include "path-prefix.h"
-#include "print.h"
 #include "rdf.h"
 #include "selection.h"
 #include "style.h"
 #include "svg/svg.h" // for sp_svg_transform_write, used in sp_import_document
-#include "ui/dialog/filedialog.h"
+#include "ui/dialog/choose-file.h"
+#include "ui/dialog/choose-file-utils.h"
 #include "ui/icon-names.h"
 #include "ui/interface.h"
 #include "ui/tools/tool-base.h"
@@ -153,81 +153,6 @@ void sp_file_revert_dialog()
     }
 }
 
-/**
- *  Display an file Open selector.  Open a document if OK is pressed.
- *  Can select single or multiple files for opening.
- */
-void
-sp_file_open_dialog(Gtk::Window &parentWindow, gpointer /*object*/, gpointer /*data*/)
-{
-    // Get the current directory for finding files.
-    static std::string open_path;
-    Inkscape::UI::Dialog::get_start_directory(open_path, "/dialogs/open/path", true);
-
-    // Create a dialog.
-    auto openDialogInstance = Inkscape::UI::Dialog::FileOpenDialog::create(
-        parentWindow,
-        open_path,
-        Inkscape::UI::Dialog::SVG_TYPES,
-        _("Select file to open"));
-
-    // Show the dialog.
-    bool const success = openDialogInstance->show();
-
-    // Save the folder the user selected for later.
-    open_path = openDialogInstance->getCurrentDirectory()->get_path();
-
-    if (!success) {
-        return;
-    }
-
-    // Open selected files.
-    auto *app = InkscapeApplication::instance();
-    auto files = openDialogInstance->getFiles();
-    for (int i = 0; i < files->get_n_items(); i++) {
-        auto file = files->get_typed_object<Gio::File>(i);
-        app->create_window(file);
-    }
-
-    // Save directory to preferences (if only one file selected as we could have files from
-    // multiple directories).
-    if (files->get_n_items() == 1) {
-        open_path = Glib::path_get_dirname(files->get_typed_object<Gio::File>(0)->get_path());
-        open_path.append(G_DIR_SEPARATOR_S);
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setString("/dialogs/open/path", open_path);
-    }
-
-    return;
-}
-
-/*######################
-## V A C U U M
-######################*/
-
-/**
- * Remove unreferenced defs from the defs section of the document.
- */
-void sp_file_vacuum(SPDocument *doc)
-{
-    unsigned int diff = doc->vacuumDocument();
-
-    DocumentUndo::done(doc, _("Clean up document"), INKSCAPE_ICON("document-cleanup"));
-
-    SPDesktop *dt = SP_ACTIVE_DESKTOP;
-    if (dt != nullptr) {
-        // Show status messages when in GUI mode
-        if (diff > 0) {
-            dt->messageStack()->flashF(Inkscape::NORMAL_MESSAGE,
-                    ngettext("Removed <b>%i</b> unused definition in &lt;defs&gt;.",
-                            "Removed <b>%i</b> unused definitions in &lt;defs&gt;.",
-                            diff),
-                    diff);
-        } else {
-            dt->messageStack()->flash(Inkscape::NORMAL_MESSAGE,  _("No unused definitions in &lt;defs&gt;."));
-        }
-    }
-}
 
 /*######################
 ## S A V E
@@ -255,63 +180,47 @@ file_save(Gtk::Window &parentWindow,
     auto path = file->get_path();
     auto display_name = file->get_parse_name();
 
-    Inkscape::Version const saved_version = doc->getRoot()->inkscape.getVersion();
-    doc->getReprRoot()->setAttribute("inkscape:version", Inkscape::version_string);
     try {
         Inkscape::Extension::save(key, doc, file->get_path().c_str(),
                                   checkoverwrite, official,
                                   save_method);
     } catch (Inkscape::Extension::Output::no_extension_found &e) {
-        gchar *text = g_strdup_printf(_("No Inkscape extension found to save document (%s).  This may have been caused by an unknown filename extension."), display_name.c_str());
+        const auto text = Glib::ustring::compose(_("No Inkscape extension found to save document (%s).  This may have been caused by an unknown or missing filename extension."), display_name);
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
-        sp_ui_error_dialog(text);
-        g_free(text);
-        // Restore Inkscape version
-        doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
+        sp_ui_error_dialog(text.c_str());
         return false;
     } catch (Inkscape::Extension::Output::file_read_only &e) {
-        gchar *text = g_strdup_printf(_("File %s is write protected. Please remove write protection and try again."), display_name.c_str());
+        const auto text = Glib::ustring::compose(_("File %s is write protected. Please remove write protection and try again."), display_name);
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
-        sp_ui_error_dialog(text);
-        g_free(text);
-        doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
+        sp_ui_error_dialog(text.c_str());
         return false;
     } catch (Inkscape::Extension::Output::save_failed &e) {
-        gchar *text = g_strdup_printf(_("File %s could not be saved."), display_name.c_str());
+        const auto text = Glib::ustring::compose(_("File %s could not be saved."), display_name);
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
-        sp_ui_error_dialog(text);
-        g_free(text);
-        doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
+        sp_ui_error_dialog(text.c_str());
         return false;
     } catch (Inkscape::Extension::Output::save_cancelled &e) {
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
-        doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
         return false;
     } catch (Inkscape::Extension::Output::export_id_not_found &e) {
-        gchar *text = g_strdup_printf(_("File could not be saved:\nNo object with ID '%s' found."), e.id);
+        const auto text = Glib::ustring::compose(_("File could not be saved:\nNo object with ID '%s' found."), e.id);
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
-        sp_ui_error_dialog(text);
-        g_free(text);
-        doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
+        sp_ui_error_dialog(text.c_str());
         return false;
     } catch (Inkscape::Extension::Output::no_overwrite &e) {
         return sp_file_save_dialog(parentWindow, doc, save_method);
     } catch (std::exception &e) {
-        gchar *text = g_strdup_printf(_("File %s could not be saved.\n\n"
+        const auto text = Glib::ustring::compose(_("File %s could not be saved.\n\n"
                                         "The following additional information was returned by the output extension:\n"
-                                        "'%s'"), display_name.c_str(), e.what());
+                                        "'%s'"), display_name, e.what());
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
-        sp_ui_error_dialog(text);
-        g_free(text);
-        doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
+        sp_ui_error_dialog(text.c_str());
         return false;
     } catch (...) {
         g_critical("Extension '%s' threw an unspecified exception.", key ? key->get_id() : nullptr);
-        gchar *text = g_strdup_printf(_("File %s could not be saved."), display_name.c_str());
+        const auto text = Glib::ustring::compose(_("File %s could not be saved."), display_name);
         SP_ACTIVE_DESKTOP->messageStack()->flash(Inkscape::ERROR_MESSAGE, _("Document not saved."));
-        sp_ui_error_dialog(text);
-        g_free(text);
-        doc->getReprRoot()->setAttribute("inkscape:version", saved_version.str());
+        sp_ui_error_dialog(text.c_str());
         return false;
     }
 
@@ -385,43 +294,54 @@ sp_file_save_dialog(Gtk::Window &parentWindow, SPDocument *doc, Inkscape::Extens
     }
 
     // Show the SaveAs dialog.
-    char const *dialog_title = is_copy ?
-        (char const *) _("Select file to save a copy to") :
-        (char const *) _("Select file to save to");
+    const Glib::ustring dialog_title = is_copy ?
+        _("Select file to save a copy to") :
+        _("Select file to save to");
 
-    gchar* doc_title = doc->getRoot()->title();
-    auto saveDialog =
-        Inkscape::UI::Dialog::FileSaveDialog::create(
-            parentWindow,
-            save_loc,
-            Inkscape::UI::Dialog::SVG_TYPES,
-            dialog_title,
-            default_extension,
-            doc_title ? doc_title : "",
-            save_method);
+    // Note, there are currently multiple modules per filename extension (.svg, .dxf, .zip).
+    // We cannot distinguish between them.
+    std::string basename = Glib::path_get_basename(save_loc);
+    std::string dirname = Glib::path_get_dirname(save_loc);
+    auto file = choose_file_save( dialog_title, &parentWindow,
+                                  Inkscape::UI::Dialog::create_export_filters(true),
+                                  basename,
+                                  dirname);
 
-    saveDialog->setExtension(extension); // Use default extension from preferences!
-
-    bool success = saveDialog->show();
-    if (!success) {
-        if (doc_title) {
-            g_free(doc_title);
-        }
-        return success;
+    if (!file) {
+        return false; // Cancelled
     }
 
-    // set new title here (call RDF to ensure metadata and title element are updated)
-    rdf_set_work_entity(doc, rdf_find_entity("title"), saveDialog->getDocTitle().c_str());
-
-    auto file = saveDialog->getFile();
-    Inkscape::Extension::Extension *selectionType = saveDialog->getExtension();
-
-    saveDialog.reset();
+    // Set title here (call RDF to ensure metadata and title element are updated).
+    // Is this necessary? In 1.4.x, the Windows native dialog shows the title in
+    // an entry which can be changed but 1.5.x doesn't allow that.
+    gchar* doc_title = doc->getRoot()->title();
     if (doc_title) {
+        rdf_set_work_entity(doc, rdf_find_entity("title"), doc_title);
         g_free(doc_title);
     }
 
-    if (file_save(parentWindow, doc, file, selectionType, true, !is_copy, save_method)) {
+    // Find output module from file extension.
+    auto file_extension = Inkscape::IO::get_file_extension(file->get_path());
+
+    Inkscape::Extension::DB::OutputList extension_list;
+    Inkscape::Extension::db.get_output_list(extension_list);
+    bool found = false;
+
+    for (auto omod : extension_list) {
+        if (file_extension == omod->get_extension()) {
+            extension = omod;
+            found = true;
+            break;
+        }
+    }
+
+    if (!found) {
+        std::cerr << "sp_file_save_dialog(): Cannot find output module for file type: "
+                  << file_extension << "!" << std::endl;
+        return false;
+    }
+
+     if (file_save(parentWindow, doc, file, extension, true, !is_copy, save_method)) {
 
         if (doc->getDocumentFilename()) {
             Glib::RefPtr<Gtk::RecentManager> recent = Gtk::RecentManager::get_default();
@@ -431,7 +351,7 @@ sp_file_save_dialog(Gtk::Window &parentWindow, SPDocument *doc, Inkscape::Extens
         save_path = Glib::path_get_dirname(file->get_path());
         Inkscape::Extension::store_save_path_in_prefs(save_path, save_method);
 
-        return success;
+        return true;
     }
 
     return false;
@@ -799,7 +719,8 @@ void sp_import_document(SPDesktop *desktop, SPDocument *clipdoc, bool in_place, 
 }
 
 /**
- *  Import a resource.  Called by sp_file_import() (Drag and Drop)
+ *  Import a resource.  Called by document_import() and Drag and Drop.
+ *  The only place 'key' is used non-null is in drag-and-drop of a GDK_TYPE_TEXTURE.
  */
 SPObject *
 file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Extension *key)
@@ -811,6 +732,11 @@ file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Ex
     // Store mouse pointer location before opening any dialogs, so we can drop the item where initially intended.
     auto pointer_location = desktop->point();
 
+    // We need access to the module locally for our import logic
+    if (!key) {
+        key = Inkscape::Extension::Input::find_by_filename(path.c_str());
+    }
+
     //DEBUG_MESSAGE( fileImport, "file_import( in_doc:%p uri:[%s], key:%p", in_doc, uri, key );
     std::unique_ptr<SPDocument> doc;
     try {
@@ -821,134 +747,143 @@ file_import(SPDocument *in_doc, const std::string &path, Inkscape::Extension::Ex
         cancelled = true;
     }
 
-    if (prefs->getString("/dialogs/import/import_mode_svg") == "new") {
-        // Opened instead of imported, open and return nothing
+    bool is_svg = key && !strcmp(key->get_id(), SP_MODULE_KEY_INPUT_SVG);
+
+    if (!doc) {
+        // Open failed or canceled
+        if (!cancelled) {
+            auto text = Glib::ustring::compose(_("Failed to load the requested file %s"), path);
+            sp_ui_error_dialog(text.c_str());
+        }
+        return nullptr;
+    }
+
+    if (is_svg && prefs->getString("/dialogs/import/import_mode_svg") == "new") {
+        // Special case: "SVG Import mode" is set to "New"
+        // (open imported/drag-and-dropped SVGs as new file, do not import them into the current document)
+        // --> open and return nothing
         auto *app = InkscapeApplication::instance();
         auto doc_ptr = app->document_add(std::move(doc));
         app->desktopOpen(doc_ptr);
         return nullptr;
-    } else if (doc) {
-        // Always preserve any imported text kerning / formatting
-        auto root_repr = in_doc->getReprRoot();
-        root_repr->setAttribute("xml:space", "preserve");
-
-        Inkscape::XML::rebase_hrefs(doc.get(), in_doc->getDocumentBase(), false);
-        Inkscape::XML::Document *xml_in_doc = in_doc->getReprDoc();
-        prevent_id_clashes(doc.get(), in_doc, true);
-        sp_file_fix_lpe(doc.get());
-
-        in_doc->importDefs(doc.get());
-
-        // The extension should set it's pages enabled or disabled when opening
-        // in order to indicate if pages are being imported or if objects are.
-        if (doc->getPageManager().hasPages()) {
-            file_import_pages(in_doc, doc.get());
-            DocumentUndo::done(in_doc, _("Import Pages"), INKSCAPE_ICON("document-import"));
-            // This return is only used by dbus in document-interface.cpp (now removed).
-            return nullptr;
-        }
-
-        SPCSSAttr *style = sp_css_attr_from_object(doc->getRoot());
-
-        // Count the number of top-level items in the imported document.
-        guint items_count = 0;
-        SPObject *o = nullptr;
-        for (auto& child: doc->getRoot()->children) {
-            if (is<SPItem>(&child)) {
-                items_count++;
-                o = &child;
-            }
-        }
-
-        //ungroup if necessary
-        bool did_ungroup = false;
-        while(items_count==1 && o && is<SPGroup>(o) && o->children.size()==1){
-            std::vector<SPItem *>v;
-            sp_item_group_ungroup(cast<SPGroup>(o), v);
-            o = v.empty() ? nullptr : v[0];
-            did_ungroup=true;
-        }
-
-        // Create a new group if necessary.
-        Inkscape::XML::Node *newgroup = nullptr;
-        const auto & al = style->attributeList();
-        if ((style && !al.empty()) || items_count > 1) {
-            newgroup = xml_in_doc->createElement("svg:g");
-            sp_repr_css_set(newgroup, style, "style");
-        }
-
-        // Determine the place to insert the new object.
-        // This will be the current layer, if possible.
-        // FIXME: If there's no desktop (command line run?) we need
-        //        a document:: method to return the current layer.
-        //        For now, we just use the root in this case.
-        SPObject *place_to_insert;
-        if (desktop) {
-            place_to_insert = desktop->layerManager().currentLayer();
-        } else {
-            place_to_insert = in_doc->getRoot();
-        }
-
-        // Construct a new object representing the imported image,
-        // and insert it into the current document.
-        SPObject *new_obj = nullptr;
-        for (auto& child: doc->getRoot()->children) {
-            if (is<SPItem>(&child)) {
-                Inkscape::XML::Node *newitem = did_ungroup ? o->getRepr()->duplicate(xml_in_doc) : child.getRepr()->duplicate(xml_in_doc);
-
-                // convert layers to groups, and make sure they are unlocked
-                // FIXME: add "preserve layers" mode where each layer from
-                //        import is copied to the same-named layer in host
-                newitem->removeAttribute("inkscape:groupmode");
-                newitem->removeAttribute("sodipodi:insensitive");
-
-                if (newgroup) newgroup->appendChild(newitem);
-                else new_obj = place_to_insert->appendChildRepr(newitem);
-            }
-
-            // don't lose top-level defs or style elements
-            else if (child.getRepr()->type() == Inkscape::XML::NodeType::ELEMENT_NODE) {
-                const gchar *tag = child.getRepr()->name();
-                if (!strcmp(tag, "svg:style")) {
-                    in_doc->getRoot()->appendChildRepr(child.getRepr()->duplicate(xml_in_doc));
-                }
-            }
-        }
-        in_doc->emitReconstructionFinish();
-        if (newgroup) new_obj = place_to_insert->appendChildRepr(newgroup);
-
-        // release some stuff
-        if (newgroup) Inkscape::GC::release(newgroup);
-        if (style) sp_repr_css_attr_unref(style);
-
-        // select and move the imported item
-        if (auto new_item = cast<SPItem>(new_obj)) {
-            Inkscape::Selection *selection = desktop->getSelection();
-            selection->set(new_item);
-
-            // preserve parent and viewBox transformations
-            // c2p is identity matrix at this point unless ensureUpToDate is called
-            doc->ensureUpToDate();
-            Geom::Affine affine = doc->getRoot()->c2p * cast<SPItem>(place_to_insert)->i2doc_affine().inverse();
-            selection->applyAffine(desktop->dt2doc() * affine * desktop->doc2dt(), true, false, false);
-
-            // move to mouse pointer
-            desktop->getDocument()->ensureUpToDate();
-            if (auto sel_bbox = selection->visualBounds()) {
-                auto m = pointer_location.round() - sel_bbox->midpoint();
-                selection->moveRelative(m, false);
-            }
-        }
-        
-        DocumentUndo::done(in_doc, _("Import"), INKSCAPE_ICON("document-import"));
-        return new_obj;
-    } else if (!cancelled) {
-        gchar *text = g_strdup_printf(_("Failed to load the requested file %s"), path.c_str());
-        sp_ui_error_dialog(text);
-        g_free(text);
     }
 
-    return nullptr;
+    // Standard case: Import
+
+    // Always preserve any imported text kerning / formatting
+    auto root_repr = in_doc->getReprRoot();
+    root_repr->setAttribute("xml:space", "preserve");
+
+    Inkscape::XML::rebase_hrefs(doc.get(), in_doc->getDocumentBase(), false);
+    Inkscape::XML::Document *xml_in_doc = in_doc->getReprDoc();
+    prevent_id_clashes(doc.get(), in_doc, true);
+    sp_file_fix_lpe(doc.get());
+
+    in_doc->importDefs(doc.get());
+
+    // The extension should set it's pages enabled or disabled when opening
+    // in order to indicate if pages are being imported or if objects are.
+    if (doc->getPageManager().hasPages()) {
+        file_import_pages(in_doc, doc.get());
+        DocumentUndo::done(in_doc, _("Import Pages"), INKSCAPE_ICON("document-import"));
+        // This return is only used by dbus in document-interface.cpp (now removed).
+        return nullptr;
+    }
+
+    SPCSSAttr *style = sp_css_attr_from_object(doc->getRoot());
+
+    // Count the number of top-level items in the imported document.
+    guint items_count = 0;
+    SPObject *o = nullptr;
+    for (auto& child: doc->getRoot()->children) {
+        if (is<SPItem>(&child)) {
+            items_count++;
+            o = &child;
+        }
+    }
+
+    //ungroup if necessary
+    bool did_ungroup = false;
+    while(items_count==1 && o && is<SPGroup>(o) && o->children.size()==1){
+        std::vector<SPItem *>v;
+        sp_item_group_ungroup(cast<SPGroup>(o), v);
+        o = v.empty() ? nullptr : v[0];
+        did_ungroup=true;
+    }
+
+    // Create a new group if necessary.
+    Inkscape::XML::Node *newgroup = nullptr;
+    const auto & al = style->attributeList();
+    if ((style && !al.empty()) || items_count > 1) {
+        newgroup = xml_in_doc->createElement("svg:g");
+        sp_repr_css_set(newgroup, style, "style");
+    }
+
+    // Determine the place to insert the new object.
+    // This will be the current layer, if possible.
+    // FIXME: If there's no desktop (command line run?) we need
+    //        a document:: method to return the current layer.
+    //        For now, we just use the root in this case.
+    SPObject *place_to_insert;
+    if (desktop) {
+        place_to_insert = desktop->layerManager().currentLayer();
+    } else {
+        place_to_insert = in_doc->getRoot();
+    }
+
+    // Construct a new object representing the imported image,
+    // and insert it into the current document.
+    SPObject *new_obj = nullptr;
+    for (auto& child: doc->getRoot()->children) {
+        if (is<SPItem>(&child)) {
+            Inkscape::XML::Node *newitem = did_ungroup ? o->getRepr()->duplicate(xml_in_doc) : child.getRepr()->duplicate(xml_in_doc);
+
+            // convert layers to groups, and make sure they are unlocked
+            // FIXME: add "preserve layers" mode where each layer from
+            //        import is copied to the same-named layer in host
+            newitem->removeAttribute("inkscape:groupmode");
+            newitem->removeAttribute("sodipodi:insensitive");
+
+            if (newgroup) newgroup->appendChild(newitem);
+            else new_obj = place_to_insert->appendChildRepr(newitem);
+        }
+
+        // don't lose top-level defs or style elements
+        else if (child.getRepr()->type() == Inkscape::XML::NodeType::ELEMENT_NODE) {
+            const gchar *tag = child.getRepr()->name();
+            if (!strcmp(tag, "svg:style")) {
+                in_doc->getRoot()->appendChildRepr(child.getRepr()->duplicate(xml_in_doc));
+            }
+        }
+    }
+    in_doc->emitReconstructionFinish();
+    if (newgroup) new_obj = place_to_insert->appendChildRepr(newgroup);
+
+    // release some stuff
+    if (newgroup) Inkscape::GC::release(newgroup);
+    if (style) sp_repr_css_attr_unref(style);
+
+    // select and move the imported item
+    if (auto new_item = cast<SPItem>(new_obj)) {
+        Inkscape::Selection *selection = desktop->getSelection();
+        selection->set(new_item);
+
+        // preserve parent and viewBox transformations
+        // c2p is identity matrix at this point unless ensureUpToDate is called
+        doc->ensureUpToDate();
+        Geom::Affine affine = doc->getRoot()->c2p * cast<SPItem>(place_to_insert)->i2doc_affine().inverse();
+        selection->applyAffine(desktop->dt2doc() * affine * desktop->doc2dt(), true, false, false);
+
+        // move to mouse pointer
+        desktop->getDocument()->ensureUpToDate();
+        if (auto sel_bbox = selection->visualBounds()) {
+            auto m = pointer_location.round() - sel_bbox->midpoint();
+            selection->moveRelative(m, false);
+        }
+    }
+
+    DocumentUndo::done(in_doc, _("Import"), INKSCAPE_ICON("document-import"));
+    return new_obj;
 }
 
 /**
@@ -994,68 +929,6 @@ void file_import_pages(SPDocument *this_doc, SPDocument *that_doc)
         }
     }
     set.applyAffine(tr, true, false, true);
-}
-
-/**
- *  Display an Open dialog, import a resource if OK pressed.
- */
-void
-sp_file_import(Gtk::Window &parentWindow)
-{
-    SPDocument *doc = SP_ACTIVE_DOCUMENT;
-    if (!doc) {
-        return;
-    }
-
-    static std::string import_path;
-    Inkscape::UI::Dialog::get_start_directory(import_path, "/dialogs/import/path");
-
-    // Create new dialog (don't use an old one, because parentWindow has probably changed)
-    auto importDialogInstance =
-        Inkscape::UI::Dialog::FileOpenDialog::create(
-            parentWindow,
-            import_path,
-            Inkscape::UI::Dialog::IMPORT_TYPES,
-            (char const *)_("Select file to import"));
-
-    bool success = importDialogInstance->show();
-    if (!success) {
-        return;
-    }
-
-    auto files = importDialogInstance->getFiles();
-    auto extension = importDialogInstance->getExtension();
-    for (int i = 0; i < files->get_n_items(); i++) {
-        auto file = files->get_typed_object<Gio::File>(i);
-        file_import(doc, file->get_path(), extension);
-    }
-
-    // Save directory to preferences (if only one file selected as we could have files from
-    // multiple directories).
-    if (files->get_n_items() == 1) {
-        import_path = Glib::path_get_dirname(files->get_typed_object<Gio::File>(0)->get_path());
-        import_path.append(G_DIR_SEPARATOR_S);
-        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        prefs->setString("/dialogs/import/path", import_path);
-    }
-
-    return;
-}
-
-/*######################
-## P R I N T
-######################*/
-
-/**
- *  Print the current document, if any.
- */
-void
-sp_file_print(Gtk::Window& parentWindow)
-{
-    SPDocument *doc = SP_ACTIVE_DOCUMENT;
-    if (doc) {
-        sp_print_document(parentWindow, doc);
-    }
 }
 
 /*

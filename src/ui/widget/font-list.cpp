@@ -206,16 +206,6 @@ void CellFontRenderer::snapshot_vfunc(Glib::RefPtr<Gtk::Snapshot> const &snapsho
         snapshot->append_layout(layout, fg);
         snapshot->restore();
     }
-
-}
-
-static void set_icon(Gtk::Button& btn, gchar const* pixmap) {
-    if (Gtk::Image* img = sp_get_icon_image(pixmap, Gtk::IconSize::NORMAL)) {
-        btn.set_child(*img);
-    }
-    else {
-        g_warning("No icon found: %s", pixmap);
-    }
 }
 
 const char* get_sort_icon(Inkscape::FontOrder order) {
@@ -520,13 +510,14 @@ FontList::FontList(Glib::ustring preferences_path) :
             grid.set_visible();
         }
         _view_mode_list = show_list;
+        get_widget<Gtk::Entry>(_builder, "grid-sample").set_visible(!show_list);
         prefs->setBool(_prefs + "/list-view-mode", show_list);
     };
     auto list_mode = prefs->getBool(_prefs + "/list-view-mode", true);
     if (list_mode) show_list->set_active(); else show_grid->set_active();
     set_list_view_mode(list_mode);
-    show_list->signal_toggled().connect([=]() { set_list_view_mode(true); });
-    show_grid->signal_toggled().connect([=]() { set_list_view_mode(false); });
+    show_list->signal_toggled().connect([=] { set_list_view_mode(true); });
+    show_grid->signal_toggled().connect([=] { set_list_view_mode(false); });
 
     _fonts.clear();
     _initializing = 0;

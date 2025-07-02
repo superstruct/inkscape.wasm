@@ -94,14 +94,14 @@ static void extract_pathvectors_recursive(SPItem *root, SPItem *item, Pathvector
             // This needs to use the clipping region because get_curve is empty in this case
             result.emplace_back(*clip * transform, root, item);
         } else {
-            result.emplace_back(img->get_curve()->get_pathvector() * transform, root, item);
+            result.emplace_back(*img->get_curve() * transform, root, item);
         }
     } else if (auto shape = cast<SPShape>(item)) {
         if (auto curve = shape->curve()) {
-            result.emplace_back(curve->get_pathvector() * transform, root, item);
+            result.emplace_back(*curve * transform, root, item);
         }
     } else if (auto text = cast<SPText>(item)) {
-        result.emplace_back(text->getNormalizedBpath().get_pathvector() * transform, root, item);
+        result.emplace_back(text->getNormalizedBpath() * transform, root, item);
     } else if (auto use = cast<SPUse>(item)) {
         auto clip = use->getClipPathVector(root);
         if (clip && is<SPImage>(use->get_original())) {
@@ -111,11 +111,6 @@ static void extract_pathvectors_recursive(SPItem *root, SPItem *item, Pathvector
             extract_pathvectors_recursive(root, use->child, result, use->child->transform * Geom::Translate(use->x.computed, use->y.computed) * transform);
         }
     }
-}
-
-static FillRule sp_to_livarot(SPWindRule fillrule)
-{
-    return fillrule == SP_WIND_RULE_NONZERO ? fill_nonZero : fill_oddEven;
 }
 
 /**
@@ -282,7 +277,7 @@ WorkItems SubItem::build_flatten(std::vector<SPItem*> &&items)
 
             // Flatten the remaining pathvector according to its fill rule.
             auto fillrule = subitem->style->fill_rule.computed;
-            flatten(pathv, sp_to_livarot(fillrule));
+            flatten(pathv, to_livarot(fillrule));
 
             // Remove the union so far from the shape, then add the shape to the union so far.
             Geom::PathVector uniq;

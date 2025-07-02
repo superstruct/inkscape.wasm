@@ -271,8 +271,7 @@ Extension::check ()
     bool retval = true;
     for (auto const &dep : _deps) {
         if (dep->check() == false) {
-            printFailure(Glib::ustring(_("a dependency was not met.")));
-            error_file_write(dep->info_string());
+            printFailure(Glib::ustring::compose(_("a dependency was not met. %1"), dep->info_string()));
             retval = false;
         }
     }
@@ -347,10 +346,6 @@ void
 Extension::deactivate ()
 {
     set_state(STATE_DEACTIVATED);
-
-    /* Removing the old implementation, and making this use the default. */
-    /* This should save some memory */
-    imp = ImplementationHolder();
 }
 
 /**
@@ -778,6 +773,27 @@ Extension::get_param_optiongroup_contains(char const *name, char const *value) c
 }
 
 /**
+ * Find out if an option is set to specific value
+ *
+ * @param name The name of the optiongroup parameter to get.
+ * @param value The value to check for
+ * @param alt The default value to return
+ *
+ * @return true if value is set, alt if not set or doesn't exist
+ */
+bool Extension::get_param_optiongroup_is(char const *name, std::string_view value, bool alt) const
+{
+    try {
+        if (auto ret = get_param_optiongroup(name)) {
+            return value == ret;
+        }
+    } catch (Extension::param_not_exist) {
+        // Do nothing
+    }
+    return alt;
+}
+
+/**
     \return   The unsigned integer RGBA value for the parameter specified
     \brief    Gets a parameter identified by name with the unsigned int placed in value.
     \param    name   The name of the parameter to get
@@ -920,6 +936,7 @@ Extension::error_file_close ()
 {
     if (error_file) {
         fclose(error_file);
+        error_file = nullptr;
     }
 };
 
@@ -999,28 +1016,6 @@ Extension::autogui (SPDocument *doc, Inkscape::XML::Node *node, sigc::signal<voi
 
 /* Extension editor dialog stuff */
 
-Gtk::Box *
-Extension::get_info_widget()
-{
-    auto const retval = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 4);
-    retval->set_margin(4);
-
-    auto const info = Gtk::make_managed<Gtk::Frame>("General Extension Information");
-    UI::pack_start(*retval, *info, true, true, 4);
-
-    auto const table = Gtk::make_managed<Gtk::Grid>();
-    table->set_margin(4);
-    table->set_column_spacing(4);
-    info->set_child(*table);
-
-    int row = 0;
-    add_val(_("Name:"), get_translation(_name.c_str()), table, &row);
-    add_val(_("ID:"), _id.c_str(), table, &row);
-    add_val(_("State:"), _state == STATE_LOADED ? _("Loaded") : _state == STATE_UNLOADED ? _("Unloaded") : _("Deactivated"), table, &row);
-
-    return retval;
-}
-
 void Extension::add_val(Glib::ustring const &labelstr, Glib::ustring const &valuestr,
                         Gtk::Grid * table, int * row)
 {
@@ -1068,6 +1063,12 @@ bool Extension::prefs()
         set_state(Extension::STATE_LOADED);
     if (!loaded())
         return false;
+
+    // Implimentation has it's own prefs GUI
+    if (imp && imp->custom_gui()) {
+        // TODO: In the future we could load the GUI here
+        return true;
+    }
 
     if (auto controls = autogui(nullptr, nullptr)) {
         auto dialog = PrefDialog(get_name(), controls);

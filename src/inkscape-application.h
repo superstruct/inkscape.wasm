@@ -38,6 +38,9 @@ class SPDesktop;
 
 namespace Inkscape {
 class Selection;
+namespace UI::Dialog {
+class StartScreen;
+}
 } // namespace Inkscape
 
 class InkscapeApplication

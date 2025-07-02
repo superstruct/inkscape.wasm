@@ -220,7 +220,7 @@ void NodeTool::deleteSelected()
 {
     auto prefs = Preferences::get();
     // This takes care of undo internally
-    _multipath->deleteNodes(prefs->getBool("/tools/nodes/delete_preserves_shape", true));
+    _multipath->deleteNodes((NodeDeleteMode)prefs->getInt("/tools/node/delete-mode-default", (int)NodeDeleteMode::automatic));
 }
 
 // show helper paths of the applied LPE, if any
@@ -260,14 +260,14 @@ void sp_update_helperpath(SPDesktop *desktop)
                 }
                 lpe->setSelectedNodePoints(selectedNodesPositions);
                 lpe->setCurrentZoom(desktop->current_zoom());
-                SPCurve c;
+                Geom::PathVector c;
                 std::vector<Geom::PathVector> cs = lpe->getCanvasIndicators(lpeitem);
                 for (auto &p : cs) {
                     p *= desktop->dt2doc();
-                    c.append(p);
+                    pathvector_append(c, p);
                 }
-                if (!c.is_empty()) {
-                    auto helperpath = new Inkscape::CanvasItemBpath(desktop->getCanvasTemp(), c.get_pathvector(), true);
+                if (!c.empty()) {
+                    auto helperpath = new Inkscape::CanvasItemBpath(desktop->getCanvasTemp(), c, true);
                     helperpath->set_stroke(0x0000ff9a);
                     helperpath->set_fill(0x0, SP_WIND_RULE_NONZERO); // No fill
                     nt->_helperpath_tmpitem.emplace_back(desktop->add_temporary_canvasitem(helperpath, 0));
@@ -399,9 +399,9 @@ bool NodeTool::root_handler(CanvasEvent const &event)
 
     auto selection = _desktop->getSelection();
     auto prefs = Preferences::get();
-    auto rband = get_rubberband();
+    auto rubberband = get_rubberband();
 
-    if (!rband->isStarted()) {
+    if (!rubberband->isStarted()) {
         if (_multipath->event(this, event) || _selected_nodes->event(this, event)) {
             return true;
         }
@@ -418,12 +418,13 @@ bool NodeTool::root_handler(CanvasEvent const &event)
         auto const motion_dt = _desktop->w2d(motion_w);
 
         if (event.modifiers & GDK_BUTTON1_MASK) {
-            if (rband->isStarted()) {
-                rband->move(motion_dt);
+            if (rubberband->isStarted()) {
+                rubberband->move(motion_dt);
+                _updateSelectionColor(event);
             }
   
             auto touch_path = Modifier::get(Modifiers::Type::SELECT_TOUCH_PATH)->get_label();
-            if (rband->getMode() == Rubberband::Mode::TOUCHPATH) {
+            if (rubberband->getMode() == Rubberband::Mode::TOUCHPATH) {
                 defaultMessageContext()->setF(Inkscape::NORMAL_MESSAGE,
                     _("<b>Draw over</b> lines to select their nodes; release <b>%s</b> to switch to rubberband selection"), touch_path.c_str());
             } else {
@@ -432,9 +433,9 @@ bool NodeTool::root_handler(CanvasEvent const &event)
             }
             ret = true;
             return;
-        } else if (rband->isMoved()) {
-            // Mouse button is up, but rband is still kicking.
-            rband->stop();
+        } else if (rubberband->isMoved()) {
+            // Mouse button is up, but rubberband is still kicking.
+            rubberband->stop();
         }
 
         auto &m = _desktop->getNamedView()->snap_manager;
@@ -481,9 +482,9 @@ bool NodeTool::root_handler(CanvasEvent const &event)
                 return; // break out when curve doesn't exist
             }
 
-            auto c = shape->curveForEdit()->transformed(over_item->i2dt_affine());
+            auto c = *shape->curveForEdit() * over_item->i2dt_affine();
 
-            auto flash = new Inkscape::CanvasItemBpath(_desktop->getCanvasTemp(), c.get_pathvector(), true);
+            auto flash = new Inkscape::CanvasItemBpath(_desktop->getCanvasTemp(), c, true);
             flash->set_stroke(over_item->highlight_color().toRGBA());
             flash->set_fill(0x0, SP_WIND_RULE_NONZERO); // No fill.
             flash_tempitem =
@@ -494,6 +495,10 @@ bool NodeTool::root_handler(CanvasEvent const &event)
     },
 
     [&] (KeyPressEvent const &event) {
+        _updateSelectionColor(event);
+        rubberband->move(_desktop->point());
+
+        // Unconfigurable shortcuts
         switch (get_latin_keyval(event)) {
         case GDK_KEY_Escape: // deselect everything
             if (_selected_nodes->empty()) {
@@ -507,7 +512,7 @@ bool NodeTool::root_handler(CanvasEvent const &event)
 
         case GDK_KEY_a:
         case GDK_KEY_A:
-            if (held_ctrl(event) && held_alt(event)) {
+            if (mod_ctrl(event) && mod_alt(event)) {
                 _selected_nodes->selectAll();
                 // Ctrl+A is handled in selection-chemistry.cpp via verb
                 update_tip(event);
@@ -518,7 +523,7 @@ bool NodeTool::root_handler(CanvasEvent const &event)
 
         case GDK_KEY_h:
         case GDK_KEY_H:
-            if (held_only_ctrl(event)) {
+            if (mod_ctrl_only(event)) {
                 prefs->setBool("/tools/nodes/show_handles", !show_handles);
                 ret = true;
                 return;
@@ -541,6 +546,8 @@ bool NodeTool::root_handler(CanvasEvent const &event)
     },
 
     [&] (KeyReleaseEvent const &event) {
+        _updateSelectionColor(event);
+        rubberband->move(_desktop->point());
         update_tip(event);
     },
 
@@ -555,10 +562,10 @@ bool NodeTool::root_handler(CanvasEvent const &event)
         if (event.num_press == 1) {
 
             if (Modifier::get(Modifiers::Type::SELECT_TOUCH_PATH)->active(event.modifiers)) {
-                rband->setMode(Rubberband::Mode::TOUCHPATH);
-                rband->setHandle(RUBBERBAND_TOUCHPATH);
+                rubberband->setMode(Rubberband::Mode::TOUCHPATH);
+                rubberband->setHandle(RUBBERBAND_TOUCHPATH);
             }
-            rband->start(_desktop, desktop_pt, true);
+            rubberband->start(_desktop, desktop_pt, true);
             ret = true;
             return;
 
@@ -589,12 +596,12 @@ bool NodeTool::root_handler(CanvasEvent const &event)
             return;
         }
 
-        if (rband->isStarted() && rband->isMoved()) {
-            select_area(rband->getPath(), event);
+        if (rubberband->isStarted() && rubberband->isMoved()) {
+            select_area(rubberband->getPath(), event);
         } else {
             select_point(event);
         }
-        rband->stop();
+        rubberband->stop();
         ret = true;
         return;
     },
@@ -650,7 +657,7 @@ void NodeTool::update_tip(CanvasEvent const &event)
 
         auto modifiers_after = event.modifiers ^ modifiers_change;
 
-        if (state_held_shift(modifiers_after)) {
+        if (mod_shift(modifiers_after)) {
             if (_last_over) {
                 message_context->set(Inkscape::NORMAL_MESSAGE,
                     C_("Node tool tip", "<b>Shift</b>: drag to add nodes to the selection, "
@@ -738,8 +745,8 @@ void NodeTool::select_area(Geom::Path const &path, ButtonReleaseEvent const &eve
         auto items = _desktop->getDocument()->getItemsInBox(_desktop->dkey, sel_doc);
         selection->setList(items);
     } else {
-        bool shift = held_shift(event);
-        bool ctrl = held_ctrl(event);
+        bool shift = mod_shift(event);
+        bool ctrl = mod_ctrl(event);
 
         if (!shift) {
             // A/C. No modifier, selects all nodes, or selects all other nodes.
@@ -774,7 +781,7 @@ void NodeTool::select_point(ButtonReleaseEvent const &event)
         // if no Shift, deselect
         // if there are nodes selected, the first click should deselect the nodes
         // and the second should deselect the items
-        if (!held_shift(event)) {
+        if (!mod_shift(event)) {
             if (_selected_nodes->empty()) {
                 selection->clear();
             } else {
@@ -782,7 +789,7 @@ void NodeTool::select_point(ButtonReleaseEvent const &event)
             }
         }
     } else {
-        if (held_shift(event)) {
+        if (mod_shift(event)) {
             selection->toggle(item_clicked);
         } else if (!selection->includes(item_clicked)) {
             selection->set(item_clicked);
@@ -806,6 +813,21 @@ void NodeTool::mouseover_changed(Inkscape::UI::ControlPoint *p) {
 
 void NodeTool::handleControlUiStyleChange() {
     this->_multipath->updateHandles();
+}
+
+void NodeTool::_updateSelectionColor(CanvasEvent const &event)
+{
+    auto rubberband = get_rubberband();
+    if (Modifier::get(Modifiers::Type::NODE_REMOVE_FROM)->active(event.modifiersAfter())) {
+        // if Ctrl+Shift is pressed, change rubberband operation to remove
+        rubberband->setOperation(Rubberband::Operation::REMOVE);
+    } else if (Modifier::get(Modifiers::Type::NODE_INVERT)->active(event.modifiersAfter())) {
+        // Ctrl pressed, it's an invert option
+        rubberband->setOperation(Rubberband::Operation::INVERT);
+    } else {
+        // Nothing pressed, switch back to add
+        rubberband->setOperation(Rubberband::Operation::ADD);
+    }
 }
 
 } // namespace Inkscape::UI::Tools

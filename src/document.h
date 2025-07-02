@@ -32,6 +32,7 @@
 #include <giomm/simpleactiongroup.h>           // for SimpleActionGroup
 #include <glib.h>                              // for GQuark, gboolean, gchar
 #include <glibmm/refptr.h>                     // for RefPtr
+#include <glibmm/timer.h>
 #include <glibmm/ustring.h>                    // for ustring
 #include <sigc++/connection.h>                 // for connection
 #include <sigc++/signal.h>                     // for signal
@@ -43,8 +44,6 @@
 #include "3rdparty/libcroco/src/cr-cascade.h"  // for CRCascade
 
 #include "composite-undo-stack-observer.h"
-// XXX only for testing!
-#include "console-output-undo-observer.h"
 
 // This variable is introduced with 0.92.1
 // with the introduction of automatic fix 
@@ -360,6 +359,7 @@ public:
     bool isSeeking() const {return seeking;} // In a transition between two "good" states of document?
     bool isPartial() const {return partial != nullptr;} // In partianl undo/redo transaction
     void reset_key(void *dummy) { actionkey.clear(); }
+    Glib::ustring const &action_key() const { return actionkey; }
     bool isSensitive() const { return sensitive; }
 
     // Garbage collecting ----------------------
@@ -436,11 +436,13 @@ private:
     Inkscape::CompositeUndoStackObserver undoStackObservers;
 
     // XXX only for testing!
-    Inkscape::ConsoleOutputUndoObserver console_output_undo_observer;
+    std::unique_ptr<Inkscape::UndoStackObserver> console_output_undo_observer;
 
     bool seeking; // Related to undo/redo/unique id
     unsigned long _serial; // Unique document number (used by undo/redo).
     Glib::ustring actionkey; // Last action key, used to combine actions in undo.
+    double action_expires; // Expire time for last action key
+    Glib::Timer undo_timer; // Timer for last action key
     unsigned long object_id_counter; // Steadily-incrementing counter used to assign unique ids to objects.
 
     // Garbage collecting ----------------------
@@ -497,7 +499,7 @@ public:
     sigc::connection connectBeforeCommit(BeforeCommitSignal::slot_type slot);
     sigc::connection connectIdChanged(const char *id, IDChangedSignal::slot_type slot);
     sigc::connection connectResourcesChanged(char const *key, SPDocument::ResourcesChangedSignal::slot_type slot);
-    sigc::connection connectReconstructionStart(ReconstructionStart::slot_type slot);
+    sigc::connection connectReconstructionStart(ReconstructionStart::slot_type slot, bool first = false);
     sigc::connection connectReconstructionFinish(ReconstructionFinish::slot_type slot);
     sigc::connection connectSavedOrModified(sigc::slot<void ()> &&slot);
 

@@ -56,7 +56,7 @@ public:
     NodeType type() const override { return Inkscape::XML::NodeType::ELEMENT_NODE; }
 
 protected:
-    SimpleNode *_duplicate(Document* doc) const override { return new SPCSSAttrImpl(*this, doc); }
+    SimpleNode *duplicate(Document *doc) const override { return new SPCSSAttrImpl(*this, doc); }
 };
 
 static void sp_repr_css_add_components(SPCSSAttr *css, Node const *repr, gchar const *attr);
@@ -183,7 +183,6 @@ bool sp_repr_css_property_is_unset(SPCSSAttr *css, gchar const *name)
     char const *attr = ((Node *)css)->attribute(name);
     return (attr && !strcmp(attr, "inkscape:unset"));
 }
-
 
 /**
  * Set a style property to a new value (e.g. fill to #ffff00).

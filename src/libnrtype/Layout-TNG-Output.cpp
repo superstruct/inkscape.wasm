@@ -113,32 +113,36 @@ void Layout::FontMetrics::computeEffective( const double &line_height_multiplier
     descent += half_leading;
 }
 
-void Layout::_getGlyphTransformMatrix(int glyph_index, Geom::Affine *matrix) const
+// TODO: Refactor this so it can work without passing layout around
+Geom::Affine Layout::Glyph::transform(Layout const &layout) const
 {
-    Span const &span = _glyphs[glyph_index].span(this);
-    double rotation = _glyphs[glyph_index].rotation;
-    if ( (span.block_progression == LEFT_TO_RIGHT || span.block_progression == RIGHT_TO_LEFT) &&
-        _glyphs[glyph_index].orientation == ORIENTATION_SIDEWAYS ) {
+    Geom::Affine matrix;
+
+    auto const &glyph_span = span(&layout);
+    double r = rotation;
+    if ( (glyph_span.block_progression == LEFT_TO_RIGHT || glyph_span.block_progression == RIGHT_TO_LEFT) &&
+        orientation == ORIENTATION_SIDEWAYS ) {
         // Vertical sideways text
-        rotation += M_PI/2.0;
+        r += M_PI/2.0;
     }
-    double sin_rotation = sin(rotation);
-    double cos_rotation = cos(rotation);
-    (*matrix)[0] = span.font_size * cos_rotation;
-    (*matrix)[1] = span.font_size * sin_rotation;
-    (*matrix)[2] = span.font_size * sin_rotation;
-    (*matrix)[3] = -span.font_size * cos_rotation * (_glyphs[glyph_index].vertical_scale); // unscale vertically so the specified text height is preserved if lengthAdjust=spacingAndGlyphs
-    if (span.block_progression == LEFT_TO_RIGHT || span.block_progression == RIGHT_TO_LEFT) {
+    double sin_rotation = sin(r);
+    double cos_rotation = cos(r);
+    matrix[0] = glyph_span.font_size * cos_rotation;
+    matrix[1] = glyph_span.font_size * sin_rotation;
+    matrix[2] = glyph_span.font_size * sin_rotation;
+    matrix[3] = -glyph_span.font_size * cos_rotation * vertical_scale; // unscale vertically so the specified text height is preserved if lengthAdjust=spacingAndGlyphs
+    if (glyph_span.block_progression == LEFT_TO_RIGHT || glyph_span.block_progression == RIGHT_TO_LEFT) {
         // Vertical text
         // This effectively swaps x for y which changes handedness of coordinate system. This is a bit strange
         // and not what one would expect but the compute code already reverses y so OK.
-        (*matrix)[4] = _lines[_chunks[span.in_chunk].in_line].baseline_y + _glyphs[glyph_index].y;
-        (*matrix)[5] = _chunks[span.in_chunk].left_x + _glyphs[glyph_index].x;
+        matrix[4] = line(&layout).baseline_y + y;
+        matrix[5] = chunk(&layout).left_x + x;
     } else {
         // Horizontal text
-        (*matrix)[4] = _chunks[span.in_chunk].left_x + _glyphs[glyph_index].x;
-        (*matrix)[5] = _lines[_chunks[span.in_chunk].in_line].baseline_y + _glyphs[glyph_index].y;
+        matrix[4] = chunk(&layout).left_x + x;
+        matrix[5] = line(&layout).baseline_y + y;
     }
+    return matrix;
 }
 
 void Layout::show(DrawingGroup *parent, StyleAttachments &style_attachments, Geom::OptRect const &paintbox) const
@@ -203,24 +207,24 @@ void Layout::show(DrawingGroup *parent, StyleAttachments &style_attachments, Geo
         bool first_line_glyph = true;
         while (glyph_index < _glyphs.size() && _characters[_glyphs[glyph_index].in_character].in_span == i) {
             if (_characters[_glyphs[glyph_index].in_character].in_glyph != -1) {
-                Geom::Affine glyph_matrix;
-                _getGlyphTransformMatrix(glyph_index, &glyph_matrix);
+                Geom::Affine glyph_matrix = _glyphs[glyph_index].transform(*this);
                 if (first_line_glyph && style->text_decoration_data.tspan_line_start) {
                     first_line_glyph = false;
                     phase0 =  glyph_matrix.translation().x();
                 }
                 // Save the starting coordinates for the line - these are needed for figuring out dot/dash/wave phase.
                 // Use maximum ascent and descent to ensure glyphs that extend outside the embox are fully drawn.
-                drawing_text->addComponent(_spans[i].font, _glyphs[glyph_index].glyph, glyph_matrix,
-                    _glyphs[glyph_index].advance,
-                    _spans[i].line_height.getMaxAscent(),
-                    _spans[i].line_height.getMaxDescent(),
-                    glyph_matrix.translation().x() - phase0
+                drawing_text->addComponent(_spans[i].font,
+                                           _glyphs[glyph_index].glyph,
+                                           glyph_matrix,
+                                           _glyphs[glyph_index].advance,
+                                           _spans[i].line_height.getMaxAscent(),
+                                           _spans[i].line_height.getMaxDescent(),
+                                           glyph_matrix.translation().x() - phase0
                 );
             }
             glyph_index++;
         }
-
         drawing_text->setStyle(style);
         drawing_text->setItemBounds(paintbox);
         // Text spans must be painted in the right order (see inkscape/685)
@@ -233,28 +237,27 @@ void Layout::show(DrawingGroup *parent, StyleAttachments &style_attachments, Geo
 Geom::OptRect Layout::bounds(Geom::Affine const &transform, bool with_stroke, int start, int length) const
 {
     Geom::OptRect bbox;
-    for (unsigned glyph_index = 0 ; glyph_index < _glyphs.size() ; glyph_index++) {
-        if (_glyphs[glyph_index].hidden) continue; // To do: This and the next line should represent the same thing, use on or the other.
-        if (_characters[_glyphs[glyph_index].in_character].in_glyph == -1) continue;
-        if (start != -1 && (int) _glyphs[glyph_index].in_character < start) continue;
+    for (auto const &glyph : _glyphs) {
+        if (glyph.hidden) continue; // To do: This and the next line should represent the same thing, use on or the other.
+        if (_characters[glyph.in_character].in_glyph == -1) continue;
+        if (start != -1 && (int) glyph.in_character < start) continue;
         if (length != -1) {
             if (start == -1)
                 start = 0;
-            if ((int) _glyphs[glyph_index].in_character > start + length) continue;
+            if ((int) glyph.in_character > start + length) continue;
         }
         // this could be faster
-        Geom::Affine glyph_matrix;
-        _getGlyphTransformMatrix(glyph_index, &glyph_matrix);
+        Geom::Affine glyph_matrix = glyph.transform(*this);
         Geom::Affine total_transform = glyph_matrix;
         total_transform *= transform;
-        if(_glyphs[glyph_index].span(this).font) {
-            Geom::OptRect glyph_rect = _glyphs[glyph_index].span(this).font->BBox(_glyphs[glyph_index].glyph);
+        if(glyph.span(this).font) {
+            Geom::OptRect glyph_rect = glyph.span(this).font->BBoxExact(glyph.glyph);
             if (glyph_rect) {
                 auto glyph_box = *glyph_rect * total_transform;
                 // FIXME: Expand rectangle by half stroke width, this doesn't include meters
                 // and so is not the most ideal calculation, we could use the glyph Path here.
                 if (with_stroke) {
-                    Span const &span = _spans[_characters[_glyphs[glyph_index].in_character].in_span];
+                    Span const &span = _spans[_characters[glyph.in_character].in_span];
                     auto text_source = static_cast<InputStreamTextSource const *>(_input_stream[span.in_input_stream_item]);
                     if (!text_source->style->stroke.isNone()) {
                         double scale = transform.descrim();
@@ -283,13 +286,13 @@ Geom::Affine glyph_matrix;
     if (_input_stream.empty()) return;
     if (!_glyphs.size()) return; // yes, this can happen.
     if (text_to_path || _path_fitted) {
-        for (unsigned glyph_index = 0 ; glyph_index < _glyphs.size() ; glyph_index++) {
-            if (_characters[_glyphs[glyph_index].in_character].in_glyph == -1)continue; //invisible glyphs
-            Span const &span = _spans[_characters[_glyphs[glyph_index].in_character].in_span];
-            Geom::PathVector const *pv = span.font->PathVector(_glyphs[glyph_index].glyph);
+        for (auto const &glyph : _glyphs) {
+            if (_characters[glyph.in_character].in_glyph == -1)continue; //invisible glyphs
+            Span const &span = _spans[_characters[glyph.in_character].in_span];
+            Geom::PathVector const *pv = span.font->PathVector(glyph.glyph);
             InputStreamTextSource const *text_source = static_cast<InputStreamTextSource const *>(_input_stream[span.in_input_stream_item]);
             if (pv) {
-                _getGlyphTransformMatrix(glyph_index, &glyph_matrix);
+                glyph_matrix = glyph.transform(*this);
                 Geom::PathVector temp_pv = (*pv) * glyph_matrix;
                 if (!text_source->style->fill.isNone())
                     ctx->fill(temp_pv, ctm, text_source->style, pbox, dbox, bbox);
@@ -464,9 +467,7 @@ void Layout::showGlyphs(CairoRenderContext *ctx) const
             Span const &span = _spans[_characters[_glyphs[glyph_index].in_character].in_span];
             InputStreamTextSource const *text_source = static_cast<InputStreamTextSource const *>(_input_stream[span.in_input_stream_item]);
 
-            Geom::Affine glyph_matrix;
-            _getGlyphTransformMatrix(glyph_index, &glyph_matrix);
-
+            Geom::Affine glyph_matrix = _glyphs[glyph_index].transform(*this);
             Geom::Affine font_matrix = glyph_matrix;
             font_matrix[4] = 0;
             font_matrix[5] = 0;
@@ -491,7 +492,7 @@ void Layout::showGlyphs(CairoRenderContext *ctx) const
                 unsigned same_character = _glyphs[glyph_index].in_character;
                 while (glyph_index < _glyphs.size() && _glyphs[glyph_index].in_character == same_character) {
                     if (glyph_index != first_index)
-                        _getGlyphTransformMatrix(glyph_index, &glyph_matrix);
+                        glyph_matrix = _glyphs[glyph_index].transform(*this);
 
                     CairoGlyphInfo info;
                     info.index = _glyphs[glyph_index].glyph;
@@ -818,24 +819,22 @@ void Layout::fitToPathAlign(SVGLength const &startOffset, Path const &path)
     _path_fitted = &path;
 }
 
-SPCurve Layout::convertToCurves() const
+Geom::PathVector Layout::convertToCurves() const
 {
     return convertToCurves(begin(), end());
 }
 
-SPCurve Layout::convertToCurves(iterator const &from_glyph, iterator const &to_glyph) const
+Geom::PathVector Layout::convertToCurves(iterator const &from_glyph, iterator const &to_glyph) const
 {
-    SPCurve curve;
+    Geom::PathVector curve;
 
     for (int glyph_index = from_glyph._glyph_index ; glyph_index < to_glyph._glyph_index ; glyph_index++) {
-        Geom::Affine glyph_matrix;
         Span const &span = _glyphs[glyph_index].span(this);
-        _getGlyphTransformMatrix(glyph_index, &glyph_matrix);
-
+        Geom::Affine glyph_matrix = _glyphs[glyph_index].transform(*this);
         Geom::PathVector const *pathv = span.font->PathVector(_glyphs[glyph_index].glyph);
         if (pathv) {
-            Geom::PathVector pathv_trans = (*pathv) * glyph_matrix;
-            curve.append(SPCurve(std::move(pathv_trans)));
+            Geom::PathVector pathv_trans = *pathv * glyph_matrix;
+            pathvector_append(curve, std::move(pathv_trans));
         }
     }
 

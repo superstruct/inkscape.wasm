@@ -29,6 +29,7 @@ set(extension_SRC
 	internal/emf-inout.cpp
 	internal/emf-print.cpp
 	internal/gdkpixbuf-input.cpp
+	internal/gif.cpp
 	internal/gimpgrad.cpp
 	internal/grid.cpp
 	internal/image-resolution.cpp
@@ -119,6 +120,8 @@ set(extension_SRC
 	internal/filter/textures.h
 	internal/filter/transparency.h
 	internal/gdkpixbuf-input.h
+	internal/gif.h
+	internal/lib-gif.h
 	internal/gimpgrad.h
 	internal/grid.h
 	internal/image-resolution.h
@@ -165,6 +168,30 @@ set(extension_SRC
 if(WIN32)
 	list(APPEND extension_SRC
 	)
+endif()
+
+if(WITH_CAPYPDF)
+    list(APPEND extension_SRC
+	internal/pdfoutput/build-document.cpp
+	internal/pdfoutput/build-drawing.cpp
+	internal/pdfoutput/build-images.cpp
+	internal/pdfoutput/build-page.cpp
+	internal/pdfoutput/build-paths.cpp
+	internal/pdfoutput/build-patterns.cpp
+	internal/pdfoutput/build-styles.cpp
+        internal/pdfoutput/build-text.cpp
+	internal/pdfoutput/pdf-output.cpp
+	internal/pdfoutput/remember-styles.cpp
+
+        #Header
+	internal/pdfoutput/build-document.h
+	internal/pdfoutput/build-drawing.h
+	internal/pdfoutput/build-page.h
+	internal/pdfoutput/build-patterns.h
+	internal/pdfoutput/build-text.h
+	internal/pdfoutput/pdf-output.h
+	internal/pdfoutput/remember-styles.h
+    )
 endif()
 
 if(WITH_POPPLER)

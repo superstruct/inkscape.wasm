@@ -74,16 +74,26 @@
 
 // alpha (transparency) multipliers corresponding to item selection state combinations (SelectionState)
 // when 0 - do not color item's background
-static double const SELECTED_ALPHA[8] = {
-    0.00, //0 not selected
-    0.90, //1 selected
-    0.50, //2 layer focused
-    0.20, //3 layer focused & selected
-    0.00, //4 child of focused layer
-    0.90, //5 selected child of focused layer
-    0.50, //6 2 and 4
-    0.90  //7 1, 2 and 4
+static double const SELECTED_ALPHA[16] = {
+    0.00, //00 not selected
+    0.90, //01 selected
+    0.50, //02 layer focused
+    0.20, //03 layer focused & selected
+    0.00, //04 child of focused layer
+    0.90, //05 selected child of focused layer
+    0.50, //06 2 and 4
+    0.90, //07 1, 2 and 4
+    0.40, //08 child of selected group
+    0.90, //09 1 and 8
+    0.40, //10 2 and 8
+    0.90, //11 1, 2 and 8
+    0.40, //12 4 and 8
+    0.90, //13 1, 4 and 8
+    0.40, //14 2, 4 and 8
+    0.90, //15 1, 2 , 4 and 8
 };
+
+static double const HOVER_ALPHA = 0.10;
 
 namespace Inkscape::UI::Dialog {
 
@@ -716,10 +726,10 @@ ObjectsPanel::ObjectsPanel()
     , _layer(nullptr)
     , _is_editing(false)
     , _page(Gtk::Orientation::VERTICAL)
-    , _color_picker(_("Highlight color"), "", Colors::Color(0x000000ff), true)
     , _builder(create_builder("dialog-objects.glade"))
     , _settings_menu(get_widget<Gtk::Popover>(_builder, "settings-menu"))
     , _object_menu(get_widget<Gtk::Popover>(_builder, "object-menu"))
+    , _colors(std::make_shared<Colors::ColorSet>(nullptr, false))
     , _searchBox(get_widget<Gtk::SearchEntry2>(_builder, "search"))
     , _opacity_slider(get_widget<Gtk::Scale>(_builder, "opacity-slider"))
     , _setting_layers(get_derived_widget<PrefCheckButton, Glib::ustring, bool>(_builder, "setting-layers", "/dialogs/objects/layers_only", false))
@@ -727,7 +737,6 @@ ObjectsPanel::ObjectsPanel()
     , _tree{*Gtk::make_managed<TreeViewWithCssChanged>()}
 {
     _store = Gtk::TreeStore::create(*_model);
-    _color_picker.set_visible(false);
 
     //Set up the tree
     _tree.set_model(_store);
@@ -744,13 +753,13 @@ ObjectsPanel::ObjectsPanel()
     auto& _move_down_button = get_widget<Gtk::Button>(_builder, "move-down");
     auto& _object_delete_button = get_widget<Gtk::Button>(_builder, "remove-object");
     _move_up_button.signal_clicked().connect([this]() {
-        _activateAction("layer-raise", "selection-stack-up");
+        _activateAction("win.layer-raise", "selection-stack-up");
     });
     _move_down_button.signal_clicked().connect([this]() {
-        _activateAction("layer-lower", "selection-stack-down");
+        _activateAction("win.layer-lower", "selection-stack-down");
     });
     _object_delete_button.signal_clicked().connect([this]() {
-        _activateAction("layer-delete", "delete-selection");
+        _activateAction("win.layer-delete", "delete-selection");
     });
 
     //Label
@@ -921,22 +930,6 @@ ObjectsPanel::ObjectsPanel()
         tag->set_fixed_width(tag_renderer->get_width());
         _color_tag_column = tag;
     }
-    tag_renderer->signal_clicked().connect([this](const Glib::ustring& path) {
-        // object's color indicator clicked - open color picker
-        _clicked_item_row = *_store->get_iter(path);
-        if (auto item = getItem(_clicked_item_row)) {
-            // find object's color
-            _color_picker.setColor(item->highlight_color());
-            _color_picker.open();
-        }
-    });
-
-    _color_picker.connectChanged([this](Colors::Color const &color) {
-        if (auto item = getItem(_clicked_item_row)) {
-            item->setHighlight(color);
-            DocumentUndo::maybeDone(getDocument(), "highlight-color", _("Set item highlight color"), INKSCAPE_ICON("dialog-object-properties"));
-        }
-    });
 
     //Set the expander columns and search columns
     _tree.set_expander_column(*_name_column);
@@ -1035,9 +1028,10 @@ ObjectsPanel::ObjectsPanel()
 
     auto enter_layer_label_editing_mode = [this]() {
         layerChanged(getDesktop()->layerManager().currentLayer());
-        auto path = getWatcher(_layer->getRepr())->getTreePath();
-        _tree.set_cursor(path, *_tree.get_column(0), true /* start_editing */);
-        _is_editing = true;
+        if (auto watcher = getWatcher(_layer->getRepr())) {
+            _tree.set_cursor(watcher->getTreePath(), *_tree.get_column(0), true);
+            _is_editing = true;
+        }
     };
     auto& add_layer_btn = get_widget<Gtk::Button>(_builder, "insert-layer");
     add_layer_btn.signal_clicked().connect(enter_layer_label_editing_mode);
@@ -1179,6 +1173,7 @@ bool ObjectsPanel::_selectionChanged()
 {
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     root_watcher->setSelectedBitRecursive(SELECTED_OBJECT, false);
+    root_watcher->setSelectedBitRecursive(GROUP_SELECT_CHILD, false);
     bool keep_current_item = false;
 
     for (auto item : getSelection()->items()) {
@@ -1191,6 +1186,7 @@ bool ObjectsPanel::_selectionChanged()
             // of the current object view and we expand to the closest sublayer instead.
             if (auto child_watcher = watcher->findChild(item->getRepr())) {
                 child_watcher->setSelectedBit(SELECTED_OBJECT, true);
+                child_watcher->setSelectedBitRecursive(GROUP_SELECT_CHILD, true);
                 watcher = child_watcher;
             }
 
@@ -1319,6 +1315,30 @@ bool ObjectsPanel::blendModePopup(int const x, int const y, Gtk::TreeModel::Row 
     return true;
 }
 
+bool ObjectsPanel::colorTagPopup(int const x, int const y, Gtk::TreeModel::Row row)
+{
+    auto const item = getItem(row);
+    if (item == nullptr) {
+        return false;
+    }
+    _colors->set(item->highlight_color());
+    auto color_popup = Gtk::make_managed<Gtk::Popover>();
+    _color_selector = Gtk::make_managed<ColorNotebook>(_colors);
+    _color_selector->set_label(_("Highlight Color"));
+    _color_selector->set_margin(4);
+    color_popup->set_child(*_color_selector);
+    _colors->signal_changed.connect([this]() {
+        if (auto item = getItem(_clicked_item_row)) {
+            item->setHighlight(_colors->get().value());
+            DocumentUndo::maybeDone(getDocument(), "highlight-color", _("Set item highlight color"), INKSCAPE_ICON("dialog-object-properties"));
+        }
+    });
+    _popoverbin.setPopover(&*color_popup);
+    UI::popup_at(*color_popup, _tree, x, y);
+
+    return true;
+}
+
 /**
  * Sets sensitivity of items in the tree
  * @param iter Current item in the tree
@@ -1402,34 +1422,34 @@ bool ObjectsPanel::on_tree_key_pressed(Gtk::EventControllerKey const &controller
         case GDK_KEY_Delete:
         case GDK_KEY_KP_Delete:
         case GDK_KEY_BackSpace:
-            _activateAction("layer-delete", "delete-selection");
+            _activateAction("win.layer-delete", "delete-selection");
             // NOTE: We could select a sibling object here to make deleting many objects easier.
             return true;
         case GDK_KEY_Page_Up:
         case GDK_KEY_KP_Page_Up:
             if (shift) {
-                _activateAction("layer-top", "selection-top");
+                _activateAction("win.layer-top", "selection-top");
                 return true;
             }
             break;
         case GDK_KEY_Page_Down:
         case GDK_KEY_KP_Page_Down:
             if (shift) {
-                _activateAction("layer-bottom", "selection-bottom");
+                _activateAction("win.layer-bottom", "selection-bottom");
                 return true;
             }
             break;
         case GDK_KEY_Up:
         case GDK_KEY_KP_Up:
             if (shift) {
-                _activateAction("layer-raise", "selection-stack-up");
+                _activateAction("win.layer-raise", "selection-stack-up");
                 return true;
             }
             break;
         case GDK_KEY_Down:
         case GDK_KEY_KP_Down:
             if (shift) {
-                _activateAction("layer-lower", "selection-stack-down");
+                _activateAction("win.layer-lower", "selection-stack-down");
                 return true;
             }
         case GDK_KEY_Return:
@@ -1493,6 +1513,14 @@ void ObjectsPanel::on_motion_motion(Gtk::EventControllerMotion const *controller
         if (auto row = *_store->get_iter(_hovered_row_ref.get_path())) {
             row[_model->_colHover] = false;
             row[_model->_colHoverColor] = false;
+            // selection etc. might change _colBgColor. Erase hover
+            // highlight only if it hasn't changed
+            if (row[_model->_colBgColor] == _hovered_row_color) {
+                row[_model->_colBgColor] = _hovered_row_old_color;
+            }
+            else { // update row's slection color if it has changed
+                _hovered_row_old_color = row[_model->_colBgColor];
+            }
         }
     }
 
@@ -1519,6 +1547,11 @@ void ObjectsPanel::on_motion_motion(Gtk::EventControllerMotion const *controller
         if (auto row = *_store->get_iter(path)) {
             row[_model->_colHover] = true;
             _hovered_row_ref = Gtk::TreeModel::RowReference(_store, path);
+            // update color for hovered row
+            const Gdk::RGBA color = row[_model->_colBgColor]; // current color
+            _hovered_row_old_color = color; // store old color
+            _hovered_row_color = change_alpha(color, color.get_alpha() + HOVER_ALPHA);
+            row[_model->_colBgColor] = _hovered_row_color;
 
             if (col == _color_tag_column) {
                 row[_model->_colHoverColor] = true;
@@ -1625,6 +1658,11 @@ Gtk::EventSequenceState ObjectsPanel::on_click(Gtk::GestureClick const &gesture,
                 auto const [cx, cy] = get_cell_center(_tree, path, *_blend_mode_column);
                 return blendModePopup(cx, cy, row) ? Gtk::EventSequenceState::CLAIMED
                                                    : Gtk::EventSequenceState::NONE;
+            } else if (col == _color_tag_column) {
+                _clicked_item_row = *_store->get_iter(path);
+                auto const [cx, cy] = get_cell_center(_tree, path, *_color_tag_column);
+                return colorTagPopup(cx, cy, row) ? Gtk::EventSequenceState::CLAIMED
+                                                   : Gtk::EventSequenceState::NONE;
             }
         }
     }
@@ -1661,6 +1699,7 @@ Gtk::EventSequenceState ObjectsPanel::on_click(Gtk::GestureClick const &gesture,
 
     auto layer = Inkscape::LayerManager::asLayer(item);
     auto const state = gesture.get_current_event_state();
+    // returns true if layer has to be set as active but not selected
     auto const should_set_current_layer = [&] {
         if (!layer) {
             return false;
@@ -1706,7 +1745,6 @@ Gtk::EventSequenceState ObjectsPanel::on_click(Gtk::GestureClick const &gesture,
             UI::popup_at(*menu, _tree, ex, ey);
         } else if (should_set_current_layer()) {
             getDesktop()->layerManager().setCurrentLayer(item, true);
-            selection->set(item);
             _initial_path = path;
         } else {
             selectCursorItem(state);
@@ -2001,6 +2039,8 @@ void ObjectsPanel::on_drag_end(Glib::RefPtr<Gdk::Drag> const &/*drag*/, bool /*d
 
 void ObjectsPanel::selectRange(Gtk::TreeModel::Path start, Gtk::TreeModel::Path end)
 {
+    auto &layers = getDesktop()->layerManager();
+
     if (!start || !end) {
         return;
     }
@@ -2013,8 +2053,10 @@ void ObjectsPanel::selectRange(Gtk::TreeModel::Path start, Gtk::TreeModel::Path 
 
     if (!_start_new_range) {
         // Deselect previous selection of this range first and then proceed.
-        for (auto obj : _prev_range) {
-            selection->remove(obj);
+        for (auto const &obj : _prev_range) {
+            if (obj) {
+                selection->remove(obj.get());
+            }
         }
     }
 
@@ -2026,8 +2068,10 @@ void ObjectsPanel::selectRange(Gtk::TreeModel::Path start, Gtk::TreeModel::Path 
             (gtk_tree_path_compare(end.gobj(), p.gobj()) >= 0)) {
             auto obj = getItem(*it);
             if (obj) {
-                _prev_range.push_back(obj);
-                selection->add(obj, false, true);
+                if (!layers.isLayer(obj)) {
+                    _prev_range.emplace_back(obj);
+                    selection->add(obj, false);
+                }
             }
         }
         return false;
@@ -2073,7 +2117,7 @@ bool ObjectsPanel::selectCursorItem(Gdk::ModifierType const state)
             if (selection->includes(item)) {
                 selection->remove(item);
             } else {
-                selection->add(item, false, true);
+                selection->add(item, false);
                 _initial_path = path;
                 _start_new_range = true;
             }

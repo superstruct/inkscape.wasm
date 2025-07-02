@@ -96,6 +96,7 @@
 #include "ui/pack.h"
 #include "ui/shortcuts.h"
 #include "ui/themes.h"
+#include "ui/tool/path-manipulator.h"
 #include "ui/toolbar/tool-toolbar.h"
 #include "ui/toolbar/toolbar-constants.h"
 #include "ui/util.h"
@@ -1005,10 +1006,43 @@ void InkscapePreferences::initPageTools()
     _page_node.add_group_header(_("Editing preferences"));
     _t_node_single_node_transform_handles.init(_("Show transform handles for single nodes"), "/tools/nodes/single_node_transform_handles", false);
     _page_node.add_line( true, "", _t_node_single_node_transform_handles, "", _("Show transform handles even when only a single node is selected"));
-    _t_node_delete_preserves_shape.init(_("Deleting nodes preserves shape"), "/tools/nodes/delete_preserves_shape", true);
-    _page_node.add_line( true, "", _t_node_delete_preserves_shape, "", _("Move handles next to deleted nodes to resemble original shape; hold Ctrl to get the other behavior"));
     _t_node_delete_flat_corner.init("/tools/node/flat-cusp-angle", 0, 180, 1, 5, 135, false, false);
     _page_node.add_line(true, _("Cusp considered flat for deletion:"), _t_node_delete_flat_corner, "degrees or more", _("Preserve shape when deleting flat nodes.\nInsert segments for sharp ones."), false);
+
+    _page_node.add_group_header(_("Delete Modes"));
+
+    auto prep_del_combo = [](std::string const &name, UI::Widget::PrefCombo &widget, UI::NodeDeleteMode initial) {
+        Glib::ustring const labels[] = {
+            _("Preserve curves only"),
+            _("Preserve cusps only"),
+            _("Preserve both"),
+            _("Straight lines"),
+            _("Remove nodes and leave a gap"),
+            _("Remove lines and leave a gap")
+        };
+        int const values[] = {
+            // See ui/tool/path-manipulator.h
+            (int)UI::NodeDeleteMode::automatic,
+            (int)UI::NodeDeleteMode::inverse_auto,
+            (int)UI::NodeDeleteMode::curve_fit,
+            (int)UI::NodeDeleteMode::line_segment,
+            (int)UI::NodeDeleteMode::gap_nodes,
+            (int)UI::NodeDeleteMode::gap_lines
+        };
+        widget.init("/tools/node/delete-mode-" + name, labels, values, (int)initial);
+    };
+
+    prep_del_combo("default", _t_node_delete_mode, UI::NodeDeleteMode::automatic);
+    prep_del_combo("ctrl", _t_node_delete_mode1, UI::NodeDeleteMode::line_segment);
+    prep_del_combo("alt", _t_node_delete_mode2, UI::NodeDeleteMode::gap_nodes);
+    prep_del_combo("shift", _t_node_delete_mode3, UI::NodeDeleteMode::curve_fit);
+    prep_del_combo("cut", _t_node_cut_mode, UI::NodeDeleteMode::gap_lines);
+
+    _page_node.add_line( false, _("_Delete Modes:"), _t_node_delete_mode, "", _("What happens when nodes are deleted."), false);
+    _page_node.add_line( false, "+ Ctrl", _t_node_delete_mode1, "", _("What happens when nodes are deleted while ctrl is held."), false);
+    _page_node.add_line( false, "+ Alt", _t_node_delete_mode2, "", _("What happens when nodes are deleted while alt is held."), false);
+    _page_node.add_line( false, "+ Shift", _t_node_delete_mode3, "", _("What happens when nodes are deleted while shift is held."), false);
+    _page_node.add_line( false, _("Cut Mode:"), _t_node_cut_mode, "", _("What happens when nodes are cut."), false);
 
     //Tweak
     this->AddNewObjectsStyle(_page_tweak, "/tools/tweak", _("Object paint style"));
@@ -1230,7 +1264,7 @@ void InkscapePreferences::resetIconsColors(bool themechange)
     auto doChangeIconsColors = false;
 
     if (prefs->getBool("/theme/symbolicDefaultBaseColors", true) ||
-        !prefs->getEntry("/theme/" + themeiconname + "/symbolicBaseColor").isValid()) {
+        !prefs->getEntry("/theme/" + themeiconname + "/symbolicBaseColor").isValidUInt()) {
         auto const display = Gdk::Display::get_default();
         if (INKSCAPE.themecontext->getColorizeProvider()) {
             Gtk::StyleProvider::remove_provider_for_display(display, INKSCAPE.themecontext->getColorizeProvider());
@@ -1343,7 +1377,7 @@ void InkscapePreferences::toggleSymbolic()
         _symbolic_highlight_colors.set_sensitive(true);
         Glib::ustring themeiconname = prefs->getString("/theme/iconTheme", prefs->getString("/theme/defaultIconTheme", ""));
         if (prefs->getBool("/theme/symbolicDefaultColors", true) ||
-            !prefs->getEntry("/theme/" + themeiconname + "/symbolicBaseColor").isValid()) {
+            !prefs->getEntry("/theme/" + themeiconname + "/symbolicBaseColor").isValidUInt()) {
             resetIconsColors();
         } else {
             changeIconsColors();
@@ -1490,7 +1524,7 @@ void InkscapePreferences::symbolicThemeCheck()
     if (symbolic) {
         if (prefs->getBool("/theme/symbolicDefaultHighColors", true) ||
             prefs->getBool("/theme/symbolicDefaultBaseColors", true) ||
-            !prefs->getEntry("/theme/" + themeiconname + "/symbolicBaseColor").isValid()) {
+            !prefs->getEntry("/theme/" + themeiconname + "/symbolicBaseColor").isValidUInt()) {
             resetIconsColors();
         } else {
             changeIconsColors();
@@ -1950,7 +1984,9 @@ void InkscapePreferences::initPageUI()
                 auto path = Inkscape::UI::Toolbar::ToolToolbar::get_tool_visible_button_path(action_name);
                 auto visible = Inkscape::Preferences::get()->getBool(path, true);
                 button->set_active(visible);
-                button->signal_toggled().connect([=](){
+                button->signal_clicked().connect([=](){
+                    bool new_state = !button->get_active();
+                    button->set_active(new_state);                    
                     Inkscape::Preferences::get()->setBool(path, button->get_active());
                 });
                 auto *iapp = InkscapeApplication::instance();
@@ -2006,7 +2042,16 @@ void InkscapePreferences::initPageUI()
     _win_native.init ( _("Native open/save dialogs"), "/options/desktopintegration/value", 1, true, nullptr);
     _win_gtk.init ( _("GTK open/save dialogs"), "/options/desktopintegration/value", 0, false, &_win_native);
 
-    _win_show_boot.init ( _("Show Welcome dialog"), "/options/boot/enabled", true);
+    {
+        Glib::ustring startModeLabels[] = {C_("Start mode", "Nothing"),
+                                             C_("Start mode", "Welcome screen")};
+        int startModeValues[] = {0, 1};
+
+        _win_start_mode.init( "/options/boot/mode", startModeLabels, startModeValues, 1);
+        _page_windows.add_line( false, _("Show when starting:"),  _win_start_mode, "",
+                           _("Set what shows when loading the program normally."), false);
+    }
+
     _win_hide_task.init ( _("Dialogs are hidden in taskbar"), "/options/dialogsskiptaskbar/value", true);
     _win_save_viewport.init ( _("Save and restore documents viewport"), "/options/savedocviewport/value", true);
     _win_zoom_resize.init ( _("Zoom when window is resized"), "/options/stickyzoom/value", false);
@@ -2017,6 +2062,8 @@ void InkscapePreferences::initPageUI()
     _win_dialogs_labels_auto.init( _("Automatic"), "/options/notebooklabels/value", PREFS_NOTEBOOK_LABELS_AUTO, true, nullptr);
     _win_dialogs_labels_active.init( _("Active"), "/options/notebooklabels/value", PREFS_NOTEBOOK_LABELS_ACTIVE, true, nullptr);
     _win_dialogs_labels_off.init( _("Off"), "/options/notebooklabels/value", PREFS_NOTEBOOK_LABELS_OFF, false, &_win_dialogs_labels_auto);
+
+    _win_dialogs_tab_close_btn.init(_("Show close button in tab"), "/options/notebooktabs/show-closebutton", false);
 
     {
         Glib::ustring defaultSizeLabels[] = {C_("Window size", "Default"),
@@ -2066,11 +2113,12 @@ void InkscapePreferences::initPageUI()
 #endif
 
     std::vector<PrefItem> labels = {
-        { _("Automatic"), PREFS_NOTEBOOK_LABELS_AUTO, _("Dialog names will be displayed when there is enough space"), true },
-        { _("Active"), PREFS_NOTEBOOK_LABELS_ACTIVE, _("Only show label on active") },
+        { _("Always"), PREFS_NOTEBOOK_LABELS_AUTO, _("Dialog names will be displayed when there is enough space"), true },
+        { _("Active tab only"), PREFS_NOTEBOOK_LABELS_ACTIVE, _("Only show label on active tab") },
         { _("Off"), PREFS_NOTEBOOK_LABELS_OFF, _("Only show dialog icons") }
     };
-    _page_windows.add_line(true, _("Labels behavior"), *Gtk::make_managed<PrefRadioButtons>(labels, "/options/notebooklabels/value"), "", "", false, reset_icon());
+    _page_windows.add_line(true, _("Tab labels"), *Gtk::make_managed<PrefRadioButtons>(labels, "/options/notebooklabels/value"), "", "", false);
+    _page_windows.add_line(true, "Dialog tabs", _win_dialogs_tab_close_btn, "", _("Show close button in dialog tabs"));
 
     auto const save_dlg = Gtk::make_managed<PrefCheckButton>();
     save_dlg->init(_("Save and restore dialogs' status"), "/options/savedialogposition/value", true);
@@ -2089,8 +2137,6 @@ void InkscapePreferences::initPageUI()
 
     _page_windows.add_group_header( _("Miscellaneous"));
 
-    _page_windows.add_line( true, "", _win_show_boot, "",
-                            _("Whether the Welcome dialog will be shown when Inkscape starts."));
     _page_windows.add_line( true, "", _win_zoom_resize, "",
                             _("Zoom drawing when document window is resized, to keep the same area visible (this is the default which can be changed in any window using the button above the right scrollbar)"));
     _page_windows.add_line( true, "", _win_save_viewport, "",
@@ -2517,12 +2563,18 @@ void InkscapePreferences::initPageIO()
     // Autosave options
     _save_autosave_enable.init( _("Enable autosave"), "/options/autosave/enable", true);
     _page_autosave.add_line(false, "", _save_autosave_enable, "", _("Automatically save the current document(s) at a given interval, thus minimizing loss in case of a crash"), false);
-    _save_autosave_path.init("/options/autosave/path", true);
     if (prefs->getString("/options/autosave/path").empty()) {
-        // Show the default fallback "tmp dir" if autosave path is not set.
-        _save_autosave_path.set_text(Glib::build_filename(Glib::get_user_cache_dir(), "inkscape"));
+        // Set the default fallback "tmp dir" if autosave path is not set.
+        prefs->setString("/options/autosave/path", Glib::build_filename(Glib::get_user_cache_dir(), "inkscape"));
     }
-    _page_autosave.add_line(false, C_("Filesystem", "Autosave _directory:"), _save_autosave_path, "", _("The directory where autosaves will be written. This should be an absolute path (starts with / on UNIX or a drive letter such as C: on Windows)."), false);
+
+    _save_autosave_path_dir.init(prefs->getString("/options/autosave/path"), "/options/autosave/path",
+                                 Glib::build_filename(Glib::get_user_cache_dir(), "inkscape"));
+    _page_autosave.add_line(false, C_("Filesystem", "Autosave _directory:"), _save_autosave_path_dir, "",
+                            _("The directory where autosaves will be written. This should be an absolute path (starts "
+                              "with / on UNIX or a drive letter such as C: on Windows)."),
+                            true);
+
     _save_autosave_interval.init("/options/autosave/interval", 1.0, 10800.0, 1.0, 10.0, 10.0, true, false);
     _page_autosave.add_line(false, _("_Interval (in minutes):"), _save_autosave_interval, "", _("Interval (in minutes) at which document will be autosaved"), false);
     _save_autosave_max.init("/options/autosave/max", 1.0, 10000.0, 1.0, 10.0, 10.0, true, false);
@@ -3608,10 +3660,10 @@ void InkscapePreferences::onKBListKeyboardShortcuts()
     // Fill sections
     for (auto const &action : actions) {
         Glib::ustring section = action_data.get_section_for_action(action);
-        if (section.empty()) section = "Misc";
+        if (section.empty()) section = C_("Action Section", "Misc");
         if (section != old_section) {
             iter_group = _kb_store->append();
-            (*iter_group)[_kb_columns.name] = section;
+            (*iter_group)[_kb_columns.name] = g_dpgettext2(NULL, "Action Section", section.c_str());
             (*iter_group)[_kb_columns.shortcut] = "";
             (*iter_group)[_kb_columns.description] = "";
             (*iter_group)[_kb_columns.shortcutkey] = Gtk::AccelKey();
@@ -3910,9 +3962,7 @@ void InkscapePreferences::on_reset_open_recent_clicked()
         if (e->has_application(g_get_prgname())
             || e->has_application("org.inkscape.Inkscape")
             || e->has_application("inkscape")
-#ifdef _WIN32
             || e->has_application("inkscape.exe")
-#endif
            ) {
             manager->remove_item(e->get_uri());
         }

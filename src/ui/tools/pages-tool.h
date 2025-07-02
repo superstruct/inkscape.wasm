@@ -13,9 +13,12 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
-#include "ui/tools/tool-base.h"
 #include <2geom/rect.h>
+#include <memory>
+
 #include "display/control/canvas-item-ptr.h"
+#include "selection.h"
+#include "ui/tools/tool-base.h"
 
 #define SP_PAGES_CONTEXT(obj) (dynamic_cast<Inkscape::UI::Tools::PagesTool *>((Inkscape::UI::Tools::ToolBase *)obj))
 #define SP_IS_PAGES_CONTEXT(obj) \
@@ -67,12 +70,17 @@ private:
     bool marginKnotMoved(SPKnot *knot, Geom::Point *point, guint state);
     void marginKnotFinished(SPKnot *knot, guint state);
 
+    void updateOfsetKnot();
+    bool offsetKnotMoved(SPKnot *knot, Geom::Point *point, guint state);
+    void offsetKnotFinished(SPKnot *knot, guint state);
+
     void grabPage(SPPage *target);
     Geom::Affine moveTo(Geom::Point xy, bool snap);
 
     sigc::connection _selector_changed_connection;
     sigc::connection _page_modified_connection;
     sigc::connection _doc_replaced_connection;
+    sigc::connection _doc_root_connection;
     sigc::connection _zoom_connection;
 
     bool dragging_viewbox = false;
@@ -83,7 +91,7 @@ private:
 
     std::vector<SPKnot *> resize_knots;
     std::vector<SPKnot *> margin_knots;
-    SPKnot *grabbed_knot = nullptr;
+    SPKnot *offset_knot = nullptr;
     SPPage *highlight_item = nullptr;
     SPPage *dragging_item = nullptr;
     std::optional<Geom::Rect> on_screen_rect; ///< On-screen rectangle, in desktop coordinates.
@@ -91,6 +99,7 @@ private:
     CanvasItemPtr<CanvasItemGroup> drag_group;
     std::vector<Inkscape::CanvasItemBpath *> drag_shapes;
     std::vector<Inkscape::SnapCandidatePoint> _bbox_points;
+    std::unique_ptr<Inkscape::SelectionState> _selection_state;
 
     static Geom::Point middleOfSide(int side, const Geom::Rect &rect);
 };

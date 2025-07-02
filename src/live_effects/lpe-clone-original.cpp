@@ -40,23 +40,23 @@ namespace Inkscape {
 namespace LivePathEffect {
 
 static const Util::EnumData<Clonelpemethod> ClonelpemethodData[] = {
-    { CLM_NONE, N_("No Shape"), "none" },
-    { CLM_D, N_("With LPE's"), "d" },
-    { CLM_ORIGINALD, N_("Without LPE's"), "originald" },
-    { CLM_BSPLINESPIRO, N_("Spiro or BSpline Only"), "bsplinespiro" },
+    { CLM_NONE,          N_("Transformation Only"),      "none" },
+    { CLM_D,             N_("Original Shape + LPEs"),   "d" },
+    { CLM_ORIGINALD,     N_("Original Shape Only"),     "originald" },
+    { CLM_BSPLINESPIRO,  N_("Spiro or BSpline Only"),   "bsplinespiro" },
 };
 static const Util::EnumDataConverter<Clonelpemethod> CLMConverter(ClonelpemethodData, CLM_END);
 
 LPECloneOriginal::LPECloneOriginal(LivePathEffectObject *lpeobject)
     : Effect(lpeobject)
-    , linkeditem(_("Linked Item:"), _("Item from which to take the original data"), "linkeditem", &wr, this)
-    , method(_("Shape"), _("Linked shape"), "method", CLMConverter, &wr, this, CLM_D)
-    , attributes(_("Attributes"), _("Attributes of the original that the clone should copy, written as a comma-separated list; e.g. 'transform, style, clip-path, X, Y'."),
+    , linkeditem(_("Linked Object:"), _("Select the object to use as the source for original data."), "linkeditem", &wr, this)
+    , method(_("Shape"), _("Choose how path geometry is synchronized from the original object: Transformations only, original path data, path with Live Path Effects, or Spiro/BSpline shapes only."), "method", CLMConverter, &wr, this, CLM_D)
+    , allow_transforms(_("Allow Transformations"), _("This allows you to change the position, scale, and rotation of the clone."), "allow_transforms", &wr, this, true)
+    , attributes(_("Attributes"), _("Attributes of the original object that the clone should copy, written as a comma-separated list e.g. 'transform, style, clip-path, X, Y'."),
                  "attributes", &wr, this, "")
     , css_properties(_("CSS Properties"),
-                       _("CSS properties of the original that the clone should copy, written as a comma-separated list; e.g. 'fill, filter, opacity'."),
+                       _("Specify which CSS properties the clone should copy from the original object, using a comma-separated list (for example: 'fill, filter, opacity')."),
                        "css_properties", &wr, this, "")
-    , allow_transforms(_("Allow Transforms"), _("Allow transforms"), "allow_transforms", &wr, this, true)
 {
     //0.92 compatibility
     const gchar *linkedpath = getLPEObj()->getAttribute("linkedpath");
@@ -74,9 +74,9 @@ LPECloneOriginal::LPECloneOriginal(LivePathEffectObject *lpeobject)
     }
     registerParameter(&linkeditem);
     registerParameter(&method);
+    registerParameter(&allow_transforms);
     registerParameter(&attributes);
     registerParameter(&css_properties);
-    registerParameter(&allow_transforms);
     attributes.param_hide_canvas_text();
     css_properties.param_hide_canvas_text();
 }
@@ -136,7 +136,7 @@ LPECloneOriginal::newWidget()
         }
         ++it;
     }
-    auto const sync_button = Gtk::make_managed<Gtk::Button>(Glib::ustring(_("No Shape Sync to Current")));
+    auto const sync_button = Gtk::make_managed<Gtk::Button>(Glib::ustring(_("Unlink Shape - Transformation Only")));
     sync_button->signal_clicked().connect(sigc::mem_fun (*this,&LPECloneOriginal::syncOriginal));
     UI::pack_start(*vbox, *sync_button, true, true, 2);
     return vbox;
@@ -188,9 +188,9 @@ LPECloneOriginal::cloneAttributes(SPObject *origin, SPObject *dest, const gchar 
         const char *attribute = g_strstrip(*iter);
         if (strlen(attribute) && shape_dest && shape_origin) {
             if (std::strcmp(attribute, "d") == 0) {
-                std::optional<SPCurve> c;
+                std::optional<Geom::PathVector> c;
                 if (method == CLM_BSPLINESPIRO) {
-                    c = SPCurve::ptr_to_opt(shape_origin->curveForEdit());
+                    c = ptr_to_opt(shape_origin->curveForEdit());
                     auto lpe_item = cast<SPLPEItem>(origin);
                     if (lpe_item) {
                         PathEffectList lpelist = lpe_item->getEffectList();
@@ -209,14 +209,12 @@ LPECloneOriginal::cloneAttributes(SPObject *origin, SPObject *dest, const gchar 
                         }
                     }
                 } else if (method == CLM_ORIGINALD) {
-                    c = SPCurve::ptr_to_opt(shape_origin->curveForEdit());
+                    c = ptr_to_opt(shape_origin->curveForEdit());
                 } else if(method == CLM_D){
-                    c = SPCurve::ptr_to_opt(shape_origin->curve());
+                    c = ptr_to_opt(shape_origin->curve());
                 }
                 if (c && method != CLM_NONE) {
-                    Geom::PathVector c_pv = c->get_pathvector();
-                    c->set_pathvector(c_pv);
-                    auto str = sp_svg_write_path(c_pv);
+                    auto str = sp_svg_write_path(*c);
                     if (sync){
                         if (path_dest) {
                             dest->setAttribute("inkscape:original-d", str);
@@ -295,7 +293,7 @@ LPECloneOriginal::doBeforeEffect (SPLPEItem const* lpeitem){
         return;
     }
     bool init = false;
-    if (!linkeditem.linksToItem() || isOnClipboard()) {
+    if (!linkeditem.linksToItem()) {
         linkeditem.read_from_SVG();
         init = true;
     } 
@@ -322,10 +320,10 @@ LPECloneOriginal::doBeforeEffect (SPLPEItem const* lpeitem){
         if (text_origin && dest_shape) {
             auto curve = text_origin->getNormalizedBpath();
             if (dest_path) {
-                dest->setAttribute("inkscape:original-d", sp_svg_write_path(curve.get_pathvector()));
+                dest->setAttribute("inkscape:original-d", sp_svg_write_path(curve));
             }
             dest_shape->setCurveInsync(curve);
-            dest_shape->setAttribute("d", sp_svg_write_path(curve.get_pathvector()));
+            dest_shape->setAttribute("d", sp_svg_write_path(curve));
             attr = "";
         }
         if (g_strcmp0(linked.c_str(), id) && !is_load) {
@@ -404,23 +402,22 @@ void LPECloneOriginal::doOnRemove(SPLPEItem const *lpeitem)
     linkeditem.unlink();
 }
 
-void
-LPECloneOriginal::doEffect (SPCurve * curve)
+void LPECloneOriginal::doEffect(Geom::PathVector &curve)
 {
-    SPCurve const *current_curve_before = current_shape->curveBeforeLPE();
+    auto const *current_curve_before = current_shape->curveBeforeLPE();
     if (!current_curve_before) {
         syncOriginal();
     }
     if (method != CLM_NONE) {
-        SPCurve const *current_curve = current_shape->curve();
-        if (current_curve != nullptr) {
-            curve->set_pathvector(current_curve->get_pathvector());
+        auto const *current_curve = current_shape->curve();
+        if (current_curve) {
+            curve = *current_curve;
         }
     }
 }
 
 } // namespace LivePathEffect
-} /* namespace Inkscape */
+} // namespace Inkscape
 
 /*
   Local Variables:

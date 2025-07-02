@@ -17,6 +17,7 @@
 #include "clipboard.h"
 
 #include <cassert>
+#include <chrono>
 #include <iostream>
 #include <string>
 #include <boost/bimap.hpp>
@@ -54,7 +55,6 @@
 
 #include "display/curve.h"
 #include "extension/db.h" // extension database
-#include "extension/find_extension_by_mime.h"
 #include "extension/input.h"
 #include "extension/output.h"
 #include "live_effects/lpe-bspline.h"
@@ -99,6 +99,7 @@
 #undef NOGDI
 #include <windows.h>
 #endif
+#include <glibmm/convert.h>
 
 using namespace Inkscape::Util;
 
@@ -178,6 +179,13 @@ void pump_until(F const &f)
 }
 
 // Fixme: Get rid of temporary files hack.
+/** Get a temporary file name.
+ * 
+ * @arg suffix file suffix. May only contain ASCII characters.
+ * 
+ * @returns Filename with absolute path.
+ * Value is in platform-native encoding (see Glib::filename_to_utf8).
+ */
 std::string get_tmp_filename(char const *suffix)
 {
     return Glib::build_filename(Glib::get_user_cache_dir(), suffix);
@@ -253,6 +261,9 @@ private:
     SPCSSAttr *_text_style; ///< Style copied along with plain text fragment
 
     Glib::RefPtr<Gdk::Clipboard> _clipboard; ///< Handle to the system wide clipboard - for convenience
+
+    // For throttling rogue clipboard managers.
+    std::optional<std::chrono::steady_clock::time_point> last_req;
 };
 
 ClipboardManagerImpl::ClipboardManagerImpl()
@@ -699,13 +710,13 @@ bool ClipboardManagerImpl::_pasteNodes(SPDesktop *desktop, SPDocument *clipdoc, 
             source_to_target *= dt_to_target;
 
             // Finally convert the curve into path item's coordinate system
-            source_curve.transform(source_to_target);
+            source_curve *= source_to_target;
 
             // Add the source curve to the target copy
-            target_curve.append(std::move(source_curve));
+            pathvector_append(target_curve, std::move(source_curve));
 
             // Set the attribute to keep the document up to date (fixes undo)
-            auto str = sp_svg_write_path(target_curve.get_pathvector());
+            auto str = sp_svg_write_path(target_curve);
             target_path->setAttribute("d", str);
 
             if (on_page) {
@@ -1446,11 +1457,7 @@ void ClipboardManagerImpl::_copyHatch(SPHatch *hatch)
                 _copyUsedDefs(childItem);
             }
         }
-        if (hatch->ref) {
-            hatch = hatch->ref->getObject();
-        } else {
-            hatch = nullptr;
-        }
+        hatch = hatch->ref.getObject();
     }
 }
 
@@ -1534,7 +1541,7 @@ bool ClipboardManagerImpl::_pasteImage(SPDocument *doc)
     prefs->setBool("/dialogs/import/ask", false);
     prefs->setString("/dialogs/import/import_mode_svg", "embed");
 
-    auto png = Extension::find_by_mime("image/png");
+    auto png = Extension::Input::find_by_mime("image/png");
     png->set_gui(false);
     file_import(doc, filename, png);
 
@@ -1762,6 +1769,22 @@ void ClipboardManagerImpl::_onGet(char const *mime_type, Glib::RefPtr<Gio::Outpu
     }
 #endif
 
+    // Refuse to return anything other than svg/text/png if being inundated with requests from a rogue clipboard manager.
+    if (last_req) {
+        constexpr auto magic_timeout = std::chrono::milliseconds{100};
+        if (std::chrono::steady_clock::now() - *last_req < magic_timeout) {
+            // Unbroken chain of rapid clipboard requests since _setClipboardTargets().
+            last_req = std::chrono::steady_clock::now();
+            if (target != "image/svg+xml" && target != "image/x-inkscape-svg" && target != "image/png") {
+                std::cerr << "Denied clipboard request: " << mime_type << std::endl;
+                return;
+            }
+        } else {
+            // Chain has ended.
+            last_req.reset();
+        }
+    }
+
     // FIXME: Temporary hack until we add support for memory output.
     // Save to a temporary file, read it back and then set the clipboard contents
     auto const filename = get_tmp_filename("inkscape-clipboard-export");
@@ -1793,7 +1816,7 @@ void ClipboardManagerImpl::_onGet(char const *mime_type, Glib::RefPtr<Gio::Outpu
             auto height = static_cast<unsigned long>(area.height() + 0.5);
 
             // read from namedview
-            auto const raster_file = get_tmp_filename("inkscape-clipboard-export-raster");
+            auto const raster_file = Glib::filename_to_utf8(get_tmp_filename("inkscape-clipboard-export-raster"));
             sp_export_png_file(_clipboardSPDoc.get(), raster_file.c_str(), area, width, height, dpi, dpi, bgcolor, nullptr, nullptr, true, {});
             (*out)->export_raster(_clipboardSPDoc.get(), raster_file.c_str(), filename.c_str(), true);
             unlink(raster_file.c_str());
@@ -1817,6 +1840,10 @@ void ClipboardManagerImpl::_onGet(char const *mime_type, Glib::RefPtr<Gio::Outpu
 
     INKSCAPE.use_gui(previous_gui);
     unlink(filename.c_str()); // delete the temporary file
+
+    if (last_req) {
+        last_req = std::chrono::steady_clock::now();
+    }
 }
 
 /**
@@ -1903,7 +1930,7 @@ Glib::ustring ClipboardManagerImpl::_getBestTarget(SPDesktop *desktop)
 
     // Prioritise text when the text tool is active
     if (desktop && dynamic_cast<Inkscape::UI::Tools::TextTool *>(desktop->getTool())) {
-        if (formats->contain_mime_type("text/plain")) {
+        if (formats->contain_mime_type("text/plain") || formats->contain_mime_type("text/plain;charset=utf-8")) {
             return CLIPBOARD_TEXT_TARGET;
         }
     }
@@ -2042,6 +2069,7 @@ void ClipboardManagerImpl::_setClipboardTargets()
 #endif
 
     _clipboard->set_content(Gdk::ContentProvider::create(GlibValue::create<ClipboardSvg>()));
+    last_req = std::chrono::steady_clock::now();
 }
 
 /**

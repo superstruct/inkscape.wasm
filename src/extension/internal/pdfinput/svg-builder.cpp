@@ -30,7 +30,6 @@
 #include <poppler/Page.h>
 #include <poppler/Stream.h>
 #include "document.h"
-#include "extract-uri.h"
 #include "pdf-parser.h"
 #include "pdf-utils.h"
 #include <png.h>
@@ -48,6 +47,7 @@
 #include "svg/path-string.h"
 #include "svg/svg.h"
 #include "util/units.h"
+#include "util/uri.h"
 #include "xml/document.h"
 #include "xml/node.h"
 #include "xml/repr.h"
@@ -78,10 +78,6 @@ SvgBuilder::SvgBuilder(SPDocument *document, gchar *docname, XRef *xref)
     _xml_doc = _doc->getReprDoc();
     _container = _root = _doc->getReprRoot();
     _init();
-
-    // Set default preference settings
-    _preferences = _xml_doc->createElement("svgbuilder:prefs");
-    _preferences->setAttribute("embedImages", "1");
 }
 
 SvgBuilder::SvgBuilder(SvgBuilder *parent, Inkscape::XML::Node *root) {
@@ -90,7 +86,6 @@ SvgBuilder::SvgBuilder(SvgBuilder *parent, Inkscape::XML::Node *root) {
     _docname = parent->_docname;
     _xref = parent->_xref;
     _xml_doc = parent->_xml_doc;
-    _preferences = parent->_preferences;
     _container = this->_root = root;
     _init();
 }
@@ -204,7 +199,7 @@ void SvgBuilder::cropPage(const Geom::Rect &bbox)
     val << "M" << box.left() << " " << box.top()
         << "H" << box.right() << "V" << box.bottom()
         << "H" << box.left() << "Z";
-    auto clip_path = _createClip(val.str(), Geom::identity(), false);
+    auto clip_path = _createClip(val.str(), false);
     gchar *urltext = g_strdup_printf("url(#%s)", clip_path->attribute("id"));
     _container->setAttribute("clip-path", urltext);
     g_free(urltext);
@@ -716,6 +711,7 @@ void SvgBuilder::addPath(GfxState *state, bool fill, bool stroke, bool even_odd)
 
 void SvgBuilder::addClippedFill(GfxShading *shading, const Geom::Affine shading_tr)
 {
+    // Don't change to hasClipPath as it messes up gradient fills
     if (_clip_history->getClipPath()) {
         addShadedFill(shading, shading_tr, _clip_history->getClipPath(), _clip_history->getAffine(),
                       _clip_history->getClipType() == clipEO);
@@ -800,6 +796,8 @@ Inkscape::XML::Node *SvgBuilder::_getClip(const Inkscape::XML::Node *node)
     // In SVG the path-clip transforms are compounded, so we have to do extra work to
     // pull transforms back out of the clipping object and set them. Otherwise this
     // would all be a lot simpler.
+
+    // node_tr includes _page_affine
     Geom::Affine node_tr = Geom::identity();
     if (auto attr = node->attribute("transform")) {
         sp_svg_transform_read(attr, &node_tr);
@@ -822,18 +820,29 @@ Inkscape::XML::Node *SvgBuilder::_getClip(const Inkscape::XML::Node *node)
         _clip_text = nullptr;
         return clip_node;
     }
-    if (_shouldClip(node)) {
-        std::string clip_d = svgInterpretPath(_clip_history->getClipPath());
-        Geom::Affine tr = _clip_history->getAffine() * _page_affine * node_tr.inverse();
-        return _createClip(clip_d, tr, _clip_history->evenOdd());
+    auto clip_pathv = _checkClip(node, node_tr);
+    if (!clip_pathv.empty()) {
+        // page and clip transforms are applied in _createClip, but we need to apply the
+        // node inverse so that it compounds properly when clipping in SVG
+        auto clip_d = sp_svg_write_path(clip_pathv * node_tr.inverse());
+        return _createClip(clip_d, _clip_history->evenOdd());
     }
     return nullptr;
 }
 
-bool SvgBuilder::_shouldClip(const Inkscape::XML::Node *node) const
+Geom::PathVector SvgBuilder::_checkClip(const Inkscape::XML::Node *node, const Geom::Affine &node_tr) const
 {
+    Geom::PathVector empty_path;
     if (!_clip_history->hasClipPath()) {
-        return false;
+        return empty_path;
+    }
+
+    // node_tr includes _page_affine, so we need to apply it to the clipping path
+    Geom::PathVector clip_pathv = getPathV(_clip_history->getClipPath()) * _clip_history->getAffine() * _page_affine;
+
+    // if this is a clipping or masking group situation, just return the clip
+    if (strcmp(node->name(), "svg:g") == 0 || _clip_groups > 0 || _mask_groups.size() > 0) {
+        return clip_pathv;
     }
 
     // Calculate bounding boxes for both the node and the clip path
@@ -851,41 +860,31 @@ bool SvgBuilder::_shouldClip(const Inkscape::XML::Node *node) const
         if (!bounds.empty()) {
             node_vec.push_back(Geom::Path(*bounds));
         } else {
-            // not sure what this is, default to clipping it
-            return true;
+            // what could this be?? clip it just in case
+            return clip_pathv;
         }
     }
 
-    Geom::PathVector clip_vec = sp_svg_read_pathv(svgInterpretPath(_clip_history->getClipPath()));
-
-    // Clip transform is compounded with page, node inverse, and node transforms
-    // Skip the node inverse * node part as it's just identity.
-    // Also skip the page transform as it should be applied equally to both.
-    Geom::Affine clip_tr = _clip_history->getAffine();
-    Geom::Affine node_tr = Geom::identity();
-    if (auto attr = node->attribute("transform")) {
-        sp_svg_transform_read(attr, &node_tr);
-    }
-
     node_vec *= node_tr;
-    clip_vec *= clip_tr;
 
-    return !pathv_fully_contains(clip_vec, node_vec);
+    if (pathv_fully_contains(clip_pathv, node_vec, _clip_history->fillRule())) {
+        return empty_path;
+    } else {
+        return clip_pathv;
+    }
 }
 
-Inkscape::XML::Node *SvgBuilder::_createClip(const std::string &d, const Geom::Affine tr, bool even_odd)
+Inkscape::XML::Node *SvgBuilder::_createClip(const std::string &d, bool even_odd)
 {
     if (_prev_clip) {
         // Check if the previous clipping path would be identical to the new one.
         auto prev_path = _prev_clip->firstChild();
-        std::string prev_d = prev_path->attribute("d");
-        std::string prev_tr = prev_path->attribute("transform") ? prev_path->attribute("transform")
-                                                                : sp_svg_transform_write(Geom::identity());
-        bool prev_even_odd =
+        auto prev_d = prev_path->attribute("d");
+        auto prev_even_odd =
             prev_path->attribute("clip-rule") ? std::string(prev_path->attribute("clip-rule")) == "evenodd" : false;
 
         // Don't create an identical new clipping path
-        if (prev_d == d && prev_tr == sp_svg_transform_write(tr) && prev_even_odd == even_odd) {
+        if (prev_d == d && prev_even_odd == even_odd) {
             return _prev_clip;
         }
     }
@@ -896,7 +895,6 @@ Inkscape::XML::Node *SvgBuilder::_createClip(const std::string &d, const Geom::A
     // Create the path
     Inkscape::XML::Node *path = _xml_doc->createElement("svg:path");
     path->setAttribute("d", d);
-    svgSetTransform(path, tr);
 
     if (even_odd) {
         path->setAttribute("clip-rule", "evenodd");
@@ -1312,7 +1310,7 @@ void SvgBuilder::updateFont(GfxState *state, std::shared_ptr<CairoFont> cairo_fo
     TRACE(("updateFont()\n"));
     updateTextMatrix(state, flip);    // Ensure that we have a text matrix built
 
-    auto font = state->getFont();
+    auto font = state->getFont();  // GfxFont
     auto font_id = font->getID()->num;
 
     auto new_font_size = state->getFontSize();
@@ -1498,7 +1496,7 @@ Inkscape::XML::Node* SvgBuilder::_flushTextText(GfxState *state, double text_sca
         Geom::Point delta_dpos;
         if (glyphs_in_tspan != 0) {
             // Subtract off previous glyph position and advance.
-            delta_dpos = glyph.text_position - prev_glyph.text_position - prev_glyph.delta;
+            delta_dpos = glyph.text_position - prev_glyph.text_position - prev_glyph.advance;
         }
 
         // Eliminate small rounding errors.
@@ -1511,6 +1509,7 @@ Inkscape::XML::Node* SvgBuilder::_flushTextText(GfxState *state, double text_sca
 
         delta_dpos[1] += glyph.rise;
         delta_dpos[1] *= -1.0;   // flip it
+
         delta_dpos *= Geom::Scale(text_scale);
 
 
@@ -1572,17 +1571,28 @@ Inkscape::XML::Node* SvgBuilder::_flushTextText(GfxState *state, double text_sca
             }
 
             // Remove ' 0's at end.
-            while (dx_coords.ends_with("0 ")) {
+            while (dx_coords.ends_with(" 0 ")) {
                 dx_coords.erase(dx_coords.length() - 2);
             }
-            while (dy_coords.ends_with("0 ")) {
+
+            while (dy_coords.ends_with(" 0 ")) {
                 dy_coords.erase(dy_coords.length() - 2);
+            }
+
+            // Remove last entry if 0.
+            if (dx_coords == "0 ") {
+                dx_coords.clear();
+            }
+
+            if (dy_coords == "0 ") {
+                dy_coords.clear();
             }
 
             // Remove space at end.
             if (dx_coords.length() > 0) {
                 dx_coords.pop_back();
             }
+
             if (dy_coords.length() > 0) {
                 dy_coords.pop_back();
             }
@@ -1777,6 +1787,10 @@ void SvgBuilder::_setTextStyle(Inkscape::XML::Node *node, GfxState *state, SPCSS
 /**
  * Renders the text as a path object using cairo and returns the node object.
  *
+ * If the path is empty (e.g. due to trying to render a color bitmap font),
+ * return path node with empty "d" attribute. The aria attribute will still
+ * contain the original text.
+ *
  * cairo_font   - The font that cairo can use to convert text to path.
  * font_size    - The size of the text when drawing the path.
  * transform    - The matrix which will place the text on the page, this is critical
@@ -1788,8 +1802,13 @@ Inkscape::XML::Node *SvgBuilder::_renderText(std::shared_ptr<CairoFont> cairo_fo
                                              const Geom::Affine &transform,
                                              cairo_glyph_t *cairo_glyphs, unsigned int count)
 {
-    if (!cairo_glyphs || !cairo_font || _aria_label.empty())
-        return nullptr;
+    Inkscape::XML::Node *path = _addToContainer("svg:path");
+    path->setAttribute("d", "");
+
+    if (!cairo_glyphs || !cairo_font || _aria_label.empty()) {
+        std::cerr << "SvgBuilder::_renderText: Invalid argument!" << std::endl;
+        return path;
+    }
 
     // The surface isn't actually used, no rendering in cairo takes place.
     cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, _width, _height);
@@ -1804,16 +1823,17 @@ Inkscape::XML::Node *SvgBuilder::_renderText(std::shared_ptr<CairoFont> cairo_fo
 
     // Failing to render text.
     if (!pathv) {
-        g_warning("Failed to render PDF text!");
-        return nullptr;
+        std::cerr << "SvgBuilder::_renderText: Failed to render PDF text! " << _aria_label << std::endl;
+        return path;
     }
 
     auto textpath = sp_svg_write_path(*pathv);
-    if (textpath.empty())
-        return nullptr;
-
-    Inkscape::XML::Node *path = _addToContainer("svg:path");
     path->setAttribute("d", textpath);
+
+    if (textpath.empty()) {
+        std::cerr << "SvgBuilder::_renderText: Empty path! " << _aria_label << std::endl;
+    }
+
     return path;
 }
 
@@ -1851,9 +1871,13 @@ void SvgBuilder::endString(GfxState *state)
  * dx, dy:  Advance of glyph.
  * originX, originY
  * code: 8-bit char code, 16 bit CID, or Unicode of glyph.
- * u: Unicode mapping of character.
+ * u: Unicode mapping of character. "Unicode" is an unsigned int.
  */
-void SvgBuilder::addChar(GfxState *state, double x, double y, double dx, double dy, double originX, double originY,
+void SvgBuilder::addChar(GfxState *state,
+                         double x, double y,
+                         double dx, double dy,
+                         double ax, double ay,
+                         double originX, double originY,
                          CharCode code, int /*nBytes*/, Unicode const *u, int uLen)
 {
     assert (state);
@@ -1867,9 +1891,13 @@ void SvgBuilder::addChar(GfxState *state, double x, double y, double dx, double 
     }
     _aria_space = false;
 
+    std::string utf8_code;
     static std::wstring_convert<std::codecvt_utf8<char32_t>, char32_t> conv1;
+    // Note std::wstring_convert and std::codecvt_utf are deprecated and will be removed in C++26.
     if (u) {
-        _aria_label += conv1.to_bytes(*u);
+        // 'u' maybe null if there is not a "ToUnicode" table in the PDF!
+        utf8_code = conv1.to_bytes(*u);
+        _aria_label += utf8_code;
     }
 
     // Skip control characters, found in LaTeX generated PDFs
@@ -1886,23 +1914,15 @@ void SvgBuilder::addChar(GfxState *state, double x, double y, double dx, double 
     }
 
     Geom::Point delta(dx, dy);
+    Geom::Point advance(ax, ay);
 
     bool is_space = ( uLen == 1 && u[0] == 32 );
-    // Skip beginning space
-    if ( is_space && _glyphs.empty()) {
-         _text_position += delta;
-         return;
-    }
-    // Allow only one space in a row  WHY??
-    if ( is_space && (_glyphs[_glyphs.size() - 1].code.size() == 1) &&
-         (_glyphs[_glyphs.size() - 1].code[0] == 32) ) {
-        _text_position += delta;
-        return;
-    }
 
     SvgGlyph new_glyph;
+    new_glyph.code = utf8_code;
     new_glyph.is_space = is_space;
     new_glyph.delta = delta;
+    new_glyph.advance = advance;
     new_glyph.position = Geom::Point( x - originX, y - originY );
     new_glyph.origin = Geom::Point(originX, -originY);
     new_glyph.text_position = _text_position;
@@ -1914,23 +1934,6 @@ void SvgBuilder::addChar(GfxState *state, double x, double y, double dx, double 
         new_glyph.cairo_index = _cairo_font->getGlyph(code, u, uLen);
     }
     _text_position += delta;
-
-    // Convert the character to UTF-8 since that's our SVG document's encoding
-    {
-        gunichar2 uu[8] = {0};
-
-        for (int i = 0; i < uLen; i++) {
-            uu[i] = u[i];
-        }
-
-        gchar *tmp = g_utf16_to_utf8(uu, uLen, nullptr, nullptr, nullptr);
-        if ( tmp && *tmp ) {
-            new_glyph.code = tmp;
-        } else {
-            new_glyph.code.clear();
-        }
-        g_free(tmp);
-    }
 
     // Copy current style if it has changed since the previous glyph
     if (_invalidated_style || _glyphs.empty()) {
@@ -1948,7 +1951,9 @@ void SvgBuilder::addChar(GfxState *state, double x, double y, double dx, double 
     }
     new_glyph.font_specification = _font_specification;
     new_glyph.rise = state->getRise();
-
+    new_glyph.char_space = state->getCharSpace();
+    new_glyph.word_space = state->getWordSpace();
+    new_glyph.horiz_scaling = state->getHorizScaling() / 100.0;
     _glyphs.push_back(new_glyph);
 
     IFTRACE(
@@ -2023,14 +2028,12 @@ Inkscape::XML::Node *SvgBuilder::_createImage(Stream *str, int width, int height
         png_destroy_write_struct(&png_ptr, &info_ptr);
         return nullptr;
     }
-    // Decide whether we should embed this image
-    bool embed_image = _preferences->getAttributeBoolean("embedImages", true);
 
     // Set read/write functions
     std::vector<guchar> png_buffer;
     FILE *fp = nullptr;
     gchar *file_name = nullptr;
-    if (embed_image) {
+    if (_embed_images) {
         png_set_write_fn(png_ptr, &png_buffer, png_write_vector, nullptr);
     } else {
         static int counter = 0;
@@ -2155,7 +2158,7 @@ Inkscape::XML::Node *SvgBuilder::_createImage(Stream *str, int width, int height
 
     } else {    // A colormap must be provided, so quit
         png_destroy_write_struct(&png_ptr, &info_ptr);
-        if (!embed_image) {
+        if (!_embed_images) {
             fclose(fp);
             g_free(file_name);
         }
@@ -2183,7 +2186,7 @@ Inkscape::XML::Node *SvgBuilder::_createImage(Stream *str, int width, int height
     image_node->setAttribute("preserveAspectRatio", "none");
 
     // Create href
-    if (embed_image) {
+    if (_embed_images) {
         // Append format specification to the URI
         auto *base64String = g_base64_encode(png_buffer.data(), png_buffer.size());
         auto png_data = std::string("data:image/png;base64,") + base64String;

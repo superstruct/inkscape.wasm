@@ -12,7 +12,7 @@
 # Xavier Beà, <xavier.bea@gmail.com>, 2015
 # Carles Ferrando, <carles.ferrando@gmail.com>, 2015
 # Jaume Jorba <jaume.jorba@gmail.com>, 2018
-# Jordi Mas i Hernàndez, <jmas@softcatala.org>, 2015-2016, 2019-2023
+# Jordi Mas i Hernàndez, <jmas@softcatala.org>, 2015-2016, 2019-2025
 # Xavi Ivars <xavi.ivars@gmail.com>, 2023
 # Artur Vicedo <arturovc89@hotmail.com>, 2023
 #
@@ -33,7 +33,7 @@ msgstr ""
 "Project-Id-Version: inkscape\n"
 "Report-Msgid-Bugs-To: inkscape-translator@lists.inkscape.org\n"
 "POT-Creation-Date: 2023-08-23 09:41+0200\n"
-"PO-Revision-Date: 2023-08-23 22:04+0200\n"
+"PO-Revision-Date: 2025-02-22 16:14+0200\n"
 "Last-Translator: \n"
 "Language-Team: Catalan <gnome@llistes.softcatala.org>\n"
 "Language: ca\n"
@@ -3897,7 +3897,7 @@ msgstr "Primers auxilis"
 #: ../build/share/symbols/symbols.h:15 ../build/share/symbols/symbols.h:16
 msgctxt "Symbol"
 msgid "Lost and Found"
-msgstr "Perdut i trobat"
+msgstr "Objectes perduts"
 
 #: ../build/share/symbols/symbols.h:17 ../build/share/symbols/symbols.h:18
 msgctxt "Symbol"
@@ -5005,10 +5005,9 @@ msgid "Gate"
 msgstr "Porta"
 
 #: ../build/share/symbols/symbols.h:384 ../build/share/symbols/symbols.h:396
-#, fuzzy
 msgctxt "Symbol"
 msgid "Kissing gate"
-msgstr "Porta de petons"
+msgstr "Porta interceptora en U"
 
 #: ../build/share/symbols/symbols.h:385 ../build/share/symbols/symbols.h:397
 #, fuzzy
@@ -5275,16 +5274,14 @@ msgid "SJJB Map Icons [Money Set]"
 msgstr "Icones de mapa SJJB [Configuració de diners]"
 
 #: ../build/share/symbols/symbols.h:482 ../build/share/symbols/symbols.h:487
-#, fuzzy
 msgctxt "Symbol"
 msgid "Automated teller machine"
-msgstr "Indicador automàtic"
+msgstr "Caixer automàtic"
 
 #: ../build/share/symbols/symbols.h:483 ../build/share/symbols/symbols.h:488
-#, fuzzy
 msgctxt "Symbol"
 msgid "Automated teller machine 2"
-msgstr "Indicador automàtic màquina 2"
+msgstr "Caixer automàtic 2"
 
 #: ../build/share/symbols/symbols.h:484 ../build/share/symbols/symbols.h:489
 #, fuzzy
@@ -6669,7 +6666,7 @@ msgstr "Importa el número de la pàgina"
 
 #: ../src/actions/actions-base.cpp:214
 msgid "Select PDF page number to import"
-msgstr "Nombre de la pàgina PDF a importar"
+msgstr "Selecciona el número de pàgina PDF a importa"
 
 #: ../src/actions/actions-base.cpp:215
 msgid "Import DPI Method"
@@ -14906,7 +14903,7 @@ msgstr "Gràfic de vectors escalables (*.svg)"
 
 #: ../src/extension/internal/svg.cpp:745
 msgid "Inkscape native file format and W3C standard"
-msgstr "Format natiu de l'Inkscape i W3C estàndard"
+msgstr "Format natiu de l'Inkscape i estàndard W3C"
 
 #: ../src/extension/internal/svg.cpp:752
 msgid "SVG Output Inkscape"
@@ -18842,7 +18839,7 @@ msgstr ""
 
 #: ../src/live_effects/lpe-knot.cpp:365
 msgid "_Gaps in both"
-msgstr "Espais en _ambdos"
+msgstr "Espais en _ambdós"
 
 #: ../src/live_effects/lpe-knot.cpp:365
 msgid "At path intersections, both parts will have a gap"
@@ -19754,7 +19751,7 @@ msgstr "Centre horitzontal"
 
 #: ../src/live_effects/lpe-offset.cpp:86
 msgid "Live update"
-msgstr "Actualitza"
+msgstr "Actualització en temps real"
 
 #: ../src/live_effects/lpe-offset.cpp:86
 msgid "Update while moving handle"
@@ -21471,7 +21468,7 @@ msgid ""
 "reset"
 msgstr ""
 "<b>Espais verticals entre les fitxes</b>: arrossegueu per ajustar, "
-"<b>Maj+clic</b>per restablir"
+"<b>Maj+clic</b> per restablir"
 
 #: ../src/live_effects/lpe-transform_2pts.cpp:33
 msgid "Elastic"
@@ -23210,21 +23207,21 @@ msgstr "Reinicia el centre"
 #: ../src/seltrans.cpp:1161 ../src/seltrans.cpp:1264
 #, c-format
 msgid "<b>Scale</b>: %0.2f%% x %0.2f%%; with <b>%s</b> to lock ratio"
-msgstr "<b>Escala</b>: %0.2f%% x %0.2f%%; amb <b>%s</b>per blocar la relació"
+msgstr "<b>Escala</b>: %0.2f%% x %0.2f%%; amb <b>%s</b> per blocar la relació"
 
 #. TRANSLATORS: don't modify the first ";"
 #. (it will NOT be displayed as ";" - only the second one will be)
 #: ../src/seltrans.cpp:1407
 #, c-format
 msgid "<b>Skew</b>: %0.2f&#176;; with <b>%s</b> to snap angle"
-msgstr "<b>Esbiaixa</b>: %0.2f#176;; amb <b>%s</b>per a ajustar l'angle"
+msgstr "<b>Esbiaixa</b>: %0.2f#176;; amb <b>%s</b> per a ajustar l'angle"
 
 #. TRANSLATORS: don't modify the first ";"
 #. (it will NOT be displayed as ";" - only the second one will be)
 #: ../src/seltrans.cpp:1487
 #, c-format
 msgid "<b>Rotate</b>: %0.2f&#176;; with <b>%s</b> to snap angle"
-msgstr "<b>Gira</b>: %0.2f#176;; amb <b>%s</b>per ajustar l'angle"
+msgstr "<b>Gira</b>: %0.2f#176;; amb <b>%s</b> per ajustar l'angle"
 
 #: ../src/seltrans.cpp:1524
 #, c-format
@@ -28700,7 +28697,7 @@ msgstr ""
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1635
 msgid "Show zoom percentage corrected by factor"
-msgstr "Mostra el percentatge de d'ampliació corregit pel factor"
+msgstr "Mostra el percentatge d'ampliació corregit pel factor"
 
 #: ../src/ui/dialog/inkscape-preferences.cpp:1636
 msgid "Zoom percentage can be either by the physical units or by pixels."
@@ -30641,7 +30638,7 @@ msgid ""
 "preserves any LPEs and shapes within the clones."
 msgstr ""
 "«Objecte a camí» només desenllaça els clons quan es converteixen en camins, "
-"però preserva qualsevol LPE i formes dins dels clons."
+"però conserva qualsevol LPE i formes dins dels clons."
 
 #. TRANSLATORS: Heading for the Inkscape Preferences "Clones" Page
 #: ../src/ui/dialog/inkscape-preferences.cpp:2715
@@ -32228,7 +32225,7 @@ msgstr "Bl_oca"
 
 #: ../src/ui/dialog/object-properties.cpp:63
 msgid "Preserve Ratio"
-msgstr "Preserva la ràtio"
+msgstr "Conserva la ràtio"
 
 #: ../src/ui/dialog/object-properties.cpp:64
 msgid "_Interactivity"
@@ -32278,7 +32275,7 @@ msgstr ""
 
 #: ../src/ui/dialog/object-properties.cpp:261
 msgid "Check to preserve aspect ratio on images"
-msgstr "Feu clic per a preservar la relació d'aspecte a les imatges"
+msgstr "Feu clic per a mantenir la relació d'aspecte a les imatges"
 
 #: ../src/ui/dialog/object-properties.cpp:270
 msgid "_Set"
@@ -32336,7 +32333,7 @@ msgstr "Desbloca l'objecte"
 
 #: ../src/ui/dialog/object-properties.cpp:538
 msgid "Set preserve ratio"
-msgstr "Preserva la ràtio"
+msgstr "Conserva la ràtio"
 
 #: ../src/ui/dialog/object-properties.cpp:554
 msgid "Hide object"
@@ -33151,7 +33148,7 @@ msgstr ""
 
 #: ../src/ui/dialog/transformation.cpp:87
 msgid "Preserve the width/height ratio of the scaled objects"
-msgstr "Preserva la relació d'amplada/alçada dels objectes escalats"
+msgstr "Conserva la relació d'amplada/alçada dels objectes escalats"
 
 #: ../src/ui/dialog/transformation.cpp:89
 msgid ""
@@ -34003,7 +34000,7 @@ msgid ""
 "<b>Shift+Ctrl+Alt</b>: preserve length and snap rotation angle to %g° "
 "increments, and rotate both handles"
 msgstr ""
-"<b>Maj+Ctrl+Alt</b>: preserva la longitud i ajusta l'angle de rotació a "
+"<b>Maj+Ctrl+Alt</b>: conserva la longitud i ajusta l'angle de rotació a "
 "increments de %gº, i gira els dos gestors"
 
 #: ../src/ui/tool/node.cpp:619
@@ -34012,19 +34009,19 @@ msgctxt "Status line hint"
 msgid ""
 "<b>Ctrl+Alt</b>: preserve length and snap rotation angle to %g° increments"
 msgstr ""
-"<b>Ctrl+Alt</b>: preserva la longitud i ajusta l'angle de rotació a "
+"<b>Ctrl+Alt</b>: conserva la longitud i ajusta l'angle de rotació a "
 "increments de %gº"
 
 #: ../src/ui/tool/node.cpp:627
 msgctxt "Path handle tip"
 msgid "<b>Shift+Alt</b>: preserve handle length and rotate both handles"
 msgstr ""
-"<b>Maj+Alt</b>: preserva la longitud entre nanses i gira les dues nanses"
+"<b>Maj+Alt</b>: conserva la longitud entre nanses i gira les dues nanses"
 
 #: ../src/ui/tool/node.cpp:631
 msgctxt "Path handle tip"
 msgid "<b>Alt</b>: preserve handle length while dragging"
-msgstr "<b>Alt</b>: preserva la longitud mentre s'arrossega"
+msgstr "<b>Alt</b>: conserva la longitud mentre s'arrossega"
 
 #: ../src/ui/tool/node.cpp:639
 #, c-format
@@ -35867,7 +35864,7 @@ msgstr "Majúscules"
 #: ../src/ui/toolbar/pencil-toolbar.cpp:496
 msgid "Line endings when drawing with pressure-sensitive PowerPencil"
 msgstr ""
-"Fins de línia quan es dibuixen amb un PowerPencil amb sensor de presió"
+"Fins de línia quan es dibuixen amb un PowerPencil amb sensor de pressió"
 
 #: ../src/ui/toolbar/rect-toolbar.cpp:81
 #: ../share/ui/object-attributes.glade:223
@@ -37901,7 +37898,7 @@ msgid ""
 "<b>Drag near</b> objects to select them; press <b>%s</b> to switch to touch "
 "selection"
 msgstr ""
-"<b>Arrossegueu prop de</b> objectes per seleccionar-los; premeu <b>%s</b> "
+"<b>Arrossegueu prop</b> d'objectes per seleccionar-los; premeu <b>%s</b> "
 "per canviar a la selecció tàctil"
 
 #: ../src/ui/tools/select-tool.cpp:611
@@ -41207,7 +41204,7 @@ msgstr "Crisp les vores"
 
 #: ../share/ui/image-properties.glade:268
 msgid "Pixelated"
-msgstr "Píxelat"
+msgstr "Pixelat"
 
 #: ../share/ui/inkscape-about.glade:19
 msgid "Inkscape. Draw freely."
@@ -41429,7 +41426,7 @@ msgstr "Document nou"
 
 #: ../share/ui/inkscape-start.glade:1129
 msgid "Time to Draw"
-msgstr "Temps de dibuixar"
+msgstr "És l'hora de dibuixar"
 
 #. Not automatic, but will be turned into start-welcome-text.svg
 #: ../share/ui/inkscape-start.glade:1179
@@ -43680,7 +43677,7 @@ msgstr ""
 "\n"
 "Missatge d'error: %s\n"
 "\n"
-"El convertidor SVG a Synfig està dissenyat per a gestionar els fitxers SVG que es van crear utilitzant l'Inkscape. Les característiques no admeses són més probable que es produeixin en fitxers SVG escrits per altres programes.\n"
+"El convertidor SVG a Synfig està dissenyat per a gestionar els fitxers SVG que es van crear utilitzant l'Inkscape. Les característiques no admeses són més probables que es produeixin en fitxers SVG escrits per altres programes.\n"
 
 #: ../share/extensions/text_split.py:176
 msgid ""
@@ -48752,7 +48749,7 @@ msgstr "Prefixar identificadors escurçats amb el prefix específic."
 #: ../share/extensions/output_scour.inx:87
 msgid "Preserve manually created IDs not ending with digits"
 msgstr ""
-"Preserva els identificadors creats manualment que no acaben amb els dígits"
+"Conserva els identificadors creats manualment que no acaben amb els dígits"
 
 #: ../share/extensions/output_scour.inx:87
 msgid ""
@@ -48769,7 +48766,7 @@ msgstr ""
 
 #: ../share/extensions/output_scour.inx:90
 msgid "Preserve the following IDs:"
-msgstr "Preservar els següents Identificadors:"
+msgstr "Conserva els següents Identificadors:"
 
 #: ../share/extensions/output_scour.inx:90
 msgid "A comma-separated list of IDs that are to be preserved."
@@ -48778,7 +48775,7 @@ msgstr ""
 
 #: ../share/extensions/output_scour.inx:93
 msgid "Preserve IDs starting with:"
-msgstr "Preserva els identificadors que comencen amb:"
+msgstr "Conserva els identificadors que comencen amb:"
 
 #: ../share/extensions/output_scour.inx:93
 msgid ""
@@ -48786,7 +48783,7 @@ msgid ""
 " to preserve \"flag-mx\", \"flag-pt\", etc.)."
 msgstr ""
 "Conserva tots els identificadors que comencen amb el prefix especificat (per"
-" exemple, especifiqueu «flag» per a preservar «flag-mx», «flag-pt», etc.)."
+" exemple, especifiqueu «flag» per a conservar «flag-mx», «flag-pt», etc.)."
 
 #: ../share/extensions/output_scour.inx:101
 msgid "Optimized SVG Output is provided by"

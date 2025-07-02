@@ -146,7 +146,7 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow *inkscape_window)
     repack_snaptoolbar();
 
     auto tbox_width = prefs->getEntry("/toolbox/tools/width");
-    if (tbox_width.isValid()) {
+    if (tbox_width.isSet()) {
         _tbbox->set_position(tbox_width.getIntLimited(32, 8, 500));
     }
 
@@ -177,7 +177,6 @@ SPDesktopWidget::SPDesktopWidget(InkscapeWindow *inkscape_window)
     /* Dialog Container */
     _container = std::make_unique<DialogContainer>(inkscape_window);
     _columns = _container->get_columns();
-    _columns->set_dropzone_sizes(2, -1);
     _tbbox->set_end_child(*_container);
     _tbbox->set_resize_end_child(true);
     _tbbox->set_shrink_end_child(true);
@@ -273,6 +272,8 @@ void SPDesktopWidget::switchDesktop(SPDesktop *desktop)
     if (_desktop) {
         layoutWidgets();
 
+        _updateNamedview(); // sets _dt2r, required by updateRulers()
+
         // Once desktop is set, we can update rulers
         _canvas_grid->updateRulers();
 
@@ -296,8 +297,6 @@ void SPDesktopWidget::switchDesktop(SPDesktop *desktop)
         if (auto action = dynamic_cast<Gio::SimpleAction *>(_window->lookup_action("canvas-color-manage").get())) {
             action->set_state(Glib::Variant<bool>::create(_desktop->getCanvas()->get_cms_active()));
         }
-
-        _updateNamedview();
     }
 
     _window->setActiveTab(_desktop);

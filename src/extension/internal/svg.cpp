@@ -87,6 +87,7 @@ Svg::init()
             "</output>\n"
             "<action>prune-proprietary-namespaces</action>\n"
             "<action>set-svg-version-2</action>\n"
+            "<action>set-inkscape-version</action>\n"
             "<action pref='!/dialogs/save_as/enable_svgexport'>reverse-auto-start-markers</action>\n"
             "<action pref='!/dialogs/save_as/enable_svgexport'>remove-marker-context-paint</action>\n"
             "<action pref='!/dialogs/save_as/enable_svgexport'>set-svg-version-1</action>\n"
@@ -125,7 +126,10 @@ Svg::init()
     \brief     This function takes in a filename of a SVG document and
                turns it into a SPDocument.
     \param     mod   Module to use
-    \param     uri   The path or URI to the file (UTF-8)
+    \param     uri   The path or URI to the file. 
+                     FIXME: Path in UTF8 or in platform-native encoding?
+                     It seems like the variable is used as both.
+                     Please change to Gio::File here and in the called functions to avoid the confusion.
 
     This function is really simple, it just calls sp_document_new...
     That's BS, it does all kinds of things for importing documents

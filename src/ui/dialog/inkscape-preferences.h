@@ -266,9 +266,14 @@ protected:
     UI::Widget::PrefSpinButton  _t_node_pathflash_timeout;
     UI::Widget::PrefCheckButton _t_node_show_path_direction;
     UI::Widget::PrefCheckButton _t_node_single_node_transform_handles;
-    UI::Widget::PrefCheckButton _t_node_delete_preserves_shape;
     UI::Widget::PrefColorPicker _t_node_pathoutline_color;
     UI::Widget::PrefSpinButton  _t_node_delete_flat_corner;
+
+    UI::Widget::PrefCombo       _t_node_delete_mode;
+    UI::Widget::PrefCombo       _t_node_delete_mode1;
+    UI::Widget::PrefCombo       _t_node_delete_mode2;
+    UI::Widget::PrefCombo       _t_node_delete_mode3;
+    UI::Widget::PrefCombo       _t_node_cut_mode;
 
     // Command Palette
     UI::Widget::PrefCheckButton _cp_show_full_action_name;
@@ -309,10 +314,11 @@ protected:
     UI::Widget::PrefRadioButton _win_dialogs_labels_auto;
     UI::Widget::PrefRadioButton _win_dialogs_labels_active;
     UI::Widget::PrefRadioButton _win_dialogs_labels_off;
+    UI::Widget::PrefCheckButton _win_dialogs_tab_close_btn;
     UI::Widget::PrefRadioButton _win_save_geom_off;
     UI::Widget::PrefRadioButton _win_save_geom;
     UI::Widget::PrefRadioButton _win_save_geom_prefs;
-    UI::Widget::PrefCheckButton _win_show_boot;
+    UI::Widget::PrefCombo       _win_start_mode;
     UI::Widget::PrefCheckButton _win_hide_task;
     UI::Widget::PrefCheckButton _win_save_viewport;
     UI::Widget::PrefCheckButton _win_zoom_resize;
@@ -505,7 +511,7 @@ protected:
     UI::Widget::PrefCheckButton _save_use_current_dir;
     UI::Widget::PrefCheckButton _save_autosave_enable;
     UI::Widget::PrefSpinButton  _save_autosave_interval;
-    UI::Widget::PrefEntry       _save_autosave_path;
+    UI::Widget::PrefEditFolder  _save_autosave_path_dir;
     UI::Widget::PrefSpinButton  _save_autosave_max;
 
     Gtk::ComboBoxText   _cms_display_profile;

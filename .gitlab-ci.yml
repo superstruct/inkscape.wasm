@@ -78,6 +78,7 @@ workflow:
 
 inkscape:linux:
   stage: build
+  timeout: 3h
   rules:
     - *do_not_run_for_schedules
     - *run_otherwise
@@ -102,6 +103,7 @@ inkscape:linux:
 
 appimage:linux:
   stage: build
+  timeout: 3h
   rules:
     - *do_not_run_for_schedules
     - *run_otherwise
@@ -122,32 +124,73 @@ inkscape:macos:
   stage: build
   parallel:
     matrix:
-      - RUNNER: [ "macosarm" ]
+      - ARCHITECTURE: [ "arm64" ]
   rules:
     - *do_not_run_for_schedules
-    # Mac runner is restricted to "inkscape" and "dehesselle" namespaces; only generate pipelines for those
+    # Create macOS jobs only for the "inkscape" namespace as the runner is
+    # restricted to that group. ("dehesselle" namespace has its own runner)
     - if: $CI_PROJECT_NAMESPACE != "inkscape" && $CI_PROJECT_NAMESPACE != "dehesselle"
       when: never
-    # Intel runner
-    - if: $RUNNER == "macosintel"
-      variables:
-        MACOSX_DEPLOYMENT_TARGET: "10.13"
-    # Apple Silicon runner
-    - if: $RUNNER == "macosarm"
-      variables:
-        SDKROOT: /opt/sdks/MacOSX11.3.sdk
+    - *run_otherwise
+  cache:
+    - key: ccache-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+      fallback_keys:
+        - ccache-$CI_JOB_NAME_SLUG-master
+      paths:
+        - ccache
   tags:
-    - ${RUNNER}
+    - macos
+    - ${ARCHITECTURE}
   variables:
+    CCACHE_DIR: $CI_PROJECT_DIR/ccache
+    CCACHE_MAXSIZE: "800Mi"
+    # ICM = inkscape ci macos
+    # https://gitlab.com/inkscape/infra/inkscape-ci-macos
+    ICM_REPO_REF: 31c47ddd1bcc210405754c7bccdfdd6fcf41f177
+    ICM_REPO_URL: https://gitlab.com/inkscape/infra/inkscape-ci-macos.git
+    # build number
     INK_BUILD: $CI_PIPELINE_IID
+    # package registry to upload dependencies
+    PACKAGE_REGISTRY_URL: $CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic
+    PACKAGE_URL_PREFIX: ${PACKAGE_REGISTRY_URL}/icm/${ICM_REPO_REF}
+    # directory and SDK settings for ICM
+    REP_DIR: $CI_PROJECT_DIR
+    SDKROOT: /opt/sdks/MacOSX11.3.sdk
     WRK_DIR: /Users/Shared/work
   script:
-    - packaging/macos/build.sh
+    # Clone the repo containing all the build scripts.
+    - |
+      git clone $ICM_REPO_URL icm
+      git -C icm checkout $ICM_REPO_REF
+      git -C icm submodule update --init --recursive
+    # Build the dependencies and then Inkscape. Dependencies are uploaded to the
+    # package registry so they don't have to be rebuilt every time if there
+    # haven't been any changes.
+    - |
+      VER_DIR=$(icm/jhb/usr/bin/config get VER_DIR)
+      PACKAGE_URL=${PACKAGE_URL_PREFIX}/$(basename $VER_DIR)_${ARCHITECTURE}.dmg
+      if ! curl -H "JOB-TOKEN: $CI_JOB_TOKEN" -fLO $PACKAGE_URL; then
+        icm/build_toolset.sh
+        rm $VER_DIR/var/cache/pkg/.skip
+        icm/jhb/usr/bin/jhb run rustup self uninstall -y || true
+        icm/jhb/usr/bin/archive remove_nonessentials
+        icm/jhb/usr/bin/archive create_dmg
+        curl --fail-with-body -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file $(basename $PACKAGE_URL) $PACKAGE_URL
+        rm -rf ${VER_DIR:?}
+      fi
+    - icm/jhb/usr/bin/archive install_dmg
+    - icm/build_inkscape.sh
+    - icm/jhb/usr/bin/archive uninstall_dmg
+    # Replace the command above with this one to keep the shadow file.
+    # This will be used in the test job.
+    #- icm/jhb/usr/bin/archive uninstall_dmg archive
   artifacts:
     expire_in: 1 year
     paths:
       - Inkscape*.dmg
-      - toolset_overlay.tar.xz
+      # This artifact has been disabled for now (see above) until the test job
+      # is reinstated.
+      #- "*.shadow.bz2"
 
 
 .windows:
@@ -155,25 +198,31 @@ inkscape:macos:
   tags:
     - saas-windows-medium-amd64
   cache:
-    key: "cache-windows"
-    paths:
-      - ccache
-    when: always
+    - key: ccache-windows
+      paths:
+        - ccache
+      when: always
+    - key: build-windows-$CI_PIPELINE_IID
+      paths:
+        - build
+      when: always
   variables:
+    CHERE_INVOKING: "yes"
     MSYSTEM: UCRT64
     CCACHE_DIR: $CI_PROJECT_DIR/ccache
-    CCACHE_MAXSIZE: "1.0G"
-    # IDW = Inkscape Deps Windows, https://gitlab.com/inkscape/deps/windows
-    IDW_VERSION: 69
-    IDW_NAME: ink$IDW_VERSION
-    IDW_RELEASE_URL: $CI_API_V4_URL/projects/46863172/packages/generic/windows/r$IDW_VERSION/$IDW_NAME.7z
+    CCACHE_MAXSIZE: "250M"
+    # ICW = inkscape-ci-windows, https://gitlab.com/inkscape/infra/inkscape-ci-windows
+    ICW_VERSION: 118
+    ICW_NAME: ink$ICW_VERSION
+    ICW_RELEASE_URL: $CI_API_V4_URL/projects/46863172/packages/generic/windows/r$ICW_VERSION/${ICW_NAME}_$MSYSTEM.7z
   before_script:
-    - wget.exe --quiet --no-check-certificate $IDW_RELEASE_URL
-    - 7z x -oC:/ "$Env:IDW_NAME.7z"
+    - wget.exe --quiet --no-check-certificate $ICW_RELEASE_URL
+    - 7z x -oC:/ "${Env:ICW_NAME}_${Env:MSYSTEM}.7z"
 
 
 inkscape:windows:
   extends: .windows
+  timeout: 2h  # this is imposed by the runner
   retry: 2
   parallel:
     matrix:
@@ -185,18 +234,26 @@ inkscape:windows:
       allow_failure: true
     - *run_otherwise
   script:
-    - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "cmake -B build -G Ninja -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+    # install Windows SDK for exe and msi jobs to provide
+    # 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe'
+    - if (${Env:DIST} -ne "7z" ) { choco install windows-sdk-10.1 -y }
     # If we are building the MSI package, install extra build dependencies
-    - if ("${DIST}" -eq "msi") { & "$Env:CI_PROJECT_DIR\buildtools\windows-deps-install-wix4.ps1" }
+    - if (${Env:DIST} -eq "msi") { . "${Env:CI_PROJECT_DIR}\buildtools\windows-deps-install-wix4.ps1" }
+    # configure with CMake (if build directory does not exist)
+    - . "C:/${Env:ICW_NAME}/usr/bin/bash.exe" -lc 'if [ ! -d build ]; then cmake -B build -G Ninja -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_INSTALL_PREFIX=$CI_PROJECT_DIR/inkscape; fi'
     # Kill the job before hitting runner's timeout. This way we can preserve the cache so the next retry
     # will be able to advance the build further and eventually finish (after up to two retries, 3 jobs in total).
-    # Calculation is:  20 minutes for download and extraction of msys2
-    #                  80 minutes build (4800 seconds, see 'sleep' below)
-    #                  20 minutes as buffer and save cache
-    #                 --- --------------------------------
+    # Calculation is:  85 minutes build (5100 seconds, see 'sleep' below)
+    #                  35 minutes for pre- and post-flight, buffer
+    #                 --- -----------------------------------------------
     #                 120 minutes runner timeout
-    - Start-Job -ScriptBlock{sleep 4800; taskkill /t /F /IM "ninja.exe"}
-    - . "C:/$Env:IDW_NAME/msys2_shell.cmd" -defterm -no-start -ucrt64 -here -c "ninja -C build dist-win-${DIST}"
+    - Start-Job -ScriptBlock{sleep 5100; taskkill /t /F /IM "ninja.exe"}
+    # build and install with Ninja
+    - . "C:/${Env:ICW_NAME}/usr/bin/bash.exe" -lc "ninja -C build install"
+    # run dependency checker
+    - . "C:/${Env:ICW_NAME}/usr/bin/bash.exe" -lc 'python3 $CI_PROJECT_DIR/buildtools/msys2checkdeps.py check $CI_PROJECT_DIR/inkscape -w $CI_PROJECT_DIR/inkscape/bin'
+    # create distributable
+    - . "C:/${Env:ICW_NAME}/usr/bin/bash.exe" -lc "ninja -C build dist-win-${DIST}"
   artifacts:
     paths:
       - build/inkscape*.${DIST}
@@ -225,9 +282,22 @@ test:linux:
   stage: test
   parallel:
     matrix:
-      - RUNNER: [ "macosintel" ]
+      - ARCHITECTURE: [ "arm64" ]
+  needs:
+    - job: inkscape:macos
+      parallel:
+        matrix:
+          - ARCHITECTURE: arm64
   script:
-    - packaging/macos/test.sh
+    - icm/jhb/usr/bin/archive install_dmg
+    - |
+      if ! icm/310-inkscape_test.sh; then
+        tar -C $(icm/jhb/usr/bin/config get INK_BLD_DIR) -cpJf testfiles.tar.xz testfiles Testing
+        icm/jhb/usr/bin/archive uninstall_dmg
+        exit 1
+      else
+        icm/jhb/usr/bin/archive uninstall_dmg
+      fi
   artifacts:
     paths:
       - testfiles.tar.xz

@@ -430,8 +430,12 @@ void MultiPathManipulator::breakNodes()
     _done(_("Break nodes"), true);
 }
 
-void MultiPathManipulator::deleteNodes(bool keep_shape) {
-    deleteNodes(keep_shape ? NodeDeleteMode::curve_fit : NodeDeleteMode::line_segment);
+/**
+ * Delete nodes, use the preference to decide which mode to use.
+ */
+void MultiPathManipulator::deleteNodes() {
+    auto prefs = Inkscape::Preferences::get();
+    deleteNodes((NodeDeleteMode)prefs->getInt("/tools/nodes/delete_mode", 0));
 }
 
 void MultiPathManipulator::deleteNodes(NodeDeleteMode mode)
@@ -645,6 +649,8 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
 
     inspect_event(event,
     [&] (KeyPressEvent const &event) {
+        Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+
         switch (key) {
         case GDK_KEY_Insert:
         case GDK_KEY_KP_Insert:
@@ -654,7 +660,7 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             return;
         case GDK_KEY_i:
         case GDK_KEY_I:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+I - insert nodes (alternate keybinding for Mac keyboards
                 //           that don't have the Insert key)
                 insertNodes();
@@ -664,7 +670,7 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_d:
         case GDK_KEY_D:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 duplicateNodes();
                 ret = true;
                 return;
@@ -672,13 +678,13 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_j:
         case GDK_KEY_J:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+J - join nodes
                 joinNodes();
                 ret = true;
                 return;
             }
-            if (held_only_alt(event)) {
+            if (mod_alt_only(event)) {
                 // Alt+J - join segments
                 joinSegments();
                 ret = true;
@@ -687,54 +693,16 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_b:
         case GDK_KEY_B:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+B - break nodes
                 breakNodes();
                 ret = true;
                 return;
             }
             break;
-        case GDK_KEY_Delete:
-        case GDK_KEY_KP_Delete:
-        case GDK_KEY_BackSpace:
-            if (held_shift(event)) break;
-            if (held_alt(event)) {
-                // Alt+Delete - delete segments
-                deleteSegments();
-            } else {
-                Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-                bool del_preserves_shape = prefs->getBool("/tools/nodes/delete_preserves_shape", true);
-                //MK: how can multi-path-manipulator know it is dealing with a bspline if it's checking tool mode???
-                /*
-                // pass keep_shape = true when:
-                // a) del preserves shape, and control is not pressed
-                // b) ctrl+del preserves shape (del_preserves_shape is false), and control is pressed
-                // Hence xor
-                guint mode = prefs->getInt("/tools/freehand/pen/freehand-mode", 0);
-                //if the trace is bspline ( mode 2)
-                if(mode==2){
-                    //  is this correct ?
-                    if(del_preserves_shape ^ held_control(event)){
-                        deleteNodes(false);
-                    } else {
-                        deleteNodes(true);
-                    }
-                } else {
-                */
-                auto mode =
-                    held_ctrl(event) ?
-                        (del_preserves_shape ? NodeDeleteMode::inverse_auto : NodeDeleteMode::curve_fit) :
-                        (del_preserves_shape ? NodeDeleteMode::automatic : NodeDeleteMode::line_segment);
-                deleteNodes(mode);
-
-                // Delete any selected gradient nodes as well
-                tool->deleteSelectedDrag(held_ctrl(event));
-            }
-            ret = true;
-            return;
         case GDK_KEY_c:
         case GDK_KEY_C:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+C - make nodes cusp
                 setNodeType(NODE_CUSP);
                 ret = true;
@@ -743,7 +711,7 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_s:
         case GDK_KEY_S:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+S - make nodes smooth
                 setNodeType(NODE_SMOOTH);
                 ret = true;
@@ -752,7 +720,7 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_a:
         case GDK_KEY_A:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+A - make nodes auto-smooth
                 setNodeType(NODE_AUTO);
                 ret = true;
@@ -761,7 +729,7 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_y:
         case GDK_KEY_Y:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+Y - make nodes symmetric
                 setNodeType(NODE_SYMMETRIC);
                 ret = true;
@@ -770,7 +738,7 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_r:
         case GDK_KEY_R:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+R - reverse subpaths
                 reverseSubpaths();
                 ret = true;
@@ -779,20 +747,40 @@ bool MultiPathManipulator::event(Inkscape::UI::Tools::ToolBase *tool, CanvasEven
             break;
         case GDK_KEY_l:
         case GDK_KEY_L:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+L - make segments linear
                 setSegmentType(SEGMENT_STRAIGHT);
                 ret = true;
                 return;
             }
+            break;
         case GDK_KEY_u:
         case GDK_KEY_U:
-            if (held_only_shift(event)) {
+            if (mod_shift_only(event)) {
                 // Shift+U - make segments curves
                 setSegmentType(SEGMENT_CUBIC_BEZIER);
                 ret = true;
                 return;
             }
+            break;
+        case GDK_KEY_Delete:
+        case GDK_KEY_KP_Delete:
+        case GDK_KEY_BackSpace:
+            if (mod_shift(event)) {
+                deleteNodes((NodeDeleteMode)prefs->getInt("/tools/node/delete-mode-shift", (int)NodeDeleteMode::inverse_auto));
+            } else if (mod_alt(event)) {
+                deleteNodes((NodeDeleteMode)prefs->getInt("/tools/node/delete-mode-alt", (int)NodeDeleteMode::gap_nodes));
+            } else if (mod_ctrl(event)) {
+                deleteNodes((NodeDeleteMode)prefs->getInt("/tools/node/delete-mode-ctrl", (int)NodeDeleteMode::line_segment));
+            } else {
+                deleteNodes((NodeDeleteMode)prefs->getInt("/tools/node/delete-mode-default", (int)NodeDeleteMode::automatic));
+            }
+
+            // Delete any selected gradient nodes as well
+            tool->deleteSelectedDrag(mod_ctrl(event));
+
+            ret = true;
+            return;
         default:
             break;
         }

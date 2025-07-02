@@ -196,8 +196,7 @@ bool LPETiling::doOnOpen(SPLPEItem const *lpeitem)
     return fixed;
 }
 
-void
-LPETiling::doAfterEffect (SPLPEItem const* lpeitem, SPCurve *curve)
+void LPETiling::doAfterEffect(SPLPEItem const* lpeitem, Geom::PathVector *)
 {
     if (split_items) {
         SPDocument *document = getSPDoc();
@@ -257,8 +256,8 @@ LPETiling::doAfterEffect (SPLPEItem const* lpeitem, SPCurve *curve)
         double maxheight = 0;
         double maxwidth = 0;
         double minheight = std::numeric_limits<double>::max();
-        double y[(int)num_cols]; 
-        double ygap[(int)num_cols]; 
+        std::vector<double> y((int)num_cols);
+        std::vector<double> ygap((int)num_cols);
         double yset = 0;
         Geom::OptRect prev_bbox;
         Geom::OptRect bbox = sp_lpe_item->geometricBounds();
@@ -541,9 +540,8 @@ void LPETiling::cloneD(SPObject *orig, SPObject *dest)
     auto shape = cast<SPShape>(orig);
     auto path = cast<SPPath>(dest);
     if (shape) {
-        SPCurve const *c = shape->curve();
-        if (c) {
-            auto str = sp_svg_write_path(c->get_pathvector());
+        if (auto const *c = shape->curve()) {
+            auto str = sp_svg_write_path(*c);
             if (shape && !path) {
                 const char *id = dest->getAttribute("id");
                 const char *style = dest->getAttribute("style");
@@ -1329,9 +1327,9 @@ LPETiling::doEffect_path_post (Geom::PathVector const & path_in, FillRuleBool fi
     double posx = ((*gap_bbox).left() - (*bbox).left()) / (*gap_bbox).width();
     double factorx = original_width/(*bbox).width();
     double factory = original_height/(*bbox).height();
-    double y[(int)num_cols]; 
+    std::vector<double> y((int)num_cols);
     double yset = 0;
-    double gap[(int)num_cols]; 
+    std::vector<double> gap((int)num_cols);
     for (int i = 0; i < num_rows; ++i) {
         double fracy = 1;
         if (num_rows != 1) {

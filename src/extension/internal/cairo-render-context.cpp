@@ -377,13 +377,6 @@ bool CairoRenderContext::_setVectorTarget(gchar const *utf8_fn)
 
     g_free(local_fn);
 
-    if (_stream) {
-        /* fixme: this is kinda icky */
-#if !defined(_WIN32) && !defined(__WIN32__)
-        (void) signal(SIGPIPE, SIG_IGN);
-#endif
-    }
-
     return true;
 }
 
@@ -962,6 +955,11 @@ void CairoRenderContext::transform(Geom::Affine const &transform)
 {
     g_assert(_is_valid);
 
+    // Cairo internally does not like object transforms that can not be inverted
+    if (std::abs(transform.det()) < 1e-6) {
+        return;
+    }
+
     ink_cairo_transform(_cr, transform);
 
     // store new CTM
@@ -971,9 +969,7 @@ void CairoRenderContext::transform(Geom::Affine const &transform)
 void CairoRenderContext::setTransform(Geom::Affine const &transform)
 {
     g_assert(_is_valid);
-    cairo_matrix_t matrix;
-    ink_matrix_to_cairo(matrix, transform);
-    cairo_set_matrix(_cr, &matrix);
+    ink_cairo_transform(_cr, transform);
     _state_stack.back().transform = transform;
 }
 
@@ -1026,12 +1022,6 @@ void CairoRenderContext::popState()
     _state_stack.pop_back();
 
     g_assert(!_state_stack.empty());
-}
-
-static bool pattern_hasItemChildren(SPPattern const *pat)
-{
-    return std::any_of(pat->children.begin(), pat->children.end(),
-                       [](SPObject const &child) -> bool { return is<SPItem>(&child); });
 }
 
 cairo_pattern_t*
@@ -1125,7 +1115,7 @@ CairoRenderContext::_createPatternPainter(SPPaintServer const *const paintserver
 
     // show items and render them
     for (SPPattern *pat_i = pat; pat_i != nullptr; pat_i = pat_i->ref.getObject()) {
-        if (pat_i && pattern_hasItemChildren(pat_i)) { // find the first one with item children
+        if (pat_i && pat_i->hasItemChildren()) { // find the first one with item children
             for (auto& child: pat_i->children) {
                 if (is<SPItem>(&child)) {
                     cast<SPItem>(&child)->invoke_show(drawing, dkey, SP_ITEM_REFERENCE_FLAGS);
@@ -1145,14 +1135,11 @@ CairoRenderContext::_createPatternPainter(SPPaintServer const *const paintserver
     cairo_pattern_set_extend(result, CAIRO_EXTEND_REPEAT);
 
     // set pattern transformation
-    cairo_matrix_t pattern_matrix;
-    ink_matrix_to_cairo(pattern_matrix, ps2user);
-    cairo_matrix_invert(&pattern_matrix);
-    cairo_pattern_set_matrix(result, &pattern_matrix);
+    ink_cairo_pattern_set_matrix(result, ps2user.inverse());
 
     // hide all items
     for (SPPattern *pat_i = pat; pat_i != nullptr; pat_i = pat_i->ref.getObject()) {
-        if (pat_i && pattern_hasItemChildren(pat_i)) { // find the first one with item children
+        if (pat_i && pat_i->hasItemChildren()) { // find the first one with item children
             for (auto& child: pat_i->children) {
                 if (is<SPItem>(&child)) {
                     cast<SPItem>(&child)->invoke_hide(dkey);
@@ -1320,25 +1307,14 @@ CairoRenderContext::_createPatternForPaintServer(SPPaintServer const *const pain
             }
         }
 
-        cairo_matrix_t pattern_matrix;
-        if (g->gradientTransform_set) {
-            // apply gradient transformation
-            cairo_matrix_init(&pattern_matrix,
-                g->gradientTransform[0], g->gradientTransform[1],
-                g->gradientTransform[2], g->gradientTransform[3],
-                g->gradientTransform[4], g->gradientTransform[5]);
-        } else {
-            cairo_matrix_init_identity (&pattern_matrix);
-        }
-
+        // apply gradient transformation
+        auto pattern_matrix = g->gradientTransform_set ? g->gradientTransform : Geom::identity();
         if (apply_bbox2user) {
             // convert to userspace
-            cairo_matrix_t bbox2user;
-            cairo_matrix_init (&bbox2user, pbox->width(), 0, 0, pbox->height(), pbox->left(), pbox->top());
-            cairo_matrix_multiply (&pattern_matrix, &bbox2user, &pattern_matrix);
+            pattern_matrix *= Geom::Affine(pbox->width(), 0, 0, pbox->height(), pbox->left(), pbox->top());
         }
-        cairo_matrix_invert(&pattern_matrix);   // because Cairo expects a userspace->patternspace matrix
-        cairo_pattern_set_matrix(pattern, &pattern_matrix);
+        // Inverse because Cairo expects a userspace->patternspace matrix
+        ink_cairo_pattern_set_matrix(pattern, pattern_matrix.inverse());
     }
 
     return pattern;
@@ -1354,11 +1330,14 @@ void CairoRenderContext::_setFillStyle(SPStyle const *const style, Geom::OptRect
 {
     g_return_if_fail( !style->fill.set
                       || style->fill.isColor()
+                      || style->fill.isContext()
                       || style->fill.isPaintserver() );
 
     float const alpha = _mergedOpacity(SP_SCALE24_TO_FLOAT(style->fill_opacity.value));
     SPPaintServer const *paint_server = style->getFillPaintServer();
-    if (paint_server && paint_server->isValid()) {
+    if (style->fill.isContext()) {
+        // Do nothing. These are valid values but if not inside a <use> or <marker> element do nothing.
+    } else if (paint_server && paint_server->isValid()) {
 
         g_assert(is<SPGradient>(SP_STYLE_FILL_SERVER(style))
                  || is<SPPattern>(SP_STYLE_FILL_SERVER(style))
@@ -1381,7 +1360,9 @@ void CairoRenderContext::_setFillStyle(SPStyle const *const style, Geom::OptRect
 void CairoRenderContext::_setStrokeStyle(SPStyle const *style, Geom::OptRect const &pbox)
 {
     float const alpha = _mergedOpacity(SP_SCALE24_TO_FLOAT(style->stroke_opacity.value));
-    if (style->stroke.isColor() || (style->stroke.isPaintserver() && !style->getStrokePaintServer()->isValid())) {
+    if (style->stroke.isContext()) {
+        // Do nothing. These are valid values but if not inside a <use> or <marker> element do nothing.
+    } else if (style->stroke.isColor() || (style->stroke.isPaintserver() && !style->getStrokePaintServer()->isValid())) {
         ink_cairo_set_source_color(_cr, style->stroke.getColor(), alpha);
     } else {
         g_assert( style->stroke.isPaintserver()
@@ -1537,10 +1518,17 @@ bool CairoRenderContext::renderPathVector(Geom::PathVector const &pathv,
         return true;
     }
 
-    bool no_fill = style->fill.isNone() || style->fill_opacity.value == 0 ||
+    bool no_fill =
+        style->fill.isNone()           ||
+        style->fill.isContext()        ||
+        style->fill_opacity.value == 0 ||
         order == STROKE_ONLY;
-    bool no_stroke = style->stroke.isNone() || (!style->stroke_extensions.hairline && style->stroke_width.computed < 1e-9) ||
-                     style->stroke_opacity.value == 0 || order == FILL_ONLY;
+    bool no_stroke =
+        style->stroke.isNone()           ||
+        style->stroke.isContext()        ||
+        (!style->stroke_extensions.hairline && style->stroke_width.computed < 1e-9) ||
+        style->stroke_opacity.value == 0 ||
+        order == FILL_ONLY;
 
     if (no_fill && no_stroke)
         return true;

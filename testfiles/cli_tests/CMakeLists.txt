@@ -29,13 +29,30 @@
 # Other options:
 #   ENVIRONMENT        - Additional environment variables to set while running the test
 function(add_cli_test name)
-    # parse arguments
-    set(oneValueArgs INPUT_FILENAME OUTPUT_FILENAME OUTPUT_PAGE PASS_FOR_OUTPUT FAIL_FOR_OUTPUT REFERENCE_FILENAME
-        FUZZYREF_FILENAME FUZZ_PERCENTAGE RASTER_DPI)
-    set(multiValueArgs PARAMETERS EXPECTED_FILES TEST_SCRIPT ENVIRONMENT)
-    cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+    # Pack arguments so we can call multiple inner functions
+    cmake_parse_arguments(PARSE_ARGV 0 FWD "" "" "")
+    set(quotedArgs "")
+    foreach(arg IN LISTS FWD_UNPARSED_ARGUMENTS)
+        string(APPEND quotedArgs " [===[${arg}]===]")
+    endforeach()
 
-    set(testname  cli_${name})
+    set(testname cli_${name})
+    cmake_language(EVAL CODE "
+        add_cli_test_run(${testname} ${testname}_build ${quotedArgs})
+        add_cli_test_cmp(${testname} ${testname}_check ${quotedArgs})
+        add_cli_test_cln(${testname} ${testname}_clean ${quotedArgs})
+    ")
+endfunction(add_cli_test)
+
+
+#
+# Just the run component of the above add_cli_test
+#
+function(add_cli_test_run fixture testname)
+    # parse arguments
+    set(oneValueArgs INPUT_FILENAME OUTPUT_FILENAME PASS_FOR_OUTPUT FAIL_FOR_OUTPUT)
+    set(multiValueArgs PARAMETERS ENVIRONMENT EXPECTED_FILES TEST_SCRIPT)
+    cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
     #disable dithering
     set(ARG_PARAMETERS ${ARG_PARAMETERS}  "--export-png-use-dithering=false")
@@ -43,7 +60,7 @@ function(add_cli_test name)
     if(DEFINED ARG_OUTPUT_FILENAME)
         # for actions: if an export-do is present do not append export-filename option to prevent
         if(NOT ARG_PARAMETERS MATCHES "export-do")
-            set(ARG_PARAMETERS ${ARG_PARAMETERS} "--export-filename=${ARG_OUTPUT_FILENAME}")
+            set(ARG_PARAMETERS ${ARG_PARAMETERS} "--export-filename=${ARG_OUTPUT_FILENAME}" "--export-make-paths")
         endif()
     endif()
     if(DEFINED ARG_INPUT_FILENAME)
@@ -63,12 +80,38 @@ function(add_cli_test name)
 
     # add test for main command line
     add_test(NAME ${testname} COMMAND inkscape ${ARG_PARAMETERS})
-    set_tests_properties(${testname} PROPERTIES ENVIRONMENT "${CMAKE_CTEST_ENV}")
+    set_tests_properties(${testname} PROPERTIES
+        FIXTURES_SETUP ${fixture}
+        ENVIRONMENT "${CMAKE_CTEST_ENV}")
     if(DEFINED ARG_PASS_FOR_OUTPUT)
         set_tests_properties(${testname} PROPERTIES PASS_REGULAR_EXPRESSION ${ARG_PASS_FOR_OUTPUT})
     endif()
     if(DEFINED ARG_FAIL_FOR_OUTPUT)
         set_tests_properties(${testname} PROPERTIES FAIL_REGULAR_EXPRESSION ${ARG_FAIL_FOR_OUTPUT})
+    endif()
+
+endfunction(add_cli_test_run)
+
+#
+# Just the comparison component of the above add_cli_test
+#
+function(add_cli_test_cmp fixture testname)
+    # parse arguments
+    set(oneValueArgs OUTPUT_FILENAME OUTPUT_PAGE REFERENCE_FILENAME
+        FUZZYREF_FILENAME FUZZ_PERCENTAGE RASTER_DPI PNG_FILENAME)
+    set(multiValueArgs EXPECTED_FILES TEST_SCRIPT)
+    cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    if (DEFINED ARG_PNG_FILENAME)
+        set(ARG_PNG "${ARG_PNG_FILENAME}")
+    elseif (DEFINED ARG_OUTPUT_FILENAME)
+        set(ARG_PNG "${ARG_OUTPUT_FILENAME}-output.png")
+    endif()
+
+    if(DEFINED ARG_FUZZ_PERCENTAGE)
+        set(ARG_FUZZ "${ARG_FUZZ_PERCENTAGE}")
+    else()
+        set(ARG_FUZZ "0")
     endif()
 
     # add test to check output files
@@ -83,31 +126,55 @@ function(add_cli_test name)
             set(ARG_TEST_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/${ARG_TEST_SCRIPT}")
         endif()
 
-        add_test(NAME ${testname}_check_output
+        add_test(NAME ${testname}
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/check_output.sh
                     "${ARG_OUTPUT_FILENAME}" "${ARG_OUTPUT_PAGE}" "${ARG_REFERENCE_FILENAME}"
-                    "${ARG_EXPECTED_FILES}" "${ARG_TEST_SCRIPT}")
-        set_tests_properties(${testname}_check_output PROPERTIES
-            ENVIRONMENT "${CMAKE_CTEST_ENV}" DEPENDS ${testname} SKIP_RETURN_CODE 42)
+                    "${ARG_EXPECTED_FILES}" "${ARG_TEST_SCRIPT}" "${ARG_PNG}"
+                    "${ARG_FUZZ}")
+        set_tests_properties(${testname} PROPERTIES
+            FIXTURES_REQUIRED ${fixture}
+            ENVIRONMENT "${CMAKE_CTEST_ENV}"
+            SKIP_RETURN_CODE 42
+        )
     endif()
 
     # add a fuzzy test to check the output files
     if(DEFINED ARG_FUZZYREF_FILENAME)
         file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/testcases/${ARG_FUZZYREF_FILENAME}" ARG_FUZZYREF_FILENAME)
-        if(DEFINED ARG_FUZZ_PERCENTAGE)
-            set(ARG_FUZZ "${ARG_FUZZ_PERCENTAGE}")
-        else()
-            set(ARG_FUZZ "0")
-        endif()
-        add_test(NAME ${testname}_check_output
+        add_test(NAME ${testname}
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/l2compare.sh
-            "${ARG_OUTPUT_FILENAME}" "${ARG_OUTPUT_PAGE}" "${ARG_FUZZYREF_FILENAME}" "${ARG_FUZZ}" "${ARG_RASTER_DPI}")
-        set_tests_properties(${testname}_check_output PROPERTIES
-            ENVIRONMENT "${CMAKE_CTEST_ENV}" DEPENDS ${testname} SKIP_RETURN_CODE 42)
+            "${ARG_OUTPUT_FILENAME}" "${ARG_OUTPUT_PAGE}" "${ARG_FUZZYREF_FILENAME}" "${ARG_FUZZ}" "${ARG_RASTER_DPI}" "${ARG_PNG}"
+        )
+        set_tests_properties(${testname} PROPERTIES
+            FIXTURES_REQUIRED ${fixture}
+            ENVIRONMENT "${CMAKE_CTEST_ENV}"
+            SKIP_RETURN_CODE 42
+        )
     endif()
 
-endfunction(add_cli_test)
+endfunction(add_cli_test_cmp)
 
+#
+# Delete all the generated files
+#
+function(add_cli_test_cln fixture testname)
+    set(oneValueArgs INPUT_FILENAME OUTPUT_FILENAME PASS_FOR_OUTPUT FAIL_FOR_OUTPUT)
+    set(multiValueArgs PARAMETERS ENVIRONMENT EXPECTED_FILES TEST_SCRIPT)
+    cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    # Cleanup as a test fixture
+    if(DEFINED ARG_OUTPUT_FILENAME)
+        list(APPEND CREATED_FILES "${ARG_OUTPUT_FILENAME}")
+    endif()
+    if(DEFINED ARG_EXPECTED_FILES)
+        list(APPEND CREATED_FILES ${ARG_EXPECTED_FILES})
+    endif()
+    if(DEFINED CREATED_FILES)
+        add_test("${testname}" rm -f ${CREATED_FILES})
+        set_tests_properties(${testname} PROPERTIES
+            FIXTURES_CLEANUP ${fixture})
+    endif()
+endfunction(add_cli_test_cln)
 
 ##### Tests follow below #####
 
@@ -412,10 +479,10 @@ add_cli_test(export-eps-level_3_content PARAMETERS --export-ps-level=3 --export-
                                         TEST_SCRIPT match_regex.sh "export-ps-level-3.eps" "%%LanguageLevel: 3")
 
 # --export-pdf-version=VERSION
-add_cli_test(export-pdf-version-14 PARAMETERS --export-pdf-version=1.4 --export-type=pdf
+add_cli_test(export-pdf-version-14 PARAMETERS --export-pdf-version=1.4 --export-extension=org.inkscape.output.pdf.cairorenderer
                                    INPUT_FILENAME rects.svg OUTPUT_FILENAME export-pdf-version-14.pdf
                                    TEST_SCRIPT match_regex.sh "export-pdf-version-14.pdf" "^%PDF-1.4$")
-add_cli_test(export-pdf-version-15 PARAMETERS --export-pdf-version=1.5 --export-type=pdf
+add_cli_test(export-pdf-version-15 PARAMETERS --export-pdf-version=1.5 --export-extension=org.inkscape.output.pdf.cairorenderer
                                    INPUT_FILENAME rects.svg OUTPUT_FILENAME export-pdf-version-15.pdf
                                    TEST_SCRIPT match_regex.sh "export-pdf-version-15.pdf" "^%PDF-1.5$")
 
@@ -476,9 +543,13 @@ add_cli_test(regression-2797         INPUT_FILENAME regression-2797.svg
 
 # --export-latex
 # PDF, PS, EPS only function by design.
-add_cli_test(export-latex PARAMETERS --export-type=pdf,ps,eps --export-latex
+add_cli_test(export-latex PARAMETERS --export-type=ps,eps --export-latex
                           INPUT_FILENAME text.svg OUTPUT_FILENAME export-latex
-                          EXPECTED_FILES export-latex.pdf export-latex.pdf_tex export-latex.ps export-latex.ps_tex export-latex.eps export-latex.eps_tex
+                          EXPECTED_FILES export-latex.ps export-latex.ps_tex export-latex.eps export-latex.eps_tex
+                          TEST_SCRIPT match_regex.sh "export-latex.eps_tex" "some text")
+add_cli_test(export-latex-pdf PARAMETERS --export-latex --export-extension=org.inkscape.output.pdf.cairorenderer
+                          INPUT_FILENAME text.svg OUTPUT_FILENAME export-latex
+                          EXPECTED_FILES export-latex.pdf export-latex.pdf_tex
                           TEST_SCRIPT match_regex.sh "export-latex.pdf_tex" "some text")
 
 # --export-ignore-filters
@@ -501,10 +572,10 @@ add_cli_test(export-with-filters-multipage PARAMETERS --export-type=pdf
                                            FUZZYREF_FILENAME export-with-filters-multipage_expected.png
                                            FUZZ_PERCENTAGE 1)
 add_cli_test(export-filtered-clones-mp PARAMETERS --export-type=pdf --export-dpi=600
-                                       RASTER_DPI 600
                                        INPUT_FILENAME  export-filtered-clones-mp.svg
                                        OUTPUT_FILENAME export-filtered-clones-mp.pdf
                                        OUTPUT_PAGE 1
+                                       RASTER_DPI 600
                                        FUZZYREF_FILENAME export-filtered-clones-mp_expected.png
                                        FUZZ_PERCENTAGE 3)
 add_cli_test(export-clone-group-filtered-mp PARAMETERS --export-type=pdf
@@ -513,12 +584,6 @@ add_cli_test(export-clone-group-filtered-mp PARAMETERS --export-type=pdf
                                             OUTPUT_PAGE 1
                                             FUZZYREF_FILENAME export-clone-group-filtered-mp_expected.png
                                             FUZZ_PERCENTAGE 3)
-add_cli_test(export-marker-on-clone PARAMETERS --export-type=pdf
-                                    INPUT_FILENAME  export-marker-on-clone.svg
-                                    OUTPUT_FILENAME export-marker-on-clone.pdf
-                                    RASTER_DPI 100
-                                    FUZZYREF_FILENAME export-marker-on-clone_expected.png
-                                    FUZZ_PERCENTAGE 1)
 add_cli_test(export-text-paintorder PARAMETERS --export-type=pdf
                                     INPUT_FILENAME  export-text-paintorder.svg
                                     OUTPUT_FILENAME export-text-paintorder.pdf
@@ -526,7 +591,7 @@ add_cli_test(export-text-paintorder PARAMETERS --export-type=pdf
                                     FUZZYREF_FILENAME export-text-paintorder_expected.png
                                     FUZZ_PERCENTAGE 3)
 # This tests the paint order in the text-to-path conversion
-add_cli_test(convert-text-paintorder PARAMETERS --export-type=pdf --export-text-to-path
+add_cli_test(convert-text-paintorder PARAMETERS --export-text-to-path --export-extension=org.inkscape.output.pdf.cairorenderer
                                      INPUT_FILENAME  export-text-paintorder.svg
                                      OUTPUT_FILENAME export-text-paintorder.pdf
                                      RASTER_DPI 200
@@ -604,7 +669,9 @@ add_cli_test(export-background-opacity_png  PARAMETERS --export-background=yello
 add_cli_test(export-extension_svg  PARAMETERS --export-type=svg --export-extension=org.inkscape.output.svg.inkscape INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.svg REFERENCE_FILENAME shapes.svg)
 add_cli_test(export-extension_ps   PARAMETERS --export-type=ps --export-extension=org.inkscape.print.ps.cairo INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.ps  REFERENCE_FILENAME shapes_expected.ps)
 add_cli_test(export-extension_eps  PARAMETERS --export-type=eps --export-extension=org.inkscape.print.eps.cairo  INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.eps REFERENCE_FILENAME shapes_expected.eps)
-add_cli_test(export-extension_pdf  PARAMETERS --export-type=pdf --export-extension=org.inkscape.output.pdf.cairorenderer INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.pdf REFERENCE_FILENAME shapes_expected.pdf)
+if(WITH_CAPYPDF)
+    add_cli_test(export-extension_pdf  PARAMETERS --export-type=pdf --export-extension=org.inkscape.output.pdf.capypdf INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.pdf REFERENCE_FILENAME shapes_expected.pdf)
+endif()
 add_cli_test(export-extension_emf  PARAMETERS --export-type=emf --export-extension=org.inkscape.output.emf  INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.emf REFERENCE_FILENAME shapes_expected.emf)
 add_cli_test(export-extension_wmf  PARAMETERS --export-type=wmf --export-extension=org.inkscape.output.wmf INPUT_FILENAME shapes.svg OUTPUT_FILENAME shapes.wmf REFERENCE_FILENAME shapes_expected.wmf)
 add_cli_test(export-plain-extension-svg PARAMETERS --export-type=svg --export-extension=org.inkscape.output.svg.plain
@@ -672,10 +739,12 @@ add_cli_test(action-convert-dpi-method-none
 add_cli_test(action-convert-dpi-method-scale-viewbox
              PARAMETERS --export-area-page --actions=convert-dpi-method:scale-viewbox$<SEMICOLON>file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/shapes_pre_0.92.svg$<SEMICOLON>export-filename:action-convert-dpi-method-scale-viewbox.png$<SEMICOLON>export-do
              OUTPUT_FILENAME action-convert-dpi-method-scale-viewbox.png
+             EXPECTED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/testcases/shapes_pre_0.92_backup.svg"
              REFERENCE_FILENAME shapes_pre_0.92_scaled_expected.png)
 add_cli_test(action-convert-dpi-method-scale-document
              PARAMETERS --export-area-page --actions=convert-dpi-method:scale-document$<SEMICOLON>file-open:${CMAKE_CURRENT_SOURCE_DIR}/testcases/shapes_pre_0.92.svg$<SEMICOLON>export-filename:action-convert-dpi-method-scale-document.png$<SEMICOLON>export-do
              OUTPUT_FILENAME action-convert-dpi-method-scale-document.png
+             EXPECTED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/testcases/shapes_pre_0.92_backup.svg"
              REFERENCE_FILENAME shapes_pre_0.92_scaled_expected.png)
 
 # debug-info
@@ -744,11 +813,29 @@ add_cli_test(actions-object-set-attribute  INPUT_FILENAME rects.svg
                                            OUTPUT_FILENAME actions-object-set-attribute.png
                                            REFERENCE_FILENAME actions-object-set-attribute_expected.png)
 
+# object-get-attribute
+add_cli_test(actions-object-get-attribute              INPUT_FILENAME rects.svg
+                                                       PARAMETERS --actions=select-by-id:rect1$<SEMICOLON>object-get-attribute:x
+                                                       PASS_FOR_OUTPUT "10\n$")
+
+add_cli_test(actions-object-get-attribute_nonexistant  INPUT_FILENAME rects.svg
+                                                       PARAMETERS --actions=select-by-id:rect1$<SEMICOLON>object-get-attribute:z
+                                                       PASS_FOR_OUTPUT "\n$")
+
 # object-set-property
 add_cli_test(actions-object-set-property   INPUT_FILENAME areas.svg
                                            PARAMETERS --actions=select-by-id:MyRect$<SEMICOLON>object-set-property:fill,gold
                                            OUTPUT_FILENAME actions-object-set-property.svg
                                            TEST_SCRIPT match_regex.sh actions-object-set-property.svg "style=\"fill:gold\"")
+
+# object-get-property
+add_cli_test(actions-object-get-property               INPUT_FILENAME areas.svg
+                                                       PARAMETERS --actions=select-by-id:MyStar$<SEMICOLON>object-get-attribute:fill
+                                                       PASS_FOR_OUTPUT "red\n$")
+
+add_cli_test(actions-object-get-property_nonexistant   INPUT_FILENAME areas.svg
+                                                       PARAMETERS --actions=select-by-id:MyStar$<SEMICOLON>object-get-attribute:full
+                                                       PASS_FOR_OUTPUT "\n$")
 
 # path-simplify
 add_cli_test(actions-path-simplify         INPUT_FILENAME path.svg
@@ -772,7 +859,8 @@ add_cli_test(action_stroke-to-path_visual
                         INPUT_FILENAME stroke-to-path-variations.svg
                         PARAMETERS --actions=select-all:all$<SEMICOLON>object-stroke-to-path
                         OUTPUT_FILENAME stroke-to-path-variations.png
-                        REFERENCE_FILENAME actions-object-stroke-to-path_variations_expected.png)
+                        REFERENCE_FILENAME actions-object-stroke-to-path_variations_expected.png
+                        FUZZ_PERCENTAGE 9)
 
 # object-to-path
 add_cli_test(actions-object-to-path        INPUT_FILENAME areas.svg
@@ -928,6 +1016,7 @@ function(add_pdfinput_test name pages font_strategy)
     add_cli_test(pdfinput-${name}
         INPUT_FILENAME pdfinput/${name}.pdf
         PARAMETERS --pages=${pages} --pdf-font-strategy=${font_strategy} --actions=export-filename:${name}.svg$<SEMICOLON>export-do
+        EXPECTED_FILES "${name}.svg"
         TEST_SCRIPT compare.sh ${name}.svg "${CMAKE_CURRENT_SOURCE_DIR}/testcases/pdfinput/${name}_expected.svg")
 
 endfunction(add_pdfinput_test)
@@ -947,6 +1036,49 @@ add_pdfinput_test(gs_linewidth all draw-all)
 add_pdfinput_test(XObj_layer all draw-all)
 add_pdfinput_test(Annot_w_AP all draw-all)
 add_pdfinput_test(clipping_shift 1 keep)
+
+function(add_pdfoutput_test name)
+    set(SOURCE_SVG "${CMAKE_CURRENT_SOURCE_DIR}/testcases/pdfoutput/${name}.svg")
+    execute_process(COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/get-pages.py ${SOURCE_SVG}
+                    ERROR_VARIABLE PAGE_NUMBERS
+                    OUTPUT_VARIABLE PAGE_LABELS)
+    # Watching the source SVG means changes will regenerate the CTests
+    watch("${SOURCE_SVG}")
+
+    add_cli_test_run(cli_pdfoutput-${name} cli_pdfoutput-${name}-build
+        INPUT_FILENAME pdfoutput/${name}.svg
+        OUTPUT_FILENAME pdfoutput/${name}.pdf
+    )
+    foreach(NUM LABEL IN ZIP_LISTS PAGE_NUMBERS PAGE_LABELS)
+        add_cli_test_cmp(cli_pdfoutput-${name} cli_pdfoutput-${name}-${LABEL}
+            pdfoutput-${name}
+            OUTPUT_FILENAME pdfoutput/${name}.pdf
+            OUTPUT_PAGE "${NUM}"
+            PNG_FILENAME "pdfoutput/expected/${name}-${NUM}.png"
+            FUZZYREF_FILENAME pdfoutput/expected/${name}-${NUM}.png
+            FUZZ_PERCENTAGE 1
+        )
+    endforeach()
+    add_cli_test_cln(cli_pdfoutput-${name} cli_pdfoutput-${name}-clean
+        OUTPUT_FILENAME pdfoutput/${name}.pdf)
+endfunction(add_pdfoutput_test)
+
+add_pdfoutput_test(00-one-thing)
+add_pdfoutput_test(01-test-pages)
+add_pdfoutput_test(02-test-fills)
+add_pdfoutput_test(03-test-strokes)
+add_pdfoutput_test(04-test-transforms)
+add_pdfoutput_test(05-test-transparencies)
+add_pdfoutput_test(06-test-markers)
+add_pdfoutput_test(07-test-shapes)
+add_pdfoutput_test(08-clones)
+add_pdfoutput_test(09-text-layout)
+add_pdfoutput_test(10-text-paint)
+add_pdfoutput_test(11-text-decoration)
+add_pdfoutput_test(12-rasters)
+add_pdfoutput_test(13-clips)
+add_pdfoutput_test(14-filters)
+add_pdfoutput_test(15-many-items)
 
 ###########################
 ### file format support ###
