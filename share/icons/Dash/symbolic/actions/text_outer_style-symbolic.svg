@@ -1,10 +1,23 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="text_outer_style" clip-path="url(#clip0_241_9485)">
-<rect id="neutral" opacity="0.3" x="9.00098" y="9" width="7" height="7" rx="0.5" fill="black"/>
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M0.000976562 1C0.000976562 0.447716 0.448692 0 1.00098 0H11.001C11.5533 0 12.001 0.447715 12.001 1V9H15.501C15.7771 9 16.001 9.22386 16.001 9.5V15.5C16.001 15.7761 15.7771 16 15.501 16H9.50098C9.22483 16 9.00098 15.7761 9.00098 15.5V12H1.00098C0.448692 12 0.000976562 11.5523 0.000976562 11V1ZM9.00098 11V9.5C9.00098 9.22386 9.22483 9 9.50098 9H11.001V1L1.00098 1V11H9.00098ZM4.51731 9H3.19913L5.20765 3.18182H6.79288L8.79856 9H7.48038L7.04962 7.6733H4.94891L4.51731 9ZM6.02299 4.51136L6.73785 6.71307H5.26129L5.97754 4.51136H6.02299ZM10.001 15V10H15.001V15H10.001Z" fill="black"/>
+<g id="text_outer_style">
+<g id="text-color" clip-path="url(#clip0_1263_24701)">
+<g id="Group 286">
+<path id="rectangle" opacity="0.25" d="M16 12.9375L12.9375 16H11.625L16 11.625V12.9375Z" fill="black"/>
+<path id="rectangle_2" opacity="0.2" d="M16 14.25L14.25 16H12.9375L16 12.9375V14.25Z" fill="black"/>
+<path id="rectangle_3" opacity="0.3" d="M16 11.625L11.625 16H10.3125L16 10.3125V11.625Z" fill="black"/>
+<path id="rectangle_4" opacity="0.4" d="M16 10.3125L10.3125 16H9L16 9V10.3125Z" fill="black"/>
+<path id="rectangle_5" opacity="0.5" d="M16 9L9 16V14.6875L14.6875 9H16Z" fill="black"/>
+<path id="rectangle_6" opacity="0.6" d="M14.6875 9L9 14.6875V13.375L13.375 9H14.6875Z" fill="black"/>
+<path id="rectangle_7" opacity="0.7" d="M13.375 9L9 13.375V12.0625L12.0625 9H13.375Z" fill="black"/>
+<path id="rectangle_8" opacity="0.8" d="M12.0625 9L9 12.0625V10.75L10.75 9H12.0625Z" fill="black"/>
+<path id="rectangle_9" opacity="0.9" d="M10.75 9L9 10.75L9 9L10.75 9Z" fill="black"/>
+<path id="rectangle_10" opacity="0.15" d="M14.25 16L16 14.25L16 16L14.25 16Z" fill="black"/>
+</g>
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M0.500977 0H0.000976562V0.5V11.5V12H0.500977H9.00098V11H1.00098V1H11.001V9H12.001V0.5V0H11.501H0.500977ZM3.19913 9H4.51731L4.94891 7.6733H7.04962L7.48038 9H8.79856L6.79288 3.18182H5.20765L3.19913 9ZM6.73785 6.71307L6.02299 4.51136H5.97754L5.26129 6.71307H6.73785Z" fill="black"/>
+</g>
 </g>
 <defs>
-<clipPath id="clip0_241_9485">
+<clipPath id="clip0_1263_24701">
 <rect width="16" height="16" fill="white"/>
 </clipPath>
 </defs>

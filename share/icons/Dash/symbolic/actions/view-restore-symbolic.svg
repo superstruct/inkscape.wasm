@@ -1,0 +1,12 @@
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="view-restore">
+<g id="margin" clip-path="url(#clip0_3361_6538)">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M2 1H14V15H2V1ZM1 0H2H14H15V1V15V16H14H2H1V15V1V0ZM4 3L4 5H3L3 3V2H4H6V3H4ZM13 3V5H12V3H10V2H12H13V3ZM6 13H4L4 11H3V13V14H4H6V13ZM4 10L4 6H3L3 10H4ZM9 3L7 3V2L9 2V3ZM13 10V6H12V10H13ZM9 14H7V13H9V14ZM13 11V13V14H12H10V13H12V11H13Z" fill="black"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_3361_6538">
+<rect width="16" height="16" fill="white"/>
+</clipPath>
+</defs>
+</svg>

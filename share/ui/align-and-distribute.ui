@@ -16,7 +16,7 @@
         <col id="1">first</col>
       </row>
       <row>
-        <col id="0" translatable="yes">Middle of selection</col>
+        <col id="0" translatable="yes">Middle of selection </col>
         <col id="1">middle</col>
       </row>
       <row>

@@ -1,5 +1,14 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="exchange-positions">
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M1 1H4V2H9V1H12V4H11V6.8461L10 5.92301V4H9V3H4V4H3V9H4V10H8.00008L8.0001 11H4V12H1V9H2V4H1V1ZM9 14.8286L9.00006 6.14627L15.2461 12.1778L11.9994 11.8007L13.3844 15.0636L12.3696 15.4943L10.9843 12.2309L9 14.8286Z" fill="black"/>
+<g id="arrange-position" clip-path="url(#clip0_1263_24791)">
+<rect id="Rectangle 564" opacity="0.3" x="11" width="5" height="5" fill="black"/>
+<rect id="Rectangle 565" opacity="0.3" y="11" width="5" height="5" fill="black"/>
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M15 1H12V4H15V1ZM12 0H11V1V4V5H12H15H16V4V1V0H15H12ZM3.79333 6.99996L8.33633 2.86997L7.66366 2.13003L3.00001 6.36971V3.99996H2.00001V7.49996V7.99996H2.50001H6.00001V6.99996H3.79333ZM7.66366 13.13L12.2066 9.00005H10V8.00005H13.5H14V8.50005V12.0001H13V9.63026L8.33634 13.87L7.66366 13.13ZM1 12H4V15H1V12ZM0 11H1H4H5V12V15V16H4H1H0V15V12V11Z" fill="black"/>
 </g>
+</g>
+<defs>
+<clipPath id="clip0_1263_24791">
+<rect width="16" height="16" fill="white"/>
+</clipPath>
+</defs>
 </svg>
