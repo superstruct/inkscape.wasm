@@ -1,5 +1,8 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="shape-rect">
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M1 2C1 1.44772 1.44771 1 2 1H14C14.5523 1 15 1.44771 15 2V14C15 14.5523 14.5523 15 14 15H2C1.44772 15 1 14.5523 1 14V2ZM14 2L2 2V14H14V2Z" fill="black"/>
+<g id="square">
+<path id="rectangle" opacity="0.1" d="M1.50098 1.49902V14.499H14.501V6.81836V1.49902H1.50098Z" fill="black"/>
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M1.00098 0.999023H1.50098H14.501H15.001V1.49902V6.81836V14.499V14.999H14.501H1.50098H1.00098V14.499V1.49902V0.999023ZM2.00098 1.99902V13.999H14.001V6.81836V1.99902H2.00098Z" fill="black"/>
+</g>
 </g>
 </svg>

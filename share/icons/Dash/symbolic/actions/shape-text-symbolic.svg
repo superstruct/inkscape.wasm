@@ -1,5 +1,7 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="shape-text">
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M2 2H7H9H14V3V3.5V5.5V6H13V5.5C13 4.39543 12.1046 3.5 11 3.5H9V11C9 12.1046 9.89543 13 11 13H12V14H11H9H7H5H4V13H5C6.10457 13 7 12.1046 7 11V3.5H5C3.89543 3.5 3 4.39543 3 5.5V6H2V5.5V3.5V3V2Z" fill="black"/>
+<g id="text">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M1 1H15V2V2.5V4.5V5H14V4.5C14 3.39543 13.1046 2.5 12 2.5H9V12C9 13.1046 9.89543 14 11 14H12V15H11H9H7H5H4V14H5C6.10457 14 7 13.1046 7 12V2.5H4C2.89543 2.5 2 3.39543 2 4.5V5H1V4.5V2.5V2V1Z" fill="black"/>
+</g>
 </g>
 </svg>

@@ -1,9 +1,18 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="align-on-canvas" clip-path="url(#clip0_241_9685)">
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M4 3L4 0L0 4L3 4V12H0L4 16L4 13H8.00013L8.00011 12H4V4H12V7.76919L13 8.69228V4L16 4L12 0V3H4ZM9.00006 6.14627L9 14.8286L10.9843 12.2309L12.3696 15.4943L13.3844 15.0636L11.9994 11.8007L15.2461 12.1778L9.00006 6.14627Z" fill="black"/>
+<g id="align-on-canvas">
+<g id="arrange-align-handle" clip-path="url(#clip0_1263_24846)">
+<g id="bounding-box-align" clip-path="url(#clip1_1263_24846)">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M3 2L3 0L0 3L2 3V13H0L3 16L3 14H13V16L16 13H14V3L16 3L13 0V2H3ZM13 3H3V13H13V3Z" fill="black"/>
+</g>
+<rect id="rectangle" x="5" y="5" width="2" height="6" fill="black"/>
+<rect id="rectangle_2" x="8" y="6" width="3" height="4" fill="black"/>
+</g>
 </g>
 <defs>
-<clipPath id="clip0_241_9685">
+<clipPath id="clip0_1263_24846">
+<rect width="16" height="16" fill="white"/>
+</clipPath>
+<clipPath id="clip1_1263_24846">
 <rect width="16" height="16" fill="white"/>
 </clipPath>
 </defs>
