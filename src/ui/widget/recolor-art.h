@@ -114,7 +114,7 @@ private:
     void generateVisualList();
     void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
     void colorButtons(Gtk::Button *button, std::string color);
-    void colorBorderOnClick(Gtk::Button *button, bool kind);
+    // void colorBorderOnClick(Gtk::Button *button, bool kind);
 
     // signals handelrs
     void onOriginalColorClicked(std::string color_id);
