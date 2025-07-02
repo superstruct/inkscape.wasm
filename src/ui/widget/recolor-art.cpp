@@ -90,13 +90,11 @@ RecolorArt::RecolorArt()
         auto arrow = Gtk::make_managed<Gtk::Label>();
         auto recolored = Gtk::make_managed<Gtk::Button>();
 
-        original->set_hexpand(false);
-        original->set_vexpand(false);
-        original->set_valign(Gtk::Align::CENTER);
+        original->set_hexpand(true);
+    
 
-        recolored->set_hexpand(false);
-        recolored->set_vexpand(false);
-        recolored->set_valign(Gtk::Align::CENTER);
+        recolored->set_hexpand(true);
+
 
         arrow->set_use_markup(true);
         arrow->set_width_chars(3);
@@ -105,11 +103,6 @@ RecolorArt::RecolorArt()
         arrow->set_valign(Gtk::Align::CENTER);
 
         box->set_name("original-recolor-box");
-        box->set_spacing(14);
-        box->set_margin_top(0);
-        box->set_margin_bottom(0);
-        box->set_margin_start(0);
-        box->set_margin_end(0);
         box->append(*original);
         box->append(*arrow);
         box->append(*recolored);

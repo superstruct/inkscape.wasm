@@ -1690,66 +1690,11 @@ button.reduced-padding {
 */
 
 #original, #recolored {
-    min-width: 180px;
-    min-height: 14px;
+    min-height: 6px;
     border-radius: 4px;
-    padding: 0px;
-    margin: 0px;
     border: 2px solid @theme_bg_color;
 }
-#original-recolor-box button#original:hover {
-    min-width: 180px;
-    min-height: 14px;
-    border-radius: 4px;
-    padding: 0px;
-    margin: 0px;
+
+#original-recolor-box button#original:hover,button#recolored:hover {
     border: 2px solid @theme_fq_color;
-}
-#original-recolor-box button.selected-button {
-    min-width: 180px;
-    min-height: 14px;
-    border-radius: 4px;
-    padding: 0px;
-    margin: 0px;
-    border: 2px solid @theme_fq_color;
-}
-
-#original-reset-recolor label
-{
-    font-size: 16px;
-    font-weight: bold;
-
-}
-
-#original-reset-recolor 
-{
-  
-    margin-left: 2px;
-    margin-right: 38px;
-    margin-bottom: 6px;
-    margin-top: 6px;
-
-}
-
-#original-recolor-box {
-    min-width: 180px;
-    min-height: 14px;
-}
-
-#recolor-art listview row:selected {
-    background-color: transparent;
-    /* border-radius: 4px; */
-    /* border: 2px solid #0D57C3; */
-}
-#list-wheel-box
-{
-    margin:4px;
-    border: 2px solid @theme_bg_color ;
-
-}
-
-#list-wheel-box label
-{
-    font-size: 16px;
-    font-weight: 200;
 }
