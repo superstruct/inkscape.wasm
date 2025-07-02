@@ -1,12 +1,7 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="edit-clear-value" clip-path="url(#clip0_241_9740)">
-<g id="paint-none">
-<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M2 2H13.2929L2 13.2929V2ZM2.70711 14H14V2.70711L2.70711 14ZM1 2C1 1.44772 1.44772 1 2 1H14C14.5523 1 15 1.44772 15 2V14C15 14.5523 14.5523 15 14 15H2C1.44772 15 1 14.5523 1 14V2Z" fill="black"/>
+<g id="edit-clear-value">
+<g id="clear">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M7.99991 8.70696L3.85359 12.8532L3.14648 12.1461L7.2928 7.99986L3.14648 3.8536L3.85359 3.14648L7.99991 7.29276L12.1465 3.14624L12.8536 3.85335L8.70702 7.99986L12.8536 12.1464L12.1465 12.8535L7.99991 8.70696Z" fill="black"/>
 </g>
 </g>
-<defs>
-<clipPath id="clip0_241_9740">
-<rect width="16" height="16" fill="white"/>
-</clipPath>
-</defs>
 </svg>

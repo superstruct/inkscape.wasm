@@ -1,19 +1,12 @@
 [Icon Theme]
 Name=Dash by hperticarati
 Comment=Dash icon theme
-Hidden=true
-Directories=scalable/actions,symbolic/actions
-
-[scalable/actions]
-MinSize=16
-Size=20
-MaxSize=20
-Context=Actions
-Type=Scalable
+Hidden=false
+Directories=symbolic/actions
 
 [symbolic/actions]
 MinSize=16
 Size=20
-MaxSize=20
+MaxSize=24
 Context=Actions
 Type=Scalable

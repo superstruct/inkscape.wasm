@@ -1,13 +1,10 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="object-tweak-jitter-color">
-<rect id="rectangle" opacity="0.1" x="2" y="2" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_2" opacity="0.6" x="2" y="6.28564" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_3" opacity="0.9" x="2" y="10.5713" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_4" opacity="0.8" x="6.28564" y="2" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_5" opacity="0.2" x="6.28564" y="6.28564" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_6" opacity="0.4" x="6.28564" y="10.5713" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_7" opacity="0.4" x="10.5713" y="2" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_8" opacity="0.1" x="10.5713" y="6.28564" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
-<rect id="rectangle_9" opacity="0.8" x="10.5713" y="10.5713" width="3.42859" height="3.42859" rx="1.71429" fill="black"/>
+<g id="color-true">
+<circle id="Ellipse 341" opacity="0.5" cx="8" cy="5.5" r="3" fill="black"/>
+<circle id="Ellipse 342" opacity="0.3" cx="5" cy="11" r="3" fill="black"/>
+<circle id="Ellipse 343" opacity="0.3" cx="11" cy="11" r="3" fill="black"/>
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M8 2C6.067 2 4.5 3.567 4.5 5.5C4.5 6.24464 4.73254 6.93497 5.12897 7.50233C5.08617 7.50078 5.04318 7.5 5 7.5C3.067 7.5 1.5 9.067 1.5 11C1.5 12.933 3.067 14.5 5 14.5C6.27316 14.5 7.38755 13.8202 8 12.8038C8.61245 13.8202 9.72684 14.5 11 14.5C12.933 14.5 14.5 12.933 14.5 11C14.5 9.067 12.933 7.5 11 7.5C10.9568 7.5 10.9138 7.50079 10.871 7.50234C11.2675 6.93498 11.5 6.24465 11.5 5.5C11.5 3.567 9.933 2 8 2ZM11 13.5C9.61929 13.5 8.5 12.3807 8.5 11C8.5 9.61929 9.61929 8.5 11 8.5C12.3807 8.5 13.5 9.61929 13.5 11C13.5 12.3807 12.3807 13.5 11 13.5ZM5 8.5C6.38071 8.5 7.5 9.61929 7.5 11C7.5 12.3807 6.38071 13.5 5 13.5C3.61929 13.5 2.5 12.3807 2.5 11C2.5 9.61929 3.61929 8.5 5 8.5ZM5.5 5.5C5.5 4.11929 6.61929 3 8 3C9.38071 3 10.5 4.11929 10.5 5.5C10.5 6.88071 9.38071 8 8 8C6.61929 8 5.5 6.88071 5.5 5.5Z" fill="black"/>
+</g>
 </g>
 </svg>

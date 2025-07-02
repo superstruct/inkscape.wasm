@@ -1,0 +1,8 @@
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="floating-dialog">
+<g id="window">
+<path id="Union" fill-rule="evenodd" clip-rule="evenodd" d="M1.50098 1H1.00098V1.5V2V4V14.5V15H1.50098H14.501H15.001V14.5V4V2V1.5V1H14.501H14.001H2.00098H1.50098ZM14.001 4V2H2.00098V4H14.001ZM2.00098 5H14.001V14H2.00098L2.00098 5Z" fill="black"/>
+<rect id="Rectangle 778" opacity="0.2" x="2" y="2" width="12" height="2" fill="black"/>
+</g>
+</g>
+</svg>
