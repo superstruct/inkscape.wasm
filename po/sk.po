@@ -82,7 +82,7 @@ msgstr "Rovnaké ako matné želé, ale s viacerými parametrami"
 
 #: ../../build/share/filters/filters.svg.h:10
 msgid "Metal Casting"
-msgstr "Odlievanie kovu"
+msgstr "Odlievanie kovu "
 
 #: ../../build/share/filters/filters.svg.h:12
 msgid "Smooth drop-like bevel with metallic finish"
