@@ -97,10 +97,11 @@ RecolorArt::RecolorArt()
 
 
         arrow->set_use_markup(true);
-        arrow->set_width_chars(3);
+        arrow->set_width_chars(6);
         arrow->set_markup("<b>➔</b>");
         arrow->set_halign(Gtk::Align::CENTER);
         arrow->set_valign(Gtk::Align::CENTER);
+        arrow->set_margin_top(3);
 
         box->set_name("original-recolor-box");
         box->append(*original);
