@@ -36,6 +36,8 @@
                     <property name="visible">true</property>
                     <property name="has-frame">false</property>
                     <property name="hexpand">false</property>
+                    <property name="halign">center</property>
+                    <property name="margin-end">18</property>
                     <child>
                       <object class="GtkImage">
                         <property name="icon-name">reset-settings</property>
