@@ -23,14 +23,12 @@
 
 #include "desktop-style.h"
 #include "desktop.h"
-#include "selection.h"
 #include "preferences.h"
+#include "selection.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/pack.h"
 #include "ui/widget/fill-style.h"
-#include "ui/widget/stroke-style.h"
-#include "ui/widget/recolor-art.h"
 #include "ui/widget/notebook-page.h"
 #include "ui/widget/recolor-art.h"
 #include "ui/widget/stroke-style.h"
@@ -43,23 +41,24 @@ FillAndStroke::FillAndStroke()
     , _page_stroke_paint(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     , _page_stroke_style(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     , _page_recolor_art(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
-    , _composite_settings(INKSCAPE_ICON("dialog-fill-and-stroke"),
-                          "fillstroke",
-                          UI::Widget::SimpleFilterModifier::ISOLATION |
-                          UI::Widget::SimpleFilterModifier::BLEND |
-                          UI::Widget::SimpleFilterModifier::BLUR |
-                          UI::Widget::SimpleFilterModifier::OPACITY)
+    , _composite_settings(INKSCAPE_ICON("dialog-fill-and-stroke"), "fillstroke",
+                          UI::Widget::SimpleFilterModifier::ISOLATION | UI::Widget::SimpleFilterModifier::BLEND |
+                              UI::Widget::SimpleFilterModifier::BLUR | UI::Widget::SimpleFilterModifier::OPACITY)
     , fillWdgt(nullptr)
     , strokeWdgt(nullptr)
-    ,recolorArtWdgt(nullptr)
+    , recolorArtWdgt(nullptr)
+    , recolorButtonTriger(Gtk::make_managed<Gtk::Button>())
+    , recolorPopOver(Gtk::make_managed<Gtk::Popover>())
 {
     set_spacing(2);
     UI::pack_start(*this, _notebook, true, true);
 
     _notebook.append_page(*_page_fill, _createPageTabLabel(_("_Fill"), INKSCAPE_ICON("object-fill")));
     _notebook.append_page(*_page_stroke_paint, _createPageTabLabel(_("Stroke _paint"), INKSCAPE_ICON("object-stroke")));
-    _notebook.append_page(*_page_stroke_style, _createPageTabLabel(_("Stroke st_yle"), INKSCAPE_ICON("object-stroke-style")));
-    _notebook.append_page(*_page_recolor_art, _createPageTabLabel(_("Recolor"), INKSCAPE_ICON("object-recolor-art")));
+    _notebook.append_page(*_page_stroke_style,
+                          _createPageTabLabel(_("Stroke st_yle"), INKSCAPE_ICON("object-stroke-style")));
+    // _notebook.append_page(*_page_recolor_art, _createPageTabLabel(_("Recolor"),
+    // INKSCAPE_ICON("object-recolor-art")));
     _notebook.set_vexpand(true);
 
     _switch_page_conn = _notebook.signal_switch_page().connect(sigc::mem_fun(*this, &FillAndStroke::_onSwitchPage));
@@ -68,6 +67,14 @@ FillAndStroke::FillAndStroke()
     _layoutPageStrokePaint();
     _layoutPageStrokeStyle();
     _layoutPageRecolorArt();
+
+    recolorButtonTriger->set_label("Recolor Selection");
+    recolorButtonTriger->signal_clicked().connect([this]() {
+        recolorPopOver->popup();
+        recolorArtWdgt->performUpdate();
+    });
+    recolorPopOver->set_parent(*recolorButtonTriger);
+    recolorPopOver->set_child(*_page_recolor_art);
 
     UI::pack_end(*this, _composite_settings, UI::PackOptions::shrink);
 
@@ -87,10 +94,10 @@ FillAndStroke::~FillAndStroke()
 
 void FillAndStroke::selectionChanged(Selection *selection)
 {
-    if(selection->size()<=1)
-     _page_recolor_art->hide();
+    if (selection->size() <= 1)
+        recolorButtonTriger->hide();
     else
-     _page_recolor_art->show();
+        recolorButtonTriger->show();
 
     if (!page_changed) {
         changed_fill = true;
@@ -107,10 +114,10 @@ void FillAndStroke::selectionChanged(Selection *selection)
     if (strokeStyleWdgt && npage == 2) {
         strokeStyleWdgt->selectionChangedCB();
     }
-    if (recolorArtWdgt && npage == 3) {
-        // if (!recolorArtWdgt->isInPreviewMode())
-        recolorArtWdgt->performUpdate();
-    }
+    // if (recolorArtWdgt && npage == 3) {
+    //     // if (!recolorArtWdgt->isInPreviewMode())
+    //     recolorArtWdgt->performUpdate();
+    // }
 }
 
 void FillAndStroke::selectionModified(Selection *selection, guint flags)
@@ -128,11 +135,11 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
     if (strokeStyleWdgt && npage == 2) {
         strokeStyleWdgt->selectionModifiedCB(flags);
     }
-    if (recolorArtWdgt && npage == 3) {
+    // if (recolorArtWdgt && npage == 3) {
     //     if (!recolorArtWdgt->isInPreviewMode()) {
     //         recolorArtWdgt->performUpdate();
     // }
-}
+    // }
 }
 
 void FillAndStroke::desktopReplaced()
@@ -170,7 +177,7 @@ void FillAndStroke::_onSwitchPage(Gtk::Widget *page, guint pagenum)
         } else if (npage == 2 && changed_stroke_style) {
             update = true;
             changed_stroke_style = false;
-        }else if (npage == 3 && changed_recolor_art) {
+        } else if (npage == 3 && changed_recolor_art) {
             update = true;
             changed_recolor_art = false;
         }
@@ -183,82 +190,70 @@ void FillAndStroke::_onSwitchPage(Gtk::Widget *page, guint pagenum)
     _savePagePref(pagenum);
 }
 
-void
-FillAndStroke::_savePagePref(guint page_num)
+void FillAndStroke::_savePagePref(guint page_num)
 {
     // remember the current page
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     prefs->setInt("/dialogs/fillstroke/page", page_num);
 }
 
-void
-FillAndStroke::_layoutPageFill()
+void FillAndStroke::_layoutPageFill()
 {
     fillWdgt = Gtk::make_managed<UI::Widget::FillNStroke>(FILL);
     _page_fill->table().attach(*fillWdgt, 0, 0, 1, 1);
+    _page_fill->append(*recolorButtonTriger);
 }
 
-void
-FillAndStroke::_layoutPageStrokePaint()
+void FillAndStroke::_layoutPageStrokePaint()
 {
     strokeWdgt = Gtk::make_managed<UI::Widget::FillNStroke>(STROKE);
     _page_stroke_paint->table().attach(*strokeWdgt, 0, 0, 1, 1);
 }
 
-void
-FillAndStroke::_layoutPageStrokeStyle()
+void FillAndStroke::_layoutPageStrokeStyle()
 {
     strokeStyleWdgt = Gtk::make_managed<UI::Widget::StrokeStyle>();
     strokeStyleWdgt->set_hexpand();
     strokeStyleWdgt->set_halign(Gtk::Align::START);
     _page_stroke_style->table().attach(*strokeStyleWdgt, 0, 0, 1, 1);
 }
-void
-FillAndStroke::_layoutPageRecolorArt()
+void FillAndStroke::_layoutPageRecolorArt()
 {
     recolorArtWdgt = Gtk::make_managed<UI::Widget::RecolorArt>();
     recolorArtWdgt->set_hexpand();
     recolorArtWdgt->set_halign(Gtk::Align::FILL);
-    _page_recolor_art->table().attach(*recolorArtWdgt,0,0,1,1);
+    _page_recolor_art->table().attach(*recolorArtWdgt, 0, 0, 1, 1);
 }
 
-void
-FillAndStroke::showPageFill()
+void FillAndStroke::showPageFill()
 {
     blink();
     _notebook.set_current_page(0);
     _savePagePref(0);
-
 }
 
-void
-FillAndStroke::showPageStrokePaint()
+void FillAndStroke::showPageStrokePaint()
 {
     blink();
     _notebook.set_current_page(1);
     _savePagePref(1);
 }
 
-void
-FillAndStroke::showPageStrokeStyle()
+void FillAndStroke::showPageStrokeStyle()
 {
     blink();
     _notebook.set_current_page(2);
     _savePagePref(2);
-
 }
 
-void
-FillAndStroke::showPageRecolorArt()
+void FillAndStroke::showPageRecolorArt()
 {
     blink();
     _notebook.set_current_page(3);
     _savePagePref(3);
-
 }
 
-Gtk::Box&
-FillAndStroke::_createPageTabLabel(const Glib::ustring& label, const char *label_image)
+Gtk::Box &FillAndStroke::_createPageTabLabel(Glib::ustring const &label, char const *label_image)
 {
     auto const _tab_label_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 4);
 
