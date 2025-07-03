@@ -24,6 +24,7 @@
 
 namespace Gtk {
 class Box;
+class Popover;
 } // namespace Gtk
 
 namespace Inkscape::UI {
@@ -84,6 +85,8 @@ private:
     UI::Widget::FillNStroke *strokeWdgt      = nullptr;
     UI::Widget::StrokeStyle *strokeStyleWdgt = nullptr;
     UI::Widget::RecolorArt *recolorArtWdgt = nullptr;
+    Gtk::Button *recolorButtonTriger = nullptr;
+    Gtk::Popover* recolorPopOver=nullptr;
 
     sigc::scoped_connection _switch_page_conn;
 };
