@@ -48,7 +48,7 @@ class DialogBase;
  *
  * Note: This widget must be outlived by its parent dialog, passed in the constructor.
  */
-class ColorItem : public Gtk::DrawingArea
+class ColorItem : public Gtk::Widget
 {
 public:
     // No fill option
@@ -88,7 +88,7 @@ public:
     sigc::signal<void ()>& signal_pinned() { return _signal_pinned; };
 
 private:
-    void draw_func(Cairo::RefPtr<Cairo::Context> const&, int width, int height);
+    void snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot) override;
     void size_allocate_vfunc(int width, int height, int baseline) override;
 
     Glib::RefPtr<Gdk::ContentProvider> on_drag_prepare();
