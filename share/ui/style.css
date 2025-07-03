@@ -1689,12 +1689,21 @@ button.reduced-padding {
 **********************
 */
 
-#original, #recolored {
+
+#recolor-art #original,
+#recolored {
     min-height: 6px;
     border-radius: 4px;
-    border: 2px solid @theme_bg_color;
+    border: 2px solid transparent;
 }
 
-#original-recolor-box button#original:hover,button#recolored:hover {
-    border: 2px solid @theme_fq_color;
+#original-recolor-box button#original:hover,
+button#recolored:hover {
+    border-color: @theme_fq_color;
+}
+
+#recolor-art listview row:selected {
+    background-color: transparent;
+    border: 2px solid @theme_selected_bg_color;
+    border-radius: 4px;
 }
