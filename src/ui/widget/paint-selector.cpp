@@ -57,6 +57,7 @@
 #include "ui/widget/gradient-editor.h"
 #include "ui/widget/gradient-selector.h"
 #include "ui/widget/pattern-editor.h"
+#include "ui/widget/recolor-art.h"
 #include "ui/widget/swatch-selector.h"
 #include "widgets/widget-sizes.h"
 #include "xml/repr.h"
@@ -135,6 +136,9 @@ GradientSelectorInterface *PaintSelector::getGradientFromData() const
 
 PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet> colors)
     : _selected_colors(std::move(colors))
+    ,recolorArtWdgt(Gtk::make_managed<RecolorArt>())
+    ,recolorButtonTriger(Gtk::make_managed<Gtk::Button>())
+    , recolorPopOver(Gtk::make_managed<Gtk::Popover>())
 {
     set_orientation(Gtk::Orientation::VERTICAL);
 
@@ -205,6 +209,16 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
     _selected_colors->signal_released.connect(sigc::mem_fun(*this, &PaintSelector::onSelectedColorReleased));
     _selected_colors->signal_changed.connect(sigc::mem_fun(*this, &PaintSelector::onSelectedColorChanged));
 
+    recolorButtonTriger->set_label("Recolor Selection");
+    recolorButtonTriger->set_hexpand(false);
+    recolorButtonTriger->signal_clicked().connect([this]() {
+        recolorPopOver->popup();
+        recolorArtWdgt->performUpdate();
+    });
+    recolorPopOver->set_parent(*recolorButtonTriger);
+    recolorPopOver->set_child(*recolorArtWdgt);
+    recolorPopOver->set_position(Gtk::PositionType::LEFT);
+    _frame->append(*recolorButtonTriger);
     // from _new function
     setMode(PaintSelector::MODE_MULTIPLE);
 
