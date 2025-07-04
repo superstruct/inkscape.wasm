@@ -166,7 +166,6 @@ set(ui_SRC
 	dialog/svg-fonts-dialog.cpp
 	dialog/swatches.cpp
 	dialog/symbols.cpp
-	dialog/paint-servers.cpp
 	dialog/text-edit.cpp
 	dialog/tile.cpp
 	dialog/tracedialog.cpp
@@ -384,7 +383,6 @@ set(ui_SRC
 	dialog/svg-fonts-dialog.h
 	dialog/swatches.h
 	dialog/symbols.h
-	dialog/paint-servers.h
 	dialog/text-edit.h
 	dialog/tile.h
 	dialog/tracedialog.h
