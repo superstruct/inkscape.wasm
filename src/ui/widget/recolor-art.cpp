@@ -26,6 +26,7 @@
 #include "document-undo.h"
 #include "document.h"
 #include "gradient-chemistry.h"
+#include "inkscape.h"
 #include "object/sp-defs.h"
 #include "object/sp-gradient.h"
 #include "object/sp-linear-gradient.h"
@@ -67,7 +68,7 @@ RecolorArt::RecolorArt()
 
     _notebook = _builder->get_widget<Gtk::Notebook>("list-wheel-box");
     _color_wheel_page = _builder->get_widget<Gtk::Box>("color-wheel-page");
-    _notebook->signal_switch_page().connect([this](Gtk::Widget* page, guint page_num) {
+    _notebook->signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
         int wheel_index = _notebook->page_num(*_color_wheel_page);
 
         if (static_cast<int>(page_num) == wheel_index) {
@@ -91,10 +92,8 @@ RecolorArt::RecolorArt()
         auto recolored = Gtk::make_managed<Gtk::Button>();
 
         original->set_hexpand(true);
-    
 
         recolored->set_hexpand(true);
-
 
         arrow->set_use_markup(true);
         arrow->set_width_chars(6);
@@ -162,7 +161,7 @@ RecolorArt::RecolorArt()
 
         onOriginalColorClicked(color_item->key);
     });
-
+    _desktop = SP_ACTIVE_DESKTOP;
     // _apply = _builder->get_widget<Gtk::Button>("apply");
     // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
 }
@@ -415,8 +414,7 @@ void RecolorArt::onResetClicked()
         colorButtons(btns.second, key);
     }
 
-    for(auto i =0; i<_color_model->get_n_items();i++)
-    {
+    for (auto i = 0; i < _color_model->get_n_items(); i++) {
         auto item = _color_model->get_item(i);
         auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
         color_item->new_color = color_item->key;
@@ -485,16 +483,20 @@ void RecolorArt::performUpdate()
     _last_original_button = nullptr;
     _last_recolored_button = nullptr;
     // _current_color_id = "";
-    if (auto selection = _desktop->getSelection()) {
-        std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());
-        collectColors(vec);
-        if (!_selected_colors.empty()) {
-            generateVisualList();
-            auto first_button_id = buttons.begin()->first;
-            onOriginalColorClicked(first_button_id);
+    if (_desktop) {
+        if (auto selection = _desktop->getSelection()) {
+            std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());
+            collectColors(vec);
+            if (!_selected_colors.empty()) {
+                generateVisualList();
+                auto first_button_id = buttons.begin()->first;
+                onOriginalColorClicked(first_button_id);
+            }
         }
+        g_message("Performing Update\n");
     }
-    g_message("Performing Update\n");
+    else
+        g_message("Desktop is NULL in Performupdate in recolor widegt\n");
 }
 } // namespace Widget
 } // namespace UI
