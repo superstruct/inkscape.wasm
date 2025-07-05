@@ -23,15 +23,17 @@
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
 
-#include "desktop.h"
 #include "desktop-style.h"
+#include "desktop.h"
 #include "preferences.h"
+#include "selection.h"
 #include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/pack.h"
 #include "ui/widget/fill-style.h"
-#include "ui/widget/stroke-style.h"
 #include "ui/widget/notebook-page.h"
+#include "ui/widget/recolor-art.h"
+#include "ui/widget/stroke-style.h"
 
 namespace Inkscape::UI::Dialog {
 
@@ -40,12 +42,9 @@ FillAndStroke::FillAndStroke()
     , _page_fill(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     , _page_stroke_paint(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
     , _page_stroke_style(Gtk::make_managed<UI::Widget::NotebookPage>(1, 1))
-    , _composite_settings(INKSCAPE_ICON("dialog-fill-and-stroke"),
-                          "fillstroke",
-                          UI::Widget::SimpleFilterModifier::ISOLATION |
-                          UI::Widget::SimpleFilterModifier::BLEND |
-                          UI::Widget::SimpleFilterModifier::BLUR |
-                          UI::Widget::SimpleFilterModifier::OPACITY)
+    , _composite_settings(INKSCAPE_ICON("dialog-fill-and-stroke"), "fillstroke",
+                          UI::Widget::SimpleFilterModifier::ISOLATION | UI::Widget::SimpleFilterModifier::BLEND |
+                              UI::Widget::SimpleFilterModifier::BLUR | UI::Widget::SimpleFilterModifier::OPACITY)
     , fillWdgt(nullptr)
     , strokeWdgt(nullptr)
 {
@@ -54,7 +53,8 @@ FillAndStroke::FillAndStroke()
 
     _notebook.append_page(*_page_fill, _createPageTabLabel(_("_Fill"), INKSCAPE_ICON("object-fill")));
     _notebook.append_page(*_page_stroke_paint, _createPageTabLabel(_("Stroke _paint"), INKSCAPE_ICON("object-stroke")));
-    _notebook.append_page(*_page_stroke_style, _createPageTabLabel(_("Stroke st_yle"), INKSCAPE_ICON("object-stroke-style")));
+    _notebook.append_page(*_page_stroke_style,
+                          _createPageTabLabel(_("Stroke st_yle"), INKSCAPE_ICON("object-stroke-style")));
     _notebook.set_vexpand(true);
 
     _switch_page_conn = _notebook.signal_switch_page().connect(sigc::mem_fun(*this, &FillAndStroke::_onSwitchPage));
@@ -80,6 +80,7 @@ FillAndStroke::~FillAndStroke()
 
 void FillAndStroke::selectionChanged(Selection *selection)
 {
+
     if (!page_changed) {
         changed_fill = true;
         changed_stroke = true;
@@ -94,6 +95,7 @@ void FillAndStroke::selectionChanged(Selection *selection)
     if (strokeStyleWdgt && npage == 2) {
         strokeStyleWdgt->selectionChangedCB();
     }
+
 }
 
 void FillAndStroke::selectionModified(Selection *selection, guint flags)
@@ -110,6 +112,7 @@ void FillAndStroke::selectionModified(Selection *selection, guint flags)
     if (strokeStyleWdgt && npage == 2) {
         strokeStyleWdgt->selectionModifiedCB(flags);
     }
+ 
 }
 
 void FillAndStroke::desktopReplaced()
@@ -129,7 +132,7 @@ void FillAndStroke::desktopReplaced()
     _subject.setDesktop(getDesktop());
 }
 
-void FillAndStroke::_onSwitchPage(Gtk::Widget * page, guint pagenum)
+void FillAndStroke::_onSwitchPage(Gtk::Widget *page, guint pagenum)
 {
     npage = pagenum;
     if (page->is_visible()) {
@@ -153,30 +156,26 @@ void FillAndStroke::_onSwitchPage(Gtk::Widget * page, guint pagenum)
     _savePagePref(pagenum);
 }
 
-void
-FillAndStroke::_savePagePref(guint page_num)
+void FillAndStroke::_savePagePref(guint page_num)
 {
     // remember the current page
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
     prefs->setInt("/dialogs/fillstroke/page", page_num);
 }
 
-void
-FillAndStroke::_layoutPageFill()
+void FillAndStroke::_layoutPageFill()
 {
     fillWdgt = Gtk::make_managed<UI::Widget::FillNStroke>(FILL);
     _page_fill->table().attach(*fillWdgt, 0, 0, 1, 1);
 }
 
-void
-FillAndStroke::_layoutPageStrokePaint()
+void FillAndStroke::_layoutPageStrokePaint()
 {
     strokeWdgt = Gtk::make_managed<UI::Widget::FillNStroke>(STROKE);
     _page_stroke_paint->table().attach(*strokeWdgt, 0, 0, 1, 1);
 }
 
-void
-FillAndStroke::_layoutPageStrokeStyle()
+void FillAndStroke::_layoutPageStrokeStyle()
 {
     strokeStyleWdgt = Gtk::make_managed<UI::Widget::StrokeStyle>();
     strokeStyleWdgt->set_hexpand();
@@ -184,34 +183,30 @@ FillAndStroke::_layoutPageStrokeStyle()
     _page_stroke_style->table().attach(*strokeStyleWdgt, 0, 0, 1, 1);
 }
 
-void
-FillAndStroke::showPageFill()
+void FillAndStroke::showPageFill()
 {
     blink();
     _notebook.set_current_page(0);
     _savePagePref(0);
-
 }
 
-void
-FillAndStroke::showPageStrokePaint()
+void FillAndStroke::showPageStrokePaint()
 {
     blink();
     _notebook.set_current_page(1);
     _savePagePref(1);
 }
 
-void
-FillAndStroke::showPageStrokeStyle()
+void FillAndStroke::showPageStrokeStyle()
 {
     blink();
     _notebook.set_current_page(2);
     _savePagePref(2);
-
 }
 
-Gtk::Box&
-FillAndStroke::_createPageTabLabel(const Glib::ustring& label, const char *label_image)
+
+
+Gtk::Box &FillAndStroke::_createPageTabLabel(Glib::ustring const &label, char const *label_image)
 {
     auto const _tab_label_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 4);
 

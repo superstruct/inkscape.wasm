@@ -24,6 +24,7 @@
 
 namespace Gtk {
 class Box;
+class Popover;
 } // namespace Gtk
 
 namespace Inkscape::UI {
@@ -32,6 +33,7 @@ namespace Widget {
 class FillNStroke;
 class NotebookPage;
 class StrokeStyle;
+class RecolorArt;
 } // namespace Widget
 
 namespace Dialog {
@@ -47,6 +49,7 @@ public:
     void showPageFill();
     void showPageStrokePaint();
     void showPageStrokeStyle();
+    void showPageRecolorArt();
 
 protected:
     Gtk::Notebook   _notebook;
@@ -78,7 +81,6 @@ private:
     UI::Widget::FillNStroke *fillWdgt        = nullptr;
     UI::Widget::FillNStroke *strokeWdgt      = nullptr;
     UI::Widget::StrokeStyle *strokeStyleWdgt = nullptr;
-
     sigc::scoped_connection _switch_page_conn;
 };
 

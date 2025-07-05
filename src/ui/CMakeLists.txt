@@ -286,9 +286,9 @@ set(ui_SRC
 	widget/unit-tracker.cpp
 	widget/widget-vfuncs-class-init.cpp
 	widget/xml-treeview.cpp
+	widget/recolor-art.cpp
 
 	view/svg-view-widget.cpp
-
 
 	# -------
 	# Headers
@@ -600,7 +600,8 @@ set(ui_SRC
 	widget/unit-tracker.h
 	widget/widget-vfuncs-class-init.h
 	widget/xml-treeview.h
-
+	widget/recolor-art.h
+	
 	view/svg-view-widget.h
 )
 
