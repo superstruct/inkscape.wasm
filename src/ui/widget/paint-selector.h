@@ -44,6 +44,8 @@ class SPStyle;
 namespace Gtk {
 class Label;
 class ToggleButton;
+class Button;
+class Popover;
 } // namespace Gtk
 
 namespace Inkscape::UI::Widget {
@@ -52,6 +54,7 @@ class FillRuleRadioButton;
 class GradientEditor;
 class PatternEditor;
 class StyleToggleButton;
+class RecolorArt;
 
 /**
  * Generic paint selector widget.
