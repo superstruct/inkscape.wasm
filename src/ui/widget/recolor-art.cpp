@@ -475,6 +475,13 @@ void RecolorArt::onLivePreviewToggled()
     g_message(_is_preview ? "is true" : "is false");
     g_message("LP toggled");
 }
+bool RecolorArt::selectionSize()
+{
+    if (_desktop && _desktop->getSelection()->size() > 1) {
+        return true;
+    }
+    return false;
+}
 void RecolorArt::performUpdate()
 {
     for (auto child : _color_list->get_children()) {
@@ -493,8 +500,9 @@ void RecolorArt::performUpdate()
             auto first_button_id = buttons.begin()->first;
             onOriginalColorClicked(first_button_id);
         }
-    }
-    g_message("Performing Update\n");
+        g_message("Performing Update\n");
+    } else
+        g_message("Desktop is NULL in Performupdate in recolor widegt\n");
 }
 } // namespace Widget
 } // namespace UI
