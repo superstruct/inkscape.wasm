@@ -1220,10 +1220,10 @@ void PaintSelector::setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Po
 {
     recolorButtonTriger->set_label("Recolor Selection");
     recolorButtonTriger->set_hexpand(false);
-    recolorButtonTriger->set_margin_bottom(200);
-    recolorButtonTriger->set_hexpand(false);
+    recolorButtonTriger->set_vexpand(false);
     recolorButtonTriger->set_size_request(180);
     recolorButtonTriger->set_halign(Gtk::Align::CENTER);
+    recolorButtonTriger->set_valign(Gtk::Align::START);
     recolorPopOver->set_parent(*recolorButtonTriger);
     recolorPopOver->set_child(*recolorArtWdgt);
     recolorPopOver->set_position(Gtk::PositionType::LEFT);

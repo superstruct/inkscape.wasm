@@ -128,7 +128,7 @@ void ColorNotebook::_initUI()
     _book->set_margin_top(YPAD);
     _book->set_margin_bottom(YPAD);
     _book->set_hexpand();
-    _book->set_vexpand();
+    _book->set_vexpand(false);
     attach(*_book, 0, row, 2, 1);
 
     // restore the last active page
@@ -195,7 +195,7 @@ void ColorNotebook::_initUI()
 
     gtk_widget_set_margin_start(rgbabox, XPAD);
     gtk_widget_set_margin_end(rgbabox, XPAD);
-    gtk_widget_set_margin_top(rgbabox, YPAD);
+    gtk_widget_set_margin_top(rgbabox, 8);
     gtk_widget_set_margin_bottom(rgbabox, YPAD);
     attach(*Glib::wrap(rgbabox), 0, row, 2, 1);
 
