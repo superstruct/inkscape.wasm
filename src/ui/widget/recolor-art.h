@@ -135,6 +135,7 @@ public:
     void performUpdate();
     bool isInPreviewMode() { return _is_preview; }
     void setDesktop(SPDesktop *desktop);
+    bool selectionSize();
 };
 
 } // namespace Widget

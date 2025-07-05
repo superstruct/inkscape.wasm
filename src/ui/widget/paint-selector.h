@@ -28,6 +28,7 @@
 #include "object/sp-gradient-units.h"
 #include "ui/widget/gradient-selector.h"
 #include "ui/widget/swatch-selector.h"
+#include "selection.h"
 
 class SPGradient;
 class SPLinearGradient;
@@ -36,6 +37,7 @@ class SPRadialGradient;
 class SPMeshGradient;
 #endif
 class SPDesktop;
+class Selection;
 class SPPattern;
 class SPStyle;
 
@@ -102,6 +104,16 @@ class PaintSelector : public Gtk::Box {
     Gtk::Box         *_selector_mesh = nullptr;
     SwatchSelector   *_selector_swatch = nullptr;
     PatternEditor* _selector_pattern = nullptr;
+    
+    UI::Widget::RecolorArt *_recolorArtWdgt_1 = nullptr;
+    UI::Widget::RecolorArt *_recolorArtWdgt_2 = nullptr;
+    Gtk::Button *_recolorButtonTriger_1 = nullptr;
+    Gtk::Button *_recolorButtonTriger_2 = nullptr;
+    Gtk::Popover* _recolorPopOver_1=nullptr;
+    Gtk::Popover* _recolorPopOver_2=nullptr;
+    SPDesktop*_desktop=nullptr;
+    void onSelectionChanged(Inkscape::Selection *selection);
+    void setupRecolorButton(Gtk::Button *recolorButtonTriger , Gtk::Popover*recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt);
 
     Gtk::Label *_label;
     GtkWidget *_patternmenu = nullptr;
