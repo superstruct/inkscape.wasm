@@ -25,6 +25,8 @@
 #include <gtkmm/label.h>
 #include <gtkmm/togglebutton.h>
 
+#include "desktop-style.h"
+#include "desktop.h"
 #include "document.h"
 #include "inkscape.h"
 #include "object/sp-hatch.h"
@@ -33,6 +35,12 @@
 #include "object/sp-pattern.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-stop.h"
+#include "path-prefix.h"
+#include "pattern-manipulation.h"
+#include "selection.h"
+#include "style.h"
+#include "svg/css-ostringstream.h"
+#include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/pack.h"
 #include "ui/widget/color-notebook.h"
@@ -114,7 +122,14 @@ GradientSelectorInterface *PaintSelector::getGradientFromData() const
 
 PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet> colors)
     : _selected_colors(std::move(colors))
+    , _recolorArtWdgt_1(Gtk::make_managed<RecolorArt>())
+    , _recolorArtWdgt_2(Gtk::make_managed<RecolorArt>())
+    , _recolorButtonTriger_1(Gtk::make_managed<Gtk::Button>())
+    , _recolorButtonTriger_2(Gtk::make_managed<Gtk::Button>())
+    , _recolorPopOver_1(Gtk::make_managed<Gtk::Popover>())
+    , _recolorPopOver_2(Gtk::make_managed<Gtk::Popover>())
 {
+    
     set_orientation(Gtk::Orientation::VERTICAL);
 
     _mode = static_cast<PaintSelector::Mode>(-1); // huh?  do you mean 0xff?  --  I think this means "not in the enum"
@@ -188,6 +203,29 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
     setMode(PaintSelector::MODE_MULTIPLE);
 
     _fillrulebox->set_visible(kind == FILL);
+    
+    _desktop = SP_ACTIVE_DESKTOP;
+    if (_desktop) {
+        auto selection = _desktop->getSelection();
+        if (selection) {
+            selection->connectChanged(sigc::mem_fun(*this, &PaintSelector::onSelectionChanged));
+        }
+    }
+
+    setupRecolorButton(_recolorButtonTriger_1,_recolorPopOver_1 , _recolorArtWdgt_1);
+    setupRecolorButton(_recolorButtonTriger_2,_recolorPopOver_2,_recolorArtWdgt_2);
+
+    _recolorButtonTriger_1->signal_clicked().connect([this]() {
+        _recolorPopOver_1->popup();
+        _recolorArtWdgt_1->performUpdate();
+    });
+
+    _recolorButtonTriger_2->signal_clicked().connect([this]() {
+        _recolorPopOver_2->popup();
+        _recolorArtWdgt_2->performUpdate();
+    });
+    _frame->append(*_recolorButtonTriger_1);
+    _recolorButtonTriger_1->hide();
 }
 
 StyleToggleButton *PaintSelector::style_button_add(gchar const *pixmap, PaintSelector::Mode mode, gchar const *tip)
@@ -276,6 +314,11 @@ void PaintSelector::set_mode_ex(Mode mode, bool switch_style) {
         }
         _mode = mode;
         _signal_mode_changed.emit(_mode, switch_style);
+        if (_desktop = SP_ACTIVE_DESKTOP) {
+        if (auto sel = _desktop->getSelection()) {
+        onSelectionChanged(sel);
+        }
+}
         _update = false;
     }
 }
@@ -506,6 +549,9 @@ void PaintSelector::set_mode_color()
             auto const color_selector = Gtk::make_managed<ColorNotebook>(_selected_colors);
             color_selector->set_visible(true);
             UI::pack_start(*_selector_solid_color, *color_selector, true, true);
+            UI::pack_start(*_selector_solid_color, *_recolorButtonTriger_2, false, false);
+            _recolorButtonTriger_2->hide();
+
             /* Pack everything to frame */
             _frame->append(*_selector_solid_color);
             color_selector->set_label(_("<b>Flat color</b>"));
@@ -911,8 +957,10 @@ void PaintSelector::pattern_destroy(GtkWidget *widget, PaintSelector * /*psel*/)
     g_object_unref(G_OBJECT(widget));
 }
 
-void PaintSelector::pattern_change(GtkWidget * /*widget*/, PaintSelector *psel) { psel->_signal_changed.emit(); }
-
+void PaintSelector::pattern_change(GtkWidget * /*widget*/, PaintSelector *psel)
+{
+    psel->_signal_changed.emit();
+}
 
 /*update pattern list*/
 void PaintSelector::updatePatternList(SPPattern *pattern)
@@ -1130,6 +1178,50 @@ PaintSelector::Mode PaintSelector::getModeForStyle(SPStyle const &style, FillOrS
     }
 
     return mode;
+}
+void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
+{
+    if(selection->size()>1)
+    {
+       if (_mode == MODE_MULTIPLE)
+       {   
+           _recolorButtonTriger_1->show();
+           _recolorButtonTriger_2->hide();
+           std::cout<<"shoed 1 hide 2\n";
+       }
+       else if (_mode == MODE_SOLID_COLOR)
+       {    
+           _recolorButtonTriger_2->show();
+           _recolorButtonTriger_1->hide();
+           std::cout<<"shoed 2 hide 1\n";
+       }
+       else
+       {
+        _recolorButtonTriger_1->hide();
+        _recolorButtonTriger_2->hide();
+        std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
+        }
+    }
+    else
+    {
+        _recolorButtonTriger_1->hide();
+        _recolorButtonTriger_2->hide();
+        std::cout<<"hide 1,2\n";
+    }
+}
+
+void PaintSelector::setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Popover *recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt) 
+{
+    recolorButtonTriger->set_label("Recolor Selection");
+    recolorButtonTriger->set_hexpand(false);
+    recolorButtonTriger->set_margin_bottom(200);
+    recolorButtonTriger->set_hexpand(false);
+    recolorButtonTriger->set_size_request(180);
+    recolorButtonTriger->set_halign(Gtk::Align::CENTER);
+    recolorPopOver->set_parent(*recolorButtonTriger);
+    recolorPopOver->set_child(*recolorArtWdgt);
+    recolorPopOver->set_position(Gtk::PositionType::LEFT);
+    recolorButtonTriger->set_margin_top(8);
 }
 
 } // namespace Widget

@@ -11,6 +11,7 @@
         <property name="name">list-wheel-box</property>
         <property name="tab-pos">top</property>
         <property name="show-border">false</property>
+        <property name="height-request">200</property>
         <child>
           <object class="GtkBox" id="original-recolor-colors-list-box">
             <property name="name">original-recolor-colors-list-box</property>
