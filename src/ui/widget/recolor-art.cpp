@@ -40,6 +40,7 @@
 #include "selection.h"
 #include "style-internal.h"
 #include "style.h"
+#include "inkscape.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/icon-names.h"
@@ -491,6 +492,7 @@ void RecolorArt::performUpdate()
     _gradient_stops.clear();
     _last_original_button = nullptr;
     _last_recolored_button = nullptr;
+    _desktop = SP_ACTIVE_DESKTOP;
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
         std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());

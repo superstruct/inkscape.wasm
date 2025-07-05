@@ -46,6 +46,8 @@
 #include "ui/widget/color-notebook.h"
 #include "ui/widget/gradient-editor.h"
 #include "ui/widget/pattern-editor.h"
+#include "ui/widget/swatch-selector.h"
+#include "ui/widget/recolor-art.h"
 #include "widgets/widget-sizes.h"
 
 #ifdef SP_PS_VERBOSE
