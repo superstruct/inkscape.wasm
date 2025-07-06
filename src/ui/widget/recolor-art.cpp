@@ -248,10 +248,11 @@ void RecolorArt::populateStopsMap(SPStop *stop)
 }
 void RecolorArt::populateMap(Color color, SPItem *item, std::string kind)
 {
+    color.addOpacity();
     ColorRef ref = ColorRef(item, kind);
     ColorPair pair = ColorPair(color, color);
     if (_selected_colors.count(color.toString())) {
-        _selected_colors[color.toString()].first.push_back(ref);
+        _selected_colors[color.toString(true)].first.push_back(ref);
     } else {
         _selected_colors.emplace(color.toString(), std::make_pair(std::vector<ColorRef>{ref}, pair));
     }
