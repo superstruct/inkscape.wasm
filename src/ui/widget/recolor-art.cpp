@@ -68,7 +68,7 @@ RecolorArt::RecolorArt()
 
     _notebook = _builder->get_widget<Gtk::Notebook>("list-wheel-box");
     _color_wheel_page = _builder->get_widget<Gtk::Box>("color-wheel-page");
-    _notebook->signal_switch_page().connect([this](Gtk::Widget* page, guint page_num) {
+    _notebook->signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
         int wheel_index = _notebook->page_num(*_color_wheel_page);
 
         if (static_cast<int>(page_num) == wheel_index) {
@@ -92,10 +92,8 @@ RecolorArt::RecolorArt()
         auto recolored = Gtk::make_managed<Gtk::Button>();
 
         original->set_hexpand(true);
-    
 
         recolored->set_hexpand(true);
-
 
         arrow->set_use_markup(true);
         arrow->set_width_chars(6);
@@ -176,27 +174,27 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
     }
     g_message("setDesktop\n");
 }
-void RecolorArt::collectColors(std::vector<SPItem *> items)
+void RecolorArt::collectColors(std::vector<SPObject *> items)
 {
     _selected_colors.clear();
     for (auto item : items) {
         extractItemColors(item);
     }
 }
-void RecolorArt::extractItemColors(SPItem *item)
+void RecolorArt::extractItemColors(SPObject *item)
 {
     if (item) {
         extractItemStyle(item);
     }
     if (auto group = dynamic_cast<SPGroup *>(item)) {
         for (SPObject &child : group->children) {
-            if (auto childItem = dynamic_cast<SPItem *>(&child)) {
+            if (auto childItem = dynamic_cast<SPObject *>(&child)) {
                 extractItemColors(childItem);
             }
         }
     }
 }
-void RecolorArt::extractGradientStops(SPItem *item, std::string kind, bool isFill)
+void RecolorArt::extractGradientStops(SPObject *item, std::string kind, bool isFill)
 {
     SPPaintServer *paint_server = isFill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer();
     if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
@@ -226,7 +224,7 @@ void RecolorArt::extractGradientStops(SPItem *item, std::string kind, bool isFil
         }
     }
 }
-void RecolorArt::extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPItem *item, std::string kind)
+void RecolorArt::extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPObject *item, std::string kind)
 {
     for (auto nodes : mesh_nodes) {
         for (auto node : nodes) {
@@ -246,7 +244,7 @@ void RecolorArt::populateStopsMap(SPStop *stop)
         stop = stop->getNextStop();
     }
 }
-void RecolorArt::populateMap(Color color, SPItem *item, std::string kind)
+void RecolorArt::populateMap(Color color, SPObject *item, std::string kind)
 {
     color.addOpacity();
     ColorRef ref = ColorRef(item, kind);
@@ -257,12 +255,11 @@ void RecolorArt::populateMap(Color color, SPItem *item, std::string kind)
         _selected_colors.emplace(color.toString(), std::make_pair(std::vector<ColorRef>{ref}, pair));
     }
 }
-void RecolorArt::extractItemStyle(SPItem *item)
+void RecolorArt::extractItemStyle(SPObject *item)
 {
     // check item style
     if (!item || !item->style)
         return;
-
     SPStyle *style = item->style;
     // get flat fills
     if (style->fill.isColor()) {
@@ -271,6 +268,11 @@ void RecolorArt::extractItemStyle(SPItem *item)
     }
     // get gradient stops strokes
     else if (style->fill.isPaintserver()) {
+        auto ps = style->getFillPaintServer();
+        if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
+            extractPatternColors(pattern);
+            std::cout << "pattern detected\n";
+        }
         extractGradientStops(item, "stop", true);
     }
 
@@ -281,6 +283,13 @@ void RecolorArt::extractItemStyle(SPItem *item)
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
         extractGradientStops(item, "stop", false);
+    }
+}
+void RecolorArt::extractPatternColors(SPPattern *pattern)
+{
+    SPPattern *root = pattern->rootPattern();
+    for (auto &child : root->children) {
+        extractItemStyle(&child);
     }
 }
 void RecolorArt::generateVisualList()
@@ -417,8 +426,7 @@ void RecolorArt::onResetClicked()
         colorButtons(btns.second, key);
     }
 
-    for(auto i =0; i<_color_model->get_n_items();i++)
-    {
+    for (auto i = 0; i < _color_model->get_n_items(); i++) {
         auto item = _color_model->get_item(i);
         auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
         color_item->new_color = color_item->key;
@@ -496,7 +504,7 @@ void RecolorArt::performUpdate()
     _desktop = SP_ACTIVE_DESKTOP;
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
-        std::vector<SPItem *> vec(selection->items().begin(), selection->items().end());
+        std::vector<SPObject *> vec(selection->items().begin(), selection->items().end());
         collectColors(vec);
         if (!_selected_colors.empty()) {
             generateVisualList();

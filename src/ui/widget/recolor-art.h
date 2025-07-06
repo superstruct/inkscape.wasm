@@ -49,7 +49,7 @@ class ColorNotebook;
 
 struct ColorRef
 {
-    SPItem *item;
+    SPObject *item;
     std::string kind;
 };
 
@@ -105,12 +105,13 @@ private:
     // Gtk::Button *_apply = nullptr;
 
     Glib::RefPtr<Gtk::Builder> _builder;
-    void populateMap(Color color, SPItem *style, std::string kind);
-    void collectColors(std::vector<SPItem *> items);
-    void extractGradientStops(SPItem *item, std::string kind, bool isFill);
-    void extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPItem *item, std::string kind);
-    void extractItemColors(SPItem *item);
-    void extractItemStyle(SPItem *item);
+    void populateMap(Color color, SPObject *style, std::string kind);
+    void collectColors(std::vector<SPObject *> items);
+    void extractGradientStops(SPObject *item, std::string kind, bool isFill);
+    void extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPObject *item, std::string kind);
+    void extractItemColors(SPObject *item);
+    void extractItemStyle(SPObject *item);
+    void extractPatternColors(SPPattern*pattern);
     void generateVisualList();
     void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
     void colorButtons(Gtk::Button *button, std::string color);
