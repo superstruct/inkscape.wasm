@@ -563,6 +563,7 @@ void PaintSelector::set_mode_color()
         }
 
         _selector_solid_color->set_visible(true);
+        _selector_solid_color->set_vexpand(false);
     }
 
     _label->set_markup(""); //_("<b>Flat color</b>"));
