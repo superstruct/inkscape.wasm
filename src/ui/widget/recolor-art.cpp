@@ -432,6 +432,7 @@ void RecolorArt::onResetClicked()
         color_item->new_color = color_item->key;
     }
     revertToOriginalColors();
+    _selection_model->set_selected(0);
     onOriginalColorClicked(buttons.begin()->first);
 }
 void RecolorArt::revertToOriginalColors()
