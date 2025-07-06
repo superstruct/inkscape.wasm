@@ -183,15 +183,15 @@ void RecolorArt::collectColors(std::vector<SPObject *> items)
 }
 void RecolorArt::extractItemColors(SPObject *item)
 {
-    if (item) {
-        extractItemStyle(item);
-    }
     if (auto group = dynamic_cast<SPGroup *>(item)) {
         for (SPObject &child : group->children) {
             if (auto childItem = dynamic_cast<SPObject *>(&child)) {
                 extractItemColors(childItem);
             }
         }
+    }
+    else if (item) {
+        extractItemStyle(item);
     }
 }
 void RecolorArt::extractGradientStops(SPObject *item, std::string kind, bool isFill)
