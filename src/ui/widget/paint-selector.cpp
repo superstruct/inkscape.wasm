@@ -1184,32 +1184,33 @@ PaintSelector::Mode PaintSelector::getModeForStyle(SPStyle const &style, FillOrS
 }
 void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
 {
-    if(selection->size()>1)
+    auto group = dynamic_cast<SPGroup*>(selection->single());
+    if(selection->size()>1 || group)
     {
-       if (_mode == MODE_MULTIPLE)
+       if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET)
        {   
            _recolorButtonTriger_1->show();
            _recolorButtonTriger_2->hide();
-           std::cout<<"shoed 1 hide 2\n";
+        //    std::cout<<"shoed 1 hide 2\n";
        }
        else if (_mode == MODE_SOLID_COLOR)
        {    
            _recolorButtonTriger_2->show();
            _recolorButtonTriger_1->hide();
-           std::cout<<"shoed 2 hide 1\n";
+        //    std::cout<<"shoed 2 hide 1\n";
        }
        else
        {
         _recolorButtonTriger_1->hide();
         _recolorButtonTriger_2->hide();
-        std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
+        // std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
         }
     }
     else
     {
         _recolorButtonTriger_1->hide();
         _recolorButtonTriger_2->hide();
-        std::cout<<"hide 1,2\n";
+        // std::cout<<"hide 1,2\n";
     }
 }
 
