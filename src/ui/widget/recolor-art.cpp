@@ -29,6 +29,7 @@
 #include "object/sp-defs.h"
 #include "object/sp-gradient.h"
 #include "object/sp-linear-gradient.h"
+#include "object/sp-marker.h"
 #include "object/sp-mesh-gradient.h"
 #include "object/sp-object.h"
 #include "object/sp-pattern.h"
@@ -185,12 +186,9 @@ void RecolorArt::extractItemColors(SPObject *item)
 {
     if (auto group = dynamic_cast<SPGroup *>(item)) {
         for (SPObject &child : group->children) {
-            if (auto childItem = dynamic_cast<SPObject *>(&child)) {
-                extractItemColors(childItem);
-            }
+                extractItemColors(&child);
         }
-    }
-    else if (item) {
+    } else if (item) {
         extractItemStyle(item);
     }
 }
@@ -261,6 +259,10 @@ void RecolorArt::extractItemStyle(SPObject *item)
     if (!item || !item->style)
         return;
     SPStyle *style = item->style;
+    extractMarkerColors(style->marker_start.get_value(), item);
+    extractMarkerColors(style->marker_mid.get_value(), item);
+    extractMarkerColors(style->marker_end.get_value(), item);
+
     // get flat fills
     if (style->fill.isColor()) {
         auto color = style->fill.getColor();
@@ -291,6 +293,23 @@ void RecolorArt::extractPatternColors(SPPattern *pattern)
     for (auto &child : root->children) {
         extractItemStyle(&child);
     }
+}
+void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *item)
+{
+    // std::cout << "markerout : " << marker << std::endl;
+    if (marker.size() > 0 && item->document) {
+        // std::cout << "marker in : " << marker << std::endl;
+        std::string marker_id = std::string(marker.c_str() + 4, std::strlen(marker.c_str()) - 5);
+        // std::cout<<"marker id : "<<marker_id<<std::endl;
+        SPObject *m = item->document->getObjectByHref(marker_id);
+        if(!m) std::cout<<"m is null\n";
+        if (auto marker_obj = dynamic_cast<SPMarker *>(m)) {
+            for (auto &child : marker_obj->item_list()) {
+                extractItemColors(&*child);
+            }
+        }
+    } else
+        return;
 }
 void RecolorArt::generateVisualList()
 {

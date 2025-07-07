@@ -112,6 +112,7 @@ private:
     void extractItemColors(SPObject *item);
     void extractItemStyle(SPObject *item);
     void extractPatternColors(SPPattern*pattern);
+    void extractMarkerColors(Glib::ustring marker ,SPObject *item);
     void generateVisualList();
     void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
     void colorButtons(Gtk::Button *button, std::string color);
