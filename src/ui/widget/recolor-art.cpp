@@ -5,6 +5,7 @@
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/cssprovider.h>
+#include <gtkmm/eventcontrollermotion.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/gridlayout.h>
 #include <gtkmm/image.h>
@@ -26,6 +27,7 @@
 #include "document-undo.h"
 #include "document.h"
 #include "gradient-chemistry.h"
+#include "inkscape.h"
 #include "object/sp-defs.h"
 #include "object/sp-gradient.h"
 #include "object/sp-linear-gradient.h"
@@ -41,7 +43,6 @@
 #include "selection.h"
 #include "style-internal.h"
 #include "style.h"
-#include "inkscape.h"
 #include "ui/builder-utils.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/icon-names.h"
@@ -120,6 +121,10 @@ RecolorArt::RecolorArt()
         if (!box || box->get_first_child() == nullptr || box->get_last_child() == nullptr)
             return;
 
+        auto item_controller = Gtk::EventControllerMotion::create();
+        item_controller->signal_enter().connect([box, item, this](double x, double y) { getSelection(item->key); });
+        box->add_controller(item_controller);
+
         auto original = dynamic_cast<Gtk::Button *>(box->get_first_child());
         auto recolored = dynamic_cast<Gtk::Button *>(box->get_last_child());
 
@@ -138,6 +143,16 @@ RecolorArt::RecolorArt()
                 _selection_model->set_selected(index);
                 onOriginalColorClicked(item->key);
             });
+
+            auto original_controller = Gtk::EventControllerMotion::create();
+            auto recolor_controller = Gtk::EventControllerMotion::create();
+            original_controller->signal_enter().connect(
+                [original, item, this](double x, double y) { getSelection(item->key); });
+            recolor_controller->signal_enter().connect(
+                [recolored, item, this](double x, double y) { getSelection(item->key); });
+
+            original->add_controller(original_controller);
+            recolored->add_controller(recolor_controller);
             buttons[item->key] = {original, recolored};
         }
     });
@@ -187,7 +202,7 @@ void RecolorArt::extractItemColors(SPObject *item)
 {
     if (auto group = dynamic_cast<SPGroup *>(item)) {
         for (SPObject &child : group->children) {
-                extractItemColors(&child);
+            extractItemColors(&child);
         }
     } else if (item) {
         extractItemStyle(item);
@@ -308,7 +323,8 @@ void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *item)
         std::string marker_id = std::string(marker.c_str() + 4, std::strlen(marker.c_str()) - 5);
         // std::cout<<"marker id : "<<marker_id<<std::endl;
         SPObject *m = item->document->getObjectByHref(marker_id);
-        if(!m) std::cout<<"m is null\n";
+        if (!m)
+            std::cout << "m is null\n";
         if (auto marker_obj = dynamic_cast<SPMarker *>(m)) {
             for (auto &child : marker_obj->item_list()) {
                 extractItemColors(&*child);
@@ -467,7 +483,7 @@ void RecolorArt::onResetClicked()
 void RecolorArt::revertToOriginalColors()
 {
     for (auto &[key, items] : _selected_colors) {
-        items.second.value().new_color =  items.second.value().old_color;
+        items.second.value().new_color = items.second.value().old_color;
         for (auto &item : items.first) {
             if (item.kind == "stop")
                 continue;
@@ -500,7 +516,7 @@ void RecolorArt::recolorStops(std::string old_color, Color new_color)
 {
     auto stops_vector = _gradient_stops.find(old_color);
     if (stops_vector != _gradient_stops.end()) {
-        for (auto& stop : stops_vector->second) {
+        for (auto &stop : stops_vector->second) {
             stop->setColor(new_color);
         }
     }
@@ -509,33 +525,33 @@ void RecolorArt::getSelection(std::string color)
 {
     for (auto &[key, value] : _selected_colors) {
         for (auto &item : value.first) {
-            if (key != color)
-                item.item->style->opacity.set_double(0.50);
-            item.item->updateRepr();
+            if (key != color) {
+                SPCSSAttr *css = sp_repr_css_attr_new();
+                sp_repr_css_set_property_string(css, "opacity", "0.5");
+                sp_desktop_apply_css_recursive(item.item, css, true);
+                sp_repr_css_attr_unref(css);
+            }
         }
     }
     auto it = _selected_colors.find(color);
     if (it == _selected_colors.end())
         return;
     for (auto &item : it->second.first) {
-        item.item->style->opacity.set_double(1);
-        item.item->updateRepr();
-    }
-
-    if (_desktop && _desktop->getDocument()) {
-        _desktop->getDocument()->ensureUpToDate();
+        SPCSSAttr *css = sp_repr_css_attr_new();
+        sp_repr_css_set_property_string(css, "opacity", "1");
+        sp_desktop_apply_css_recursive(item.item, css, true);
+        sp_repr_css_attr_unref(css);
     }
 }
 void RecolorArt::resetOpacity()
 {
     for (auto &[key, value] : _selected_colors) {
         for (auto &item : value.first) {
-            item.item->style->opacity.set_double(1);
-            item.item->updateRepr();
+            SPCSSAttr *css = sp_repr_css_attr_new();
+            sp_repr_css_set_property_string(css, "opacity", "1");
+            sp_desktop_apply_css_recursive(item.item, css, true);
+            sp_repr_css_attr_unref(css);
         }
-    }
-    if (_desktop && _desktop->getDocument()) {
-        _desktop->getDocument()->ensureUpToDate();
     }
 }
 void RecolorArt::onLivePreviewToggled()
