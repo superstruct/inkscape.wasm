@@ -57,6 +57,7 @@ RecolorArt::RecolorArt()
 {
     set_name("RecolorArt");
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
+    signal_unmap().connect([&]() { resetOpacity(); });
     _solid_colors->set(Color(0x000000ff));
 
     layoutColorPicker();
@@ -284,6 +285,11 @@ void RecolorArt::extractItemStyle(SPObject *item)
     }
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
+        auto ps = style->getStrokePaintServer();
+        if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
+            extractPatternColors(pattern);
+            std::cout << "pattern detected\n";
+        }
         extractGradientStops(item, "stop", false);
     }
 }
@@ -374,6 +380,7 @@ void RecolorArt::colorButtons(Gtk::Button *button, std::string color)
 // }
 void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
+    getSelection(color_id);
     _current_color_id = color_id;
     auto it = _selected_colors.find(color_id);
     auto btns = buttons.find(color_id);
@@ -496,6 +503,39 @@ void RecolorArt::recolorStops(std::string old_color, Color new_color)
         for (auto& stop : stops_vector->second) {
             stop->setColor(new_color);
         }
+    }
+}
+void RecolorArt::getSelection(std::string color)
+{
+    for (auto &[key, value] : _selected_colors) {
+        for (auto &item : value.first) {
+            if (key != color)
+                item.item->style->opacity.set_double(0.50);
+            item.item->updateRepr();
+        }
+    }
+    auto it = _selected_colors.find(color);
+    if (it == _selected_colors.end())
+        return;
+    for (auto &item : it->second.first) {
+        item.item->style->opacity.set_double(1);
+        item.item->updateRepr();
+    }
+
+    if (_desktop && _desktop->getDocument()) {
+        _desktop->getDocument()->ensureUpToDate();
+    }
+}
+void RecolorArt::resetOpacity()
+{
+    for (auto &[key, value] : _selected_colors) {
+        for (auto &item : value.first) {
+            item.item->style->opacity.set_double(1);
+            item.item->updateRepr();
+        }
+    }
+    if (_desktop && _desktop->getDocument()) {
+        _desktop->getDocument()->ensureUpToDate();
     }
 }
 void RecolorArt::onLivePreviewToggled()

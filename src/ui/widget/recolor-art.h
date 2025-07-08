@@ -131,6 +131,9 @@ private:
     void populateStopsMap(SPStop *stop);
     void recolorStops(std::string old_color, Color new_color);
 
+    void getSelection(std::string color);
+    void resetOpacity();
+
 public:
     RecolorArt();
     ~RecolorArt();
