@@ -412,7 +412,7 @@ void RecolorArt::onColorPickerChanged()
     auto item = _color_model->get_item(index);
     auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
     color_item->new_color = _color_string;
-    g_message("color picker changed");
+    // g_message("color picker changed");
 }
 void RecolorArt::lpChecked()
 {
@@ -451,12 +451,16 @@ void RecolorArt::onResetClicked()
         color_item->new_color = color_item->key;
     }
     revertToOriginalColors();
-    _selection_model->set_selected(0);
-    onOriginalColorClicked(buttons.begin()->first);
+    guint index = _selection_model->get_selected();
+    auto item = _color_model->get_item(index);
+    auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+
+    onOriginalColorClicked(color_item->key);
 }
 void RecolorArt::revertToOriginalColors()
 {
-    for (auto [key, items] : _selected_colors) {
+    for (auto &[key, items] : _selected_colors) {
+        items.second.value().new_color =  items.second.value().old_color;
         for (auto &item : items.first) {
             if (item.kind == "stop")
                 continue;
@@ -489,7 +493,7 @@ void RecolorArt::recolorStops(std::string old_color, Color new_color)
 {
     auto stops_vector = _gradient_stops.find(old_color);
     if (stops_vector != _gradient_stops.end()) {
-        for (auto stop : stops_vector->second) {
+        for (auto& stop : stops_vector->second) {
             stop->setColor(new_color);
         }
     }
