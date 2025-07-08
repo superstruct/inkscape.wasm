@@ -46,6 +46,7 @@
 #include "ui/builder-utils.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/icon-names.h"
+#include "xml/repr.h"
 
 namespace Inkscape {
 namespace UI {
@@ -123,6 +124,8 @@ RecolorArt::RecolorArt()
 
         auto item_controller = Gtk::EventControllerMotion::create();
         item_controller->signal_enter().connect([box, item, this](double x, double y) { getSelection(item->key); });
+        item_controller->signal_leave().connect([box, this]() { resetOpacity(); });
+
         box->add_controller(item_controller);
 
         auto original = dynamic_cast<Gtk::Button *>(box->get_first_child());
@@ -148,8 +151,10 @@ RecolorArt::RecolorArt()
             auto recolor_controller = Gtk::EventControllerMotion::create();
             original_controller->signal_enter().connect(
                 [original, item, this](double x, double y) { getSelection(item->key); });
+            original_controller->signal_leave().connect([original, this]() { resetOpacity(); });
             recolor_controller->signal_enter().connect(
                 [recolored, item, this](double x, double y) { getSelection(item->key); });
+            recolor_controller->signal_leave().connect([recolored, this]() { resetOpacity(); });
 
             original->add_controller(original_controller);
             recolored->add_controller(recolor_controller);
@@ -524,34 +529,32 @@ void RecolorArt::recolorStops(std::string old_color, Color new_color)
 void RecolorArt::getSelection(std::string color)
 {
     for (auto &[key, value] : _selected_colors) {
+        Color new_color = value.second.value().new_color;
+        new_color.setOpacity(0.15);
         for (auto &item : value.first) {
             if (key != color) {
                 SPCSSAttr *css = sp_repr_css_attr_new();
-                sp_repr_css_set_property_string(css, "opacity", "0.5");
+                sp_repr_css_set_property_string(css, item.kind.c_str(), new_color.toString());
                 sp_desktop_apply_css_recursive(item.item, css, true);
                 sp_repr_css_attr_unref(css);
             }
         }
-    }
-    auto it = _selected_colors.find(color);
-    if (it == _selected_colors.end())
-        return;
-    for (auto &item : it->second.first) {
-        SPCSSAttr *css = sp_repr_css_attr_new();
-        sp_repr_css_set_property_string(css, "opacity", "1");
-        sp_desktop_apply_css_recursive(item.item, css, true);
-        sp_repr_css_attr_unref(css);
+        if (key != color) {
+            recolorStops(key, new_color);
+        }
     }
 }
 void RecolorArt::resetOpacity()
 {
     for (auto &[key, value] : _selected_colors) {
+        std::string new_color = value.second.value().new_color.toString();
         for (auto &item : value.first) {
             SPCSSAttr *css = sp_repr_css_attr_new();
-            sp_repr_css_set_property_string(css, "opacity", "1");
+            sp_repr_css_set_property_string(css, item.kind.c_str(), new_color);
             sp_desktop_apply_css_recursive(item.item, css, true);
             sp_repr_css_attr_unref(css);
         }
+        recolorStops(key, value.second.value().new_color);
     }
 }
 void RecolorArt::onLivePreviewToggled()
