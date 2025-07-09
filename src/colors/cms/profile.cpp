@@ -72,6 +72,25 @@ std::shared_ptr<Profile> Profile::create_srgb()
     return Profile::create(cmsCreate_sRGBProfile());
 }
 
+/**
+ * Construct a linear light sRGB,, D65 coolor profile and return.
+ */
+std::shared_ptr<Profile> Profile::create_linearrgb()
+{
+    cmsCIExyY D65;
+    cmsWhitePointFromTemp(&D65, 6504);
+    cmsCIExyYTRIPLE Rec709Primaries = {
+      {0.639998686, 0.330010138, 1.0}, // Red: xyY
+      {0.300003784, 0.600003357, 1.0}, // Green: xyY
+      {0.150002046, 0.059997204, 1.0}  // Blue: xyY
+    };
+    cmsToneCurve *linear[3];
+    linear[0] = cmsBuildGamma(NULL, 1);
+    linear[1] = cmsBuildGamma(NULL, 1);
+    linear[2] = cmsBuildGamma(NULL, 1);
+    return Profile::create(cmsCreateRGBProfile(&D65, &Rec709Primaries, linear));
+}
+
 Profile::Profile(cmsHPROFILE handle, std::string path, bool in_home)
     : _handle(handle)
     , _path(std::move(path))

@@ -43,7 +43,6 @@ protected:
     friend class Colors::DocumentCMS;
 
     std::string toString(std::vector<double> const &values, bool opacity = true) const override;
-    uint32_t toRGBA(std::vector<double> const &values, double opacity = 1.0) const override;
 
     bool overInk(std::vector<double> const &input) const override;
 

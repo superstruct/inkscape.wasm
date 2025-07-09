@@ -25,6 +25,7 @@ public:
     static std::shared_ptr<Profile> create_from_uri(std::string path, bool in_home = false);
     static std::shared_ptr<Profile> create_from_data(std::string const &contents);
     static std::shared_ptr<Profile> create_srgb();
+    static std::shared_ptr<Profile> create_linearrgb();
 
     static bool sortByName(std::shared_ptr<Profile> const &p1, std::shared_ptr<Profile> const &p2)
     {
