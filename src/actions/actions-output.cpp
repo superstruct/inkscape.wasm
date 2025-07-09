@@ -230,6 +230,13 @@ export_png_antialias(const Glib::VariantBase&  value, InkscapeApplication *app)
 }
 
 void
+export_png_attribution(const Glib::VariantBase& value, InkscapeApplication *app)
+{
+    Glib::Variant<bool> b = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value);
+    app->file_export()->export_png_attribution = b.get();
+}
+
+void
 export_do(InkscapeApplication *app)
 {
     SPDocument* document = app->get_active_document();
@@ -363,6 +370,7 @@ add_actions_output(InkscapeApplication* app)
     gapp->add_action_with_parameter( "export-png-use-dithering", Bool,   sigc::bind(sigc::ptr_fun(&export_png_use_dithering), app));
     gapp->add_action_with_parameter( "export-png-compression",   Int,    sigc::bind(sigc::ptr_fun(&export_png_compression),   app));
     gapp->add_action_with_parameter( "export-png-antialias",     Int,    sigc::bind(sigc::ptr_fun(&export_png_antialias),     app));
+    gapp->add_action_with_parameter( "export-png-attribution",   Bool,   sigc::bind(sigc::ptr_fun(&export_png_attribution),   app));
 
     // Extra
     gapp->add_action(                "export-do",                        sigc::bind(sigc::ptr_fun(&export_do),           app));

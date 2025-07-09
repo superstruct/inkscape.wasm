@@ -699,6 +699,7 @@ InkscapeApplication::InkscapeApplication()
     gapp->add_main_option_entry(T::OptionType::STRING,   "export-png-compression", '\0', N_("Compression level for PNG export (0 to 9); default is 6"), N_("LEVEL"));
     // FIXME: Antialias should really be an INT, but an upstream bug means 0 is detected as NULL
     gapp->add_main_option_entry(T::OptionType::STRING,   "export-png-antialias",   '\0', N_("Antialias level for PNG export (0 to 3); default is 2"),   N_("LEVEL"));
+    gapp->add_main_option_entry(T::OptionType::STRING,   "export-png-attribution", '\0', N_("Include Inkscape software string in PNG metadata"),       "true|false"); // Bxx
     gapp->add_main_option_entry(T::OptionType::BOOL,     "export-make-paths",      '\0', N_("Attempt to make the export directory if it doesn't exist."), ""); // Bxx
 
     // Query - Geometry
@@ -1480,6 +1481,7 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
         options->contains("export-png-use-dithering") ||
         options->contains("export-png-compression") ||
         options->contains("export-png-antialias") ||
+        options->contains("export-png-attribution") ||
         options->contains("export-make-paths")     ||
 
         options->contains("query-id")              ||
@@ -1779,6 +1781,14 @@ InkscapeApplication::on_handle_local_options(const Glib::RefPtr<Glib::VariantDic
         else {
             _file_export.export_png_antialias = ival;
         }
+    }
+
+    if (options->contains("export-png-attribution")) {
+        Glib::ustring val;
+        options->lookup_value("export-png-attribution", val);
+        if (val == "true") _file_export.export_png_attribution = true;
+        else if (val == "false") _file_export.export_png_attribution = false;
+        else std::cerr << "invalid value for export-png-attribution. Ignoring." << std::endl;
     }
 
     if (use_active_window) {

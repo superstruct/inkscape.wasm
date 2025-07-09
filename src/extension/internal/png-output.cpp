@@ -79,6 +79,7 @@ void PngOutput::init()
             "</param>"
             "<param name='png_phys' gui-text='" N_("pHYs DPI") "' type='float' min='0.0' max='100000.0'>0.0</param>"
             "<param name='png_antialias' gui-text='" N_("Antialias") "' type='int' min='0' max='3'>2</param>"
+            "<param name='png_attribution' type='bool' gui-text='" N_("Include Inkscape attribution") "' gui-description='" N_("Include the Inkscape software string in the PNG metadata") "'>true</param>"
             "<output raster=\"true\" priority=\"1\">\n"
                 "<extension>.png</extension>\n"
                 "<mimetype>image/png</mimetype>\n"
