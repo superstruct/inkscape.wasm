@@ -200,6 +200,12 @@ void RecolorArt::collectColors(std::vector<SPObject *> items)
 {
     _selected_colors.clear();
     for (auto item : items) {
+        std::cout << "item: " << *item << std::endl;
+        std::cout << "parent: ";
+        if (item->parent == nullptr)
+            std::cout << "nullptr\n";
+        else
+        std::cout<<*item->parent << std::endl;
         extractItemColors(item);
     }
 }
@@ -401,7 +407,6 @@ void RecolorArt::colorButtons(Gtk::Button *button, std::string color)
 // }
 void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
-    getSelection(color_id);
     _current_color_id = color_id;
     auto it = _selected_colors.find(color_id);
     auto btns = buttons.find(color_id);
