@@ -124,7 +124,7 @@ private:
     void onColorPickerChanged();
     void onLivePreviewToggled();
     void lpChecked();
-    void revertToOriginalColors();
+    void revertToOriginalColors(bool is_reset_clicked=false);
     void convertToRecoloredColors();
     // void _onApplyButtonClicked();
 
