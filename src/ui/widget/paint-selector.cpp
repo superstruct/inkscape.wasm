@@ -874,6 +874,7 @@ void PaintSelector::set_mode_mesh(PaintSelector::Mode mode)
             UI::pack_start(*_selector_mesh, *hb2, false, false, AUX_BETWEEN_BUTTON_GROUPS);
 
             _frame->append(*_selector_mesh);
+            _frame->reorder_child_after(*_recolorButtonTriger_1,*_selector_mesh);
         }
 
         _selector_mesh->set_visible(true);
@@ -1185,9 +1186,9 @@ PaintSelector::Mode PaintSelector::getModeForStyle(SPStyle const &style, FillOrS
 void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
 {
     auto group = dynamic_cast<SPGroup*>(selection->single());
-    if(selection->size()>1 || group)
+    if(selection->size()>1 || group || _mode == MODE_GRADIENT_MESH)
     {
-       if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET)
+       if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET || _mode == MODE_GRADIENT_MESH)
        {   
            _recolorButtonTriger_1->show();
            _recolorButtonTriger_2->hide();
