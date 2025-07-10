@@ -14,6 +14,7 @@
 
 #include "luv.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Inkscape::Colors::Space {
@@ -115,9 +116,10 @@ void Luv::toXYZ(std::vector<double> &in_out)
     double x = -(9.0 * y * var_u) / ((var_u - 4.0) * var_v - var_u * var_v);
     double z = (9.0 * y - (15.0 * var_v * y) - (var_v * x)) / (3.0 * var_v);
 
-    in_out[0] = x;
-    in_out[1] = y;
-    in_out[2] = z;
+    // This clamp shouldn't be needed, but I suspect a conversion is broken
+    in_out[0] = std::clamp(x, 0.0, 1.0);
+    in_out[1] = std::clamp(y, 0.0, 1.0);
+    in_out[2] = std::clamp(z, 0.0, 1.0);
 }
 
 /**

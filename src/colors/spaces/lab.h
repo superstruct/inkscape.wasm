@@ -15,10 +15,10 @@
 
 namespace Inkscape::Colors::Space {
 
-class Lab : public RGB
+class Lab : public XYZ
 {
 public:
-    Lab(): RGB(Type::LAB, 3, "Lab", "Lab", "color-selector-lab", true) {}
+    Lab(): XYZ(Type::LAB, 3, "Lab", "Lab", "color-selector-lab", true) {}
     ~Lab() override = default;
 
 protected:
@@ -27,13 +27,9 @@ protected:
     void spaceToProfile(std::vector<double> &output) const override
     {
         Lab::toXYZ(output);
-        XYZ::toLinearRGB(output);
-        LinearRGB::toRGB(output);
     }
     void profileToSpace(std::vector<double> &output) const override
     {
-        LinearRGB::fromRGB(output);
-        XYZ::fromLinearRGB(output);
         Lab::fromXYZ(output);
     }
 

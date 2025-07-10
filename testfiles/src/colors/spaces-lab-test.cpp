@@ -14,6 +14,7 @@ namespace {
 
 using Space::Type::LAB;
 using Space::Type::RGB;
+using Space::Type::XYZ;
 
 // clang-format off
 INSTANTIATE_TEST_SUITE_P(ColorsSpacesLAB, fromString, testing::Values(
@@ -57,7 +58,7 @@ TEST(ColorsSpacesLAB, randomConversion)
     EXPECT_TRUE(RandomPassFunc(Space::Lab::fromXYZ, Space::Lab::toXYZ, 1000));
 
     // Full stack conversion
-    EXPECT_TRUE(RandomPassthrough(LAB, RGB, 1000));
+    EXPECT_TRUE(RandomPassthrough(LAB, XYZ, 1000));
 }
 
 TEST(ColorsSpacesLAB, components)

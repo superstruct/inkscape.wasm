@@ -8,6 +8,8 @@
  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
  */
 
+#include <iostream>
+
 #include "base.h"
 
 #include <sstream>
@@ -118,15 +120,16 @@ uint32_t AnySpace::toRGBA(std::vector<double> const &values, double opacity) con
             default:
                 throw ColorError("Color values should be size 3 for RGB or 4 for RGBA.");
         }
-        return (uint32_t)0x0; // transparent black
     };
 
     // We will always output sRGB for RGBA integers
     static auto srgb = Manager::get().find(Type::RGB);
     if (getType() != Type::RGB) {
         std::vector<double> copy = values;
-        convert(copy, srgb);
-        return to_int32(copy);
+        if (convert(copy, srgb)) {
+            return to_int32(copy);
+        }
+        throw ColorError("Couldn't convert color spacde to sRGB.");
     }
     return to_int32(values);
 }

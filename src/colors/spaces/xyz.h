@@ -11,8 +11,7 @@
 #ifndef SEEN_COLORS_SPACES_XYZ_H
 #define SEEN_COLORS_SPACES_XYZ_H
 
-#include "linear-rgb.h"
-#include "rgb.h"
+#include "base.h"
 
 namespace Inkscape::Colors::Space {
 
@@ -29,28 +28,21 @@ inline const std::vector<double> d65_inv[3] = {{0.41239079926595949381, 0.357584
                                                {0.21263900587151036595, 0.71516867876775596569, 0.07219231536073371975},
                                                {0.019330818715591851469, 0.1191947797946259924, 0.9505321522496605464}};
 
-class XYZ : public RGB
+class XYZ : public AnySpace
 {
 public:
-    XYZ(): RGB(Type::XYZ, 3, "XYZ", "XYZ", "color-selector-xyz", true) {}
+    XYZ(): AnySpace(Type::XYZ, 3, "XYZ", "XYZ", "color-selector-xyz", true) {}
     ~XYZ() override = default;
 
     unsigned int getComponentCount() const override { return 3; }
 
 protected:
+    XYZ(Type type, int components, std::string name, std::string shortName, std::string icon, bool spaceIsUnbounded = false);
+
     friend class Inkscape::Colors::Color;
 
-    void spaceToProfile(std::vector<double> &output) const override
-    {
-        XYZ::toLinearRGB(output);
-        LinearRGB::toRGB(output);
-    }
-    void profileToSpace(std::vector<double> &output) const override
-    {
-        LinearRGB::fromRGB(output);
-        XYZ::fromLinearRGB(output);
-    }
-
+    RenderingIntent getIntent() const override { return RenderingIntent::RELATIVE_COLORIMETRIC; }
+    std::shared_ptr<Inkscape::Colors::CMS::Profile> const getProfile() const override;
     std::string toString(std::vector<double> const &values, bool opacity = true) const override;
 
 public:

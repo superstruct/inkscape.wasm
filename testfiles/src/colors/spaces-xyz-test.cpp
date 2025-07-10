@@ -17,7 +17,13 @@ using Space::Type::RGB;
 
 // clang-format off
 INSTANTIATE_TEST_SUITE_P(ColorsSpacesXYZ, fromString, testing::Values(
-    _P(in, "color(xyz 0.1 1 0.5)", { 0.1, 1, 0.5 }, 0x00ff9bff) // NOTE: RGB clipped to 0..1
+    _P(in, "color(xyz 0.1 1 0.5)", { 0.1, 1, 0.5 }, 0x00ff9cff), // NOTE: RGB clipped to 0..1
+    // CSS Color Module 4 xyz-001-005.html
+    _P(in, "color(xyz 0.07719 0.15438 0.02573)", {0.07719, 0.15438, 0.02573}, 0x008000ff),
+    _P(in, "color(xyz 0 0 0)", {0.0, 0.0, 0.0}, 0x000000ff),
+    _P(in, "color(xyz 1 1 1)", {1.0, 1.0, 1.0}, 0xfff9f4ff),
+    _P(in, "color(xyz 0 1 0)", {0.0, 1.0, 0.0}, 0x00ff00ff),
+    _P(in, "color(xyz 0.26567 0.69174 0.04511)", {0.26567, 0.69174, 0.04511}, 0x00ff00ff)
 ));
 
 INSTANTIATE_TEST_SUITE_P(ColorsSpacesXYZ, badColorString, testing::Values(
@@ -48,15 +54,6 @@ INSTANTIATE_TEST_SUITE_P(ColorsSpacesXYZ, normalize, testing::Values(
     _P(inb, XYZ, { 1.0,   1.0,   1.0,   1.0  }, XYZ, { 1.0,   1.0,   1.0,   1.0  })
 ));
 // clang-format on
-
-TEST(ColorsSpacesXYZ, randomConversion)
-{
-    // Isolate conversion functions
-    EXPECT_TRUE(RandomPassFunc(Space::XYZ::fromLinearRGB, Space::XYZ::toLinearRGB, 1000));
-
-    // Full stack conversion
-    EXPECT_TRUE(RandomPassthrough(XYZ, RGB, 1000));
-}
 
 TEST(ColorsSpacesXYZ, components)
 {

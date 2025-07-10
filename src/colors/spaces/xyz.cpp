@@ -61,6 +61,22 @@ void XYZ::fromLinearRGB(std::vector<double> &in_out)
 }
 
 /**
+ * Return the RGB color profile, this is static for all RGB sub-types
+ */
+std::shared_ptr<Inkscape::Colors::CMS::Profile> const XYZ::getProfile() const
+{
+    static std::shared_ptr<Colors::CMS::Profile> xyz_profile;
+    if (!xyz_profile) {
+        xyz_profile = Colors::CMS::Profile::create_xyz();
+    }
+    return xyz_profile;
+}
+
+XYZ::XYZ(Type type, int components, std::string name, std::string shortName, std::string icon, bool spaceIsUnbounded):
+    AnySpace(type, components, std::move(name), std::move(shortName), std::move(icon), spaceIsUnbounded) {
+}
+
+/**
  * Print the RGB color to a CSS Color module 4 xyz-d65 color.
  *
  * @arg values - A vector of doubles for each channel in the RGB space
