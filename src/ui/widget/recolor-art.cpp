@@ -535,7 +535,7 @@ void RecolorArt::getSelection(std::string color)
 {
     for (auto &[key, value] : _selected_colors) {
         Color new_color = value.second.value().new_color;
-        new_color.setOpacity(0.15);
+        new_color.setOpacity(0.05);
         for (auto &item : value.first) {
             if (key != color) {
                 SPCSSAttr *css = sp_repr_css_attr_new();
