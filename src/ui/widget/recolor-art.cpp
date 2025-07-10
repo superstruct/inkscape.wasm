@@ -483,17 +483,18 @@ void RecolorArt::onResetClicked()
         auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
         color_item->new_color = color_item->key;
     }
-    revertToOriginalColors();
+    revertToOriginalColors(true);
     guint index = _selection_model->get_selected();
     auto item = _color_model->get_item(index);
     auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
 
     onOriginalColorClicked(color_item->key);
 }
-void RecolorArt::revertToOriginalColors()
+void RecolorArt::revertToOriginalColors(bool is_reset_clicked)
 {
     for (auto &[key, items] : _selected_colors) {
-        items.second.value().new_color = items.second.value().old_color;
+        if(is_reset_clicked)
+            items.second.value().new_color = items.second.value().old_color;
         for (auto &item : items.first) {
             if (item.kind == "stop")
                 continue;
