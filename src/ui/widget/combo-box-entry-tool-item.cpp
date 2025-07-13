@@ -28,18 +28,22 @@
 
 #include <cassert>
 #include <cstring>
-#include <utility>
 #include <gdk/gdkkeysyms.h>
+#include <gdkmm/display.h>
 #include <glibmm/main.h>
 #include <glibmm/regex.h>
-#include <gdkmm/display.h>
 #include <gtkmm/combobox.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/eventcontrollerkey.h>
+#include <utility>
 
+#include "desktop.h"
+#include "inkscape-application.h"
+#include "inkscape.h"
 #include "libnrtype/font-lister.h"
 #include "ui/controller.h"
 #include "ui/icon-names.h"
+#include "ui/widget/canvas.h"
 
 namespace Inkscape::UI::Widget {
 
@@ -119,6 +123,7 @@ ComboBoxEntryToolItem::ComboBoxEntryToolItem(Glib::ustring name,
         _entry->signal_activate().connect(sigc::mem_fun(*this, &ComboBoxEntryToolItem::entry_activate_cb));
 
         auto const key = Gtk::EventControllerKey::create();
+        key->set_propagation_phase(Gtk::PropagationPhase::CAPTURE);
         key->signal_key_pressed().connect([this](auto &&...args) { return keypress_cb(args...); }, true);
         _entry->add_controller(key);
     }
@@ -467,6 +472,7 @@ bool ComboBoxEntryToolItem::match_selected_cb(Gtk::TreeModel::iterator const &it
 
 void ComboBoxEntryToolItem::defocus()
 {
+    _focusWidget = SP_ACTIVE_DESKTOP->getCanvas();
     if (_focusWidget) {
         _focusWidget->grab_focus();
     }
