@@ -1185,6 +1185,11 @@ PaintSelector::Mode PaintSelector::getModeForStyle(SPStyle const &style, FillOrS
 }
 void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
 {
+    
+    if (_change_sel) {
+    std::cout << "return\n";
+    return;
+    }
     auto group = dynamic_cast<SPGroup*>(selection->single());
     if(selection->size()>1 || group || _mode == MODE_GRADIENT_MESH)
     {
@@ -1217,6 +1222,7 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
 
 void PaintSelector::setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Popover *recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt) 
 {
+    recolorArtWdgt->setPaintSelector(this); 
     recolorButtonTriger->set_label("Recolor Selection");
     recolorButtonTriger->set_hexpand(false);
     recolorButtonTriger->set_vexpand(false);
@@ -1228,6 +1234,12 @@ void PaintSelector::setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Po
     recolorPopOver->set_position(Gtk::PositionType::LEFT);
     recolorButtonTriger->set_margin_top(8);
 }
+
+void PaintSelector::set_change_selection(bool value)
+{
+    _change_sel = value;
+}
+
 
 } // namespace Widget
 } // namespace UI
