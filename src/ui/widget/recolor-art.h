@@ -62,11 +62,10 @@ struct ColorPair
 struct ColorItem : public Glib::Object
 {
     Glib::ustring key;
-    Glib::ustring old_color;
-    Glib::ustring new_color;
+    std::optional<Color> old_color;
+    std::optional<Color> new_color;
 
-    static Glib::RefPtr<ColorItem> create(Glib::ustring const &k, Glib::ustring const &old_c,
-                                          Glib::ustring const &new_c)
+    static Glib::RefPtr<ColorItem> create(Glib::ustring const &k, Color const &old_c, Color const &new_c)
     {
         auto item = Glib::make_refptr_for_instance<ColorItem>(new ColorItem());
         item->key = k;
@@ -87,36 +86,34 @@ private:
     Gtk::Button *_reset = nullptr;
     Gtk::CheckButton *_live_preview = nullptr;
     std::string _current_color_id;
-    std::map<std::string, std::pair<Gtk::Button *, Gtk::Button *>> buttons; // color_id :  {original , recolored}
+    std::map<std::string, std::pair<Gtk::Box *, Gtk::Box *>> buttons; // color_id :  {original , recolored}
+    std::map<std::string, Gtk::Box *> _type_boxes;
     bool _is_preview = false;
 
     Glib::RefPtr<Gio::ListStore<ColorItem>> _color_model;
     Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
     Glib::RefPtr<Gtk::SingleSelection> _selection_model;
 
-    Gtk::Button *_last_original_button = nullptr;
-    Gtk::Button *_last_recolored_button = nullptr;
-
     std::map<std::string, std::vector<SPStop *>> _gradient_stops;
 
     Gtk::Notebook *_notebook = nullptr;
     Gtk::Box *_color_wheel_page = nullptr;
-    PaintSelector* _paint_selector = nullptr;
+    PaintSelector *_paint_selector = nullptr;
 
     // Gtk::Button *_apply = nullptr;
 
     Glib::RefPtr<Gtk::Builder> _builder;
     void populateMap(Color color, SPObject *style, std::string kind);
     void collectColors(std::vector<SPObject *> items);
-    void extractGradientStops(SPObject *item, std::string kind, bool isFill);
+    void extractGradientStops(SPObject *item, bool isFill);
     void extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPObject *item, std::string kind);
     void extractItemColors(SPObject *item);
     void extractItemStyle(SPObject *item);
-    void extractPatternColors(SPPattern*pattern);
-    void extractMarkerColors(Glib::ustring marker ,SPObject *item);
+    void extractPatternColors(SPPattern *pattern);
+    void extractMarkerColors(Glib::ustring marker, SPObject *item);
     void generateVisualList();
     void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
-    void colorButtons(Gtk::Button *button, std::string color);
+    void colorButtons(Gtk::Box *button, Color color, bool is_original = false);
     // void colorBorderOnClick(Gtk::Button *button, bool kind);
 
     // signals handelrs
@@ -125,7 +122,7 @@ private:
     void onColorPickerChanged();
     void onLivePreviewToggled();
     void lpChecked();
-    void revertToOriginalColors(bool is_reset_clicked=false);
+    void revertToOriginalColors(bool is_reset_clicked = false);
     void convertToRecoloredColors();
     // void _onApplyButtonClicked();
 
@@ -135,6 +132,8 @@ private:
     void getSelection(std::string color);
     void resetOpacity();
 
+    void setUpTypeBox(Gtk::Box *box, Color color);
+
 public:
     RecolorArt();
     ~RecolorArt();
@@ -142,7 +141,7 @@ public:
     bool isInPreviewMode() { return _is_preview; }
     void setDesktop(SPDesktop *desktop);
     bool selectionSize();
-    void setPaintSelector(PaintSelector* ps);
+    void setPaintSelector(PaintSelector *ps);
 };
 
 } // namespace Widget

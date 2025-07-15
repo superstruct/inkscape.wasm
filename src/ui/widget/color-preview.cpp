@@ -50,7 +50,12 @@ void ColorPreview::setRgba32(std::uint32_t const rgba) {
     queue_draw();
 }
 
-void ColorPreview::setPattern(Cairo::RefPtr<Cairo::Pattern> pattern) {
+std::uint32_t ColorPreview::getRgba32()
+{
+    return _rgba;
+}
+void ColorPreview::setPattern(Cairo::RefPtr<Cairo::Pattern> pattern)
+{
     if (_pattern == pattern) return;
 
     _pattern = pattern;
