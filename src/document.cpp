@@ -389,6 +389,7 @@ std::unique_ptr<SPDocument> SPDocument::createDoc(
     // Create SPRoot element
     const std::string typeString = NodeTraits::get_type_string(*rroot);
     SPObject* rootObj = SPFactory::createObject(typeString);
+    sp_object_ref(rootObj);
     document->root = cast<SPRoot>(rootObj);
 
     if (document->root == nullptr) {
