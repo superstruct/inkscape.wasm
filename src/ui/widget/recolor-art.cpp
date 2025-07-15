@@ -7,12 +7,14 @@
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/cssprovider.h>
 #include <gtkmm/eventcontrollermotion.h>
+#include <gtkmm/gestureclick.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/gridlayout.h>
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
 #include <gtkmm/layoutmanager.h>
 #include <gtkmm/listview.h>
+#include <gtkmm/overlay.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
 
@@ -47,6 +49,7 @@
 #include "ui/builder-utils.h"
 #include "ui/dialog/dialog-base.h"
 #include "ui/icon-names.h"
+#include "ui/widget/color-preview.h"
 #include "xml/repr.h"
 
 namespace Inkscape {
@@ -92,9 +95,25 @@ RecolorArt::RecolorArt()
 
     _color_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
         auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
-        auto original = Gtk::make_managed<Gtk::Button>();
+        auto original = Gtk::make_managed<Gtk::Box>();
         auto arrow = Gtk::make_managed<Gtk::Label>();
-        auto recolored = Gtk::make_managed<Gtk::Button>();
+        auto recolored = Gtk::make_managed<Gtk::Box>();
+
+        auto original_preview = Gtk::make_managed<ColorPreview>(Color(0x00000000).toRGBA());
+        auto recolored_preview = Gtk::make_managed<ColorPreview>(Color(0x00000000).toRGBA());
+
+        original_preview->set_hexpand(true);
+        recolored_preview->set_hexpand(true);
+
+        original_preview->set_vexpand(true);
+        recolored_preview->set_vexpand(true);
+
+        auto original_overlay = Gtk::make_managed<Gtk::Overlay>();
+
+        original_overlay->set_child(*original_preview);
+
+        original->append(*original_overlay);
+        recolored->append(*recolored_preview);
 
         original->set_hexpand(true);
 
@@ -129,24 +148,50 @@ RecolorArt::RecolorArt()
 
         box->add_controller(item_controller);
 
-        auto original = dynamic_cast<Gtk::Button *>(box->get_first_child());
-        auto recolored = dynamic_cast<Gtk::Button *>(box->get_last_child());
+        auto original = dynamic_cast<Gtk::Box *>(box->get_first_child());
+        auto recolored = dynamic_cast<Gtk::Box *>(box->get_last_child());
 
         if (original && recolored) {
-            colorButtons(original, item->old_color);
-            colorButtons(recolored, item->new_color);
+            auto original_overlay = dynamic_cast<Gtk::Overlay *>(original->get_first_child());
+            auto type_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
+            if (original_overlay) {
+                original_overlay->add_overlay(*type_box);
+                _type_boxes[item->key] = type_box;
+            }
+
+            colorButtons(original, item->old_color.value(), true);
+            colorButtons(recolored, item->new_color.value());
 
             original->set_name("original");
             recolored->set_name("recolored");
-            original->signal_clicked().connect([this, item, index = list_item->get_position()] {
-                _selection_model->set_selected(index);
-                onOriginalColorClicked(item->key);
-            });
 
-            recolored->signal_clicked().connect([this, item, index = list_item->get_position()] {
-                _selection_model->set_selected(index);
-                onOriginalColorClicked(item->key);
-            });
+            auto original_click = Gtk::GestureClick::create();
+            auto recolored_click = Gtk::GestureClick::create();
+
+            original_click->signal_pressed().connect(
+                [this, item, index = list_item->get_position()](gint n_press, gdouble x, gdouble y) {
+                    _selection_model->set_selected(index);
+                    onOriginalColorClicked(item->key);
+                });
+
+            recolored_click->signal_pressed().connect(
+                [this, item, index = list_item->get_position()](gint n_press, gdouble x, gdouble y) {
+                    _selection_model->set_selected(index);
+                    onOriginalColorClicked(item->key);
+                });
+
+            original->add_controller(original_click);
+            recolored->add_controller(recolored_click);
+
+            // original->signal_clicked().connect([this, item, index = list_item->get_position()] {
+            //     _selection_model->set_selected(index);
+            //     onOriginalColorClicked(item->key);
+            // });
+
+            // recolored->signal_clicked().connect([this, item, index = list_item->get_position()] {
+            //     _selection_model->set_selected(index);
+            //     onOriginalColorClicked(item->key);
+            // });
 
             auto original_controller = Gtk::EventControllerMotion::create();
             auto recolor_controller = Gtk::EventControllerMotion::create();
@@ -206,7 +251,7 @@ void RecolorArt::collectColors(std::vector<SPObject *> items)
         if (item->parent == nullptr)
             std::cout << "nullptr\n";
         else
-        std::cout<<*item->parent << std::endl;
+            std::cout << *item->parent << std::endl;
         extractItemColors(item);
     }
 }
@@ -220,7 +265,7 @@ void RecolorArt::extractItemColors(SPObject *item)
         extractItemStyle(item);
     }
 }
-void RecolorArt::extractGradientStops(SPObject *item, std::string kind, bool isFill)
+void RecolorArt::extractGradientStops(SPObject *item, bool isFill)
 {
     SPPaintServer *paint_server = isFill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer();
     if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
@@ -232,17 +277,19 @@ void RecolorArt::extractGradientStops(SPObject *item, std::string kind, bool isF
                 std::unique_ptr<SPMeshNodeArray> nodeArray;
                 if (auto mesh = dynamic_cast<SPMeshGradient *>(gradient)) {
                     nodeArray = std::make_unique<SPMeshNodeArray>(mesh);
-                    extractMeshStops(nodeArray->nodes, item, kind);
+                    extractMeshStops(nodeArray->nodes, item, "mesh");
                 }
 
             } else {
                 vectorGradient->ensureVector();
-                // int stopCount = vectorGradient->getStopCount();
-                // std::cout << "Stops count : " << stopCount << std::endl;
-                // std::cout << "has patches : " << vectorGradient->hasPatches() << std::endl;
                 populateStopsMap(vectorGradient->getFirstStop());
             }
         }
+        std::string kind = "";
+        if (is<SPLinearGradient>(vectorGradient))
+            kind = "linear";
+        else if (is<SPRadialGradient>(vectorGradient))
+            kind = "ridal";
         for (auto stop : vectorGradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
                 populateMap(stop.color.value(), item, kind);
@@ -303,7 +350,7 @@ void RecolorArt::extractItemStyle(SPObject *item)
             extractPatternColors(pattern);
             std::cout << "pattern detected\n";
         }
-        extractGradientStops(item, "stop", true);
+        extractGradientStops(item, true);
     }
 
     if (style->stroke.isColor()) {
@@ -317,7 +364,7 @@ void RecolorArt::extractItemStyle(SPObject *item)
             extractPatternColors(pattern);
             std::cout << "pattern detected\n";
         }
-        extractGradientStops(item, "stop", false);
+        extractGradientStops(item, false);
     }
 }
 void RecolorArt::extractPatternColors(SPPattern *pattern)
@@ -350,8 +397,8 @@ void RecolorArt::generateVisualList()
     _color_model->remove_all();
     buttons.clear();
     for (auto &[key, value] : _selected_colors) {
-        auto old_color = value.second.value().old_color.toString();
-        auto new_color = value.second.value().new_color.toString();
+        auto old_color = value.second.value().old_color;
+        auto new_color = value.second.value().new_color;
         _color_model->append(ColorItem::create(key, old_color, new_color));
     }
     _color_list->append(*_list_view);
@@ -374,38 +421,81 @@ void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_col
         g_warning("color picker not found");
     }
 }
-void RecolorArt::colorButtons(Gtk::Button *button, std::string color)
+void RecolorArt::colorButtons(Gtk::Box *button, Color color, bool is_original)
 {
-    if (color.empty() || color.size() < 7 || color[0] != '#') {
-        g_warning("Invalid color string: %s", color.c_str());
-        return;
-    }
-
     if (button) {
-        auto css_provider = Gtk::CssProvider::create();
-        Glib::ustring css = "button { background-color: " + Glib::ustring(color) + "; background-image: none;}";
-        css_provider->load_from_data(css);
-        auto style_context = button->get_style_context();
-        style_context->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
-    } else {
-        g_message("button not found");
+        auto child =
+            is_original
+                ? dynamic_cast<ColorPreview *>(dynamic_cast<Gtk::Overlay *>(button->get_first_child())->get_child())
+                : dynamic_cast<ColorPreview *>(button->get_first_child());
+        if (child) {
+            auto rgba = color.toRGBA();
+            child->setRgba32(rgba);
+        }
+        if (is_original) {
+            auto typebox = _type_boxes[color.toString()];
+            setUpTypeBox(typebox, color);
+        }
+    }
+    // if (color.empty() || color.size() < 7 || color[0] != '#') {
+    //     g_warning("Invalid color string: %s", color.c_str());
+    //     return;
+    // }
+
+    // if (button) {
+    //     auto css_provider = Gtk::CssProvider::create();
+    //     Glib::ustring css = "box { background-color: " + Glib::ustring(color) + "; background-image: none;}";
+    //     css_provider->load_from_data(css);
+    //     auto style_context = button->get_style_context();
+    //     style_context->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
+    // } else {
+    //     g_message("button not found");
+    // }
+}
+void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
+{
+    box->set_spacing(2);
+    box->set_margin_start(4);
+    box->set_hexpand(false);
+    box->set_vexpand(false);
+    box->set_halign(Gtk::Align::START);
+    box->set_valign(Gtk::Align::CENTER);
+    box->get_style_context()->add_class("type_box");
+    std::string color_string = color.toString();
+    auto it = _selected_colors.find(color_string);
+    if (it != _selected_colors.end()) {
+        std::string size = "<b>" + std::to_string(it->second.first.size()) + "</b>";
+        Gtk::Label *label = Gtk::make_managed<Gtk::Label>();
+        label->set_use_markup(true);
+        label->set_markup(size);
+        box->append(*label);
+        std::set<std::string> kinds;
+        for (auto item : it->second.first) {
+            if (item.kind == "fill") {
+                kinds.insert(INKSCAPE_ICON("object-fill"));
+            } else if (item.kind == "stroke") {
+                kinds.insert(INKSCAPE_ICON("object-stroke"));
+            } else if (item.kind == "mesh") {
+                kinds.insert(INKSCAPE_ICON("paint-gradient-mesh"));
+            } else if (item.kind == "linear") {
+                kinds.insert(INKSCAPE_ICON("paint-gradient-linear"));
+            } else if (item.kind == "ridal") {
+                kinds.insert(INKSCAPE_ICON("paint-gradient-radial"));
+            }
+        }
+
+        for (auto icon : kinds) {
+            Gtk::Image *img = nullptr;
+            img = Gtk::make_managed<Gtk::Image>();
+            img->set_from_icon_name(icon);
+
+            if (img) {
+                img->set_pixel_size(8);
+                box->append(*img);
+            }
+        }
     }
 }
-// void RecolorArt::colorBorderOnClick(Gtk::Button *button, bool kind)
-// {
-//     auto &_last_button = kind == 1 ? _last_original_button : _last_recolored_button;
-//     if (_last_button && _last_button != button) {
-//         auto style_context = _last_button->get_style_context();
-//         style_context->remove_class("selected-button");
-//     }
-//     if (button) {
-//         auto style_context = button->get_style_context();
-//         style_context->add_class("selected-button");
-//         _last_button = button;
-//     } else {
-//         g_warning("button not found for border coloring");
-//     }
-// }
 void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
     _current_color_id = color_id;
@@ -416,9 +506,6 @@ void RecolorArt::onOriginalColorClicked(std::string color_id)
         std::shared_ptr<Colors::ColorSet> updated_color = std::make_shared<Colors::ColorSet>();
         updated_color->set(color);
         layoutColorPicker(updated_color);
-        // colorBorderOnClick(btns->second.first, 1);
-        // colorBorderOnClick(btns->second.second, 0);
-        // g_message("original color selected at color %s", color_id.c_str());
     }
 }
 void RecolorArt::onColorPickerChanged()
@@ -428,14 +515,14 @@ void RecolorArt::onColorPickerChanged()
         g_message("couldn't find the color id \" %s \" ", _current_color_id.c_str());
         return;
     }
-    Gtk::Button *_current_recolor_button = it->second.second;
+    Gtk::Box *_current_recolor_button = it->second.second;
     std::optional<Color> new_color = _solid_colors->get();
     if (!new_color.has_value()) {
         g_message("there is no color");
         return;
     }
     std::string _color_string = new_color.value().toString();
-    colorButtons(_current_recolor_button, _color_string);
+    colorButtons(_current_recolor_button, new_color.value());
     auto _selected = _selected_colors.find(_current_color_id);
     if (_selected != _selected_colors.end())
         _selected->second.second.value().new_color = new_color.value();
@@ -445,7 +532,7 @@ void RecolorArt::onColorPickerChanged()
     guint index = _selection_model->get_selected();
     auto item = _color_model->get_item(index);
     auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-    color_item->new_color = _color_string;
+    color_item->new_color = new_color.value();
     // g_message("color picker changed");
 }
 void RecolorArt::lpChecked()
@@ -476,13 +563,17 @@ void RecolorArt::lpChecked()
 void RecolorArt::onResetClicked()
 {
     for (auto [key, btns] : buttons) {
-        colorButtons(btns.second, key);
+        std::uint32_t rgba =
+            dynamic_cast<ColorPreview *>(dynamic_cast<Gtk::Overlay *>(btns.first->get_first_child())->get_child())
+                ->getRgba32();
+        Color color(rgba);
+        colorButtons(btns.second, color);
     }
 
     for (auto i = 0; i < _color_model->get_n_items(); i++) {
         auto item = _color_model->get_item(i);
         auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-        color_item->new_color = color_item->key;
+        color_item->new_color = color_item->old_color;
     }
     revertToOriginalColors(true);
     guint index = _selection_model->get_selected();
@@ -494,7 +585,7 @@ void RecolorArt::onResetClicked()
 void RecolorArt::revertToOriginalColors(bool is_reset_clicked)
 {
     for (auto &[key, items] : _selected_colors) {
-        if(is_reset_clicked)
+        if (is_reset_clicked)
             items.second.value().new_color = items.second.value().old_color;
         for (auto &item : items.first) {
             if (item.kind == "stop")
@@ -594,8 +685,6 @@ void RecolorArt::performUpdate()
     }
     buttons.clear();
     _gradient_stops.clear();
-    _last_original_button = nullptr;
-    _last_recolored_button = nullptr;
     _desktop = SP_ACTIVE_DESKTOP;
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
