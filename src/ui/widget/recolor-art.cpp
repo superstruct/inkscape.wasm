@@ -582,6 +582,11 @@ bool RecolorArt::selectionSize()
     }
     return false;
 }
+void RecolorArt::setPaintSelector(PaintSelector *ps)
+{
+    _paint_selector = ps;
+}
+
 void RecolorArt::performUpdate()
 {
     for (auto child : _color_list->get_children()) {
@@ -594,6 +599,11 @@ void RecolorArt::performUpdate()
     _desktop = SP_ACTIVE_DESKTOP;
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
+        if (_paint_selector)
+            _paint_selector->set_change_selection(true);
+        selection->unlinkRecursive(false, true, false);
+        if (_paint_selector)
+            _paint_selector->set_change_selection(false);
         std::vector<SPObject *> vec(selection->items().begin(), selection->items().end());
         collectColors(vec);
         if (!_selected_colors.empty()) {

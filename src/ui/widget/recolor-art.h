@@ -101,6 +101,7 @@ private:
 
     Gtk::Notebook *_notebook = nullptr;
     Gtk::Box *_color_wheel_page = nullptr;
+    PaintSelector* _paint_selector = nullptr;
 
     // Gtk::Button *_apply = nullptr;
 
@@ -141,6 +142,7 @@ public:
     bool isInPreviewMode() { return _is_preview; }
     void setDesktop(SPDesktop *desktop);
     bool selectionSize();
+    void setPaintSelector(PaintSelector* ps);
 };
 
 } // namespace Widget
