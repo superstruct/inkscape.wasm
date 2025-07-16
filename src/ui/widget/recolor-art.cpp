@@ -35,6 +35,7 @@
 #include "object/sp-gradient.h"
 #include "object/sp-linear-gradient.h"
 #include "object/sp-marker.h"
+#include "object/sp-mask.h"
 #include "object/sp-mesh-gradient.h"
 #include "object/sp-object.h"
 #include "object/sp-pattern.h"
@@ -246,12 +247,15 @@ void RecolorArt::collectColors(std::vector<SPObject *> items)
 {
     _selected_colors.clear();
     for (auto item : items) {
-        std::cout << "item: " << *item << std::endl;
-        std::cout << "parent: ";
-        if (item->parent == nullptr)
-            std::cout << "nullptr\n";
-        else
-            std::cout << *item->parent << std::endl;
+        auto it = dynamic_cast<SPItem *>(item);
+        auto mask = dynamic_cast<SPMask *>(it->getMaskObject());
+        if (mask) {
+            std::vector<SPObject *> children_vec;
+            for (auto &child : mask->children) {
+                children_vec.push_back(&child);
+            }
+            collectColors(children_vec);
+        }
         extractItemColors(item);
     }
 }

@@ -34,6 +34,7 @@
 #include "object/sp-mesh-gradient.h"
 #include "object/sp-pattern.h"
 #include "object/sp-use.h"
+#include "object/sp-mask.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-stop.h"
 #include "path-prefix.h"
@@ -1193,7 +1194,12 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
     }
     auto group = dynamic_cast<SPGroup*>(selection->single());
     auto use_group = dynamic_cast<SPUse*>(selection->single());
-    if(selection->size()>1 || group ||use_group|| _mode == MODE_GRADIENT_MESH)
+    auto item = dynamic_cast<SPItem*>(selection->single());
+    SPMask* mask = nullptr;
+    if(item)
+     mask = dynamic_cast<SPMask *>(item->getMaskObject());
+
+    if(selection->size()>1 || group ||use_group||mask|| _mode == MODE_GRADIENT_MESH)
     {
        if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET || _mode == MODE_GRADIENT_MESH)
        {   
