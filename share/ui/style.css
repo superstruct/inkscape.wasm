@@ -1693,7 +1693,7 @@ button.reduced-padding {
     border-color: @theme_fq_color;
 } */
 .type_box {
-  background-color: #c1c1c1b7;
+  background-color: alpha(@theme_bg_color,0.8);
   border-radius: 2px;
   padding-left: 2px;
   padding-right: 6px;
