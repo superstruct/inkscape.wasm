@@ -33,6 +33,7 @@
 #include "object/sp-linear-gradient.h"
 #include "object/sp-mesh-gradient.h"
 #include "object/sp-pattern.h"
+#include "object/sp-use.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-stop.h"
 #include "path-prefix.h"
@@ -1191,7 +1192,8 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
     return;
     }
     auto group = dynamic_cast<SPGroup*>(selection->single());
-    if(selection->size()>1 || group || _mode == MODE_GRADIENT_MESH)
+    auto use_group = dynamic_cast<SPUse*>(selection->single());
+    if(selection->size()>1 || group ||use_group|| _mode == MODE_GRADIENT_MESH)
     {
        if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET || _mode == MODE_GRADIENT_MESH)
        {   
