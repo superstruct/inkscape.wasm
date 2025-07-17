@@ -50,7 +50,6 @@
 #include <gtkmm/liststore.h>
 #include <gtkmm/notebook.h>
 #include <gtkmm/scale.h>
-#include <gtkmm/dropdown.h>
 #include <utility>
 
 #include "async/async.h"

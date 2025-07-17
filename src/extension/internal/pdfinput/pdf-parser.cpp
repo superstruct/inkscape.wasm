@@ -320,7 +320,6 @@ PdfParser::PdfParser(std::shared_ptr<PDFDoc> pdf_doc, Inkscape::Extension::Inter
     builder->setMetadata("subject", getString(pdf_doc->getDocInfoStringEntry("Keywords")));
     builder->setMetadata("date", getString(pdf_doc->getDocInfoStringEntry("CreationDate")));
 
-    // saveState();
     formDepth = 0;
 
     pushOperator("startPage");

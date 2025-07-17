@@ -28,7 +28,6 @@ const std::map<GfxClipType, FillRule> ClipFillMap = {
 
 ClipHistoryEntry::ClipHistoryEntry(const Geom::PathVector &clipPathA, GfxClipType clipTypeA)
     : saved(nullptr)
-    , copied(true) // allows for the path to be overwritten
     , clipPath(clipPathA)
     , fillRule(ClipFillMap.at(clipTypeA))
 {}
@@ -51,7 +50,7 @@ void ClipHistoryEntry::setClip(Geom::PathVector const &newPath, FillRule newFill
         clipPath = newPath;
     } else {
         // Destructively compose the new clipping path by intersecting with the current
-        clipPath = sp_pathvector_boolop(clipPath, newPath, BooleanOp::bool_op_inters, fillRule, newFill);
+        clipPath = maybeIntersect(clipPath, newPath, fillRule, newFill);
     } 
     
     // either way, set the new fill rule. This assumes that the new fill rule is the one that should apply
