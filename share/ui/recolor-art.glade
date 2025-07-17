@@ -61,7 +61,6 @@
                 <property name="focusable">true</property>
                 <property name="hexpand">true</property>
                 <property name="vexpand">true</property>
-                <property name="valign">centre</property>
                 <property name="hscrollbar-policy">never</property>
                 <property name="overlay-scrolling">false</property>
                 <child>

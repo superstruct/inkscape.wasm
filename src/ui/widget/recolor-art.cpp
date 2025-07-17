@@ -245,16 +245,17 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
 }
 void RecolorArt::collectColors(std::vector<SPObject *> items)
 {
-    _selected_colors.clear();
     for (auto item : items) {
         auto it = dynamic_cast<SPItem *>(item);
-        auto mask = dynamic_cast<SPMask *>(it->getMaskObject());
-        if (mask) {
-            std::vector<SPObject *> children_vec;
-            for (auto &child : mask->children) {
-                children_vec.push_back(&child);
+        if (it) {
+            auto mask = dynamic_cast<SPMask *>(it->getMaskObject());
+            if (mask) {
+                std::vector<SPObject *> children_vec;
+                for (auto &child : mask->children) {
+                    children_vec.push_back(&child);
+                }
+                collectColors(children_vec);
             }
-            collectColors(children_vec);
         }
         extractItemColors(item);
     }
@@ -689,6 +690,7 @@ void RecolorArt::performUpdate()
     }
     buttons.clear();
     _gradient_stops.clear();
+    _selected_colors.clear();
     _desktop = SP_ACTIVE_DESKTOP;
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
