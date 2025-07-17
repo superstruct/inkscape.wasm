@@ -97,7 +97,7 @@ RecolorArt::RecolorArt()
     _color_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
         auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
         auto original = Gtk::make_managed<Gtk::Box>();
-        auto arrow = Gtk::make_managed<Gtk::Label>();
+        auto arrow = Gtk::make_managed<Gtk::Image>();
         auto recolored = Gtk::make_managed<Gtk::Box>();
 
         auto original_preview = Gtk::make_managed<ColorPreview>(Color(0x00000000).toRGBA());
@@ -120,12 +120,12 @@ RecolorArt::RecolorArt()
 
         recolored->set_hexpand(true);
 
-        arrow->set_use_markup(true);
-        arrow->set_width_chars(6);
-        arrow->set_markup("<b>➔</b>");
+        arrow->set_from_icon_name(INKSCAPE_ICON("go-right"));
         arrow->set_halign(Gtk::Align::CENTER);
         arrow->set_valign(Gtk::Align::CENTER);
         arrow->set_margin_top(3);
+        arrow->set_margin_start(6);
+        arrow->set_margin_end(6);
 
         box->set_name("original-recolor-box");
         box->append(*original);
