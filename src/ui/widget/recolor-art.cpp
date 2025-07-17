@@ -103,6 +103,15 @@ RecolorArt::RecolorArt()
         auto original_preview = Gtk::make_managed<ColorPreview>(Color(0x00000000).toRGBA());
         auto recolored_preview = Gtk::make_managed<ColorPreview>(Color(0x00000000).toRGBA());
 
+        auto type_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
+        type_box->set_spacing(2);
+        type_box->set_margin_start(4);
+        type_box->set_hexpand(false);
+        type_box->set_vexpand(false);
+        type_box->set_halign(Gtk::Align::START);
+        type_box->set_valign(Gtk::Align::CENTER);
+        type_box->get_style_context()->add_class("type_box");
+
         original_preview->set_hexpand(true);
         recolored_preview->set_hexpand(true);
 
@@ -112,6 +121,7 @@ RecolorArt::RecolorArt()
         auto original_overlay = Gtk::make_managed<Gtk::Overlay>();
 
         original_overlay->set_child(*original_preview);
+        original_overlay->add_overlay(*type_box);
 
         original->append(*original_overlay);
         recolored->append(*recolored_preview);
@@ -131,6 +141,7 @@ RecolorArt::RecolorArt()
         box->append(*original);
         box->append(*arrow);
         box->append(*recolored);
+        list_item->set_data("typebox", type_box);
         list_item->set_child(*box);
     });
 
@@ -153,15 +164,9 @@ RecolorArt::RecolorArt()
         auto recolored = dynamic_cast<Gtk::Box *>(box->get_last_child());
 
         if (original && recolored) {
-            auto original_overlay = dynamic_cast<Gtk::Overlay *>(original->get_first_child());
-            auto type_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
-            if (original_overlay) {
-                original_overlay->add_overlay(*type_box);
-                _type_boxes[item->key] = type_box;
-            }
-
             colorButtons(original, item->old_color.value(), true);
             colorButtons(recolored, item->new_color.value());
+            setUpTypeBox(static_cast<Gtk::Box *>(list_item->get_data("typebox")), item->old_color.value());
 
             original->set_name("original");
             recolored->set_name("recolored");
@@ -437,10 +442,6 @@ void RecolorArt::colorButtons(Gtk::Box *button, Color color, bool is_original)
             auto rgba = color.toRGBA();
             child->setRgba32(rgba);
         }
-        if (is_original) {
-            auto typebox = _type_boxes[color.toString()];
-            setUpTypeBox(typebox, color);
-        }
     }
     // if (color.empty() || color.size() < 7 || color[0] != '#') {
     //     g_warning("Invalid color string: %s", color.c_str());
@@ -459,13 +460,6 @@ void RecolorArt::colorButtons(Gtk::Box *button, Color color, bool is_original)
 }
 void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
 {
-    box->set_spacing(2);
-    box->set_margin_start(4);
-    box->set_hexpand(false);
-    box->set_vexpand(false);
-    box->set_halign(Gtk::Align::START);
-    box->set_valign(Gtk::Align::CENTER);
-    box->get_style_context()->add_class("type_box");
     std::string color_string = color.toString();
     auto it = _selected_colors.find(color_string);
     if (it != _selected_colors.end()) {
