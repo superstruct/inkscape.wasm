@@ -104,11 +104,11 @@ private:
 
     Glib::RefPtr<Gtk::Builder> _builder;
     void populateMap(Color color, SPObject *style, std::string kind);
-    void collectColors(std::vector<SPObject *> items);
+    void collectColors(std::vector<SPObject *> items,std::string kind="");
     void extractGradientStops(SPObject *item, bool isFill);
     void extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPObject *item, std::string kind);
-    void extractItemColors(SPObject *item);
-    void extractItemStyle(SPObject *item);
+    void extractItemColors(SPObject *item,std::string kind="");
+    void extractItemStyle(SPObject *item ,std::string kind="");
     void extractPatternColors(SPPattern *pattern);
     void extractMarkerColors(Glib::ustring marker, SPObject *item);
     void generateVisualList();
