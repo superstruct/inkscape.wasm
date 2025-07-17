@@ -258,6 +258,8 @@ void RecolorArt::extractGradientStops(SPObject *item, bool isFill)
     SPPaintServer *paint_server = isFill ? item->style->getFillPaintServer() : item->style->getStrokePaintServer();
     if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
         SPGradient *gradient = dynamic_cast<SPGradient *>(paint_server);
+        if (!gradient)
+            return;
         SPGradient *vectorGradient = gradient->getVector();
         if (vectorGradient) {
             if (vectorGradient->hasPatches()) {
@@ -269,16 +271,19 @@ void RecolorArt::extractGradientStops(SPObject *item, bool isFill)
                 }
 
             } else {
-                vectorGradient->ensureVector();
-                populateStopsMap(vectorGradient->getFirstStop());
+                gradient = sp_gradient_get_forked_vector_if_necessary(gradient, true);
+                if (!gradient)
+                    return;
+                gradient->ensureVector();
+                populateStopsMap(gradient->getFirstStop());
             }
         }
         std::string kind = "";
-        if (is<SPLinearGradient>(vectorGradient))
+        if (is<SPLinearGradient>(gradient))
             kind = "linear";
-        else if (is<SPRadialGradient>(vectorGradient))
+        else if (is<SPRadialGradient>(gradient))
             kind = "ridal";
-        for (auto stop : vectorGradient->getGradientVector().stops) {
+        for (auto stop : gradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
                 populateMap(stop.color.value(), item, kind);
             }
