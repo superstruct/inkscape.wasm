@@ -248,7 +248,7 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
     }
     g_message("setDesktop\n");
 }
-void RecolorArt::collectColors(std::vector<SPObject *> items)
+void RecolorArt::collectColors(std::vector<SPObject *> items, std::string kind)
 {
     for (auto item : items) {
         auto it = dynamic_cast<SPItem *>(item);
@@ -259,20 +259,20 @@ void RecolorArt::collectColors(std::vector<SPObject *> items)
                 for (auto &child : mask->children) {
                     children_vec.push_back(&child);
                 }
-                collectColors(children_vec);
+                collectColors(children_vec, "mask");
             }
         }
-        extractItemColors(item);
+        extractItemColors(item, kind);
     }
 }
-void RecolorArt::extractItemColors(SPObject *item)
+void RecolorArt::extractItemColors(SPObject *item, std::string kind)
 {
     if (auto group = dynamic_cast<SPGroup *>(item)) {
         for (SPObject &child : group->children) {
-            extractItemColors(&child);
+            extractItemColors(&child, kind);
         }
     } else if (item) {
-        extractItemStyle(item);
+        extractItemStyle(item, kind);
     }
 }
 void RecolorArt::extractGradientStops(SPObject *item, bool isFill)
@@ -338,7 +338,7 @@ void RecolorArt::populateMap(Color color, SPObject *item, std::string kind)
         _selected_colors.emplace(color.toString(), std::make_pair(std::vector<ColorRef>{ref}, pair));
     }
 }
-void RecolorArt::extractItemStyle(SPObject *item)
+void RecolorArt::extractItemStyle(SPObject *item, std::string kind)
 {
     // check item style
     if (!item || !item->style)
@@ -351,7 +351,7 @@ void RecolorArt::extractItemStyle(SPObject *item)
     // get flat fills
     if (style->fill.isColor()) {
         auto color = style->fill.getColor();
-        populateMap(color, item, "fill");
+        populateMap(color, item, (kind == "" ? "fill" : kind + "-fill"));
     }
     // get gradient stops strokes
     else if (style->fill.isPaintserver()) {
@@ -365,14 +365,13 @@ void RecolorArt::extractItemStyle(SPObject *item)
 
     if (style->stroke.isColor()) {
         auto color = style->stroke.getColor();
-        populateMap(color, item, "stroke");
+        populateMap(color, item, (kind == "" ? "stroke" : kind + "-stroke"));
     }
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
         auto ps = style->getStrokePaintServer();
         if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
             extractPatternColors(pattern);
-            std::cout << "pattern detected\n";
         }
         extractGradientStops(item, false);
     }
@@ -381,7 +380,7 @@ void RecolorArt::extractPatternColors(SPPattern *pattern)
 {
     SPPattern *root = pattern->rootPattern();
     for (auto &child : root->children) {
-        extractItemStyle(&child);
+        extractItemStyle(&child, "pattern");
     }
 }
 void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *item)
@@ -396,7 +395,7 @@ void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *item)
             std::cout << "m is null\n";
         if (auto marker_obj = dynamic_cast<SPMarker *>(m)) {
             for (auto &child : marker_obj->item_list()) {
-                extractItemColors(&*child);
+                extractItemColors(&*child, "marker");
             }
         }
     } else
@@ -460,6 +459,9 @@ void RecolorArt::colorButtons(Gtk::Box *button, Color color, bool is_original)
 }
 void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
 {
+    if (!box->get_children().empty())
+        return;
+
     std::string color_string = color.toString();
     auto it = _selected_colors.find(color_string);
     if (it != _selected_colors.end()) {
@@ -480,6 +482,12 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
                 kinds.insert(INKSCAPE_ICON("paint-gradient-linear"));
             } else if (item.kind == "ridal") {
                 kinds.insert(INKSCAPE_ICON("paint-gradient-radial"));
+            } else if (item.kind.find("pattern") != std::string::npos) {
+                kinds.insert(INKSCAPE_ICON("paint-pattern"));
+            } else if (item.kind.find("marker") != std::string::npos) {
+                kinds.insert(INKSCAPE_ICON("markers"));
+            } else if (item.kind.find("mask") != std::string::npos) {
+                kinds.insert(INKSCAPE_ICON("overlay-mask"));
             }
         }
 
@@ -489,7 +497,12 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
             img->set_from_icon_name(icon);
 
             if (img) {
-                img->set_pixel_size(8);
+                if (icon == INKSCAPE_ICON("overlay-mask")) {
+                    img->set_pixel_size(16);
+                    img->set_halign(Gtk::Align::CENTER);
+                    img->set_valign(Gtk::Align::CENTER);
+                } else
+                    img->set_pixel_size(8);
                 box->append(*img);
             }
         }
@@ -551,8 +564,14 @@ void RecolorArt::lpChecked()
     for (auto &item : _selected->second.first) {
         if (item.kind == "stop")
             continue;
+        std::string k = (item.kind.find("fill") != std::string::npos)
+                            ? "fill"
+                            : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
+        if (k == "")
+            continue;
+
         SPCSSAttr *css = sp_repr_css_attr_new();
-        sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
+        sp_repr_css_set_property_string(css, k.c_str(), _color_string);
         sp_desktop_apply_css_recursive(item.item, css, true);
         sp_repr_css_attr_unref(css);
     }
@@ -589,8 +608,13 @@ void RecolorArt::revertToOriginalColors(bool is_reset_clicked)
         for (auto &item : items.first) {
             if (item.kind == "stop")
                 continue;
+            std::string k = (item.kind.find("fill") != std::string::npos)
+                                ? "fill"
+                                : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
+            if (k == "")
+                continue;
             SPCSSAttr *css = sp_repr_css_attr_new();
-            sp_repr_css_set_property_string(css, item.kind.c_str(), key);
+            sp_repr_css_set_property_string(css, k.c_str(), key);
             sp_desktop_apply_css_recursive(item.item, css, true);
             sp_repr_css_attr_unref(css);
         }
@@ -605,8 +629,13 @@ void RecolorArt::convertToRecoloredColors()
             for (auto &item : items.first) {
                 if (item.kind == "stop")
                     continue;
+                std::string k = (item.kind.find("fill") != std::string::npos)
+                                    ? "fill"
+                                    : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
+                if (k == "")
+                    continue;
                 SPCSSAttr *css = sp_repr_css_attr_new();
-                sp_repr_css_set_property_string(css, item.kind.c_str(), new_color);
+                sp_repr_css_set_property_string(css, k.c_str(), new_color);
                 sp_desktop_apply_css_recursive(item.item, css, true);
                 sp_repr_css_attr_unref(css);
             }
@@ -630,8 +659,15 @@ void RecolorArt::getSelection(std::string color)
         new_color.setOpacity(0.05);
         for (auto &item : value.first) {
             if (key != color) {
+                if (item.kind == "stop")
+                    continue;
+                std::string k = (item.kind.find("fill") != std::string::npos)
+                                    ? "fill"
+                                    : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
+                if (k == "")
+                    continue;
                 SPCSSAttr *css = sp_repr_css_attr_new();
-                sp_repr_css_set_property_string(css, item.kind.c_str(), new_color.toString());
+                sp_repr_css_set_property_string(css, k.c_str(), new_color.toString());
                 sp_desktop_apply_css_recursive(item.item, css, true);
                 sp_repr_css_attr_unref(css);
             }
@@ -646,8 +682,15 @@ void RecolorArt::resetOpacity()
     for (auto &[key, value] : _selected_colors) {
         std::string new_color = value.second.value().new_color.toString();
         for (auto &item : value.first) {
+            if (item.kind == "stop")
+                continue;
+            std::string k = (item.kind.find("fill") != std::string::npos)
+                                ? "fill"
+                                : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
+            if (k == "")
+                continue;
             SPCSSAttr *css = sp_repr_css_attr_new();
-            sp_repr_css_set_property_string(css, item.kind.c_str(), new_color);
+            sp_repr_css_set_property_string(css, k.c_str(), new_color);
             sp_desktop_apply_css_recursive(item.item, css, true);
             sp_repr_css_attr_unref(css);
         }
