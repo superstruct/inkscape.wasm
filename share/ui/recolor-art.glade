@@ -19,12 +19,9 @@
             <property name="vexpand">true</property>
             <property name="hexpand">true</property>
             <child>
-              <object class="GtkBox" id="original-reset-recolor">
+              <object class="GtkFlowBox" id="original-reset-recolor">
                 <property name="name">original-reset-recolor</property>
-                <property name="orientation">horizontal</property>
-                <property name="halign">center</property>
-                <property name="valign">center</property>
-                <property name="spacing">85</property>
+                <property name="max-children-per-line">3</property> 
                 <child>
                   <object class="GtkLabel">
                     <property name="label">Original</property>
