@@ -188,28 +188,6 @@ RecolorArt::RecolorArt()
 
             original->add_controller(original_click);
             recolored->add_controller(recolored_click);
-
-            // original->signal_clicked().connect([this, item, index = list_item->get_position()] {
-            //     _selection_model->set_selected(index);
-            //     onOriginalColorClicked(item->key);
-            // });
-
-            // recolored->signal_clicked().connect([this, item, index = list_item->get_position()] {
-            //     _selection_model->set_selected(index);
-            //     onOriginalColorClicked(item->key);
-            // });
-
-            auto original_controller = Gtk::EventControllerMotion::create();
-            auto recolor_controller = Gtk::EventControllerMotion::create();
-            original_controller->signal_enter().connect(
-                [original, item, this](double x, double y) { getSelection(item->key); });
-            original_controller->signal_leave().connect([original, this]() { resetOpacity(); });
-            recolor_controller->signal_enter().connect(
-                [recolored, item, this](double x, double y) { getSelection(item->key); });
-            recolor_controller->signal_leave().connect([recolored, this]() { resetOpacity(); });
-
-            original->add_controller(original_controller);
-            recolored->add_controller(recolor_controller);
             buttons[item->key] = {original, recolored};
         }
     });
