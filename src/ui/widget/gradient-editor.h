@@ -73,6 +73,8 @@ public:
     ColorPickerPanel::PlateType get_color_picker_plate() const;
     SPGradientType get_type() const;
     ColorPickerPanel& get_picker() { return *_color_picker; }
+    Gtk::Box& getColorBox(){return _colors_box ; };
+
 
 private:
     void set_gradient(SPGradient* gradient);
