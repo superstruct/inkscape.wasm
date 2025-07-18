@@ -102,12 +102,15 @@ class PaintSelector : public Gtk::Box {
     UI::Widget::RecolorArt *_recolorArtWdgt_1 = nullptr;
     UI::Widget::RecolorArt *_recolorArtWdgt_2 = nullptr;
     UI::Widget::RecolorArt *_recolorArtWdgt_3 = nullptr;
+    UI::Widget::RecolorArt *_recolorArtWdgt_4 = nullptr;
     Gtk::Button *_recolorButtonTriger_1 = nullptr;
     Gtk::Button *_recolorButtonTriger_2 = nullptr;
     Gtk::Button *_recolorButtonTriger_3 = nullptr;
+    Gtk::Button *_recolorButtonTriger_4 = nullptr;
     Gtk::Popover* _recolorPopOver_1=nullptr;
     Gtk::Popover* _recolorPopOver_2=nullptr;
     Gtk::Popover* _recolorPopOver_3=nullptr;
+    Gtk::Popover* _recolorPopOver_4=nullptr;
     bool _change_sel=false;
     SPDesktop*_desktop=nullptr;
     void onSelectionChanged(Inkscape::Selection *selection);
@@ -212,6 +215,7 @@ class PaintSelector : public Gtk::Box {
     Glib::ustring get_pattern_label();
     bool is_pattern_scale_uniform();
     void set_change_selection(bool value);
+    bool has_colors_pattern(SPItem * item);
 };
 
 enum {

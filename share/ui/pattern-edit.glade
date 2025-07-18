@@ -367,7 +367,7 @@
             <property name="label" translatable="yes" context="patter tile gap" comments="A gap between pattern tiles">Gap</property>
             <layout>
               <property name="column">0</property>
-              <property name="row">7</property>
+              <property name="row">8</property>
             </layout>
           </object>
         </child>

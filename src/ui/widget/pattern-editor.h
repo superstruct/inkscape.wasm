@@ -68,6 +68,9 @@ public:
     // get pattern label
     Glib::ustring get_label();
 
+    Gtk::Grid& get_input_grid(){return _input_grid;};
+
+
 private:
     sigc::signal<void ()> _signal_changed;
     sigc::signal<void (Colors::Color const &)> _signal_color_changed;
