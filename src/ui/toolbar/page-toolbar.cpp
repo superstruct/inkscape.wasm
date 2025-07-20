@@ -198,6 +198,8 @@ void PageToolbar::setDesktop(SPDesktop *desktop)
         _page_selected = page_manager.connectPageSelected(sigc::mem_fun(*this, &PageToolbar::selectionChanged));
         // Update everything now.
         pagesChanged();
+
+        _unit_tracker->setActiveUnit(_document->getDisplayUnit());
     }
 }
 
@@ -264,7 +266,7 @@ void PageToolbar::marginsEdited()
 {
     auto text = _text_page_margins.get_text();
 
-    // And modifiction to the margin causes pages to be enabled
+    // And modification to the margin causes pages to be enabled
     auto &pm = _document->getPageManager();
     pm.enablePages();
 
