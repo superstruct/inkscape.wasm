@@ -50,6 +50,8 @@
 #include "ui/desktop/menu-set-tooltips-shift-icons.h"
 #include "ui/util.h"
 #include "ui/widget/desktop-widget.h"
+#include "ui/tools/text-tool.h"
+#include "ui/on-canvas-spellcheck.h"
 
 static void
 AppendItemFromAction(Glib::RefPtr<Gio::Menu> const &gmenu,
@@ -161,6 +163,64 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, std::vector<SPIte
     // Save the items in context
     items_under_cursor = items;
 
+    //SpellCheck
+    bool spellcheck_enabled = false;
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    if(item && is<SPText>(item) && prefs->getBool("/dialogs/spellcheck/live", false)) {
+
+        auto text_tool = dynamic_cast<Inkscape::UI::Tools::TextTool *>(desktop->getTool());
+
+        if(text_tool)
+        {
+            auto sel_start = text_tool->text_sel_start;
+            auto sel_end   = text_tool->text_sel_end;
+
+            auto spellcheck = text_tool->getSpellcheck();
+
+            if(spellcheck && spellcheck->isMisspelled(item, sel_start, sel_end))
+            {
+                auto corrections = spellcheck->getCorrections(item, sel_start, sel_end);
+
+                if (!corrections.empty()) {
+                    spellcheck_enabled = true;
+                    gmenu_section = Gio::Menu::create();
+                    int count = 0;
+                    for (auto const &correction : corrections) {
+                        count++;
+                        if(count > 5) break;
+                        auto label = Glib::ustring::compose(_("%1"), correction);
+                        auto action_name = Glib::ustring::compose("spellcheck-replace-%1", correction);
+                        action_group->add_action(action_name, sigc::bind(sigc::mem_fun(*spellcheck, &Inkscape::UI::OnCanvasSpellCheck::replaceWord), item, sel_start, sel_end, correction));
+                        AppendItemFromAction(gmenu_section, "ctx." + action_name, label);
+                    }
+                    gmenu->append_section(gmenu_section);
+                }
+
+                gmenu_section = Gio::Menu::create();
+                action_group->add_action("spellcheck-ignore-once", sigc::bind(sigc::mem_fun(*spellcheck, &Inkscape::UI::OnCanvasSpellCheck::ignoreOnce), item, sel_start, sel_end));
+                AppendItemFromAction(gmenu_section, "ctx.spellcheck-ignore-once", _("Ignore Once"), "edit-ignore-once");
+
+                action_group->add_action("spellcheck-ignore", sigc::bind(sigc::mem_fun(*spellcheck, &Inkscape::UI::OnCanvasSpellCheck::ignore), item, sel_start, sel_end));
+                AppendItemFromAction(gmenu_section, "ctx.spellcheck-ignore", _("Ignore"), "edit-ignore");
+
+                action_group->add_action("spellcheck-add-to-dictionary", sigc::bind(sigc::mem_fun(*spellcheck, &Inkscape::UI::OnCanvasSpellCheck::addToDictionary), item, sel_start, sel_end));
+                AppendItemFromAction(gmenu_section, "ctx.spellcheck-add-to-dictionary", _("Add to Dictionary"), "edit-add-to-dictionary");
+
+                gmenu->append_section(gmenu_section);
+
+                gmenu->append_section(create_clipboard_actions());
+
+                gmenu_section = Gio::Menu::create();
+                AppendItemFromAction(gmenu_section, "app.duplicate", _("Duplic_ate"), "edit-duplicate");
+                AppendItemFromAction(gmenu_section, "app.clone", _("_Clone"), "edit-clone");
+                AppendItemFromAction(gmenu_section, "app.delete-selection", _("_Delete"), "edit-delete");
+                gmenu->append_section(gmenu_section);
+            }
+        }
+    }
+
+    std::cout<<spellcheck_enabled << std::endl;
+
     bool has_hidden_below_cursor = false;
     bool has_locked_below_cursor = false;
     for (auto item : items_under_cursor) {
@@ -198,7 +258,7 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, std::vector<SPIte
         AppendItemFromAction(gmenu_section, "doc.page-move-forward", _("Move Page _Forward"), "pages-order-forwards");
         gmenu->append_section(gmenu_section);
 
-    } else if (!layer || desktop->getSelection()->includes(layer)) {
+    } else if (!spellcheck_enabled && !layer || desktop->getSelection()->includes(layer)) {
         // "item" is the object that was under the mouse when right-clicked. It determines what is shown
         // in the menu thus it makes the most sense that it is either selected or part of the current
         // selection.
@@ -346,7 +406,7 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, std::vector<SPIte
             AppendItemFromAction( gmenu_section, "ctx.unlock-objects-below-cursor",     _("Unlock Objects Below Cursor"),  ""                         );
         }
         gmenu->append_section(gmenu_section);
-    } else {
+    } else if(!spellcheck_enabled){
         // Layers: Only used in "Layers and Objects" dialog.
 
         gmenu_section = Gio::Menu::create();
@@ -386,7 +446,7 @@ ContextMenu::ContextMenu(SPDesktop *desktop, SPObject *object, std::vector<SPIte
     // Do not install this CSS provider; it messes up menus with icons (like popup menu with all dialogs).
     // It doesn't work well with context menu either, introducing disturbing visual glitch 
     // where menu shifts upon opening.
-    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+
     bool const shift_icons = prefs->getInt("/theme/shiftIcons", true);
     set_tooltips_and_shift_icons(*this, shift_icons);
     // Set the style and icon theme of the new menu based on the desktop

@@ -22,6 +22,8 @@
 #include "libnrtype/Layout-TNG.h"
 #include "ui/tools/tool-base.h"
 
+#include "ui/on-canvas-spellcheck.h"
+
 using GtkIMContext = struct _GtkIMContext;
 
 namespace Inkscape {
@@ -45,6 +47,8 @@ public:
     void placeCursor(SPObject *text, Text::Layout::iterator where);
     bool deleteSelection();
     void deleteSelected();
+
+    Inkscape::UI::OnCanvasSpellCheck* getSpellcheck() { return _spellcheck.get();}
 
     SPItem *textItem() const { return text; }
 
@@ -88,6 +92,8 @@ private:
     unsigned dragging_state = 0;  // dragging selection over text
     bool creating = false;  // dragging rubberband to create flowtext
     Geom::Point p0;         // initial point if the flowtext rect
+
+    std::unique_ptr<Inkscape::UI::OnCanvasSpellCheck> _spellcheck;
 
     sigc::scoped_connection sel_changed_connection;
     sigc::scoped_connection sel_modified_connection;
