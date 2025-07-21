@@ -62,7 +62,7 @@ public:
     virtual Type getComponentType() const { return getType(); }
     virtual unsigned int getComponentCount() const { return _components; }
     virtual std::shared_ptr<Colors::CMS::Profile> const getProfile() const = 0;
-    virtual RenderingIntent getIntent() const { return RenderingIntent::UNKNOWN; }
+    RenderingIntent getIntent() const { return _intent; }
     // Some color spaces (like XYZ or LAB) to not put restrictions on valid ranges of values;
     // others (like sRGB) do, which means that channels outside those bounds represent colors out of gamut.
     bool isUnbounded() const { return _spaceIsUnbounded; }
@@ -98,6 +98,8 @@ protected:
 
     bool outOfGamut(std::vector<double> const &input, std::shared_ptr<AnySpace> to_space) const;
 
+    RenderingIntent _intent = RenderingIntent::UNKNOWN;
+    int _intent_priority = 0;
 private:
     mutable std::map<std::string, std::shared_ptr<Colors::CMS::Transform>> _transforms;
     mutable std::map<std::string, std::shared_ptr<Colors::CMS::Transform>> _gamut_checkers;

@@ -47,8 +47,7 @@ TEST(ColorsSpacesLuv, randomConversion)
     // Isolate conversion functions
     EXPECT_TRUE(RandomPassFunc(Space::Luv::fromXYZ, Space::Luv::toXYZ, 1000));
 
-    // Full stack conversion, Disabled because of XYZ clamping
-    //EXPECT_TRUE(RandomPassthrough(LUV, XYZ, 1000));
+    EXPECT_TRUE(RandomPassthrough(LUV, XYZ, 1000));
 }
 
 TEST(ColorsSpacesLuv, components)

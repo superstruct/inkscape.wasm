@@ -18,7 +18,10 @@ namespace Inkscape::Colors::Space {
 class LinearRGB : public AnySpace
 {
 public:
-    LinearRGB(): AnySpace(Type::linearRGB, 3, "linearRGB", "linearRGB", "color-selector-linear-rgb") {}
+    LinearRGB(): AnySpace(Type::linearRGB, 3, "linearRGB", "linearRGB", "color-selector-linear-rgb") {
+        _intent = RenderingIntent::RELATIVE_COLORIMETRIC;
+        _intent_priority = 10;
+    }
     ~LinearRGB() override = default;
 
 protected:

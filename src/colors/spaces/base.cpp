@@ -84,15 +84,19 @@ bool AnySpace::profileToProfile(std::vector<double> &io, std::shared_ptr<AnySpac
     if (*to_profile == *from_profile)
         return true;
 
-    // Choose best rendering intent, first ours, then theirs, finally a default
-    auto intent = getIntent();
-    if (intent == RenderingIntent::UNKNOWN)
+    // Choose best rendering intent based on the intent priority
+    auto intent = RenderingIntent::UNKNOWN;
+    if (_intent_priority <= to_space->_intent_priority || getIntent() == RenderingIntent::UNKNOWN) {
         intent = to_space->getIntent();
-    if (intent == RenderingIntent::UNKNOWN)
+    } else {
+        intent = getIntent();
+    }
+    if (intent == RenderingIntent::UNKNOWN) {
         intent = RenderingIntent::PERCEPTUAL;
+    }
 
     // Look in the transform cache for the color profile
-    auto to_profile_id = to_profile->getChecksum() + intentIds[intent];
+    auto to_profile_id = to_profile->getChecksum() + "-" + intentIds[intent];
 
     if (!_transforms.contains(to_profile_id)) {
         // Create a new transform for this one way profile-pair
@@ -129,7 +133,7 @@ uint32_t AnySpace::toRGBA(std::vector<double> const &values, double opacity) con
         if (convert(copy, srgb)) {
             return to_int32(copy);
         }
-        throw ColorError("Couldn't convert color spacde to sRGB.");
+        throw ColorError("Couldn't convert color space to sRGB.");
     }
     return to_int32(values);
 }

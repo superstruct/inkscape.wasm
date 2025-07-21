@@ -36,7 +36,9 @@ CMS::CMS(std::shared_ptr<Inkscape::Colors::CMS::Profile> profile, std::string na
     , _profile_size(profile->getSize())
     , _profile_type(_lcmssig_to_space[profile->getColorSpace()])
     , _profile(profile)
-{}
+{
+    _intent_priority = 100;
+}
 
 /**
  * Naked CMS space for testing and data retention where the profile is unavailable.
@@ -46,7 +48,9 @@ CMS::CMS(std::string profile_name, unsigned profile_size, Space::Type profile_ty
     , _profile_size(profile_size)
     , _profile_type(profile_type)
     , _profile(nullptr)
-{}
+{
+    _intent_priority = 100;
+}
 
 /**
  * Return the profile for this cms space. If this is anonymous, it returns srgb
