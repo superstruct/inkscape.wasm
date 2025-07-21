@@ -1310,6 +1310,22 @@ bool PaintSelector::has_colors_pattern(SPItem * item)
     if(!pattern) return false;
     SPPattern *root = pattern->rootPattern();
     for (auto &child : root->children) {
+        auto group = cast<SPGroup>(&child);
+        if (group) {
+            std::cout<<"group pattern\n";
+            for (auto &child : group->children) {
+                if (auto c = dynamic_cast<SPItem *>(&child)) {
+                    if (c->style->fill.isColor()) {
+                        std::string rgba = c->style->fill.getColor().toString(true);
+                        colors.insert(rgba);
+                    }
+                    if (c->style->stroke.isColor()) {
+                        std::string rgba = c->style->stroke.getColor().toString(true);
+                        colors.insert(rgba);
+                    }
+                }
+            }
+        }
         auto item = cast<SPItem>(&child);
         if (!item || !item->style) continue;
 
