@@ -363,7 +363,10 @@ void RecolorArt::extractPatternColors(SPPattern *pattern)
 {
     SPPattern *root = pattern->rootPattern();
     for (auto &child : root->children) {
-        extractItemStyle(&child, "pattern");
+        if (auto group = dynamic_cast<SPGroup *>(&child))
+            extractItemColors(group, "pattern");
+        else
+            extractItemStyle(&child, "pattern");
     }
 }
 void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *item)
