@@ -78,6 +78,10 @@ class RecolorArt : public Gtk::Box
 {
 private:
     SPDesktop *_desktop = nullptr;
+    Glib::RefPtr<Gtk::Builder> _builder;
+    Gtk::Notebook &_notebook;
+    Gtk::Box &_color_wheel_page;
+    PaintSelector *_paint_selector;
     std::shared_ptr<Colors::ColorSet> _solid_colors;
     std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr;

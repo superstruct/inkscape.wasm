@@ -61,24 +61,17 @@ RecolorArt::RecolorArt()
     : Gtk::Box()
     , _builder(create_builder("recolor-art.glade"))
     , _solid_colors(std::make_shared<Colors::ColorSet>())
+    , _notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
+    , _color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
+    , _color_wheel(new MultiMarkerWheel())
 {
     set_name("RecolorArt");
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
     signal_unmap().connect([&]() { resetOpacity(); });
     _solid_colors->set(Color(0x000000ff));
-
-    layoutColorPicker();
-    _color_list = _builder->get_widget<Gtk::Box>("colors-list");
-    _live_preview = _builder->get_widget<Gtk::CheckButton>("liveP");
-    _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::onLivePreviewToggled));
-    _live_preview->set_active(true);
-    _reset = _builder->get_widget<Gtk::Button>("reset");
-    _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
-
-    _notebook = _builder->get_widget<Gtk::Notebook>("list-wheel-box");
-    _color_wheel_page = _builder->get_widget<Gtk::Box>("color-wheel-page");
-    _notebook->signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
-        int wheel_index = _notebook->page_num(*_color_wheel_page);
+    _color_wheel_page.append(*_color_wheel);
+    _notebook.signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
+        int wheel_index = _notebook.page_num(_color_wheel_page);
 
         if (static_cast<int>(page_num) == wheel_index) {
             _color_picker_wdgt->set_visible(false);
@@ -88,6 +81,14 @@ RecolorArt::RecolorArt()
             // std::cout << "Color Wheel tab is NOT active.\n";
         }
     });
+
+    layoutColorPicker();
+    _color_list = _builder->get_widget<Gtk::Box>("colors-list");
+    _live_preview = _builder->get_widget<Gtk::CheckButton>("liveP");
+    _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::onLivePreviewToggled));
+    _live_preview->set_active(true);
+    _reset = _builder->get_widget<Gtk::Button>("reset");
+    _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
 
     _list_view = _builder->get_widget<Gtk::ListView>("recolor-art-list");
     _color_model = Gio::ListStore<ColorItem>::create();
