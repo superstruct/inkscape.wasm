@@ -761,6 +761,423 @@ bool ColorWheelHSLuv::setColor(Color const &color,
     }
     return false;
 }
+/*multi marker color wheel*/
+
+bool MultiMarkerWheel::setColor(Color const &color, bool const /*overrideHue*/, bool const emit)
+{
+    if (_values.set(color, true)) {
+        _values_vector.push_back(_values);
+        _marker_point.reset();
+        if (emit)
+            color_changed();
+        else
+            queue_drawing_area_draw();
+        return true;
+    }
+    return false;
+}
+
+bool MultiMarkerWheel::setColor(std::vector<Colors::Color> const &color, bool overrideHue, bool emit)
+{
+    return false;
+}
+void MultiMarkerWheel::update_ring_source()
+{
+    if (_radii && _source_ring)
+        return;
+
+    auto const [width, height] = *_cache_size;
+    auto const cx = width / 2.0;
+    auto const cy = height / 2.0;
+
+    auto const stride = Cairo::ImageSurface::format_stride_for_width(Cairo::Surface::Format::RGB24, width);
+    _source_ring.reset();
+    _buffer_ring.resize(height * stride / 4);
+
+    auto const &[r_min, r_max] = get_radii();
+    double r2_max = (r_max + 2) * (r_max + 2); // Must expand a bit to avoid edge effects.
+    double r2_min = (r_min - 2) * (r_min - 2); // Must shrink a bit to avoid edge effects.
+
+    for (int i = 0; i < height; ++i) {
+        auto p = _buffer_ring.data() + i * width;
+        double dy = (cy - i);
+        for (int j = 0; j < width; ++j) {
+            double dx = (j - cx);
+            double r2 = dx * dx + dy * dy;
+            if (r2 < r2_min || r2 > r2_max) {
+                *p++ = 0; // Save calculation time.
+            } else {
+                double angle = atan2(dy, dx);
+                if (angle < 0.0) {
+                    angle += 2.0 * M_PI;
+                }
+                double hue = angle / (2.0 * M_PI);
+
+                double saturation = sqrt(r2)/r_max;
+                saturation = std::clamp(saturation,0.0,1.0);
+                // double value = 1.0 - ((dy+(height/2.0))/height);
+                // value = std::clamp(value,0.0,1.0);
+
+                *p++ = Color(Type::HSV, {hue, saturation,1.0}).toARGB();
+            }
+        }
+    }
+
+    auto const data = reinterpret_cast<unsigned char *>(_buffer_ring.data());
+    _source_ring = Cairo::ImageSurface::create(data, Cairo::Surface::Format::RGB24, width, height, stride);
+}
+
+void MultiMarkerWheel::on_drawing_area_size(int width, int height, int baseline)
+{
+    auto const size = Geom::IntPoint{width, height};
+    if (size == _cache_size)
+        return;
+    _cache_size = size;
+    _radii.reset();
+    _source_ring.reset();
+}
+
+void MultiMarkerWheel::on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr, int, int)
+{
+
+    auto const [width, height] = *_cache_size;
+    auto const cx = width / 2.0;
+    auto const cy = height / 2.0;
+
+    cr->set_antialias(Cairo::ANTIALIAS_SUBPIXEL);
+
+    // Update caches
+    update_ring_source();
+    auto const &[r_min, r_max] = get_radii();
+
+    // Paint with ring surface, clipping to ring.
+    cr->save();
+    cr->set_source(_source_ring, 0, 0);
+    cr->set_line_width(r_max - r_min);
+    cr->begin_new_path();
+    cr->arc(cx, cy, (r_max + r_min) / 2.0, 0, 2.0 * M_PI);
+    cr->stroke();
+    cr->restore();
+    // Paint line on ring
+
+    auto color_on_ring = Color(Type::HSV, {_values[0], 1.0, 1.0});
+    auto const &[mx, my] = get_marker_point();
+    
+    double dy = my-cy;
+    double dx = mx-cx;
+    double len = std::sqrt(dx*dx+dy*dy);
+
+    if(len > 1e-5)
+    {
+        dx /= len;
+        dy /= len;
+    }
+
+    double tx = mx - dx * marker_radius;
+    double ty = my - dy * marker_radius;
+
+
+    double l = luminance(color_on_ring) < 0.5 ? 1.0 : 0.0;
+    cr->save();
+    cr->set_source_rgb(l, l, l);
+    cr->move_to(cx + cos(_values[0] * M_PI * 2.0) * (r_min),
+                cy - sin(_values[0] * M_PI * 2.0) * (r_min));
+    cr->line_to(tx,ty);
+    cr->set_dash(focus_dash, 0);
+    cr->set_line_width(1.0);
+    cr->stroke();
+    cr->restore();
+
+    // Draw marker
+    double a = luminance(getColor()) < 0.5 ? 1.0 : 0.0;
+    cr->set_source_rgb(a, a, a);
+    cr->begin_new_path();
+    cr->arc(mx, my, marker_radius, 0, 2 * M_PI);
+    cr->stroke();
+
+    // Draw focus
+    if (drawing_area_has_focus()) {
+        // The focus_dash width & alpha(foreground_color) are from GTK3 Adwaita.
+        cr->set_dash(focus_dash, 0);
+        cr->set_line_width(1.0);
+
+        if (_focus_on_ring) {
+            auto const rgba = change_alpha(Widget::get_color(), 0.7);
+            Gdk::Cairo::set_source_rgba(cr, rgba);
+            cr->begin_new_path();
+            cr->rectangle(0, 0, width, height);
+        } else {
+            cr->set_source_rgb(1 - a, 1 - a, 1 - a);
+            cr->begin_new_path();
+            cr->arc(mx, my, marker_radius + focus_padding, 0, 2 * M_PI);
+        }
+
+        cr->stroke();
+    }
+}
+
+std::optional<bool> MultiMarkerWheel::focus(Gtk::DirectionType const direction)
+{
+    // Any focus change must update focus indicators (add or remove).
+    queue_drawing_area_draw();
+
+    // In forward direction, focus passes from no focus to ring focus to triangle
+    // focus to no focus.
+    if (!drawing_area_has_focus()) {
+        _focus_on_ring = (direction == Gtk::DirectionType::TAB_FORWARD);
+        focus_drawing_area();
+        return true;
+    }
+
+    // Already have focus
+    bool keep_focus = true;
+
+    switch (direction) {
+        case Gtk::DirectionType::TAB_BACKWARD:
+            if (!_focus_on_ring) {
+                _focus_on_ring = true;
+            } else {
+                keep_focus = false;
+            }
+            break;
+
+        case Gtk::DirectionType::TAB_FORWARD:
+            if (_focus_on_ring) {
+                _focus_on_ring = false;
+            } else {
+                keep_focus = false;
+            }
+    }
+
+    return keep_focus;
+}
+
+bool MultiMarkerWheel::_set_from_xy(double const x, double const y)
+{
+    auto const [width, height] = *_cache_size;
+    double const cx = width / 2.0;
+    double const cy = height / 2.0;
+
+    double const r = std::min(cx, cy) * (1 - _ring_width);
+
+    // We calculate RGB value under the cursor by rotating the cursor
+    // and triangle by the hue value and looking at position in the
+    // now right pointing triangle.
+    double angle = _values[0] * 2 * M_PI;
+    double sin = std::sin(angle);
+    double cos = std::cos(angle);
+    double xp = ((x - cx) * cos - (y - cy) * sin) / r;
+    double yp = ((x - cx) * sin + (y - cy) * cos) / r;
+
+    double xt = lerp(0.0, 1.0, -0.5, 1.0, xp);
+    xt = std::clamp(xt, 0.0, 1.0);
+
+    double dy = (1 - xt) * std::cos(M_PI / 6.0);
+    double yt = lerp(0.0, 1.0, -dy, dy, yp);
+    yt = std::clamp(yt, 0.0, 1.0);
+
+    ColorPoint c0(0, 0, Color(Type::RGB, {yt, yt, yt}));       // Grey point along base.
+    ColorPoint c1(0, 0, Color(Type::HSV, {_values[0], 1, 1})); // Hue point at apex
+    ColorPoint c = lerp(c0, c1, 0, 1, xt);
+    c.color.setOpacity(_values.getOpacity()); // Remember opacity
+    return setColor(c.color, false);          // Don't override previous hue.
+}
+
+bool MultiMarkerWheel::set_from_xy_delta(double const dx, double const dy)
+{
+    auto [mx, my] = get_marker_point();
+    mx += dx;
+    my += dy;
+    return _set_from_xy(mx, my);
+}
+
+bool MultiMarkerWheel::_is_in_ring(double x, double y)
+{
+    std::cout<<"x: "<<x<<" y: "<<y<<std::endl;
+    auto const [width, height] = *_cache_size;
+    std::cout<<"w: "<<width<<" h: "<<height<<std::endl;
+    auto const cx = width / 2.0;
+    auto const cy = height / 2.0;
+
+    auto const &[r_min, r_max] = get_radii();
+    double r2_max = r_max * r_max;
+
+    double dx = x - cx;
+    double dy = y - cy;
+    double r2 = dx * dx + dy * dy;
+
+    return r2 < r2_max;
+}
+
+void MultiMarkerWheel::_update_ring_color(double x, double y)
+{
+    auto const [width, height] = *_cache_size;
+    double cx = width / 2.0;
+    double cy = height / 2.0;
+
+    double angle = atan2(y - cy, x - cx);
+    if (angle < 0) {
+        angle += 2.0 * M_PI;
+    }
+    angle = 1.0 - (angle / (2.0 * M_PI));
+    double dx = x-cx;
+    double dy = y-cy;
+    double distance = std::sqrt(dx*dx+dy*dy);
+    auto const &[r_min, r_max] = get_radii();
+    double saturation = distance/r_max;
+    saturation = std::clamp(saturation,0.0,1.0);
+
+    bool changed = false;
+
+    if (_values.set(0, angle)) {
+        changed = true;
+    }
+
+    if (_values.set(1, saturation)) {
+        changed = true;
+    }
+
+    if (changed) {
+        _marker_point.reset();
+        color_changed();
+    }
+}
+
+Gtk::EventSequenceState MultiMarkerWheel::on_click_pressed(Gtk::GestureClick const &controller, int /*n_press*/,
+                                                           double x, double y)
+{
+    if (_is_in_ring(x, y)) {
+        std::cout<<"in ring true \n";
+        _adjusting = true;
+        _mode = DragMode::HUE;
+        focus_drawing_area();
+        _focus_on_ring = true;
+        _update_ring_color(x, y);
+        return Gtk::EventSequenceState::CLAIMED;
+    }
+
+    return Gtk::EventSequenceState::NONE;
+}
+
+Gtk::EventSequenceState MultiMarkerWheel::on_click_released(int /*n_press*/, double /*x*/, double /*y*/)
+{
+    _mode = DragMode::NONE;
+    _adjusting = false;
+    return Gtk::EventSequenceState::CLAIMED;
+}
+
+void MultiMarkerWheel::on_motion(Gtk::EventControllerMotion const &motion, double x, double y)
+{
+    if (!_adjusting)
+        return;
+    auto state = motion.get_current_event_state();
+    if (!Controller::has_flag(state, Gdk::ModifierType::BUTTON1_MASK)) {
+        // lost button release event
+        _mode = DragMode::NONE;
+        _adjusting = false;
+        return;
+    }
+
+    if (_mode == DragMode::HUE) {
+        _update_ring_color(x, y);
+    } else if (_mode == DragMode::SATURATION_VALUE) {
+        _set_from_xy(x, y);
+    }
+}
+
+bool MultiMarkerWheel::on_key_pressed(unsigned keyval, unsigned /*keycode*/, Gdk::ModifierType state)
+{
+    static constexpr double delta_hue = 2.0 / MAX_HUE;
+    static constexpr double delta_sat = 2.0 / MAX_SATURATION;
+    auto dx = 0.0, dy = 0.0;
+
+    switch (keyval) {
+        case GDK_KEY_Up:
+        case GDK_KEY_KP_Up:
+            dy = -1.0;
+            break;
+
+        case GDK_KEY_Down:
+        case GDK_KEY_KP_Down:
+            dy = +1.0;
+            break;
+
+        case GDK_KEY_Left:
+        case GDK_KEY_KP_Left:
+            dx = -1.0;
+            break;
+
+        case GDK_KEY_Right:
+        case GDK_KEY_KP_Right:
+            dx = +1.0;
+    }
+
+    if (dx == 0.0 && dy == 0.0)
+        return false;
+
+    bool changed = false;
+    if (_focus_on_ring) {
+        changed = _values.set(0, _values[0] - ((dx != 0 ? dx : dy) * delta_hue));
+        changed = _values.set(1, _values[1] - ((dy != 0 ? dy : dx) * delta_sat));
+    }
+   
+
+    _values.normalize();
+
+    if (changed) {
+        _marker_point.reset();
+        color_changed();
+    }
+
+    return changed;
+}
+
+MultiMarkerWheel::MinMax const &MultiMarkerWheel::get_radii()
+{
+    if (_radii)
+        return *_radii;
+
+    // Force calc others, too.
+
+    _radii.emplace();
+    auto &[r_min, r_max] = *_radii;
+    auto const [width, height] = *_cache_size;
+    r_max = std::min(width, height) / 2.0 - 2 * (focus_line_width + focus_padding);
+    r_min = r_max * (1.0 - _ring_width);
+    std::cout<<"r max : "<<r_max<<" r min : "<<r_min<<std::endl;
+    return *_radii;
+}
+
+Geom::Point const &MultiMarkerWheel::get_marker_point()
+{
+    if (_marker_point)
+        return *_marker_point;
+
+    auto const [width, height] = *_cache_size;
+    auto const cx = width / 2.0;
+    auto const cy = height / 2.0;
+    auto const&[r_min,r_max] = get_radii();
+    double hue = _values[0];
+    double saturation = _values[1];
+
+    std::cout<<"hue : "<<hue<<" satu : "<<saturation<<std::endl;
+    double angle = (1.0 - hue) * 2 * M_PI;
+    _marker_point.emplace();
+    auto &[mx, my] = *_marker_point;
+    mx = cx + r_max * saturation * cos(angle);
+    my = cy + r_max * saturation * sin(angle);
+    return *_marker_point;
+}
+
+MultiMarkerWheel::MultiMarkerWheel()
+    : Glib::ObjectBase{"MultiMarkerWheel"}
+    , WidgetVfuncsClassInit{} // All the calculations are based on HSV, not HSL
+    , ColorWheelBase(Type::HSV, {0.5, 0.2, 0.7, 1})
+{}
+
+MultiMarkerWheel::MultiMarkerWheel(BaseObjectType *cobject, Glib::RefPtr<Gtk::Builder> const &builder)
+    : ColorWheelBase(cobject, builder, Type::HSV, {0.5, 0.2, 0.7, 1})
+{}
 
 /**
  * Update the PickerGeometry structure owned by the instance.

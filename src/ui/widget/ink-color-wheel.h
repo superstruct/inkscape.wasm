@@ -225,6 +225,62 @@ private:
     int _square_size = 1;
 };
 
+/**
+ * @class MultiMarkerWheel
+ */
+class MultiMarkerWheel
+    : public WidgetVfuncsClassInit
+    , public ColorWheelBase
+{
+public:
+    MultiMarkerWheel();
+    MultiMarkerWheel(BaseObjectType *cobject, Glib::RefPtr<Gtk::Builder> const &builder);
+    bool setColor(Colors::Color const &color, bool overrideHue = true, bool emit = true) override;
+    bool setColor(std::vector<Colors::Color> const &color, bool overrideHue = true, bool emit = true);
+
+private:
+    void on_drawing_area_size(int width, int height, int baseline) override;
+    void on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr, int, int) override;
+    std::optional<bool> focus(Gtk::DirectionType direction) override;
+
+    bool _set_from_xy(double x, double y);
+    bool set_from_xy_delta(double dx, double dy);
+    bool _is_in_ring(double x, double y);
+    void _update_ring_color(double x, double y);
+
+    enum class DragMode
+    {
+        NONE,
+        HUE,
+        SATURATION_VALUE
+    };
+
+    static constexpr double _ring_width = 1.0;
+    DragMode _mode = DragMode::NONE;
+    bool _focus_on_ring = true;
+
+    Gtk::EventSequenceState on_click_pressed(Gtk::GestureClick const &controller, int n_press, double x,
+                                             double y) final;
+    Gtk::EventSequenceState on_click_released(int n_press, double x, double y) final;
+    void on_motion(Gtk::EventControllerMotion const &motion, double x, double y) final;
+    bool on_key_pressed(unsigned keyval, unsigned keycode, Gdk::ModifierType state) final;
+
+    // caches to speed up drawing
+    using MinMax = std::array<double, 2>;
+    using MarkerPoints = std::vector<Geom::Point>;
+    std::vector<Colors::Color> _values_vector;
+    std::optional<Geom::IntPoint> _cache_size;
+    std::optional<MinMax> _radii;
+    std::optional<Geom::Point> _marker_point;
+    std::optional<MarkerPoints> _markers_points;
+    std::vector<guint32> _buffer_ring;
+    Cairo::RefPtr<Cairo::ImageSurface> _source_ring;
+    [[nodiscard]] MinMax const &get_radii();
+    [[nodiscard]] Geom::Point const &get_marker_point();
+    int _active_index = 0;
+    void update_ring_source();
+};
+
 } // namespace Inkscape::UI::Widget
 
 #endif // INK_COLORWHEEL_HSLUV_H

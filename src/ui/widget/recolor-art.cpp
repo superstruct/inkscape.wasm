@@ -30,6 +30,7 @@
 #include "document-undo.h"
 #include "document.h"
 #include "gradient-chemistry.h"
+#include "ink-color-wheel.h"
 #include "inkscape.h"
 #include "object/sp-defs.h"
 #include "object/sp-gradient.h"
@@ -64,12 +65,28 @@ RecolorArt::RecolorArt()
     , _notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
     , _color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
     , _color_wheel(new MultiMarkerWheel())
+    , _dummie_color_wheel_button(Gtk::make_managed<Gtk::Button>())
 {
     set_name("RecolorArt");
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
     signal_unmap().connect([&]() { resetOpacity(); });
     _solid_colors->set(Color(0x000000ff));
     _color_wheel_page.append(*_color_wheel);
+    _color_wheel_page.append(*_dummie_color_wheel_button);
+    _color_wheel->connect_color_changed(static_cast<sigc::slot<void()>>([this]() {
+        auto css_provider = Gtk::CssProvider::create();
+        uint32_t cc =  _color_wheel->getColor().toRGBA();
+        Color c(cc,true); 
+        std::string css =
+            "button.color-preview { background-color: " + c.toString(true) + "; background-image : none; }";
+
+        css_provider->load_from_data(css);
+
+        auto context = _dummie_color_wheel_button->get_style_context();
+        context->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
+        context->add_class("color-preview");
+        std::cout << "button color : " << c.toString(true) << std::endl;
+    }));
     _notebook.signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
         int wheel_index = _notebook.page_num(_color_wheel_page);
 
