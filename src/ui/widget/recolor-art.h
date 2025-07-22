@@ -18,6 +18,7 @@
 #include "style-internal.h"
 #include "style.h"
 #include "ui/widget/paint-selector.h"
+#include "ui/widget/ink-color-wheel.h"
 
 using namespace Inkscape::Colors;
 
@@ -100,13 +101,13 @@ private:
 
     std::map<std::string, std::vector<SPStop *>> _gradient_stops;
 
-    Gtk::Notebook *_notebook = nullptr;
-    Gtk::Box *_color_wheel_page = nullptr;
-    PaintSelector *_paint_selector = nullptr;
+
+    MultiMarkerWheel *_color_wheel = nullptr;
+
+    Gtk::Button* _dummie_color_wheel_button = nullptr;
 
     // Gtk::Button *_apply = nullptr;
 
-    Glib::RefPtr<Gtk::Builder> _builder;
     void populateMap(Color color, SPObject *style, std::string kind);
     void collectColors(std::vector<SPObject *> items,std::string kind="");
     void extractGradientStops(SPObject *item, bool isFill);
