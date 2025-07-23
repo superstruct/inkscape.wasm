@@ -233,7 +233,13 @@ RecolorArt::RecolorArt()
     // _apply = _builder->get_widget<Gtk::Button>("apply");
     // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
 }
-RecolorArt::~RecolorArt() {}
+RecolorArt::~RecolorArt() 
+{
+    if(_solid_color_changed.connected())
+    {
+        _solid_color_changed.disconnect();
+    }
+}
 
 void RecolorArt::setDesktop(SPDesktop *desktop)
 {
@@ -421,7 +427,12 @@ void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_col
     _color_picker_wdgt = Gtk::make_managed<ColorNotebook>(_solid_colors);
     _color_picker_wdgt->set_visible(true);
     _color_picker_wdgt->set_label(_("<b>Selected Color</b>"));
-    _solid_colors->signal_changed.connect(sigc::mem_fun(*this, &RecolorArt::onColorPickerChanged));
+
+    if(_solid_color_changed.connected())
+    {
+        _solid_color_changed.disconnect();
+    }
+    _solid_color_changed = _solid_colors->signal_changed.connect(sigc::mem_fun(*this, &RecolorArt::onColorPickerChanged));
 
     auto container = _builder->get_widget<Gtk::Box>("color-picker");
     if (container) {
