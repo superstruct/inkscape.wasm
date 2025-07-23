@@ -244,7 +244,7 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
     }
     g_message("setDesktop\n");
 }
-void RecolorArt::collectColors(std::vector<SPObject *> items, std::string kind)
+void RecolorArt::collectColors(std::vector<SPObject *>&items, std::string kind)
 {
     for (auto item : items) {
         auto it = dynamic_cast<SPItem *>(item);

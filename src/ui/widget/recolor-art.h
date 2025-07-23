@@ -109,7 +109,7 @@ private:
     // Gtk::Button *_apply = nullptr;
 
     void populateMap(Color color, SPObject *style, std::string kind);
-    void collectColors(std::vector<SPObject *> items,std::string kind="");
+    void collectColors(std::vector<SPObject *>& items,std::string kind="");
     void extractGradientStops(SPObject *item, bool isFill);
     void extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPObject *item, std::string kind);
     void extractItemColors(SPObject *item,std::string kind="");
