@@ -87,11 +87,11 @@ private:
     std::shared_ptr<Colors::ColorSet> _solid_colors = std::make_shared<Colors::ColorSet>();
     sigc::connection _solid_color_changed ; 
     std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
-    Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr;
-    Gtk::Box *_color_list = nullptr;
+    Gtk::Box &_color_list ;
+    Gtk::Button &_reset;
+    Gtk::CheckButton &_live_preview;
+    Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr ;
     Gtk::ListView *_list_view = nullptr;
-    Gtk::Button *_reset = nullptr;
-    Gtk::CheckButton *_live_preview = nullptr;
     std::string _current_color_id;
     std::map<std::string, std::pair<Gtk::Box *, Gtk::Box *>> buttons; // color_id :  {original , recolored}
     std::map<std::string, Gtk::Box *> _type_boxes;

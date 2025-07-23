@@ -63,6 +63,9 @@ RecolorArt::RecolorArt()
     , _notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
     , _color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
     , _color_wheel(new MultiMarkerWheel())
+    ,_color_list(*_builder->get_widget<Gtk::Box>("colors-list"))
+    ,_reset(*_builder->get_widget<Gtk::Button>("reset"))
+    ,_live_preview(*_builder->get_widget<Gtk::CheckButton>("liveP"))
     , _dummie_color_wheel_button(Gtk::make_managed<Gtk::Button>())
 {
     set_name("RecolorArt");
@@ -98,12 +101,9 @@ RecolorArt::RecolorArt()
     });
 
     layoutColorPicker();
-    _color_list = _builder->get_widget<Gtk::Box>("colors-list");
-    _live_preview = _builder->get_widget<Gtk::CheckButton>("liveP");
-    _live_preview->signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::onLivePreviewToggled));
-    _live_preview->set_active(true);
-    _reset = _builder->get_widget<Gtk::Button>("reset");
-    _reset->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
+    _live_preview.signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::onLivePreviewToggled));
+    _live_preview.set_active(true);
+    _reset.signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
 
     _list_view = _builder->get_widget<Gtk::ListView>("recolor-art-list");
     _color_model = Gio::ListStore<ColorItem>::create();
@@ -418,7 +418,7 @@ void RecolorArt::generateVisualList()
         auto new_color = value.second.value().new_color;
         _color_model->append(ColorItem::create(key, old_color, new_color));
     }
-    _color_list->append(*_list_view);
+    _color_list.append(*_list_view);
 }
 void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color)
 {
@@ -551,7 +551,7 @@ void RecolorArt::onColorPickerChanged()
     auto _selected = _selected_colors.find(_current_color_id);
     if (_selected != _selected_colors.end())
         _selected->second.second.value().new_color = new_color.value();
-    if (_live_preview && _live_preview->property_active()) {
+    if (_live_preview.property_active()) {
         lpChecked();
     }
     guint index = _selection_model->get_selected();
@@ -712,7 +712,7 @@ void RecolorArt::resetOpacity()
 }
 void RecolorArt::onLivePreviewToggled()
 {
-    _is_preview = _live_preview->property_active();
+    _is_preview = _live_preview.property_active();
     if (_is_preview) {
         convertToRecoloredColors();
     } else {
@@ -735,8 +735,8 @@ void RecolorArt::setPaintSelector(PaintSelector *ps)
 
 void RecolorArt::performUpdate()
 {
-    for (auto child : _color_list->get_children()) {
-        _color_list->remove(*child);
+    for (auto child : _color_list.get_children()) {
+        _color_list.remove(*child);
     }
     buttons.clear();
     _gradient_stops.clear();
