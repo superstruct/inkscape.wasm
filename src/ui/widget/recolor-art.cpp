@@ -62,7 +62,7 @@ RecolorArt::RecolorArt()
     : Gtk::Box()
     , _notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
     , _color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
-    , _color_wheel(new MultiMarkerWheel())
+    , _color_wheel(Gtk::make_managed<MultiMarkerWheel>())
     ,_color_list(*_builder->get_widget<Gtk::Box>("colors-list"))
     ,_reset(*_builder->get_widget<Gtk::Button>("reset"))
     ,_live_preview(*_builder->get_widget<Gtk::CheckButton>("liveP"))
@@ -340,6 +340,7 @@ void RecolorArt::populateMap(Color color, SPObject *item, std::string kind)
     if (_selected_colors.count(color.toString())) {
         _selected_colors[color.toString(true)].first.push_back(ref);
     } else {
+        colors.push_back(color);
         _selected_colors.emplace(color.toString(), std::make_pair(std::vector<ColorRef>{ref}, pair));
     }
 }
@@ -739,6 +740,7 @@ void RecolorArt::performUpdate()
         _color_list.remove(*child);
     }
     buttons.clear();
+    colors.clear();
     _gradient_stops.clear();
     _selected_colors.clear();
     _desktop = SP_ACTIVE_DESKTOP;
@@ -751,6 +753,8 @@ void RecolorArt::performUpdate()
             _paint_selector->set_change_selection(false);
         std::vector<SPObject *> vec(selection->items().begin(), selection->items().end());
         collectColors(vec);
+        if(!colors.empty())
+         _color_wheel->setColor(colors);
         if (!_selected_colors.empty()) {
             generateVisualList();
             auto first_button_id = buttons.begin()->first;
