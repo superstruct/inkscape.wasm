@@ -236,7 +236,14 @@ public:
     MultiMarkerWheel();
     MultiMarkerWheel(BaseObjectType *cobject, Glib::RefPtr<Gtk::Builder> const &builder);
     bool setColor(Colors::Color const &color, bool overrideHue = true, bool emit = true) override;
-    bool setColor(std::vector<Colors::Color> const &color, bool overrideHue = true, bool emit = true);
+    bool setColor(std::vector<Colors::Color> const &color);
+    Colors::Color getColor() const override
+    {
+        if (!_values_vector.empty() && _active_index >= 0 && _active_index < _values_vector.size())
+            return _values_vector[_active_index];
+        else
+          return Colors::Color(0x00000000);
+    }
 
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
@@ -246,7 +253,11 @@ private:
     bool _set_from_xy(double x, double y);
     bool set_from_xy_delta(double dx, double dy);
     bool _is_in_ring(double x, double y);
-    void _update_ring_color(double x, double y);
+    void _update_ring_color(double x, double y , int index);
+    void _reset_markers();
+    void _draw_line_2_marker(Cairo::RefPtr<Cairo::Context> const &cr , double mx, double my ,double cx, double cy , Colors::Color value , int index);
+    void _draw_marker(Cairo::RefPtr<Cairo::Context> const &cr,Colors::Color value , int index);
+    int _get_marker_position(double x , double y);
 
     enum class DragMode
     {
@@ -267,17 +278,18 @@ private:
 
     // caches to speed up drawing
     using MinMax = std::array<double, 2>;
-    using MarkerPoints = std::vector<Geom::Point>;
+    using MarkerPoints = std::vector<std::optional<Geom::Point>>;
     std::vector<Colors::Color> _values_vector;
     std::optional<Geom::IntPoint> _cache_size;
     std::optional<MinMax> _radii;
     std::optional<Geom::Point> _marker_point;
-    std::optional<MarkerPoints> _markers_points;
+    MarkerPoints _markers_points;
     std::vector<guint32> _buffer_ring;
     Cairo::RefPtr<Cairo::ImageSurface> _source_ring;
     [[nodiscard]] MinMax const &get_radii();
-    [[nodiscard]] Geom::Point const &get_marker_point();
+    [[nodiscard]] Geom::Point const &get_marker_point(int index);
     int _active_index = 0;
+    static constexpr double marker_click_tolerance = 10.0;
     void update_ring_source();
 };
 
