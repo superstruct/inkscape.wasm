@@ -182,9 +182,9 @@ RecolorArt::RecolorArt()
         auto recolored = dynamic_cast<Gtk::Box *>(box->get_last_child());
 
         if (original && recolored) {
-            colorButtons(original, item->old_color.value(), true);
-            colorButtons(recolored, item->new_color.value());
-            setUpTypeBox(static_cast<Gtk::Box *>(list_item->get_data("typebox")), item->old_color.value());
+            colorButtons(original, item->old_color, true);
+            colorButtons(recolored, item->new_color);
+            setUpTypeBox(static_cast<Gtk::Box *>(list_item->get_data("typebox")), item->old_color);
 
             original->set_name("original");
             recolored->set_name("recolored");

@@ -63,8 +63,8 @@ struct ColorPair
 struct ColorItem : public Glib::Object
 {
     Glib::ustring key;
-    std::optional<Color> old_color;
-    std::optional<Color> new_color;
+    Color old_color = Color(0x00000000);
+    Color new_color = Color(0x00000000);
 
     static Glib::RefPtr<ColorItem> create(Glib::ustring const &k, Color const &old_c, Color const &new_c)
     {
