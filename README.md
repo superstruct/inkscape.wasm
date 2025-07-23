@@ -30,6 +30,6 @@ processes.
 ## More information
 
 - [Download](https://inkscape.org/download)
-- [User documentation](https://inkscape.org/learn/)
+- [User Documentation](https://inkscape.org/learn/)
 - [Developer Documentation](doc/readme.md)
 - [Report Bugs](https://inkscape.org/contribute/report-bugs/)
