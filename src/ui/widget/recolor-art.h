@@ -13,6 +13,7 @@
 #include <gtkmm/notebook.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
+#include "ui/builder-utils.h"
 
 #include "canvas.h"
 #include "style-internal.h"
@@ -79,11 +80,11 @@ class RecolorArt : public Gtk::Box
 {
 private:
     SPDesktop *_desktop = nullptr;
-    Glib::RefPtr<Gtk::Builder> _builder;
+    Glib::RefPtr<Gtk::Builder> _builder = create_builder("recolor-art.glade");
     Gtk::Notebook &_notebook;
     Gtk::Box &_color_wheel_page;
     PaintSelector *_paint_selector;
-    std::shared_ptr<Colors::ColorSet> _solid_colors;
+    std::shared_ptr<Colors::ColorSet> _solid_colors = std::make_shared<Colors::ColorSet>();
     std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr;
     Gtk::Box *_color_list = nullptr;

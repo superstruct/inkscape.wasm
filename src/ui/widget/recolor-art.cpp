@@ -60,8 +60,6 @@ namespace Widget {
 
 RecolorArt::RecolorArt()
     : Gtk::Box()
-    , _builder(create_builder("recolor-art.glade"))
-    , _solid_colors(std::make_shared<Colors::ColorSet>())
     , _notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
     , _color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
     , _color_wheel(new MultiMarkerWheel())
