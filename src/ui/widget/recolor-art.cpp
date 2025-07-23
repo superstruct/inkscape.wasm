@@ -308,7 +308,7 @@ void RecolorArt::extractGradientStops(SPObject *item, bool isFill)
         }
     }
 }
-void RecolorArt::extractMeshStops(std::vector<std::vector<SPMeshNode *>> mesh_nodes, SPObject *item, std::string kind)
+void RecolorArt::extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *item, std::string kind)
 {
     for (auto nodes : mesh_nodes) {
         for (auto node : nodes) {
