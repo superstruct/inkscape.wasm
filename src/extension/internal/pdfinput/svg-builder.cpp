@@ -887,11 +887,6 @@ Inkscape::XML::Node *SvgBuilder::_getClip(const Inkscape::XML::Node *node)
 
 Geom::PathVector SvgBuilder::_checkClip(const Inkscape::XML::Node *node, const Geom::Affine &node_tr) const
 {
-    Geom::PathVector empty_path;
-    if (!_clip_history->hasClipPath()) {
-        return empty_path;
-    }
-
     Geom::PathVector current_clip;
     if (node->attribute("clip-path")) {
         // If the node already has a clip path, compound it
@@ -913,6 +908,11 @@ Geom::PathVector SvgBuilder::_checkClip(const Inkscape::XML::Node *node, const G
         clip_pathv = maybeIntersect(_clip_history->getFlattenedClipPath() * _page_affine, current_clip);
     }
 
+    if (clip_pathv.empty()) {
+        // possible to have an empty clipping path at this point
+        return clip_pathv;
+    }
+
     // Calculate bounding boxes for both the node and the clip path
     Geom::PathVector node_vec = sp_svg_read_pathv(node->attribute("d"));
 
@@ -928,8 +928,9 @@ Geom::PathVector SvgBuilder::_checkClip(const Inkscape::XML::Node *node, const G
         if (!bounds.empty()) {
             node_vec.push_back(Geom::Path(*bounds));
         } else {
-            // what could this be?? clip it just in case
-            g_warning("Applying clipping path to empty node");
+            // Text nodes in forms in XObject mode haven't been added to the doc yet,
+            // so bounds can't be computed in this way. Not an issue in OCG grouping mode.
+            // Default to clipping.
             return clip_pathv;
         }
     }
@@ -937,7 +938,7 @@ Geom::PathVector SvgBuilder::_checkClip(const Inkscape::XML::Node *node, const G
     node_vec *= node_tr;
 
     if (pathv_fully_contains(clip_pathv, node_vec, _clip_history->getFillRule())) {
-        return empty_path;
+        return Geom::PathVector();
     } else {
         return clip_pathv;
     }
