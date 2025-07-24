@@ -127,9 +127,9 @@ private:
     // signals handelrs
     void onOriginalColorClicked(std::string color_id);
     void onResetClicked();
-    void onColorPickerChanged();
+    void onColorPickerChanged(Color color=Color(0x00000000) , bool wheel = false);
     void onLivePreviewToggled();
-    void lpChecked();
+    void lpChecked(Color color=Color(0x00000000) , bool wheel = false);
     void revertToOriginalColors(bool is_reset_clicked = false);
     void convertToRecoloredColors();
     // void _onApplyButtonClicked();

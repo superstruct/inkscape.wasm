@@ -87,6 +87,11 @@ RecolorArt::RecolorArt()
         context->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
         context->add_class("color-preview");
         std::cout << "button color : " << c.toString(true) << std::endl;
+        if (_color_wheel->getActiveIndex() != -1) {
+            int index = _color_wheel->getActiveIndex();
+            _current_color_id = colors[index].toString(true);
+            onColorPickerChanged(c, true);
+        }
     }));
     _notebook.signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
         int wheel_index = _notebook.page_num(_color_wheel_page);
@@ -433,7 +438,8 @@ void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_col
     {
         _solid_color_changed.disconnect();
     }
-    _solid_color_changed = _solid_colors->signal_changed.connect(sigc::mem_fun(*this, &RecolorArt::onColorPickerChanged));
+    _solid_color_changed =
+        _solid_colors->signal_changed.connect([this]() { onColorPickerChanged(); });
 
     auto container = _builder->get_widget<Gtk::Box>("color-picker");
     if (container) {
@@ -534,7 +540,7 @@ void RecolorArt::onOriginalColorClicked(std::string color_id)
         layoutColorPicker(updated_color);
     }
 }
-void RecolorArt::onColorPickerChanged()
+void RecolorArt::onColorPickerChanged(Color color, bool wheel)
 {
     auto it = buttons.find(_current_color_id);
     if (it == buttons.end()) {
@@ -542,7 +548,7 @@ void RecolorArt::onColorPickerChanged()
         return;
     }
     Gtk::Box *_current_recolor_button = it->second.second;
-    std::optional<Color> new_color = _solid_colors->get();
+    std::optional<Color> new_color = wheel ? color : _solid_colors->get();
     if (!new_color.has_value()) {
         g_message("there is no color");
         return;
@@ -553,7 +559,10 @@ void RecolorArt::onColorPickerChanged()
     if (_selected != _selected_colors.end())
         _selected->second.second.value().new_color = new_color.value();
     if (_live_preview.property_active()) {
-        lpChecked();
+        if (wheel)
+            lpChecked(color, wheel);
+        else
+            lpChecked();
     }
     guint index = _selection_model->get_selected();
     auto item = _color_model->get_item(index);
@@ -561,10 +570,10 @@ void RecolorArt::onColorPickerChanged()
     color_item->new_color = new_color.value();
     // g_message("color picker changed");
 }
-void RecolorArt::lpChecked()
+void RecolorArt::lpChecked(Color color, bool wheel)
 {
     auto _selected = _selected_colors.find(_current_color_id);
-    std::optional<Color> new_color = _solid_colors->get();
+    std::optional<Color> new_color = wheel ? color : _solid_colors->get();
     if (!new_color.has_value()) {
         g_message("there is no color");
         return;
@@ -753,8 +762,8 @@ void RecolorArt::performUpdate()
             _paint_selector->set_change_selection(false);
         std::vector<SPObject *> vec(selection->items().begin(), selection->items().end());
         collectColors(vec);
-        if(!colors.empty())
-         _color_wheel->setColor(colors);
+        if (!colors.empty())
+            _color_wheel->setColor(colors);
         if (!_selected_colors.empty()) {
             generateVisualList();
             auto first_button_id = buttons.begin()->first;
