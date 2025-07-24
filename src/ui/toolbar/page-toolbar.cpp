@@ -101,14 +101,14 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
     _margin_popover.set_parent(*this);
 
     _text_page_margins.signal_icon_press().connect([&](Gtk::Entry::IconPosition) {
+        // Set the unit of the unit-selector, so the units of the margin spin-edits
+        // are updated to the selected display unit.
+        _unit_tracker->setActiveUnit(_document->getDisplayUnit());
+
         if (auto page = _document->getPageManager().getSelected()) {
             auto const &margin = page->getMarginBox();
             auto unit = _document->getDisplayUnit()->abbr;
             auto scale = _document->getDocumentScale();
-
-            // Set the unit of the unit-selector, so the units of the margin spin-edits
-            // are updated to the selected display unit.
-            _unit_tracker->setActiveUnit(_document->getDisplayUnit());
 
             _margin_top.set_value(margin.top().toValue(unit) * scale[Geom::Y]);
             _margin_right.set_value(margin.right().toValue(unit) * scale[Geom::X]);
@@ -198,8 +198,6 @@ void PageToolbar::setDesktop(SPDesktop *desktop)
         _page_selected = page_manager.connectPageSelected(sigc::mem_fun(*this, &PageToolbar::selectionChanged));
         // Update everything now.
         pagesChanged();
-
-        _unit_tracker->setActiveUnit(_document->getDisplayUnit());
     }
 }
 
