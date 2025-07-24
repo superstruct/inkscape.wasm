@@ -15,7 +15,9 @@
 #ifndef INKSCAPE_UI_TOOLBAR_PAGE_TOOLBAR_H
 #define INKSCAPE_UI_TOOLBAR_PAGE_TOOLBAR_H
 
+#include "svg/svg-box.h"
 #include "toolbar.h"
+#include "ui/widget/spinbutton.h"
 
 namespace Gtk {
 class ComboBoxText;
