@@ -244,6 +244,13 @@ public:
         else
           return Colors::Color(0x00000000);
     }
+    int getActiveIndex()
+    {
+        if (!_values_vector.empty() && _active_index >= 0 && _active_index < _values_vector.size())
+            return _active_index;
+        else
+            return -1;
+    }
 
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
