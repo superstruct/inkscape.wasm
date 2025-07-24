@@ -292,7 +292,7 @@ void PageToolbar::marginSideEdited(BoxSide side, UI::Widget::SpinButton const &e
     pm.enablePages();
 
     if (auto page = pm.getSelected()) {
-        page->setMarginSide(side, entry.get_value(), false);
+        page->setMarginSide(side, entry.get_text(), false);
         DocumentUndo::maybeDone(_document, "page-margin", _("Edit page margin"), INKSCAPE_ICON("tool-pages"));
         setMarginText(page);
     }
