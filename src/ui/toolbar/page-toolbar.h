@@ -17,6 +17,7 @@
 
 #include "svg/svg-box.h"
 #include "toolbar.h"
+#include "ui/operation-blocker.h"
 #include "ui/widget/spinbutton.h"
 
 namespace Gtk {
@@ -105,6 +106,7 @@ private:
     UI::Widget::SpinButton &_margin_left;
 
     std::unique_ptr<UI::Widget::UnitTracker> _unit_tracker;
+    OperationBlocker _blocker;
 
     double _unit_to_size(std::string number, std::string unit_str, std::string const &backup);
 };

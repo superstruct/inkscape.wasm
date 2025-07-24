@@ -101,6 +101,11 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
     _margin_popover.set_parent(*this);
 
     _text_page_margins.signal_icon_press().connect([&](Gtk::Entry::IconPosition) {
+        if (_blocker.pending()) {
+            return;
+        }
+        auto guard = _blocker.block();
+
         // Set the unit of the unit-selector, so the units of the margin spin-edits
         // are updated to the selected display unit.
         _unit_tracker->setActiveUnit(_document->getDisplayUnit());
@@ -277,6 +282,11 @@ void PageToolbar::marginsEdited()
 
 void PageToolbar::marginSideEdited(BoxSide side, UI::Widget::SpinButton const &entry)
 {
+    if (_blocker.pending()) {
+        return;
+    }
+    auto guard = _blocker.block();
+
     // And modification to the margin causes pages to be enabled
     auto &pm = _document->getPageManager();
     pm.enablePages();
