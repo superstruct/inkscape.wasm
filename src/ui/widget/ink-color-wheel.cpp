@@ -27,6 +27,7 @@
 #include "ui/widget/bin.h"
 #include "util/drawing-utils.h"
 #include "util/theme-utils.h"
+#include "ink-color-wheel.h"
 
 using namespace Inkscape::Colors;
 using Inkscape::Colors::Space::Luv;
@@ -805,7 +806,12 @@ void MultiMarkerWheel::_draw_marker(Cairo::RefPtr<Cairo::Context> const &cr , Co
     double a = luminance(color_on_ring) < 0.5 ? 1.0 : 0.0;
     cr->set_source_rgb(a, a, a);
     cr->begin_new_path();
-    cr->arc(mx, my, marker_radius, 0, 2 * M_PI);
+    if (index == _hover_index) {
+     cr->arc(mx, my, marker_radius+2, 0, 2 * M_PI);
+    }
+    else{
+     cr->arc(mx, my, marker_radius, 0, 2 * M_PI);
+    }
     cr->stroke();
 
     // Draw focus
@@ -860,6 +866,9 @@ void MultiMarkerWheel::_draw_line_2_marker(Cairo::RefPtr<Cairo::Context> const &
     if (index != _active_index) {
         cr->set_dash(focus_dash, 0);
         cr->set_line_width(1.0);
+    }
+    if (index == _hover_index) {
+        cr->set_dash(std::valarray<double>(), 0);
     }
     cr->stroke();
     cr->restore();
@@ -1105,6 +1114,7 @@ Gtk::EventSequenceState MultiMarkerWheel::on_click_released(int /*n_press*/, dou
 
 void MultiMarkerWheel::on_motion(Gtk::EventControllerMotion const &motion, double x, double y)
 {
+    std::cout<<"on motion \n";
     if (!_adjusting)
         return;
     auto state = motion.get_current_event_state();
@@ -1115,13 +1125,40 @@ void MultiMarkerWheel::on_motion(Gtk::EventControllerMotion const &motion, doubl
         return;
     }
 
-    if (_mode == DragMode::HUE) {
-        _update_ring_color(x, y , _active_index);
-    } else if (_mode == DragMode::SATURATION_VALUE) {
-        _set_from_xy(x, y);
+    if (_mode == DragMode::HUE || _mode == DragMode::SATURATION_VALUE) {
+        _update_ring_color(x, y, _active_index);
     }
 }
 
+void MultiMarkerWheel::_on_motion(Gtk::EventControllerMotion const &motion, double x, double y) 
+{
+    if (!_adjusting) {
+        int hover_index = _get_marker_position(x, y);
+        _signal_color_hovered.emit();
+        if (_hover_index != hover_index) {
+            _hover_index = hover_index;
+             if (hover_index >= 0 && hover_index < _values_vector.size())
+            {
+                std::cout << "hover color : " << _values_vector[hover_index].toString() << std::endl;
+                queue_drawing_area_draw();
+            }
+            else
+            {
+                std::cout << "invalid index : " << hover_index << std::endl;
+            }
+        }
+        return;
+    }
+
+    auto state = motion.get_current_event_state();
+    if (!Controller::has_flag(state, Gdk::ModifierType::BUTTON1_MASK)) {
+        // lost button release event
+        on_click_released(0, x, y);
+        return;
+    }
+
+    on_motion(motion, x, y);
+}
 bool MultiMarkerWheel::on_key_pressed(unsigned keyval, unsigned /*keycode*/, Gdk::ModifierType state)
 {
     static constexpr double delta_hue = 2.0 / MAX_HUE;

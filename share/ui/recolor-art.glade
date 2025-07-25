@@ -22,6 +22,7 @@
               <object class="GtkFlowBox" id="original-reset-recolor">
                 <property name="name">original-reset-recolor</property>
                 <property name="max-children-per-line">3</property> 
+                <property name="selection-mode">none</property> 
                 <child>
                   <object class="GtkLabel">
                     <property name="label">Original</property>
@@ -35,7 +36,7 @@
                     <property name="has-frame">false</property>
                     <property name="hexpand">false</property>
                     <property name="halign">center</property>
-                    <property name="margin-end">18</property>
+                    <property name="margin-end">32</property>
                     <child>
                       <object class="GtkImage">
                         <property name="icon-name">reset-settings</property>
@@ -59,6 +60,7 @@
                 <property name="vexpand">true</property>
                 <property name="hscrollbar-policy">never</property>
                 <property name="overlay-scrolling">false</property>
+                <property name="height-request">240</property>
                 <child>
                   <object class="GtkBox" id="colors-list">
                     <property name="name">colors-list</property>
@@ -108,12 +110,6 @@
             <property name="orientation">vertical</property>
             <property name="vexpand">true</property>
             <property name="hexpand">true</property>
-            <!-- Add your color wheel content here -->
-            <child>
-              <object class="GtkLabel">
-                <property name="label">Color Wheel Content Goes Here</property>
-              </object>
-            </child>
           </object>
         </child>
 
