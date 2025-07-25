@@ -113,7 +113,7 @@ private:
     virtual Gtk::EventSequenceState on_click_released(int n_press, double x, double y) = 0;
 
     virtual void on_motion(Gtk::EventControllerMotion const &motion, double x, double y) = 0;
-    void _on_motion(Gtk::EventControllerMotion const &motion, double x, double y);
+    virtual void _on_motion(Gtk::EventControllerMotion const &motion, double x, double y);
 
     virtual bool on_key_pressed(unsigned keyval, unsigned keycode, Gdk::ModifierType state)
     {
@@ -251,6 +251,14 @@ public:
         else
             return -1;
     }
+    int getHoverIndex()
+    {
+        if (!_values_vector.empty() && _hover_index >= 0 && _hover_index < _values_vector.size())
+            return _hover_index;
+        else
+            return -1;
+    }
+    sigc::connection connect_color_hovered(sigc::slot<void()> slot) { return _signal_color_hovered.connect(std::move(slot)); }
 
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
@@ -281,6 +289,7 @@ private:
                                              double y) final;
     Gtk::EventSequenceState on_click_released(int n_press, double x, double y) final;
     void on_motion(Gtk::EventControllerMotion const &motion, double x, double y) final;
+    void _on_motion(Gtk::EventControllerMotion const &motion, double x, double y) override ;
     bool on_key_pressed(unsigned keyval, unsigned keycode, Gdk::ModifierType state) final;
 
     // caches to speed up drawing
@@ -296,7 +305,9 @@ private:
     [[nodiscard]] MinMax const &get_radii();
     [[nodiscard]] Geom::Point const &get_marker_point(int index);
     int _active_index = 0;
-    static constexpr double marker_click_tolerance = 10.0;
+    int _hover_index = -1;
+    static constexpr double marker_click_tolerance = 5.0;
+    sigc::signal<void ()> _signal_color_hovered;
     void update_ring_source();
 };
 

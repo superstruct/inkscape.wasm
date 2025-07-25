@@ -93,6 +93,19 @@ RecolorArt::RecolorArt()
             onColorPickerChanged(c, true);
         }
     }));
+
+    _color_wheel->connect_color_hovered(static_cast<sigc::slot<void()>>([this]() {
+        uint32_t cc =  _color_wheel->getColor().toRGBA();
+        Color c(cc,true); 
+        if (_color_wheel->getHoverIndex() != -1) {
+            int index = _color_wheel->getHoverIndex();
+            _current_color_id = colors[index].toString(true);
+            getSelection(_current_color_id);
+        }
+        else 
+         resetOpacity();
+    }));
+
     _notebook.signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
         int wheel_index = _notebook.page_num(_color_wheel_page);
 
