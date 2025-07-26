@@ -855,8 +855,9 @@ void MultiMarkerWheel::_draw_line_2_marker(Cairo::RefPtr<Cairo::Context> const &
         dx /= len;
         dy /= len;
     }
-    double tx = mx - dx * marker_radius;
-    double ty = my - dy * marker_radius;
+    double mr = index == _hover_index ? marker_radius+2 : marker_radius;
+    double tx = mx - dx * mr;
+    double ty = my - dy * mr;
     double l = luminance(color_on_ring) < 0.5 ? 1.0 : 0.0;
     cr->save();
     cr->set_source_rgb(l, l, l);
@@ -1126,6 +1127,8 @@ void MultiMarkerWheel::on_motion(Gtk::EventControllerMotion const &motion, doubl
     }
 
     if (_mode == DragMode::HUE || _mode == DragMode::SATURATION_VALUE) {
+        _hover_index = -1;
+        _signal_color_hovered.emit();
         _update_ring_color(x, y, _active_index);
     }
 }
