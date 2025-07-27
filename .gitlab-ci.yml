@@ -509,3 +509,16 @@ pages:
   artifacts:
     paths:
       - public
+
+# https://stackoverflow.com/questions/48469675/clearing-the-pipeline-cache-with-gitlab-ci
+inkscape:linux:kill-cache:
+  stage: build
+  cache:
+    key: "cache-linux"
+    paths:
+      - ccache/
+  script:
+    - rm -rf ccache
+    - mkdir ccache
+  rules:
+    - when: manual
