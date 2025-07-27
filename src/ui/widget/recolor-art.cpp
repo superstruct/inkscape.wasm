@@ -525,6 +525,17 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
         }
     }
 }
+std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(std::string const &key)
+{
+    for (auto i = 0; i < _color_model->get_n_items(); i++) {
+        auto item = _color_model->get_item(i);
+        auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+        if (key == color_item->key) {
+            return {item, i};
+        }
+    }
+    return {nullptr, -1};
+}
 void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
     _current_color_id = color_id;
@@ -554,7 +565,14 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
             lpChecked();
     }
     guint index = _selection_model->get_selected();
-    auto item = _color_model->get_item(index);
+    Glib::RefPtr<ColorItem> item = nullptr;
+    if (!wheel)
+        item = _color_model->get_item(index);
+    else {
+        auto item_index = findColorItemByKey(_current_color_id);
+        item = item_index.first;
+        index = item_index.second;
+    }
     if (!item) {
         g_message("ERROR: item is null");
         return;
