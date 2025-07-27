@@ -92,6 +92,7 @@ RecolorArt::RecolorArt()
             int index = _color_wheel->getActiveIndex();
             _current_color_id = colors[index].toString(true);
             onColorPickerChanged(c, true);
+            onOriginalColorClicked(_current_color_id);
         }
     }));
 
@@ -111,11 +112,11 @@ RecolorArt::RecolorArt()
         int wheel_index = _notebook.page_num(_color_wheel_page);
 
         if (static_cast<int>(page_num) == wheel_index) {
+            _is_wheel_page = true;
             _color_picker_wdgt->set_visible(false);
-            // std::cout << "Color Wheel tab is active.\n";
         } else {
+            _is_wheel_page = false;
             _color_picker_wdgt->set_visible(true);
-            // std::cout << "Color Wheel tab is NOT active.\n";
         }
     });
 
@@ -460,6 +461,10 @@ void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_col
         for (auto child : container->get_children())
             container->remove(*child);
         container->append(*_color_picker_wdgt);
+        if (_is_wheel_page)
+            _color_picker_wdgt->set_visible(false);
+        else
+            _color_picker_wdgt->set_visible(true);
     } else {
         g_warning("color picker not found");
     }
@@ -541,6 +546,8 @@ std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(std::st
 }
 void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
+    if (_color_wheel && !color_wheel_colors_map.empty())
+        _color_wheel->setActiveIndex(color_wheel_colors_map[color_id]);
     _current_color_id = color_id;
     auto it = _selected_colors.find(color_id);
     if (it != _selected_colors.end() && it->second.second.has_value()) {
