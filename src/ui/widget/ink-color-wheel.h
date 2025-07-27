@@ -244,6 +244,14 @@ public:
         else
           return Colors::Color(0x00000000);
     }
+    bool setActiveIndex(int index)
+    {
+        if (!_values_vector.empty() && index >= 0 && index < _values_vector.size()) {
+            _active_index = index;
+            return true;
+        } else
+            return false;
+    }
     int getActiveIndex()
     {
         if (!_values_vector.empty() && _active_index >= 0 && _active_index < _values_vector.size())

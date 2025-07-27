@@ -108,6 +108,7 @@ private:
     std::map<std::string,int>color_wheel_colors_map;
     int colors_index=0;
     bool _is_updating = false;
+    bool _is_wheel_page = false;
 
     Gtk::Button* _dummie_color_wheel_button = nullptr;
 
