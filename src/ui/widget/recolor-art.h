@@ -141,6 +141,9 @@ private:
 
     void setUpTypeBox(Gtk::Box *box, Color color);
 
+    std::pair<Glib::RefPtr<ColorItem>,guint> findColorItemByKey(const std::string& key);
+
+
 public:
     RecolorArt();
     ~RecolorArt();
