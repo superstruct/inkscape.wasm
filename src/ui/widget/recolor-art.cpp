@@ -75,6 +75,7 @@ RecolorArt::RecolorArt()
     _color_wheel_page.append(*_color_wheel);
     _color_wheel_page.append(*_dummie_color_wheel_button);
     _color_wheel->connect_color_changed(static_cast<sigc::slot<void()>>([this]() {
+        if(_is_updating) return;
         auto css_provider = Gtk::CssProvider::create();
         uint32_t cc =  _color_wheel->getColor().toRGBA();
         Color c(cc,true); 
@@ -354,11 +355,13 @@ void RecolorArt::populateMap(Color color, SPObject *item, std::string kind)
     color.addOpacity();
     ColorRef ref = ColorRef(item, kind);
     ColorPair pair = ColorPair(color, color);
-    if (_selected_colors.count(color.toString())) {
-        _selected_colors[color.toString(true)].first.push_back(ref);
+    std::string color_string = color.toString(true);
+    if (_selected_colors.count(color_string)) {
+        _selected_colors[color_string].first.push_back(ref);
     } else {
         colors.push_back(color);
-        _selected_colors.emplace(color.toString(), std::make_pair(std::vector<ColorRef>{ref}, pair));
+        color_wheel_colors_map[color_string]=colors.size()-1;
+        _selected_colors.emplace(color_string, std::make_pair(std::vector<ColorRef>{ref}, pair));
     }
 }
 void RecolorArt::extractItemStyle(SPObject *item, std::string kind)
@@ -566,8 +569,12 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
     }
     guint index = _selection_model->get_selected();
     Glib::RefPtr<ColorItem> item = nullptr;
-    if (!wheel)
+    if (!wheel){
         item = _color_model->get_item(index);
+        int i = color_wheel_colors_map[_current_color_id];
+        _is_updating = true;
+        _color_wheel->changeColor(i,new_color.value());
+    }
     else {
         auto item_index = findColorItemByKey(_current_color_id);
         item = item_index.first;
@@ -578,8 +585,9 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
         return;
     }
     auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-    auto new_item = ColorItem::create(color_item->key,color_item->old_color,new_color.value());
-    _color_model->splice(index,1,{new_item});
+    auto new_item = ColorItem::create(color_item->key, color_item->old_color, new_color.value());
+    _color_model->splice(index, 1, {new_item});
+    _is_updating = false;
     // g_message("color picker changed");
 }
 void RecolorArt::lpChecked(Color color, bool wheel)
@@ -755,7 +763,6 @@ void RecolorArt::performUpdate()
     for (auto child : _color_list.get_children()) {
         _color_list.remove(*child);
     }
-    buttons.clear();
     colors.clear();
     _gradient_stops.clear();
     _selected_colors.clear();

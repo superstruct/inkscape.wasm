@@ -920,6 +920,27 @@ void MultiMarkerWheel::update_ring_source()
     _source_ring = Cairo::ImageSurface::create(data, Cairo::Surface::Format::RGB24, width, height, stride);
 }
 
+bool MultiMarkerWheel::changeColor(int index, Colors::Color& color)
+{
+    if(index >=0 && index < _values_vector.size())
+    {
+        // std::cout<<" index : "<<index<<std::endl;
+        // std::cout << "Original color: " << _values_vector[index].toString() << std::endl;
+        // std::cout << "New color: " << color.toString() << std::endl;
+        // std::cout << "New HSV: H=" << color[0] << " S=" << color[1] << " V=" << color[2] << std::endl;
+        
+        if(_values_vector[index].set(color,true))
+        {   
+            _markers_points[index].reset(); 
+            color_changed();
+            std::cout<<"changed color\n";
+            return true;
+        }
+    }
+    std::cout<<"changed color went bad\n";
+    return false;
+}
+
 void MultiMarkerWheel::on_drawing_area_size(int width, int height, int baseline)
 {
     auto const size = Geom::IntPoint{width, height};

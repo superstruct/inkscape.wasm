@@ -258,6 +258,7 @@ public:
         else
             return -1;
     }
+    bool changeColor(int index , Colors::Color& color);
     sigc::connection connect_color_hovered(sigc::slot<void()> slot) { return _signal_color_hovered.connect(std::move(slot)); }
 
 private:
