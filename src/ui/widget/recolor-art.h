@@ -63,11 +63,11 @@ struct ColorPair
 
 struct ColorItem : public Glib::Object
 {
-    Glib::ustring key;
+    std::string key;
     Color old_color = Color(0x00000000);
     Color new_color = Color(0x00000000);
 
-    static Glib::RefPtr<ColorItem> create(Glib::ustring const &k, Color const &old_c, Color const &new_c)
+    static Glib::RefPtr<ColorItem> create(std::string const& k, Color const& old_c, Color const& new_c)
     {
         auto item = Glib::make_refptr_for_instance<ColorItem>(new ColorItem());
         item->key = k;
@@ -93,7 +93,6 @@ private:
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr ;
     Gtk::ListView *_list_view = nullptr;
     std::string _current_color_id;
-    std::map<std::string, std::pair<Gtk::Box *, Gtk::Box *>> buttons; // color_id :  {original , recolored}
     std::map<std::string, Gtk::Box *> _type_boxes;
     bool _is_preview = false;
 

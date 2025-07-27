@@ -222,7 +222,6 @@ RecolorArt::RecolorArt()
 
             original->add_controller(original_click);
             recolored->add_controller(recolored_click);
-            buttons[item->key] = {original, recolored};
         }
     });
 
@@ -431,7 +430,6 @@ void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *item)
 void RecolorArt::generateVisualList()
 {
     _color_model->remove_all();
-    buttons.clear();
     for (auto &[key, value] : _selected_colors) {
         auto old_color = value.second.value().old_color;
         auto new_color = value.second.value().new_color;
@@ -475,20 +473,6 @@ void RecolorArt::colorButtons(Gtk::Box *button, Color color, bool is_original)
             child->setRgba32(rgba);
         }
     }
-    // if (color.empty() || color.size() < 7 || color[0] != '#') {
-    //     g_warning("Invalid color string: %s", color.c_str());
-    //     return;
-    // }
-
-    // if (button) {
-    //     auto css_provider = Gtk::CssProvider::create();
-    //     Glib::ustring css = "box { background-color: " + Glib::ustring(color) + "; background-image: none;}";
-    //     css_provider->load_from_data(css);
-    //     auto style_context = button->get_style_context();
-    //     style_context->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
-    // } else {
-    //     g_message("button not found");
-    // }
 }
 void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
 {
@@ -545,8 +529,7 @@ void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
     _current_color_id = color_id;
     auto it = _selected_colors.find(color_id);
-    auto btns = buttons.find(color_id);
-    if (it != _selected_colors.end() && it->second.second.has_value() && btns != buttons.end()) {
+    if (it != _selected_colors.end() && it->second.second.has_value()) {
         Color color = it->second.second.value().new_color;
         std::shared_ptr<Colors::ColorSet> updated_color = std::make_shared<Colors::ColorSet>();
         updated_color->set(color);
@@ -555,19 +538,12 @@ void RecolorArt::onOriginalColorClicked(std::string color_id)
 }
 void RecolorArt::onColorPickerChanged(Color color, bool wheel)
 {
-    auto it = buttons.find(_current_color_id);
-    if (it == buttons.end()) {
-        g_message("couldn't find the color id \" %s \" ", _current_color_id.c_str());
-        return;
-    }
-    Gtk::Box *_current_recolor_button = it->second.second;
     std::optional<Color> new_color = wheel ? color : _solid_colors->get();
     if (!new_color.has_value()) {
         g_message("there is no color");
         return;
     }
     std::string _color_string = new_color.value().toString();
-    colorButtons(_current_recolor_button, new_color.value());
     auto _selected = _selected_colors.find(_current_color_id);
     if (_selected != _selected_colors.end())
         _selected->second.second.value().new_color = new_color.value();
@@ -579,8 +555,13 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
     }
     guint index = _selection_model->get_selected();
     auto item = _color_model->get_item(index);
+    if (!item) {
+        g_message("ERROR: item is null");
+        return;
+    }
     auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-    color_item->new_color = new_color.value();
+    auto new_item = ColorItem::create(color_item->key,color_item->old_color,new_color.value());
+    _color_model->splice(index,1,{new_item});
     // g_message("color picker changed");
 }
 void RecolorArt::lpChecked(Color color, bool wheel)
@@ -616,19 +597,14 @@ void RecolorArt::lpChecked(Color color, bool wheel)
 }
 void RecolorArt::onResetClicked()
 {
-    for (auto [key, btns] : buttons) {
-        std::uint32_t rgba =
-            dynamic_cast<ColorPreview *>(dynamic_cast<Gtk::Overlay *>(btns.first->get_first_child())->get_child())
-                ->getRgba32();
-        Color color(rgba);
-        colorButtons(btns.second, color);
-    }
-
+    std::vector<Glib::RefPtr<ColorItem>>new_colors;
     for (auto i = 0; i < _color_model->get_n_items(); i++) {
         auto item = _color_model->get_item(i);
         auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-        color_item->new_color = color_item->old_color;
+        auto new_item = ColorItem::create(color_item->key,color_item->old_color,color_item->old_color);
+        new_colors.push_back(new_item);
     }
+    _color_model->splice(0,_color_model->get_n_items(),new_colors);
     revertToOriginalColors(true);
     guint index = _selection_model->get_selected();
     auto item = _color_model->get_item(index);
@@ -779,7 +755,7 @@ void RecolorArt::performUpdate()
             _color_wheel->setColor(colors);
         if (!_selected_colors.empty()) {
             generateVisualList();
-            auto first_button_id = buttons.begin()->first;
+            auto first_button_id = _selected_colors.begin()->first;
             onOriginalColorClicked(first_button_id);
         }
         g_message("Performing Update\n");

@@ -47,7 +47,6 @@ public:
     ColorPreview(BaseObjectType* cobject, const Glib::RefPtr<Gtk::Builder>& builder);
     // set preview color RGBA with opacity (alpha)
     void setRgba32(std::uint32_t rgba);
-    std::uint32_t getRgba32();
     // set arbitrary pattern-based preview
     void setPattern(Cairo::RefPtr<Cairo::Pattern> pattern);
     // simple color patch vs outlined color patch
