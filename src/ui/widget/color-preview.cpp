@@ -49,11 +49,6 @@ void ColorPreview::setRgba32(std::uint32_t const rgba) {
     _gradient.clear();
     queue_draw();
 }
-
-std::uint32_t ColorPreview::getRgba32()
-{
-    return _rgba;
-}
 void ColorPreview::setPattern(Cairo::RefPtr<Cairo::Pattern> pattern)
 {
     if (_pattern == pattern) return;
