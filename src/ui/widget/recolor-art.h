@@ -105,6 +105,9 @@ private:
 
     MultiMarkerWheel *_color_wheel = nullptr;
     std::vector<Color> colors;
+    std::map<std::string,int>color_wheel_colors_map;
+    int colors_index=0;
+    bool _is_updating = false;
 
     Gtk::Button* _dummie_color_wheel_button = nullptr;
 
