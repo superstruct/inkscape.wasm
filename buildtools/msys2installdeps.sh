@@ -148,9 +148,9 @@ done
 # compile graphicsmagick for current arch as MSYS2 packaged one is buggy
 (
   cd /tmp
-  wget https://downloads.sourceforge.net/project/graphicsmagick/graphicsmagick/1.3.43/GraphicsMagick-1.3.43.tar.xz
-  tar xJf GraphicsMagick-1.3.43.tar.xz
-  cd GraphicsMagick-1.3.43
+  wget https://downloads.sourceforge.net/project/graphicsmagick/graphicsmagick/1.3.45/GraphicsMagick-1.3.45.tar.xz
+  tar xJf GraphicsMagick-1.3.45.tar.xz
+  cd GraphicsMagick-1.3.45
   ./configure --enable-shared && make && make install
 )
 
