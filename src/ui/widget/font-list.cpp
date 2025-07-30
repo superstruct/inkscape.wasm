@@ -635,8 +635,8 @@ void FontList::sort_fonts(Inkscape::FontOrder order) {
     Inkscape::sort_fonts(_fonts, order, true);
 
     if (const char* icon = get_sort_icon(order)) {
-        auto& sort = get_widget<Gtk::Image>(_builder, "sort-icon");
-        sort.set_from_icon_name(icon);
+        auto& button = get_widget<Gtk::MenuButton>(_builder, "btn-sort");
+        button.set_icon_name(icon);
     }
 
     filter();

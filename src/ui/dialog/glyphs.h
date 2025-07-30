@@ -12,6 +12,7 @@
 #include <gtkmm/treemodel.h>
 
 #include "ui/dialog/dialog-base.h"
+#include "ui/widget/simple-grid.h"
 
 namespace Gtk {
 class Button;
@@ -63,6 +64,7 @@ private:
     Gtk::ComboBoxText                  *scriptCombo  = nullptr;
     Gtk::ComboBoxText                  *rangeCombo   = nullptr;
     Inkscape::UI::Widget::FontSelector *fontSelector = nullptr;
+    UI::Widget::SimpleGrid _charmap;
 
     std::vector<sigc::scoped_connection> instanceConns;
 };
