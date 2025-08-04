@@ -5,6 +5,7 @@
 #include <glibmm/refptr.h>
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
+#include <gtkmm/togglebutton.h>
 #include <gtkmm/cssprovider.h>
 #include <gtkmm/eventcontrollermotion.h>
 #include <gtkmm/gestureclick.h>
@@ -67,12 +68,18 @@ RecolorArt::RecolorArt()
     ,_reset(*_builder->get_widget<Gtk::Button>("reset"))
     ,_live_preview(*_builder->get_widget<Gtk::CheckButton>("liveP"))
     , _dummie_color_wheel_button(Gtk::make_managed<Gtk::Button>())
+    ,_hue_lock(*Gtk::make_managed<Gtk::ToggleButton>())
 {
     set_name("RecolorArt");
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
     signal_unmap().connect([&]() { resetOpacity(); });
     _solid_colors->set(Color(0x000000ff));
+    auto image = Gtk::make_managed<Gtk::Image>();
+    image->set_from_icon_name(INKSCAPE_ICON("shape-link"));
+    _hue_lock.set_child(*image);
+    _hue_lock.signal_toggled().connect([this](){_color_wheel->toggleHueLock();});
     _color_wheel_page.append(*_color_wheel);
+    _color_wheel_page.append(_hue_lock);
     _color_wheel_page.append(*_dummie_color_wheel_button);
     _color_wheel->connect_color_changed(static_cast<sigc::slot<void()>>([this]() {
         if(_is_updating) return;
@@ -88,11 +95,31 @@ RecolorArt::RecolorArt()
         context->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
         context->add_class("color-preview");
         std::cout << "button color : " << c.toString(true) << std::endl;
-        if (_color_wheel->getActiveIndex() != -1) {
+        if(_color_wheel->getActiveIndex() != -1) {
             int index = _color_wheel->getActiveIndex();
             _current_color_id = colors[index].toString(true);
             onColorPickerChanged(c, true);
             onOriginalColorClicked(_current_color_id);
+            if (_color_wheel->getHueLock()) {
+                if (_selected_colors.empty())
+                    return;
+                std::vector<Colors::Color> new_colors = _color_wheel->getColors();
+                for(auto &[key,value] : _selected_colors)
+                {
+                    int index = color_wheel_colors_map[key];
+                    value.second.value().new_color = new_colors[index];
+                    
+                }
+                std::vector<Glib::RefPtr<ColorItem>>new_colors_buttons;
+                for (auto i = 0; i < _color_model->get_n_items(); i++) {
+                    auto item = _color_model->get_item(i);
+                    auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+                    auto new_item = ColorItem::create(color_item->key, color_item->old_color, new_colors[i]);
+                    new_colors_buttons.push_back(new_item);
+                }
+                _color_model->splice(0, _color_model->get_n_items(), new_colors_buttons);
+                convertToRecoloredColors();
+            }
         }
     }));
 

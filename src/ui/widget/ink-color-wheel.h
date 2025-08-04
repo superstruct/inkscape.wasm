@@ -268,6 +268,9 @@ public:
     }
     bool changeColor(int index , Colors::Color& color);
     sigc::connection connect_color_hovered(sigc::slot<void()> slot) { return _signal_color_hovered.connect(std::move(slot)); }
+    void toggleHueLock(){_hue_lock = !_hue_lock ;}
+    bool getHueLock(){return _hue_lock;}
+    std::vector<Colors::Color> getColors(){return _values_vector ;}
 
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
@@ -281,7 +284,9 @@ private:
     void _reset_markers();
     void _draw_line_2_marker(Cairo::RefPtr<Cairo::Context> const &cr , double mx, double my ,double cx, double cy , Colors::Color value , int index);
     void _draw_marker(Cairo::RefPtr<Cairo::Context> const &cr,Colors::Color value , int index);
-    int _get_marker_position(double x , double y);
+    int _get_marker_index(double x , double y);
+    void _update_hue_lock_positions();
+
 
     enum class DragMode
     {
@@ -315,6 +320,8 @@ private:
     [[nodiscard]] Geom::Point const &get_marker_point(int index);
     int _active_index = 0;
     int _hover_index = -1;
+    bool _hue_lock = 0;
+    std::vector<double>_relative_hue_angles;
     static constexpr double marker_click_tolerance = 5.0;
     sigc::signal<void ()> _signal_color_hovered;
     void update_ring_source();
