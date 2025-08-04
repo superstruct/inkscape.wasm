@@ -828,7 +828,7 @@ void MultiMarkerWheel::_draw_marker(Cairo::RefPtr<Cairo::Context> const &cr , Co
         cr->stroke();
     }
 }
-int MultiMarkerWheel::_get_marker_position(double x, double y)
+int MultiMarkerWheel::_get_marker_index(double x, double y)
 {
     for(int i =0 ; i<_values_vector.size();i++)
     {
@@ -840,6 +840,24 @@ int MultiMarkerWheel::_get_marker_position(double x, double y)
           return i;
     }
     return -1;
+}
+void MultiMarkerWheel::_update_hue_lock_positions()
+{
+    if (_hue_lock) {
+        std::vector<double> delat_angles;
+        auto active_hue = _values_vector[_active_index][0];
+        for (int i = 0; i < _values_vector.size(); i++) {
+            if (i == _active_index) {
+                delat_angles.push_back(0.0);
+                continue;
+            }
+            auto delta_hue = _values_vector[i][0] - active_hue;
+            if (delta_hue > 0.5) delta_hue -= 1.0;
+            if (delta_hue < -0.5) delta_hue += 1.0;
+            delat_angles.push_back(delta_hue);
+        }
+        _relative_hue_angles = delat_angles;
+}
 }
 void MultiMarkerWheel::_draw_line_2_marker(Cairo::RefPtr<Cairo::Context> const &cr, double mx, double my, double cx,
                                            double cy, Colors::Color value  , int index)
@@ -1117,9 +1135,10 @@ Gtk::EventSequenceState MultiMarkerWheel::on_click_pressed(Gtk::GestureClick con
         _mode = DragMode::HUE;
         focus_drawing_area();
         _focus_on_ring = true;
-        int index = _get_marker_position(x,y);
+        int index = _get_marker_index(x,y);
         if(index >= 0)
          _active_index = index;
+        _update_hue_lock_positions();
         _update_ring_color(x, y,_active_index);
         return Gtk::EventSequenceState::CLAIMED;
     }
@@ -1151,13 +1170,29 @@ void MultiMarkerWheel::on_motion(Gtk::EventControllerMotion const &motion, doubl
         _hover_index = -1;
         _signal_color_hovered.emit();
         _update_ring_color(x, y, _active_index);
+        if (_hue_lock && !_relative_hue_angles.empty()) {
+            bool changed = false;
+            double hue = _values_vector[_active_index][0];
+            for (int i = 0; i < _values_vector.size(); i++) {
+                if (i != _active_index) {
+                    double new_hue = hue + _relative_hue_angles[i];
+                    new_hue = fmod(new_hue + 1.0, 1.0);
+                    if (_values_vector[i].set(0, new_hue)) {
+                        _markers_points[i].reset();
+                        changed = true;
+                        std::cout<<"hue changed : "<<new_hue<<std::endl;
+                    }
+                }
+            }
+            if(changed) color_changed();
+        }
     }
 }
 
 void MultiMarkerWheel::_on_motion(Gtk::EventControllerMotion const &motion, double x, double y) 
 {
     if (!_adjusting) {
-        int hover_index = _get_marker_position(x, y);
+        int hover_index = _get_marker_index(x, y);
         _signal_color_hovered.emit();
         if (_hover_index != hover_index) {
             _hover_index = hover_index;
