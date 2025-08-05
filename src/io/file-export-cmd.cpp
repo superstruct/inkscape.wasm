@@ -108,6 +108,18 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
     // Get export type(s) from string supplied with --export-type
     if (!export_type.empty()) {
         export_type_list = Glib::Regex::split_simple("[,;]", export_type);
+        for (auto &type : export_type_list) {
+            // Strip leading dot if present
+            if (!type.empty() && type[0] == '.') {
+                type = type.substr(1);
+            }
+            if (type.raw().find("--export-type-") == 0) {
+                std::cerr << "Warning: Deprecated hyphen syntax detected. Use --export-type=FORMAT instead."
+                          << std::endl;
+                // Auto-correct by removing the "--export-type-" prefix
+                type = type.raw().substr(14);
+            }
+        }
     }
 
     // Determine actual type(s) for export.
@@ -250,8 +262,20 @@ InkFileExportCmd::do_export(SPDocument* doc, std::string filename_in)
                 std::cerr << "InkFileExportCmd::do_export: Unknown export type: " << type.raw() << ". Allowed values: [";
                 filetypes.sort();
                 filetypes.unique();
-                copy(filetypes.begin(), filetypes.end(), std::ostream_iterator<std::string>(std::cerr, ", "));
-                std::cerr << "\b\b]" << std::endl;
+
+                bool first = true;
+                for (auto const &ext : filetypes) {
+                    if (!first)
+                        std::cerr << ", ";
+
+                    std::cerr << ext.substr(1);
+                    first = false;
+                }
+                std::cerr << "]" << std::endl;
+
+                if (type.raw().find("--export-type-") == 0) {
+                    std::cerr << "Note: Use equals sign (=) instead of hyphen (-) in --export-type" << std::endl;
+                }
             }
         }
     }
