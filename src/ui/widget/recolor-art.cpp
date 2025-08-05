@@ -107,17 +107,9 @@ RecolorArt::RecolorArt()
                 for(auto &[key,value] : _selected_colors)
                 {
                     int index = color_wheel_colors_map[key];
-                    value.second.value().new_color = new_colors[index];
-                    
+                    value.second.value().new_color = new_colors[index]; 
                 }
-                std::vector<Glib::RefPtr<ColorItem>>new_colors_buttons;
-                for (auto i = 0; i < _color_model->get_n_items(); i++) {
-                    auto item = _color_model->get_item(i);
-                    auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-                    auto new_item = ColorItem::create(color_item->key, color_item->old_color, new_colors[i]);
-                    new_colors_buttons.push_back(new_item);
-                }
-                _color_model->splice(0, _color_model->get_n_items(), new_colors_buttons);
+                updateColorModel(new_colors);
                 convertToRecoloredColors();
             }
         }
@@ -657,14 +649,8 @@ void RecolorArt::lpChecked(Color color, bool wheel)
 }
 void RecolorArt::onResetClicked()
 {
-    std::vector<Glib::RefPtr<ColorItem>>new_colors;
-    for (auto i = 0; i < _color_model->get_n_items(); i++) {
-        auto item = _color_model->get_item(i);
-        auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-        auto new_item = ColorItem::create(color_item->key,color_item->old_color,color_item->old_color);
-        new_colors.push_back(new_item);
-    }
-    _color_model->splice(0,_color_model->get_n_items(),new_colors);
+    _color_wheel->setColor(colors);
+    updateColorModel();
     revertToOriginalColors(true);
     guint index = _selection_model->get_selected();
     auto item = _color_model->get_item(index);
@@ -714,6 +700,19 @@ void RecolorArt::convertToRecoloredColors()
             recolorStops(key, items.second.value().new_color);
         }
     }
+}
+void RecolorArt::updateColorModel(std::vector<Colors::Color> new_colors)
+{
+    std::vector<Glib::RefPtr<ColorItem>> new_colors_buttons;
+    for (auto i = 0; i < _color_model->get_n_items(); i++) {
+        auto item = _color_model->get_item(i);
+        auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+        int index = color_wheel_colors_map[color_item->key];
+        auto new_item = ColorItem::create(color_item->key, color_item->old_color,
+                                          new_colors.empty() ? color_item->old_color : new_colors[index]);
+        new_colors_buttons.push_back(new_item);
+    }
+    _color_model->splice(0, _color_model->get_n_items(), new_colors_buttons);
 }
 void RecolorArt::recolorStops(std::string old_color, Color new_color)
 {
