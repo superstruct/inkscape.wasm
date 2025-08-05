@@ -649,6 +649,7 @@ void RecolorArt::lpChecked(Color color, bool wheel)
 }
 void RecolorArt::onResetClicked()
 {
+    if(!_color_wheel->getHueLock()) _color_wheel->toggleHueLock();
     _color_wheel->setColor(colors);
     updateColorModel();
     revertToOriginalColors(true);
