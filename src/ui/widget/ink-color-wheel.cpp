@@ -781,11 +781,13 @@ bool MultiMarkerWheel::setColor(std::vector<Colors::Color> const &color)
 {
     _values_vector.clear();
     _markers_points.clear();
+    _source_ring.reset();
     for (auto c : color) {
-        if(!setColor(c)) return false;
+        if(!setColor(c,false,false)) return false;
     }
     _markers_points.resize(_values_vector.size());
     _reset_markers();
+    color_changed();
     return true ; 
 }
 void MultiMarkerWheel::_reset_markers() {
@@ -929,7 +931,7 @@ void MultiMarkerWheel::update_ring_source()
                 // double value = 1.0 - ((dy+(height/2.0))/height);
                 // value = std::clamp(value,0.0,1.0);
 
-                *p++ = Color(Type::HSV, {hue, saturation,1.0}).toARGB();
+                *p++ = Color(Type::HSV, {hue, saturation,lightness}).toARGB();
             }
         }
     }
@@ -957,6 +959,13 @@ bool MultiMarkerWheel::changeColor(int index, Colors::Color& color)
     }
     std::cout<<"changed color went bad\n";
     return false;
+}
+
+void MultiMarkerWheel::setLightness(double value) 
+{
+    lightness = value/100.0;
+    _source_ring.reset();
+    color_changed();
 }
 
 void MultiMarkerWheel::on_drawing_area_size(int width, int height, int baseline)
@@ -1118,6 +1127,10 @@ void MultiMarkerWheel::_update_ring_color(double x, double y , int index)
     }
 
     if (_values_vector[index].set(1, saturation)) {
+        changed = true;
+    }
+
+    if (_values_vector[index].set(2, lightness)) {
         changed = true;
     }
 

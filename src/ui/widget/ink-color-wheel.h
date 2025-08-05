@@ -271,6 +271,7 @@ public:
     void toggleHueLock(){_hue_lock = !_hue_lock ;}
     bool getHueLock(){return _hue_lock;}
     std::vector<Colors::Color> getColors(){return _values_vector ;}
+    void setLightness(double value);
 
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
@@ -324,6 +325,7 @@ private:
     std::vector<double>_relative_hue_angles;
     static constexpr double marker_click_tolerance = 5.0;
     sigc::signal<void ()> _signal_color_hovered;
+    double lightness = 1.0;
     void update_ring_source();
 };
 

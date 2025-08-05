@@ -69,6 +69,7 @@ RecolorArt::RecolorArt()
     ,_live_preview(*_builder->get_widget<Gtk::CheckButton>("liveP"))
     , _dummie_color_wheel_button(Gtk::make_managed<Gtk::Button>())
     ,_hue_lock(*Gtk::make_managed<Gtk::ToggleButton>())
+    ,_lightness_bar(*Gtk::make_managed<Gtk::Scale>(adjustment,Gtk::Orientation::HORIZONTAL))
 {
     set_name("RecolorArt");
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
@@ -79,6 +80,15 @@ RecolorArt::RecolorArt()
     _hue_lock.set_child(*image);
     _hue_lock.signal_toggled().connect([this](){_color_wheel->toggleHueLock();});
     _color_wheel_page.append(*_color_wheel);
+
+    _lightness_bar.set_value_pos(Gtk::PositionType::RIGHT); // Show value to the right
+    _lightness_bar.set_draw_value(true);
+    _lightness_bar.signal_value_changed().connect([this](){
+        double value = _lightness_bar.get_value();
+        _color_wheel->setLightness(value);
+    });          
+
+    _color_wheel_page.append(_lightness_bar);
     _color_wheel_page.append(_hue_lock);
     _color_wheel_page.append(*_dummie_color_wheel_button);
     _color_wheel->connect_color_changed(static_cast<sigc::slot<void()>>([this]() {
@@ -650,6 +660,7 @@ void RecolorArt::lpChecked(Color color, bool wheel)
 void RecolorArt::onResetClicked()
 {
     if(!_color_wheel->getHueLock()) _color_wheel->toggleHueLock();
+    _color_wheel->setLightness(100.0);
     _color_wheel->setColor(colors);
     updateColorModel();
     revertToOriginalColors(true);

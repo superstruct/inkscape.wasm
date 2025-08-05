@@ -9,6 +9,8 @@
 #include <gtkmm/box.h>
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
+#include <gtkmm/adjustment.h>
+#include <gtkmm/scale.h>
 #include <gtkmm/togglebutton.h>
 #include <gtkmm/listview.h>
 #include <gtkmm/notebook.h>
@@ -111,6 +113,8 @@ private:
     int colors_index=0;
     bool _is_updating = false;
     bool _is_wheel_page = false;
+    Glib::RefPtr<Gtk::Adjustment> adjustment = Gtk::Adjustment::create(100.0, 0.0, 100.0, 1.0, 10.0);
+    Gtk::Scale& _lightness_bar;
 
     Gtk::Button* _dummie_color_wheel_button = nullptr;
 
