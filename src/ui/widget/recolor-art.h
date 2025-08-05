@@ -137,6 +137,7 @@ private:
     void lpChecked(Color color=Color(0x00000000) , bool wheel = false);
     void revertToOriginalColors(bool is_reset_clicked = false);
     void convertToRecoloredColors();
+    void updateColorModel(std::vector<Colors::Color> new_colors = std::vector<Colors::Color>{});
     // void _onApplyButtonClicked();
 
     void populateStopsMap(SPStop *stop);
