@@ -348,8 +348,14 @@ void RecolorArt::extractGradientStops(SPObject *item, bool isFill)
                 populateStopsMap(gradient->getFirstStop());
             }
         }
+        bool is_swatch = gradient->getVector()->isSwatch();
         std::string kind = "";
-        if (is<SPLinearGradient>(gradient))
+        if (is_swatch)
+        {    kind = "swatch";
+            // std::cout<<"swatches size : "<<gradient->getGradientVector().stops.size()<<std::endl;
+        
+        }
+        else if (is<SPLinearGradient>(gradient))
             kind = "linear";
         else if (is<SPRadialGradient>(gradient))
             kind = "ridal";
@@ -520,10 +526,6 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
     auto it = _selected_colors.find(color_string);
     if (it != _selected_colors.end()) {
         std::string size = "<b>" + std::to_string(it->second.first.size()) + "</b>";
-        Gtk::Label *label = Gtk::make_managed<Gtk::Label>();
-        label->set_use_markup(true);
-        label->set_markup(size);
-        box->append(*label);
         std::set<std::string> kinds;
         for (auto item : it->second.first) {
             if (item.kind == "fill") {
@@ -543,8 +545,17 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
             } else if (item.kind.find("mask") != std::string::npos) {
                 kinds.insert(INKSCAPE_ICON("overlay-mask"));
             }
+            else if (item.kind.find("swatch") != std::string::npos) {
+                size = "<b>" + std::to_string(it->second.first.size()/2) + "</b>";
+                kinds.insert(INKSCAPE_ICON("paint-swatch"));
+                // std::cout<<"Swatch : ";
+                // std::cout<<item.item<<std::endl;
+            }
         }
-
+        Gtk::Label *label = Gtk::make_managed<Gtk::Label>();
+        label->set_use_markup(true);
+        label->set_markup(size);
+        box->append(*label);
         for (auto icon : kinds) {
             Gtk::Image *img = nullptr;
             img = Gtk::make_managed<Gtk::Image>();
