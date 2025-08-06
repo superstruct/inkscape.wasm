@@ -301,6 +301,33 @@ FontList::FontList(Glib::ustring preferences_path) :
         }
     });
 
+    _charmap_popover.set_child(_charmap);
+    get_widget<Gtk::MenuButton>(_builder, "btn-charmap").set_popover(_charmap_popover);
+    _charmap_popover.signal_show().connect([this] {
+        try {
+            auto spec = get_fontspec();
+            _current_font_instance = FontFactory::get().FaceFromPangoString(spec.c_str());
+
+            Glib::ustring name;
+            if (auto iter = get_selected_font()) {
+                const auto& font = iter->get_value(g_column_model.font);
+                name = get_full_name(font);
+            }
+            _charmap.set_font(_current_font_instance.get(), name);
+            return;
+        }
+        catch (std::exception& ex) {
+            // TODO: show notification
+            std::cerr << ex.what() << std::endl;
+        }
+        _current_font_instance = {};
+        _charmap.set_font(nullptr, {});
+    });
+    _charmap_popover.signal_closed().connect([this] {
+        // clear old content
+        _charmap.set_font(nullptr, {});
+    });
+
     auto search = &get_widget<Gtk::SearchEntry2>(_builder, "font-search");
     search->signal_changed().connect([this](){ filter(); });
 

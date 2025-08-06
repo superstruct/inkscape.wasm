@@ -522,33 +522,6 @@ GlyphsPanel::GlyphsPanel()
 
     row++;
 
-    _charmap.set_size_request(-1, 200);
-    _charmap.set_cell_size(30, 30);
-    _charmap.set_cell_count(1000);
-    _charmap.set_gap(1, 1);
-    // _charmap.set_fixed_size(true);
-    _charmap.connect_draw([this](const Cairo::RefPtr<Cairo::Context>& ctx, auto index, const Geom::IntRect& rect, bool selected) {
-        gunichar c = index + ' ';
-        Glib::ustring text{&c, &c + 1};
-        auto layout = create_pango_layout(text);
-        layout->set_alignment(Pango::Alignment::CENTER);
-        layout->set_width(rect.width() * Pango::SCALE);
-        // layout->set_justify();
-        // layout->set_justify_last_line();
-        layout->set_alignment(Pango::Alignment::CENTER);
-        layout->set_height(rect.height() * Pango::SCALE);
-        Glib::ustring fontspec = fontSelector->get_fontspec();
-        auto desc = Pango::FontDescription(fontspec);
-        desc.set_size(20 * Pango::SCALE);
-        layout->set_font_description(desc);
-        ctx->move_to(rect.left(), rect.top());
-        layout->show_in_cairo_context(ctx);
-        // ctx->set_source_rgb(1, 0, 0);
-        // ctx->rectangle(rect.left(), rect.top(), rect.width()-1, rect.height()-1);
-        // ctx->fill();
-    });
-    table->attach(_charmap, 0, row, 3);
-
     rebuild();
 }
 
