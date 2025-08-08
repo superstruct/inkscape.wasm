@@ -17,6 +17,8 @@
 #define SEEN_SP_MARKER_COMBO_BOX_H
 
 #include <giomm/liststore.h>
+#include <gtkmm/box.h>
+#include <gtkmm/popover.h>
 #include <gtkmm/cellrendererpixbuf.h>
 #include <gtkmm/treemodel.h>
 
@@ -26,6 +28,7 @@
 #include "ink-spin-button.h"
 #include "ui/operation-blocker.h"
 #include "ui/widget/widget-vfuncs-class-init.h"
+#include "ui/widget/recolor-art.h"
 
 namespace Gtk {
 class Builder;
@@ -134,8 +137,29 @@ private:
     std::unique_ptr<SPDocument> _sandbox;
     InkPropertyGrid _grid;
     WidgetGroup _widgets;
+    Gtk::CellRendererPixbuf _image_renderer;
 
-    void update_ui(SPMarker* marker, bool select);
+    UI::Widget::RecolorArt *_recolorArtWdgt_1 = nullptr;
+    Gtk::Button *_recolorButtonTriger_1 = nullptr;
+    Gtk::Popover* _recolorPopOver_1=nullptr;
+    class MarkerColumns : public Gtk::TreeModel::ColumnRecord {
+    public:
+        Gtk::TreeModelColumn<Glib::ustring> label;
+        Gtk::TreeModelColumn<const gchar *> marker;   // ustring doesn't work here on windows due to unicode
+        Gtk::TreeModelColumn<gboolean> stock;
+        Gtk::TreeModelColumn<Glib::RefPtr<Gdk::Pixbuf>> pixbuf;
+        Gtk::TreeModelColumn<gboolean> history;
+        Gtk::TreeModelColumn<gboolean> separator;
+
+        MarkerColumns() {
+            add(label); add(stock);  add(marker);  add(history); add(separator); add(pixbuf);
+        }
+    };
+    MarkerColumns marker_columns;
+
+    void setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Popover *recolorPopOver,
+                            UI::Widget::RecolorArt *recolorArtWdgt);
+    void update_ui(SPMarker *marker, bool select);
     void update_widgets_from_marker(SPMarker* marker);
     void update_store();
     Glib::RefPtr<MarkerItem> add_separator(bool filler);
