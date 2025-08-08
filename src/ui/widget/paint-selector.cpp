@@ -130,14 +130,17 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
     , _recolorArtWdgt_2(Gtk::make_managed<RecolorArt>())
     , _recolorArtWdgt_3(Gtk::make_managed<RecolorArt>())
     , _recolorArtWdgt_4(Gtk::make_managed<RecolorArt>())
+    , _recolorArtWdgt_5(Gtk::make_managed<RecolorArt>())
     , _recolorButtonTriger_1(Gtk::make_managed<Gtk::Button>())
     , _recolorButtonTriger_2(Gtk::make_managed<Gtk::Button>())
     , _recolorButtonTriger_3(Gtk::make_managed<Gtk::Button>())
     , _recolorButtonTriger_4(Gtk::make_managed<Gtk::Button>())
+    , _recolorButtonTriger_5(Gtk::make_managed<Gtk::Button>())
     , _recolorPopOver_1(Gtk::make_managed<Gtk::Popover>())
     , _recolorPopOver_2(Gtk::make_managed<Gtk::Popover>())
     , _recolorPopOver_3(Gtk::make_managed<Gtk::Popover>())
     , _recolorPopOver_4(Gtk::make_managed<Gtk::Popover>())
+    , _recolorPopOver_5(Gtk::make_managed<Gtk::Popover>())
 {
     
     set_orientation(Gtk::Orientation::VERTICAL);
@@ -226,6 +229,7 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
     setupRecolorButton(_recolorButtonTriger_2, _recolorPopOver_2, _recolorArtWdgt_2);
     setupRecolorButton(_recolorButtonTriger_3, _recolorPopOver_3, _recolorArtWdgt_3);
     setupRecolorButton(_recolorButtonTriger_4, _recolorPopOver_4, _recolorArtWdgt_4);
+    setupRecolorButton(_recolorButtonTriger_5, _recolorPopOver_5, _recolorArtWdgt_5);
 
     _recolorButtonTriger_1->signal_clicked().connect([this]() {
         _recolorPopOver_1->popup();
@@ -245,6 +249,11 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
      _recolorButtonTriger_4->signal_clicked().connect([this]() {
         _recolorPopOver_4->popup();
         _recolorArtWdgt_4->performUpdate();
+    });
+
+    _recolorButtonTriger_5->signal_clicked().connect([this]() {
+        _recolorPopOver_5->popup();
+        _recolorArtWdgt_5->performUpdate();
     });
 
     _frame->append(*_recolorButtonTriger_1);
@@ -1154,6 +1163,8 @@ void PaintSelector::set_mode_swatch(PaintSelector::Mode mode)
             gsel->signal_released().connect(sigc::mem_fun(*this, &PaintSelector::gradient_released));
             gsel->signal_changed().connect(sigc::mem_fun(*this, &PaintSelector::gradient_changed));
 
+            _selector_swatch->append(*_recolorButtonTriger_5);
+            _recolorButtonTriger_5->hide();
             // Pack everything to frame
             _frame->append(*_selector_swatch);
         } else {
@@ -1240,18 +1251,21 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
             _recolorButtonTriger_2->hide();
             _recolorButtonTriger_3->hide();
             _recolorButtonTriger_4->hide();
+            _recolorButtonTriger_5->hide();
             //    std::cout<<"shoed 1 hide 2\n";
         } else if (_mode == MODE_SOLID_COLOR) {
             _recolorButtonTriger_2->show();
             _recolorButtonTriger_1->hide();
             _recolorButtonTriger_3->hide();
             _recolorButtonTriger_4->hide();
+            _recolorButtonTriger_5->hide();
             //    std::cout<<"shoed 2 hide 1\n";
         } else if (_mode == MODE_GRADIENT_RADIAL || _mode == MODE_GRADIENT_LINEAR) {
             _recolorButtonTriger_1->hide();
             _recolorButtonTriger_2->hide();
             _recolorButtonTriger_3->show();
             _recolorButtonTriger_4->hide();
+            _recolorButtonTriger_5->hide();
             // std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
         }else if(_mode == MODE_PATTERN)
         {
@@ -1259,12 +1273,22 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
             _recolorButtonTriger_2->hide();
             _recolorButtonTriger_3->hide();
             _recolorButtonTriger_4->show();
+            _recolorButtonTriger_5->hide();
         }
-         else {
+        else if(_mode == MODE_SWATCH)
+        {
             _recolorButtonTriger_1->hide();
             _recolorButtonTriger_2->hide();
             _recolorButtonTriger_3->hide();
             _recolorButtonTriger_4->hide();
+            _recolorButtonTriger_5->show();
+        }
+        else {
+            _recolorButtonTriger_1->hide();
+            _recolorButtonTriger_2->hide();
+            _recolorButtonTriger_3->hide();
+            _recolorButtonTriger_4->hide();
+            _recolorButtonTriger_5->hide();
             // std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
         }
     }
@@ -1274,6 +1298,7 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         _recolorButtonTriger_2->hide();
         _recolorButtonTriger_3->hide();
         _recolorButtonTriger_4->hide();
+        _recolorButtonTriger_5->hide();
         // std::cout<<"hide 1,2\n";
     }
 }
