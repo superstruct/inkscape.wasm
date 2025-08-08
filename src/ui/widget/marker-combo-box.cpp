@@ -159,7 +159,10 @@ MarkerComboBox::MarkerComboBox(Glib::ustring id, int l) :
     _orient_auto(get_widget<Gtk::ToggleButton>(_builder, "orient-auto")),
     _orient_angle(get_widget<Gtk::ToggleButton>(_builder, "orient-angle")),
     _orient_flip_horz(get_widget<Gtk::Button>(_builder, "btn-horz-flip")),
-    _edit_marker(get_widget<Gtk::Button>(_builder, "edit-marker"))
+    _edit_marker(get_widget<Gtk::Button>(_builder, "edit-marker")),
+    _recolorButtonTriger_1(&get_widget<Gtk::Button>(_builder, "recolor-button")),
+    _recolorArtWdgt_1(Gtk::make_managed<RecolorArt>()),
+    _recolorPopOver_1(Gtk::make_managed<Gtk::Popover>())
 {
     set_name("MarkerComboBox");
 
@@ -345,6 +348,13 @@ MarkerComboBox::MarkerComboBox(Glib::ustring id, int l) :
     init_combo();
     update_scale_link();
     update_menu_btn();
+
+    setupRecolorButton(_recolorButtonTriger_1, _recolorPopOver_1, _recolorArtWdgt_1);
+    
+    _recolorButtonTriger_1->signal_clicked().connect([this]() {
+        _recolorPopOver_1->popup();
+        _recolorArtWdgt_1->performUpdate();
+    });
     set_visible(true);
 }
 
@@ -777,6 +787,21 @@ sigc::connection MarkerComboBox::connect_edit(sigc::slot<void ()> slot)
 
 void MarkerComboBox::set_flat(bool flat) {
     set_always_show_arrow(!flat);
+
+}
+
+void MarkerComboBox::setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Popover *recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt) 
+{
+    recolorButtonTriger->set_label("Recolor Selection");
+    recolorButtonTriger->set_hexpand(false);
+    recolorButtonTriger->set_vexpand(false);
+    recolorButtonTriger->set_size_request(180);
+    recolorButtonTriger->set_halign(Gtk::Align::CENTER);
+    recolorButtonTriger->set_valign(Gtk::Align::START);
+    recolorPopOver->set_parent(*recolorButtonTriger);
+    recolorPopOver->set_child(*recolorArtWdgt);
+    recolorPopOver->set_position(Gtk::PositionType::LEFT);
+    recolorButtonTriger->set_margin_top(8);
 }
 
 } // namespace Inkscape::UI::Widget
