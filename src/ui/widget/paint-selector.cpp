@@ -249,6 +249,11 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
 
     _frame->append(*_recolorButtonTriger_1);
     _recolorButtonTriger_1->hide();
+    if (_desktop = SP_ACTIVE_DESKTOP) {
+        if (auto sel = _desktop->getSelection()) {
+            onSelectionChanged(sel);
+        }
+    }
 }
 
 StyleToggleButton *PaintSelector::style_button_add(gchar const *pixmap, PaintSelector::Mode mode, gchar const *tip)
