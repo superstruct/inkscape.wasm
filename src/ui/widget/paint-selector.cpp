@@ -1032,11 +1032,12 @@ void PaintSelector::set_mode_pattern(PaintSelector::Mode mode)
             _selector_pattern->signal_changed().connect([this](){ _signal_changed.emit(); });
             _selector_pattern->signal_color_changed().connect([this](Colors::Color const &){ _signal_changed.emit(); });
             _selector_pattern->signal_edit().connect([this](){ _signal_edit_pattern.emit(); });
-            _selector_pattern->get_input_grid().attach(*_recolorButtonTriger_4,0,7);
-            _recolorButtonTriger_4->set_size_request(-1);
+            // _selector_pattern->get_input_grid().attach(*_recolorButtonTriger_4,0,10);
+            // _recolorButtonTriger_4->set_size_request(-1);
             _recolorButtonTriger_4->set_label("Recolor Pattern");
-            _recolorButtonTriger_4->hide();
             _frame->append(*_selector_pattern);
+            _frame->append(*_recolorButtonTriger_4);
+            _recolorButtonTriger_4->hide();
         }
 
         SPDocument* document = SP_ACTIVE_DOCUMENT;
