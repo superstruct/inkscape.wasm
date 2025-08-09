@@ -160,7 +160,7 @@ MarkerComboBox::MarkerComboBox(Glib::ustring id, int l) :
     _orient_angle(get_widget<Gtk::ToggleButton>(_builder, "orient-angle")),
     _orient_flip_horz(get_widget<Gtk::Button>(_builder, "btn-horz-flip")),
     _edit_marker(get_widget<Gtk::Button>(_builder, "edit-marker")),
-    _recolorButtonTriger_1(&get_widget<Gtk::Button>(_builder, "recolor-button")),
+    _recolorButtonTriger_1(Gtk::make_managed<Gtk::Button>()),
     _recolorArtWdgt_1(Gtk::make_managed<RecolorArt>()),
     _recolorPopOver_1(Gtk::make_managed<Gtk::Popover>())
 {
@@ -349,12 +349,13 @@ MarkerComboBox::MarkerComboBox(Glib::ustring id, int l) :
     update_scale_link();
     update_menu_btn();
 
-    setupRecolorButton(_recolorButtonTriger_1, _recolorPopOver_1, _recolorArtWdgt_1);
-    
+    setupRecolorButton(_recolorButtonTriger_1, _recolorPopOver_1, _recolorArtWdgt_1);    
+    _grid.add_full_row(_recolorButtonTriger_1);
     _recolorButtonTriger_1->signal_clicked().connect([this]() {
         _recolorPopOver_1->popup();
         _recolorArtWdgt_1->performUpdate();
     });
+    _recolorButtonTriger_1->hide();
     set_visible(true);
 }
 
@@ -389,7 +390,10 @@ void MarkerComboBox::update_widgets_from_marker(SPMarker* marker) {
             _orient_angle.set_active();
             _angle_btn.set_sensitive(true);
         }
-    }
+        _recolorButtonTriger_1->show();
+
+    }else
+     _recolorButtonTriger_1->hide();
 }
 
 void MarkerComboBox::update_scale_link() {
