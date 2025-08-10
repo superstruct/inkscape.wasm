@@ -3,6 +3,7 @@
 #ifndef INK_CLASS_INIT_H
 #define INK_CLASS_INIT_H
 
+#include <utility>
 #include <glibmm/extraclassinit.h>
 #include <gtkmm.h>
 #include <sigc++/scoped_connection.h>
@@ -15,10 +16,10 @@ namespace Inkscape::Util {
 
 class ClassExtraInit : public Glib::ExtraClassInit {
 public:
-    ClassExtraInit(const Glib::ustring& css_name)
+    ClassExtraInit(Glib::ustring  css_name)
       : Glib::ExtraClassInit(my_extra_class_init_function, &_css_name,
                              my_instance_init_function),
-        _css_name(css_name) {}
+        _css_name(std::move(css_name)) {}
 
 private:
     static void my_extra_class_init_function(void* g_class, void* class_data) {
