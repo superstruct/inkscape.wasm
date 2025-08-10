@@ -104,6 +104,9 @@ public:
     void setLineCap(cairo_line_cap_t cap) { cairo_set_line_cap(_ct, cap); }
     void setLineJoin(cairo_line_join_t join) { cairo_set_line_join(_ct, join); }
     void setMiterLimit(double miter) { cairo_set_miter_limit(_ct, miter); }
+    void setDash(std::vector<double> const &dashes, int num_dashes, double offset) {
+        cairo_set_dash(_ct, dashes.empty() ? nullptr : dashes.data(), dashes.empty() ? 0 : num_dashes, offset);
+    }
     void setFillRule(cairo_fill_rule_t rule) { cairo_set_fill_rule(_ct, rule); }
     void setOperator(cairo_operator_t op) { cairo_set_operator(_ct, op); }
     cairo_operator_t getOperator() { return cairo_get_operator(_ct); }
