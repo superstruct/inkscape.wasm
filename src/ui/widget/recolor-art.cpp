@@ -526,28 +526,36 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
     auto it = _selected_colors.find(color_string);
     if (it != _selected_colors.end()) {
         std::string size = "<b>" + std::to_string(it->second.first.size()) + "</b>";
-        std::set<std::string> kinds;
+        std::map<std::string,std::pair<int,std::string>> kinds;
         for (auto item : it->second.first) {
             if (item.kind == "fill") {
-                kinds.insert(INKSCAPE_ICON("object-fill"));
+                kinds[INKSCAPE_ICON("object-fill")].first++;
+                kinds[INKSCAPE_ICON("object-fill")].second = "fill";
             } else if (item.kind == "stroke") {
-                kinds.insert(INKSCAPE_ICON("object-stroke"));
+                kinds[INKSCAPE_ICON("object-stroke")].first++;
+                kinds[INKSCAPE_ICON("object-stroke")].second = "stroke";
             } else if (item.kind == "mesh") {
-                kinds.insert(INKSCAPE_ICON("paint-gradient-mesh"));
+                kinds[INKSCAPE_ICON("paint-gradient-mesh")].first++;
+                kinds[INKSCAPE_ICON("paint-gradient-mesh")].second = "mesh";
             } else if (item.kind == "linear") {
-                kinds.insert(INKSCAPE_ICON("paint-gradient-linear"));
+                kinds[INKSCAPE_ICON("paint-gradient-linear")].first++;
+                kinds[INKSCAPE_ICON("paint-gradient-linear")].second = "linear gradient";
             } else if (item.kind == "ridal") {
-                kinds.insert(INKSCAPE_ICON("paint-gradient-radial"));
+                kinds[INKSCAPE_ICON("paint-gradient-radial")].first++;
+                kinds[INKSCAPE_ICON("paint-gradient-radial")].second = "radial gradient";
             } else if (item.kind.find("pattern") != std::string::npos) {
-                kinds.insert(INKSCAPE_ICON("paint-pattern"));
+                kinds[INKSCAPE_ICON("paint-pattern")].first++;
+                kinds[INKSCAPE_ICON("paint-pattern")].second = "pattern";
             } else if (item.kind.find("marker") != std::string::npos) {
-                kinds.insert(INKSCAPE_ICON("markers"));
+                kinds[INKSCAPE_ICON("markers")].first++;
+                kinds[INKSCAPE_ICON("markers")].second = "marker";
             } else if (item.kind.find("mask") != std::string::npos) {
-                kinds.insert(INKSCAPE_ICON("overlay-mask"));
-            }
-            else if (item.kind.find("swatch") != std::string::npos) {
-                size = "<b>" + std::to_string(it->second.first.size()/2) + "</b>";
-                kinds.insert(INKSCAPE_ICON("paint-swatch"));
+                kinds[INKSCAPE_ICON("overlay-mask")].first++;
+                kinds[INKSCAPE_ICON("overlay-mask")].second = "mask";
+            } else if (item.kind.find("swatch") != std::string::npos) {
+                size = "<b>" + std::to_string(it->second.first.size() / 2) + "</b>";
+                kinds[INKSCAPE_ICON("paint-swatch")].first++;
+                kinds[INKSCAPE_ICON("paint-swatch")].second = "swatch";
                 // std::cout<<"Swatch : ";
                 // std::cout<<item.item<<std::endl;
             }
@@ -556,7 +564,9 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
         label->set_use_markup(true);
         label->set_markup(size);
         box->append(*label);
-        for (auto icon : kinds) {
+        std::string tooltip="";
+        int sz = kinds.size() , s=0;
+        for (auto [icon,pair] : kinds) {
             Gtk::Image *img = nullptr;
             img = Gtk::make_managed<Gtk::Image>();
             img->set_from_icon_name(icon);
@@ -569,8 +579,14 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
                 } else
                     img->set_pixel_size(8);
                 box->append(*img);
+                if(icon == INKSCAPE_ICON("paint-swatch")) pair.first/=2;
+                tooltip+=std::to_string(pair.first)+" x "+pair.second;
+                if(s!=sz-1)tooltip+="\n";
+
             }
+            s++;
         }
+        box->set_tooltip_text(tooltip);
     }
 }
 std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(std::string const &key)
