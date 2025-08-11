@@ -25,7 +25,7 @@
                 <property name="selection-mode">none</property> 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Original</property>
+                    <property name="label" translatable="yes">Original</property>
                     <property name="halign">fill</property>
                   </object>
                 </child>
@@ -47,7 +47,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">New</property>
+                    <property name="label" translatable="yes" >New</property>
                     <property name="halign">center</property>
                   </object>
                 </child>
@@ -96,7 +96,7 @@
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">Color List</property>
+                <property name="label" translatable="yes">Color List</property>
                 <property name="halign">center</property>
                 <property name="valign">center</property>
               </object>
@@ -127,7 +127,7 @@
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">Color Wheel</property>
+                <property name="label" translatable="yes">Color Wheel</property>
                 <property name="halign">center</property>
                 <property name="valign">center</property>
               </object>
@@ -153,7 +153,7 @@
         <child>
           <object class="GtkCheckButton" id="liveP">
             <property name="name">liveP</property>
-            <property name="label">Live Preview</property>
+            <property name="label" translatable="yes">Live Preview</property>
             <property name="valign">end</property>
             <property name="halign">start</property>
           </object>
