@@ -23,6 +23,7 @@
 #include "style.h"
 #include "ui/widget/paint-selector.h"
 #include "ui/widget/ink-color-wheel.h"
+#include "src/colors/color-set.h"
 
 using namespace Inkscape::Colors;
 
