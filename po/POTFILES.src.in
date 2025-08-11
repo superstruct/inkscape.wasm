@@ -435,6 +435,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/widget/preferences-widget.cpp
 ../src/ui/widget/property-utils.cpp
 ../src/ui/widget/random.cpp
+../src/ui/widget/recolor-art.cpp
 ../src/ui/widget/registered-widget.cpp
 ../src/ui/widget/rendering-options.cpp
 ../src/ui/widget/selected-style.cpp
