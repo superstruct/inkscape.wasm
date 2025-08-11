@@ -311,6 +311,14 @@ void ColorNotebook::_addPageForSpace(std::shared_ptr<Colors::Space::AnySpace> sp
     _visibility_observers.emplace_back(std::move(obs));
 }
 
+void ColorNotebook::setCurrentColor(std::shared_ptr<Colors::ColorSet> colors)
+{
+    auto visible_child = _book->get_visible_child();
+    if (auto current_page = dynamic_cast<ColorPage *>(visible_child)) {
+        current_page->setCurrentColor(colors);
+    }
+}
+
 } // namespace Inkscape::UI::Widget
 
 /*

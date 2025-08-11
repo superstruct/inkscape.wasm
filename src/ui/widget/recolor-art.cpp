@@ -478,8 +478,6 @@ void RecolorArt::generateVisualList()
 }
 void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color)
 {
-    if (updated_color)
-        _solid_colors = updated_color;
     _color_picker_wdgt = Gtk::make_managed<ColorNotebook>(_solid_colors);
     _color_picker_wdgt->set_visible(true);
     _color_picker_wdgt->set_label(_("<b>Selected Color</b>"));
@@ -608,9 +606,8 @@ void RecolorArt::onOriginalColorClicked(std::string color_id)
     auto it = _selected_colors.find(color_id);
     if (it != _selected_colors.end() && it->second.second.has_value()) {
         Color color = it->second.second.value().new_color;
-        std::shared_ptr<Colors::ColorSet> updated_color = std::make_shared<Colors::ColorSet>();
-        updated_color->set(color);
-        layoutColorPicker(updated_color);
+        _solid_colors->set(color);
+        _color_picker_wdgt->setCurrentColor(_solid_colors);
     }
 }
 void RecolorArt::onColorPickerChanged(Color color, bool wheel)
