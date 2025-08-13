@@ -1124,6 +1124,11 @@ void SPDesktop::applyCurrentOrToolStyle(SPObject *obj, Glib::ustring const &tool
     }
 }
 
+void SPDesktop::hideSelectionBoxes(bool hide)
+{
+    _canvas_group_controls->hide_selection_boxes(hide);
+}
+
 void
 SPDesktop::setToolboxFocusTo(char const * const label)
 {

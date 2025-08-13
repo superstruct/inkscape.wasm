@@ -15,6 +15,7 @@
 
 #include <boost/range/adaptor/reversed.hpp>
 #include "canvas-item-group.h"
+#include "canvas-item-rect.h"
 
 constexpr bool DEBUG_LOGGING = false;
 
@@ -110,6 +111,20 @@ CanvasItem *CanvasItemGroup::pick_item(Geom::Point const &p)
 
     return nullptr;
 }
+
+void CanvasItemGroup::hide_selection_boxes(bool hide)
+{
+    for (auto &item : items) {
+        std::string name = item.get_name();
+        if (dynamic_cast<CanvasItemRect*>(&item)) {
+            item.set_visible(!hide); 
+            item.set_force_hide(!hide);
+        }
+    }
+
+    // _update(true);
+}
+
 
 } // namespace Inkscape
 

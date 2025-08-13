@@ -71,9 +71,14 @@ RecolorArt::RecolorArt()
     ,_hue_lock(*Gtk::make_managed<Gtk::ToggleButton>())
     ,_lightness_bar(*Gtk::make_managed<Gtk::Scale>(adjustment,Gtk::Orientation::HORIZONTAL))
 {
+    _desktop = SP_ACTIVE_DESKTOP;
     set_name("RecolorArt");
     append(get_widget<Gtk::Box>(_builder, "recolor-art"));
-    signal_unmap().connect([&]() { resetOpacity(); });
+    signal_unmap().connect([&]() {
+        resetOpacity();
+        _desktop->hideSelectionBoxes(false);
+    });
+    signal_map().connect([&]() { Glib::signal_idle().connect_once([this]() { _desktop->hideSelectionBoxes(true); }); });
     _solid_colors->set(Color(0x000000ff));
     auto image = Gtk::make_managed<Gtk::Image>();
     image->set_from_icon_name(INKSCAPE_ICON("shape-link"));
@@ -361,6 +366,7 @@ void RecolorArt::extractGradientStops(SPObject *item, bool isFill)
             kind = "ridal";
         for (auto stop : gradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
+                // if(kind == "swatch") std::cout<<"swatch found : "<<stop.color.value().toString()<<std::endl;
                 populateMap(stop.color.value(), item, kind);
             }
         }
@@ -835,7 +841,6 @@ void RecolorArt::performUpdate()
     colors.clear();
     _gradient_stops.clear();
     _selected_colors.clear();
-    _desktop = SP_ACTIVE_DESKTOP;
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
         if (_paint_selector)
@@ -855,6 +860,7 @@ void RecolorArt::performUpdate()
         g_message("Performing Update\n");
     } else
         g_message("Desktop is NULL in Performupdate in recolor widegt\n");
+
 }
 } // namespace Widget
 } // namespace UI
