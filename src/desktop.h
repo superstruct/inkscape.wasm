@@ -432,6 +432,7 @@ public:
 
     void applyCurrentOrToolStyle(SPObject *obj, Glib::ustring const &tool_path, bool with_text);
 
+    void hideSelectionBoxes(bool hide);
 private:
     SPDesktopWidget *_widget = nullptr;
 

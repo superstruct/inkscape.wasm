@@ -110,7 +110,8 @@ public:
 
     // Recursively print CanvasItem tree.
     void canvas_item_print_tree(int level = 0, int zorder = 0) const;
-
+    void set_force_hide(bool hide){_recolor_force_hide = hide;}
+    bool get_force_hide(){return _recolor_force_hide;}
     // Boost linked list member hook, speeds deletion.
     boost::intrusive::list_member_hook<> member_hook;
 
@@ -134,6 +135,7 @@ protected:
 
     // Display
     bool _visible = true;
+    bool _recolor_force_hide = true;
     bool _net_visible = true;
     virtual void _render(Inkscape::CanvasItemBuffer &buf) const = 0;
 
