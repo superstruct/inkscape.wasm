@@ -24,8 +24,10 @@
 #include "inkscape.h"
 #include "live_effects/effect.h"
 #include "live_effects/lpeobject-reference.h"
+#include "object/box3d.h"
 #include "object/sp-flowtext.h"
 #include "object/sp-line.h"
+#include "object/sp-offset.h"
 #include "object/sp-path.h"
 #include "object/sp-polygon.h"
 #include "object/sp-polyline.h"
@@ -471,15 +473,15 @@ LivePathEffectEditor::selection_info()
     _LPESelectionInfo.set_visible(false);
     if (selection && (selected = selection->singleItem()) ) {
         auto highlight = selected->highlight_color().toRGBA();
-        if (is<SPText>(selected)     ||
-            is<SPFlowtext>(selected) ||
-            is<SPPolygon>(selected)  ||
-            is<SPPolyLine>(selected) ||
-            is<SPLine>(selected)) {
+        if (!Inkscape::LivePathEffect::can_have_lpe(selected)) {
 
-            char* info = _("Text objects do not support Live Path Effects");
-            char* labeltext = _("Convert text to paths");
-            if (is<SPPolygon>(selected)) {
+            char* info = _("Selected object does not support Live Path Effects");
+            char* labeltext = _("Convert object to path");
+            if (is<SPText>(selected) || is<SPFlowtext>(selected)) {
+                info = _("Text objects do not support Live Path Effects");
+                labeltext = _("Convert text to paths");
+            }
+            else if (is<SPPolygon>(selected)) {
                 info = _("Polygon objects do not support Live Path Effects");
                 labeltext = _("Convert polygon to path");
             }
@@ -491,6 +493,15 @@ LivePathEffectEditor::selection_info()
                 info = _("Line objects do not support Live Path Effects");
                 labeltext = _("Convert line to path");
             }
+            else if (is<SPBox3D>(selected)) {
+                info = _("3D Box objects do not support Live Path Effects");
+                labeltext = _("Convert box to paths");
+            }
+            else if (is<SPOffset>(selected)) {
+                info = _("Offset paths do not support Live Path Effects");
+                labeltext = _("Convert offset path to path");
+            }
+
             _LPESelectionInfo.set_text(info);
             _LPESelectionInfo.set_visible(true);
 
