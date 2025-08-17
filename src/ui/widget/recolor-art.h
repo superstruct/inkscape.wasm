@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#ifndef SEEN_DIALOGS_SP_RECOLOR_ART_H
-#define SEEN_DIALOGS_SP_RECOLOR_ART_H
+#ifndef WIDGET_RECOLOR_ART_H
+#define WIDGET_RECOLOR_ART_H
 
 #include <giomm/liststore.h>
 #include <glibmm/refptr.h>
@@ -13,6 +13,7 @@
 #include <gtkmm/scale.h>
 #include <gtkmm/togglebutton.h>
 #include <gtkmm/listview.h>
+#include <gtkmm/gridview.h>
 #include <gtkmm/notebook.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
@@ -24,6 +25,7 @@
 #include "ui/widget/paint-selector.h"
 #include "ui/widget/ink-color-wheel.h"
 #include "src/colors/color-set.h"
+#include "multi-marker-color-plate.h"
 
 using namespace Inkscape::Colors;
 
@@ -93,33 +95,27 @@ private:
     std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Gtk::Box &_color_list ;
     Gtk::Button &_reset;
-    Gtk::ToggleButton &_hue_lock;
     Gtk::CheckButton &_live_preview;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr ;
     Gtk::ListView *_list_view = nullptr;
+    Gtk::GridView *_grid_view = nullptr;
     std::string _current_color_id;
-    std::map<std::string, Gtk::Box *> _type_boxes;
     bool _is_preview = false;
 
     Glib::RefPtr<Gio::ListStore<ColorItem>> _color_model;
     Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
+    Glib::RefPtr<Gtk::SignalListItemFactory> _color_squares_factory;
     Glib::RefPtr<Gtk::SingleSelection> _selection_model;
 
     std::map<std::string, std::vector<SPStop *>> _gradient_stops;
 
 
-    MultiMarkerWheel *_color_wheel = nullptr;
+    MultiMarkerColorPlate *_color_wheel = nullptr;
     std::vector<Color> colors;
     std::map<std::string,int>color_wheel_colors_map;
     int colors_index=0;
     bool _is_updating = false;
     bool _is_wheel_page = false;
-    Glib::RefPtr<Gtk::Adjustment> adjustment = Gtk::Adjustment::create(100.0, 0.0, 100.0, 1.0, 10.0);
-    Gtk::Scale& _lightness_bar;
-
-    Gtk::Button* _dummie_color_wheel_button = nullptr;
-
-    // Gtk::Button *_apply = nullptr;
 
     void populateMap(Color color, SPObject *style, std::string kind);
     void collectColors(std::vector<SPObject *>& items,std::string kind="");
@@ -170,4 +166,4 @@ public:
 } // namespace UI
 } // namespace Inkscape
 
-#endif // SEEN_DIALOGS_SP_RECOLOR_ART_H
+#endif // WIDGET_RECOLOR_ART_H
