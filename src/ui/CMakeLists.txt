@@ -299,7 +299,7 @@ set(ui_SRC
 	widget/xml-treeview.cpp
 	widget/property-utils.cpp
 	widget/recolor-art.cpp
-
+	widget/multi-marker-color-plate.cpp
 	view/svg-view-widget.cpp
 
 	# -------
@@ -627,6 +627,7 @@ set(ui_SRC
 	widget/property-utils.h
 
 	widget/recolor-art.h
+	widget/multi-marker-color-plate.h
 	
 	view/svg-view-widget.h
 )

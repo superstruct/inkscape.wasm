@@ -63,13 +63,10 @@ RecolorArt::RecolorArt()
     : Gtk::Box()
     , _notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
     , _color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
-    , _color_wheel(Gtk::make_managed<MultiMarkerWheel>())
+    , _color_wheel(Gtk::make_managed<MultiMarkerColorPlate>(std::make_shared<Colors::ColorSet>()))
     ,_color_list(*_builder->get_widget<Gtk::Box>("colors-list"))
     ,_reset(*_builder->get_widget<Gtk::Button>("reset"))
     ,_live_preview(*_builder->get_widget<Gtk::CheckButton>("liveP"))
-    , _dummie_color_wheel_button(Gtk::make_managed<Gtk::Button>())
-    ,_hue_lock(*Gtk::make_managed<Gtk::ToggleButton>())
-    ,_lightness_bar(*Gtk::make_managed<Gtk::Scale>(adjustment,Gtk::Orientation::HORIZONTAL))
 {
     _desktop = SP_ACTIVE_DESKTOP;
     set_name("RecolorArt");
@@ -80,39 +77,15 @@ RecolorArt::RecolorArt()
     });
     signal_map().connect([&]() { Glib::signal_idle().connect_once([this]() { _desktop->hideSelectionBoxes(true); }); });
     _solid_colors->set(Color(0x000000ff));
-    auto image = Gtk::make_managed<Gtk::Image>();
-    image->set_from_icon_name(INKSCAPE_ICON("shape-link"));
-    _hue_lock.set_child(*image);
-    _hue_lock.signal_toggled().connect([this](){_color_wheel->toggleHueLock();});
-    _color_wheel_page.append(*_color_wheel);
-
-    _lightness_bar.set_value_pos(Gtk::PositionType::RIGHT); // Show value to the right
-    _lightness_bar.set_draw_value(true);
-    _lightness_bar.signal_value_changed().connect([this](){
-        double value = _lightness_bar.get_value();
-        _color_wheel->setLightness(value);
-    });          
-
-    _color_wheel_page.append(_lightness_bar);
-    _color_wheel_page.append(_hue_lock);
-    _color_wheel_page.append(*_dummie_color_wheel_button);
     _color_wheel->connect_color_changed(static_cast<sigc::slot<void()>>([this]() {
         if(_is_updating) return;
-        auto css_provider = Gtk::CssProvider::create();
         uint32_t cc =  _color_wheel->getColor().toRGBA();
         Color c(cc,true); 
-        std::string css =
-            "button.color-preview { background-color: " + c.toString(true) + "; background-image : none; }";
-
-        css_provider->load_from_data(css);
-
-        auto context = _dummie_color_wheel_button->get_style_context();
-        context->add_provider(css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
-        context->add_class("color-preview");
-        std::cout << "button color : " << c.toString(true) << std::endl;
         if(_color_wheel->getActiveIndex() != -1) {
             int index = _color_wheel->getActiveIndex();
             _current_color_id = colors[index].toString(true);
+            auto idx = findColorItemByKey(_current_color_id);
+            _selection_model->set_selected(idx.second);
             onColorPickerChanged(c, true);
             onOriginalColorClicked(_current_color_id);
             if (_color_wheel->getHueLock()) {
@@ -142,17 +115,7 @@ RecolorArt::RecolorArt()
          resetOpacity();
     }));
 
-    _notebook.signal_switch_page().connect([this](Gtk::Widget *page, guint page_num) {
-        int wheel_index = _notebook.page_num(_color_wheel_page);
 
-        if (static_cast<int>(page_num) == wheel_index) {
-            _is_wheel_page = true;
-            _color_picker_wdgt->set_visible(false);
-        } else {
-            _is_wheel_page = false;
-            _color_picker_wdgt->set_visible(true);
-        }
-    });
 
     layoutColorPicker();
     _live_preview.signal_toggled().connect(sigc::mem_fun(*this, &RecolorArt::onLivePreviewToggled));
@@ -160,9 +123,11 @@ RecolorArt::RecolorArt()
     _reset.signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
 
     _list_view = _builder->get_widget<Gtk::ListView>("recolor-art-list");
+    _grid_view = _builder->get_widget<Gtk::GridView>("recolor-art-grid");
     _color_model = Gio::ListStore<ColorItem>::create();
     _selection_model = Gtk::SingleSelection::create(_color_model);
     _color_factory = Gtk::SignalListItemFactory::create();
+    _color_squares_factory = Gtk::SignalListItemFactory::create();
 
     _color_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
         auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
@@ -261,8 +226,35 @@ RecolorArt::RecolorArt()
         }
     });
 
+
+    _color_squares_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
+        auto color_preview = Gtk::make_managed<ColorPreview>(Color(0x00000000).toRGBA());
+        color_preview->set_border_radius(2);
+        color_preview->setStyle(color_preview->Style::Outlined);
+        color_preview->set_size_request(20, 20);
+        list_item->set_child(*color_preview);
+    });
+
+    _color_squares_factory->signal_bind().connect([this](Glib::RefPtr<Gtk::ListItem> const &list_item) {
+       auto item = std::dynamic_pointer_cast<ColorItem>(list_item->get_item());
+       if (!item) return;
+       auto preview = dynamic_cast<ColorPreview *>(list_item->get_child());
+       auto item_controller = Gtk::EventControllerMotion::create();
+       item_controller->signal_enter().connect([preview, item, this](double x, double y) { getSelection(item->key); });
+       item_controller->signal_leave().connect([preview, this]() { resetOpacity(); });
+       preview->add_controller(item_controller);
+       auto rgba = item->new_color.toRGBA();
+       preview->setRgba32(rgba);
+
+    });
+
+
     _list_view->set_model(_selection_model);
     _list_view->set_factory(_color_factory);
+
+    _grid_view->set_model(_selection_model);
+    _grid_view->set_factory(_color_squares_factory);
+
     auto lm = _list_view->get_layout_manager();
     if (auto grid_layout = std::dynamic_pointer_cast<Gtk::GridLayout>(lm)) {
         grid_layout->set_row_spacing(0);
@@ -283,6 +275,7 @@ RecolorArt::RecolorArt()
         onOriginalColorClicked(color_item->key);
     });
 
+    _color_wheel_page.append(*_color_wheel);
     // _apply = _builder->get_widget<Gtk::Button>("apply");
     // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
 }
@@ -500,10 +493,6 @@ void RecolorArt::layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_col
         for (auto child : container->get_children())
             container->remove(*child);
         container->append(*_color_picker_wdgt);
-        if (_is_wheel_page)
-            _color_picker_wdgt->set_visible(false);
-        else
-            _color_picker_wdgt->set_visible(true);
     } else {
         g_warning("color picker not found");
     }
@@ -865,29 +854,3 @@ void RecolorArt::performUpdate()
 } // namespace Widget
 } // namespace UI
 } // namespace Inkscape
-
-// void RecolorArt::_onApplyButtonClicked()
-// {
-//     for (auto [key, items] : _selected_colors) {
-//         std::string _color_string = items.second.value().new_color.toString();
-//         for (auto &item : items.first) {
-//             SPCSSAttr *css = sp_repr_css_attr_new();
-//             sp_repr_css_set_property_string(css, item.kind.c_str(), _color_string);
-//             sp_desktop_apply_css_recursive(item.item, css, true);
-//             sp_repr_css_attr_unref(css);
-//         }
-//     }
-//     g_message("apply clicked");
-// }
-// if (!_gradient_stops.empty()) {
-//     for (auto [key, value] : _gradient_stops) {
-//         std::cout << key << " : ";
-//         for (auto stop : value)
-//             std::cout << stop << " ";
-//         std::cout << std::endl;
-//     }
-//     g_message("filled stops map");
-
-// } else {
-//     g_message("empty stops map");
-// }

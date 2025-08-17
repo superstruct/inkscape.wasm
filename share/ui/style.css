@@ -1688,19 +1688,25 @@ button.reduced-padding {
     /* border: 2px solid transparent; */
 }
 
-/* #original-recolor-box #original:hover,
-#recolored:hover {
-    border-color: @theme_fq_color;
-} */
+#original-recolor-box{
+padding:0 1px;
+}
 .type_box {
   background-color: alpha(@theme_bg_color,0.8);
   border-radius: 2px;
   padding-left: 2px;
   padding-right: 6px;
 }
-#recolor-art listview row:selected {
+#recolor-art listview row:selected{
     background-color: transparent;
     border: 2px solid @theme_selected_bg_color;
     border-radius: 4px;
+    color: @theme_fg_color;
+}
+
+#recolor-art gridview child:selected {
+    background-color: transparent;
+    border: 1px solid @theme_selected_bg_color;
+    border-radius: 1px;
     color: @theme_fg_color;
 }
