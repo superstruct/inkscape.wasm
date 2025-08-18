@@ -303,9 +303,15 @@ void InkSpinButton::measure_vfunc(Gtk::Orientation orientation, int for_size, in
     std::string text;
     if (_min_size_pattern.empty()) {
         auto delta = _digits.get_value() > 0 ? pow(10.0, -_digits.get_value()) : 0;
-        auto low = format(_adjustment->get_lower() + delta, true, false, true, true);
-        auto high = format(_adjustment->get_upper() - delta, true, false, true, true);
-        text = low.size() > high.size() ? low : high;
+        auto low = _adjustment->get_lower() + delta;
+        auto high = _adjustment->get_upper() - delta;
+        if (_output_transformer) {
+            low = _output_transformer(low);
+            high = _output_transformer(high);
+        }
+        auto low_str = format(low, true, false, true, true);
+        auto high_str = format(high, true, false, true, true);
+        text = low_str.size() > high_str.size() ? low_str : high_str;
     }
     else {
         text = _min_size_pattern;
