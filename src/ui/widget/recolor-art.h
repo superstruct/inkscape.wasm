@@ -98,7 +98,6 @@ private:
     Gtk::CheckButton &_live_preview;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr ;
     Gtk::ListView *_list_view = nullptr;
-    Gtk::GridView *_grid_view = nullptr;
     std::string _current_color_id;
     bool _is_preview = false;
 
