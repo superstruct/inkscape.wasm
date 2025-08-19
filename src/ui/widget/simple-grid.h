@@ -24,7 +24,7 @@ public:
     SimpleGrid();
     SimpleGrid(BaseObjectType* cobject, const Glib::RefPtr<Gtk::Builder>& builder);
 
-    // establish the size of all cells
+    // establish the size of all cells in pixels
     void set_cell_size(int width, int height);
     // set column and row cell gap to allow drawing separating lines
     void set_gap(int gap_x, int gap_y);

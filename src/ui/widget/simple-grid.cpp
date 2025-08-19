@@ -217,7 +217,8 @@ void SimpleGrid::set_cell_size(int width, int height) {
 }
 
 void SimpleGrid::set_gap(int gap_x, int gap_y) {
-	auto gap = Size {gap_x, gap_y};
+	// only positive or zero gap is accepted
+	auto gap = Size {std::max(0, gap_x), std::max(0, gap_y)};
 	if (_gap != gap) {
 		_gap = gap;
 		invalidate();
@@ -269,8 +270,11 @@ void SimpleGrid::clear() {
 }
 
 void SimpleGrid::resize() {
+	// calculate layout based on how wide the grid is in the scrolled window (that has a vertical scrollbar turned on)
+	// and the height of the scrolled window (which is our viewport)
     _layout = calc_layout(_area.get_width(), _wnd.get_height());
-    _area.set_size_request(-1 /*_area_size.x()*/, _area_size.y());
+	// set grid height to allow scrolling
+    _area.set_size_request(-1, _area_size.y());
 	_area.queue_draw();
 }
 
@@ -278,7 +282,8 @@ int SimpleGrid::get_cell_index(double x, double y) const {
     if (!_layout || _cell_pitch.x() <= 0 || _cols_rows.x() <= 0) return -1;
 
 	double width = _area.get_width();
-	if (x >= 0 && y >= 0 && x < width && y < _area.get_height()) {
+	double height = _area.get_height();
+	if (x >= 0 && y >= 0 && x < width && y < height) {
 		auto col = _stretch_cells ? std::floor(x / (width / _cols_rows.x())) : std::floor(x / _cell_pitch.x());
 		auto row = std::floor((y + get_vscroll_position()) / _cell_pitch.y());
 		auto index = static_cast<int>(col + row * _cols_rows.x());
@@ -398,7 +403,7 @@ void SimpleGrid::draw_content(const Cairo::RefPtr<Cairo::Context>& ctx, int widt
 }
 
 bool SimpleGrid::calc_layout(int width, int height) {
-    if (width <= 0 || height <= 0 || _cell_size.x() <= 0 || _cell_size.y() <= 0) {
+    if (width <= 0 || height <= 0 || _cell_size.x() <= 0 || _cell_size.y() <= 0 || _cell_count == 0) {
         _cell_pitch = {};
         _area_size = {};
         _area.set_size_request(0, 0);
