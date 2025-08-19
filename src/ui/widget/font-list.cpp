@@ -327,6 +327,11 @@ FontList::FontList(Glib::ustring preferences_path) :
         // clear old content
         _charmap.set_font(nullptr, {});
     });
+    _charmap.signal_insert_text().connect([this](auto& text) {
+        // insert glyph selected in a char viewe
+        // r
+        _signal_insert_text.emit(text);
+    });
 
     auto search = &get_widget<Gtk::SearchEntry2>(_builder, "font-search");
     search->signal_changed().connect([this](){ filter(); });

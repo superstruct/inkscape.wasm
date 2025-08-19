@@ -47,11 +47,14 @@ public:
     }
     // selected cell has changed
     sigc::signal<void (int)> signal_cell_selected() const;
+    // the user tries to "open" a cell by double clicking or pressing Enter key
+    sigc::signal<void (int)> signal_open_cell() const;
 private:
     void construct();
     sigc::signal<void (const Cairo::RefPtr<Cairo::Context>& ctx, std::uint32_t, const Geom::IntRect&, bool)> _draw_cell;
     sigc::signal<void (std::uint32_t)> _get_tooltip;
     sigc::signal<void (int)> _cell_selected;
+    sigc::signal<void (int)> _cell_open;
 
     void draw_content(const Cairo::RefPtr<Cairo::Context>& ctx, int width, int height);
     bool calc_layout(int width, int height);
@@ -61,6 +64,7 @@ private:
     void move_sel(int delta_rows, int delta_cols);
     void move_sel_to(int cell);
     void select_cell(int index);
+    void open_cell(int index);
     void scroll_to(int index);
 
     Gtk::ScrolledWindow _wnd;

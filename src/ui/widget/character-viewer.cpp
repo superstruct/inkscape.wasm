@@ -109,6 +109,17 @@ CharacterViewer::CharacterViewer():
         _char_name.set_text(result);
         _glyph_image.queue_draw();
     });
+    _char_grid.signal_open_cell().connect([this](int index) {
+        if (!_font) return;
+
+        auto [unicode, glyph_index] = _characters.at(index);
+        if (unicode) {
+            char u[10];
+            auto const len = g_unichar_to_utf8(unicode, u);
+            u[len] = '\0';
+            _signal_insert_text.emit(u);
+        }
+    });
     _char_grid.connect_draw([this](const Cairo::RefPtr<Cairo::Context>& ctx, std::uint32_t index, const Geom::IntRect& rect, bool selected) {
         if (!_font) return;
 

@@ -19,9 +19,6 @@ class DropDownList;
 namespace Gtk {
 class Scale;
 class Label;
-}
-
-namespace Gtk {
 class DrawingArea;
 class SearchEntry2;
 }
@@ -34,6 +31,10 @@ public:
     CharacterViewer();
 
     void set_font(FontInstance* font, const Glib::ustring& name);
+
+    sigc::signal<void (const Glib::ustring&)>& signal_insert_text() {
+        return _signal_insert_text;
+    }
 
 private:
     void refresh();
@@ -50,6 +51,7 @@ private:
     Gtk::SearchEntry2& _search;
     DropDownList& _range_selector;
     Gtk::Scale& _char_size_scale;
+    sigc::signal<void (const Glib::ustring&)> _signal_insert_text;
 };
 
 } // namespace

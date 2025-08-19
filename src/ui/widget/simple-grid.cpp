@@ -29,6 +29,10 @@ sigc::signal<void(int)> SimpleGrid::signal_cell_selected() const {
 	return _cell_selected;
 }
 
+sigc::signal<void(int)> SimpleGrid::signal_open_cell() const {
+	return _cell_open;
+}
+
 void SimpleGrid::construct() {
 	set_name("SimpleGrid");
 
@@ -55,6 +59,9 @@ void SimpleGrid::construct() {
 	click->signal_pressed().connect([this](int n, double x, double y) {
 		_clicked_cell = get_cell_index(x, y);
 		grab_focus();
+		if (n > 1 && _clicked_cell >= 0) {
+			open_cell(_clicked_cell);
+		}
 	});
 	click->signal_released().connect([this](int n, double x, double y) {
 		auto index = get_cell_index(x, y);
@@ -91,6 +98,12 @@ void SimpleGrid::construct() {
 			break;
 		case GDK_KEY_End:
 			move_sel_to(_cell_count - 1);
+			break;
+		case GDK_KEY_KP_Enter:
+		case GDK_KEY_Return:
+			if (_selected_cell >= 0) {
+				open_cell(_selected_cell);
+			}
 			break;
 		default:
 			return false; // key not handled
@@ -162,6 +175,10 @@ void SimpleGrid::select_cell(int index) {
 	scroll_to(index);
 	_cell_selected.emit(index);
 	_area.queue_draw();
+}
+
+void SimpleGrid::open_cell(int index) {
+	_cell_open.emit(index);
 }
 
 void SimpleGrid::scroll_to(int cell) {

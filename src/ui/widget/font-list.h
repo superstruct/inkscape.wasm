@@ -41,6 +41,7 @@ public:
 
     sigc::signal<void ()>& signal_changed() override { return _signal_changed; }
     sigc::signal<void ()>& signal_apply() override { return _signal_apply; }
+    sigc::signal<void (const Glib::ustring&)>& signal_insert_text() override { return _signal_insert_text; }
 
     Gtk::Widget* box() override { return this; }
 
@@ -73,6 +74,7 @@ private:
 
     sigc::signal<void ()> _signal_changed;
     sigc::signal<void ()> _signal_apply;
+    sigc::signal<void (const Glib::ustring&)> _signal_insert_text;
     Glib::RefPtr<Gtk::Builder> _builder;
     Gtk::Grid& _main_grid;
     Gtk::TreeView& _font_list;
