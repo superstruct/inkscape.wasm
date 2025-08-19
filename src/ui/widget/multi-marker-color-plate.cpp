@@ -86,7 +86,8 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     _spaces_combo->set_tooltip_text(_("Choose style of color selection"));
     _spaces_combo->set_hexpand(false);
     _spaces_combo->set_halign(Gtk::Align::END);
-    _spaces_combo->set_margin_top(8);
+    _spaces_combo->set_margin_top(4);
+    _spaces_combo->set_margin_bottom(8);
 
     _spaces_combo->signal_changed().connect([this](int index) {
         _specific_colors = _color_sets[index].second;
@@ -131,27 +132,29 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     _hue_lock.set_tooltip_text("lock hue angles for colors set");
     _hue_lock.set_hexpand(false);
     _hue_lock.set_margin_top(8);
-    _hue_lock.set_halign(Gtk::Align::START);
+    _hue_lock.set_halign(Gtk::Align::END);
+
+
+    _color_wheel_preview->set_hexpand(false);
+    _color_wheel_preview->set_can_focus(false);
+    _color_wheel_preview->set_size_request(35,35);
+    _color_wheel_preview->set_halign(Gtk::Align::START);
+    _color_wheel_preview->set_margin_top(8);
+    _color_wheel_preview->setStyle(_color_wheel_preview->Style::Outlined);
 
     auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
-    box->set_spacing(120);
+    box->set_spacing(170);
+    box->append(*_color_wheel_preview);
     box->append(_hue_lock);
-    box->append(*_spaces_combo);
 
     _lightness_box->append(*_lightness_label);
     _lightness_box->append(_lightness_bar);
 
     _spaces_stack->set_visible_child("RGB");
 
-    _color_wheel_preview->set_hexpand(false);
-    _color_wheel_preview->set_size_request(35,35);
-    _color_wheel_preview->set_halign(Gtk::Align::START);
-    _color_wheel_preview->set_margin_top(8);
-    _color_wheel_preview->setStyle(_color_wheel_preview->Style::Outlined);
-    // _color_wheel_preview->set_margin_start(8);
+   
 
     append(*box);
-    append(*_color_wheel_preview);
     append(*_color_wheel);
     append(*_lightness_box);
     append(*_spaces_combo);
@@ -168,16 +171,13 @@ MultiMarkerColorPlate::~MultiMarkerColorPlate() {
 void MultiMarkerColorPlate::_addPageForSpace(std::shared_ptr<Colors::Space::AnySpace> space, int page_num)
 {
     auto mode_name = space->getName();
-    if (mode_name == "RGB" || mode_name == "HSL")
-        _spaces_combo->add_row(space->getIcon(), mode_name, page_num);
+    _spaces_combo->add_row(space->getIcon(), mode_name, page_num);
 }
 
 void MultiMarkerColorPlate::_createSlidersForSpace(std::shared_ptr<Colors::Space::AnySpace> space,
                                                    std::shared_ptr<Colors::ColorSet> &colors, int index)
 {
     auto mode_name = space->getName();
-    if (mode_name != "RGB" && mode_name != "HSL")
-        return;
     Gtk::Grid *_grid = Gtk::make_managed<Gtk::Grid>();
     auto new_colors = std::make_shared<Colors::ColorSet>(space, colors->getAlphaConstraint().value_or(true));
     new_colors->set(colors->get().value());

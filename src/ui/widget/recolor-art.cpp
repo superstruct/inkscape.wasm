@@ -123,7 +123,6 @@ RecolorArt::RecolorArt()
     _reset.signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::onResetClicked));
 
     _list_view = _builder->get_widget<Gtk::ListView>("recolor-art-list");
-    _grid_view = _builder->get_widget<Gtk::GridView>("recolor-art-grid");
     _color_model = Gio::ListStore<ColorItem>::create();
     _selection_model = Gtk::SingleSelection::create(_color_model);
     _color_factory = Gtk::SignalListItemFactory::create();
@@ -226,34 +225,9 @@ RecolorArt::RecolorArt()
         }
     });
 
-
-    _color_squares_factory->signal_setup().connect([](Glib::RefPtr<Gtk::ListItem> const &list_item) {
-        auto color_preview = Gtk::make_managed<ColorPreview>(Color(0x00000000).toRGBA());
-        color_preview->set_border_radius(2);
-        color_preview->setStyle(color_preview->Style::Outlined);
-        color_preview->set_size_request(20, 20);
-        list_item->set_child(*color_preview);
-    });
-
-    _color_squares_factory->signal_bind().connect([this](Glib::RefPtr<Gtk::ListItem> const &list_item) {
-       auto item = std::dynamic_pointer_cast<ColorItem>(list_item->get_item());
-       if (!item) return;
-       auto preview = dynamic_cast<ColorPreview *>(list_item->get_child());
-       auto item_controller = Gtk::EventControllerMotion::create();
-       item_controller->signal_enter().connect([preview, item, this](double x, double y) { getSelection(item->key); });
-       item_controller->signal_leave().connect([preview, this]() { resetOpacity(); });
-       preview->add_controller(item_controller);
-       auto rgba = item->new_color.toRGBA();
-       preview->setRgba32(rgba);
-
-    });
-
-
     _list_view->set_model(_selection_model);
     _list_view->set_factory(_color_factory);
 
-    _grid_view->set_model(_selection_model);
-    _grid_view->set_factory(_color_squares_factory);
 
     auto lm = _list_view->get_layout_manager();
     if (auto grid_layout = std::dynamic_pointer_cast<Gtk::GridLayout>(lm)) {

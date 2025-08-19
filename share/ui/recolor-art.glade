@@ -119,36 +119,6 @@
             <property name="orientation">vertical</property>
             <property name="vexpand">true</property>
             <property name="hexpand">true</property>
-          
-           <child>
-              <object class="GtkScrolledWindow">
-                <property name="focusable">true</property>
-                <property name="hexpand">true</property>
-                <property name="vexpand">true</property>
-                <property name="hscrollbar-policy">never</property>
-                <property name="overlay-scrolling">false</property>
-                <property name="height-request">80</property>
-                <child>
-                  <object class="GtkBox" id="colors-grid">
-                    <property name="name">colors-grid</property>
-                    <property name="orientation">vertical</property>
-                    <property name="hexpand">true</property>
-                    <property name="halign">fill</property>
-                    <property name="valign">fill</property>
-                    <property name="margin-top">16</property>
-                    <child>
-                      <object class="GtkGridView" id="recolor-art-grid">
-                        <property name="focusable">false</property>
-                        <property name="halign">fill</property>
-                        <property name="hexpand">true</property>
-                        <property name="valign">fill</property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-              </object>
-            </child>
-
           </object>
         </child>
 
