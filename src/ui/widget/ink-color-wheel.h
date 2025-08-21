@@ -268,10 +268,11 @@ public:
     }
     bool changeColor(int index , Colors::Color& color);
     sigc::connection connect_color_hovered(sigc::slot<void()> slot) { return _signal_color_hovered.connect(std::move(slot)); }
-    void toggleHueLock(){_hue_lock = !_hue_lock ;}
+    void toggleHueLock(bool locked){_hue_lock = locked ;}
     bool getHueLock(){return _hue_lock;}
     std::vector<Colors::Color> getColors(){return _values_vector ;}
     void setLightness(double value);
+    // bool isLightnessChanged(){return _lightness_changed;}
 
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
@@ -326,6 +327,7 @@ private:
     static constexpr double marker_click_tolerance = 5.0;
     sigc::signal<void ()> _signal_color_hovered;
     double lightness = 1.0;
+    // bool _lightness_changed = false;
     void update_ring_source();
 };
 
