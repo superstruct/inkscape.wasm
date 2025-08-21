@@ -70,10 +70,11 @@ public:
     Colors::Color getColor() { return _color_wheel->getColor(); }
     std::vector<Color> getColors() { return _color_wheel->getColors(); }
     bool getHueLock() { return _color_wheel->getHueLock(); }
-    void toggleHueLock() { _color_wheel->toggleHueLock(); }
+    void toggleHueLock(bool locked) { _color_wheel->toggleHueLock(locked); }
     int getActiveIndex() { return _color_wheel->getActiveIndex(); }
     void setActiveIndex(int index) { _color_wheel->setActiveIndex(index); }
     int getHoverIndex() { return _color_wheel->getHoverIndex(); }
+    // bool isLightnessChanged(){return _color_wheel->isLightnessChanged();}
     sigc::connection connect_color_hovered(sigc::slot<void()> slot)
     {
         return _color_wheel->connect_color_hovered(slot);

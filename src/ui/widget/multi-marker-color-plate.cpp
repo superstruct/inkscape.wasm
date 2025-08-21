@@ -120,7 +120,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     _hue_lock_image->set_from_icon_name(INKSCAPE_ICON("object-unlocked"));
     _hue_lock.set_child(*_hue_lock_image);
     _hue_lock.signal_toggled().connect([this]() {
-        _color_wheel->toggleHueLock();
+        _color_wheel->toggleHueLock(_hue_lock.get_active());
         if (_hue_lock.get_active()) {
             _hue_lock_image->set_from_icon_name(INKSCAPE_ICON("object-locked"));
             _hue_lock.set_child(*_hue_lock_image);

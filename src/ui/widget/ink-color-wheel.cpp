@@ -963,9 +963,28 @@ bool MultiMarkerWheel::changeColor(int index, Colors::Color& color)
 
 void MultiMarkerWheel::setLightness(double value) 
 {
-    lightness = value/100.0;
+    lightness = value / 100.0;
     _source_ring.reset();
-    color_changed();
+    if (_hue_lock) {
+        std::vector<Colors::Color> new_colors;
+        for (auto color : _values_vector) {
+            color.set(2, lightness);
+            new_colors.push_back(color);
+        }
+        if (!new_colors.empty()) {
+            setColor(new_colors);
+        }
+    }
+    else
+    {
+        int index = getActiveIndex();
+        if(index>-1)
+        {
+            _values_vector[index].set(2,lightness);
+            color_changed();
+        }
+    }
+
 }
 
 void MultiMarkerWheel::on_drawing_area_size(int width, int height, int baseline)
