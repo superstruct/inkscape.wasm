@@ -108,6 +108,8 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
         _addPageForSpace(space, index++);
     }
 
+    _lightness_icon->set_from_icon_name(INKSCAPE_ICON("lightness"));
+    _lightness_icon->set_tooltip_text("change lightness for all if hue lock is on");
     _lightness_bar.set_value_pos(Gtk::PositionType::RIGHT);
     _lightness_bar.set_hexpand(true);
     _lightness_bar.set_draw_value(true);
@@ -147,7 +149,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     box->append(*_color_wheel_preview);
     box->append(_hue_lock);
 
-    _lightness_box->append(*_lightness_label);
+    _lightness_box->append(*_lightness_icon);
     _lightness_box->append(_lightness_bar);
 
     _spaces_stack->set_visible_child("RGB");
