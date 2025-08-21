@@ -262,7 +262,7 @@ TextToolbar::TextToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
     _font_family_item = Gtk::make_managed<UI::Widget::ComboBoxEntryToolItem>(
         "TextFontFamilyAction",
         _("Font Family"),
-        _("Select Font Family (Alt-X to access)"),
+        "",
         fontlister->get_font_list(),
         -1, // Entry width
         50, // Extra list width
