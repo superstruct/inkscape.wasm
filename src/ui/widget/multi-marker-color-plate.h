@@ -92,7 +92,8 @@ public:
 
 private:
     MultiMarkerWheel *_color_wheel = nullptr;
-    Gtk::Label *_lightness_label = Gtk::make_managed<Gtk::Label>("Lightness : ");
+    Gtk::Image*_lightness_icon = Gtk::make_managed<Gtk::Image>();
+    // Gtk::Label *_lightness_label = Gtk::make_managed<Gtk::Label>("Lightness : ");
     Gtk::Box *_lightness_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
     Glib::RefPtr<Gtk::Adjustment> adjustment = Gtk::Adjustment::create(100.0, 0.0, 100.0, 1.0, 10.0);
     Gtk::Scale &_lightness_bar;
