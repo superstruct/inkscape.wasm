@@ -987,6 +987,32 @@ void MultiMarkerWheel::setLightness(double value)
 
 }
 
+void MultiMarkerWheel::setSaturation(double value) 
+{
+    saturation = value / 100.0;
+    _source_ring.reset();
+    if (_hue_lock) {
+        std::vector<Colors::Color> new_colors;
+        for (auto color : _values_vector) {
+            color.set(1, saturation);
+            new_colors.push_back(color);
+        }
+        if (!new_colors.empty()) {
+            setColor(new_colors);
+        }
+    }
+    else
+    {
+        int index = getActiveIndex();
+        if(index>-1)
+        {
+            _values_vector[index].set(1,saturation);
+            color_changed();
+        }
+    }
+
+}
+
 void MultiMarkerWheel::on_drawing_area_size(int width, int height, int baseline)
 {
     auto const size = Geom::IntPoint{width, height};

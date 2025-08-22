@@ -272,6 +272,7 @@ public:
     bool getHueLock(){return _hue_lock;}
     std::vector<Colors::Color> getColors(){return _values_vector ;}
     void setLightness(double value);
+    void setSaturation(double value);
     // bool isLightnessChanged(){return _lightness_changed;}
 
 private:
@@ -327,6 +328,7 @@ private:
     static constexpr double marker_click_tolerance = 5.0;
     sigc::signal<void ()> _signal_color_hovered;
     double lightness = 1.0;
+    double saturation = 1.0;
     // bool _lightness_changed = false;
     void update_ring_source();
 };
