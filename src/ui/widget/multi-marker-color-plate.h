@@ -77,7 +77,7 @@ public:
     Colors::Color getColor() { return _color_wheel->getColor(); }
     std::vector<Color> getColors() { return _color_wheel->getColors(); }
     bool getHueLock() { return _color_wheel->getHueLock(); }
-    void toggleHueLock(bool locked) { _color_wheel->toggleHueLock(locked); }
+    void toggleHueLock(bool locked) { _color_wheel->toggleHueLock(locked); _hue_lock.set_active(locked);}
     int getActiveIndex() { return _color_wheel->getActiveIndex(); }
     void setActiveIndex(int index) { _color_wheel->setActiveIndex(index); }
     int getHoverIndex() { return _color_wheel->getHoverIndex(); }
