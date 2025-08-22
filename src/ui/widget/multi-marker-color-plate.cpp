@@ -71,6 +71,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     , _color_wheel(Gtk::make_managed<MultiMarkerWheel>())
     , _hue_lock(*Gtk::make_managed<Gtk::ToggleButton>())
     , _lightness_bar(*Gtk::make_managed<Gtk::Scale>(adjustment, Gtk::Orientation::HORIZONTAL))
+    , _saturation_bar(*Gtk::make_managed<Gtk::Scale>(_saturation_adjustment, Gtk::Orientation::HORIZONTAL))
     , _color_wheel_preview(Gtk::make_managed<ColorPreview>())
     , _grid(Gtk::make_managed<Gtk::Grid>())
     , _spaces_combo(Gtk::make_managed<IconComboBox>())
@@ -109,13 +110,24 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     }
 
     _lightness_icon->set_from_icon_name(INKSCAPE_ICON("lightness"));
-    _lightness_icon->set_tooltip_text("change lightness for all if hue lock is on");
+    _lightness_icon->set_tooltip_text("change saturation for all if hue lock is on");
     _lightness_bar.set_value_pos(Gtk::PositionType::RIGHT);
     _lightness_bar.set_hexpand(true);
     _lightness_bar.set_draw_value(true);
     _lightness_bar.signal_value_changed().connect([this]() {
         double value = _lightness_bar.get_value();
         _color_wheel->setLightness(value);
+    });
+
+
+    _saturation_icon->set_from_icon_name(INKSCAPE_ICON("saturation"));
+    _saturation_icon->set_tooltip_text("change saturation for all if hue lock is on");
+    _saturation_bar.set_value_pos(Gtk::PositionType::RIGHT);
+    _saturation_bar.set_hexpand(true);
+    _saturation_bar.set_draw_value(true);
+    _saturation_bar.signal_value_changed().connect([this]() {
+        double value = _saturation_bar.get_value();
+        _color_wheel->setSaturation(value);
     });
 
     _hue_lock_image = Gtk::make_managed<Gtk::Image>();
@@ -152,6 +164,9 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     _lightness_box->append(*_lightness_icon);
     _lightness_box->append(_lightness_bar);
 
+    _saturation_box->append(*_saturation_icon);
+    _saturation_box->append(_saturation_bar);
+
     _spaces_stack->set_visible_child("RGB");
 
    
@@ -159,6 +174,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     append(*box);
     append(*_color_wheel);
     append(*_lightness_box);
+    append(*_saturation_box);
     append(*_spaces_combo);
     append(*_spaces_stack);
 }

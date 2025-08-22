@@ -67,6 +67,13 @@ public:
         _color_wheel->setLightness(value);
         _lightness_bar.set_value(value);
     }
+
+    void setSaturation(double value)
+    {
+        _color_wheel->setSaturation(value);
+        _saturation_bar.set_value(value);
+    }
+
     Colors::Color getColor() { return _color_wheel->getColor(); }
     std::vector<Color> getColors() { return _color_wheel->getColors(); }
     bool getHueLock() { return _color_wheel->getHueLock(); }
@@ -97,6 +104,12 @@ private:
     Gtk::Box *_lightness_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
     Glib::RefPtr<Gtk::Adjustment> adjustment = Gtk::Adjustment::create(100.0, 0.0, 100.0, 1.0, 10.0);
     Gtk::Scale &_lightness_bar;
+
+    Gtk::Image*_saturation_icon = Gtk::make_managed<Gtk::Image>();
+    Gtk::Box *_saturation_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
+    Glib::RefPtr<Gtk::Adjustment> _saturation_adjustment = Gtk::Adjustment::create(100.0, 0.0, 100.0, 1.0, 10.0);
+    Gtk::Scale &_saturation_bar;
+
     Gtk::ToggleButton &_hue_lock;
     ColorPreview *_color_wheel_preview = nullptr;
     Manager *manager = &Manager::get();
