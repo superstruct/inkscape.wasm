@@ -2,7 +2,14 @@
 
 #ifndef WIDGET_RECOLOR_ART_H
 #define WIDGET_RECOLOR_ART_H
-
+/*
+ *
+ * Authors:
+ *   Fatma Omara <ftomara647@gmail.com>
+ *
+ * Copyright (C) 2025 authors
+ *
+ */
 #include <giomm/liststore.h>
 #include <glibmm/refptr.h>
 #include <glibmm/ustring.h>
@@ -103,7 +110,6 @@ private:
 
     Glib::RefPtr<Gio::ListStore<ColorItem>> _color_model;
     Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
-    Glib::RefPtr<Gtk::SignalListItemFactory> _color_squares_factory;
     Glib::RefPtr<Gtk::SingleSelection> _selection_model;
 
     std::map<std::string, std::vector<SPStop *>> _gradient_stops;
@@ -117,13 +123,13 @@ private:
     bool _is_wheel_page = false;
 
     void populateMap(Color color, SPObject *style, std::string kind);
-    void collectColors(std::vector<SPObject *>& items,std::string kind="");
-    void extractGradientStops(SPObject *item, bool isFill);
-    void extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *item, std::string kind);
-    void extractItemColors(SPObject *item,std::string kind="");
-    void extractItemStyle(SPObject *item ,std::string kind="");
+    void collectColors(std::vector<SPObject *>& objects,std::string kind="");
+    void extractGradientStops(SPObject *object, bool isFill);
+    void extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *object, std::string kind);
+    void extractObjectColors(SPObject *object,std::string kind="");
+    void extractObjectStyle(SPObject *object ,std::string kind="");
     void extractPatternColors(SPPattern *pattern);
-    void extractMarkerColors(Glib::ustring marker, SPObject *item);
+    void extractMarkerColors(Glib::ustring marker, SPObject *object);
     void generateVisualList();
     void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
     void colorButtons(Gtk::Box *button, Color color, bool is_original = false);
@@ -157,7 +163,6 @@ public:
     void performUpdate();
     bool isInPreviewMode() { return _is_preview; }
     void setDesktop(SPDesktop *desktop);
-    bool selectionSize();
     void setPaintSelector(PaintSelector *ps);
 };
 
