@@ -1107,9 +1107,9 @@ Gtk::TreePath FontLister::get_path_for_font(Glib::ustring const &family)
     return font_list_store->get_path(get_row_for_font(family).get_iter());
 }
 
-bool FontLister::is_path_for_font(Gtk::TreePath path, Glib::ustring family)
+bool FontLister::is_path_for_font(Gtk::TreePath const &path, Glib::ustring const &family) const
 {
-    if (auto iter = font_list_store->get_iter(path)) {
+    if (auto const iter = font_list_store->get_iter(path)) {
         return familyNamesAreEqual(family, (*iter)[font_list.family]);
     }
 

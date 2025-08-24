@@ -287,7 +287,7 @@ public:
 
     Gtk::TreePath get_path_for_font(Glib::ustring const &family);
 
-    bool is_path_for_font(Gtk::TreePath path, Glib::ustring family);
+    bool is_path_for_font(Gtk::TreePath const &path, Glib::ustring const &family) const;
 
     Gtk::TreeModel::Row get_row_for_style() { return get_row_for_style(current_style); }
 
