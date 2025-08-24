@@ -110,7 +110,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     }
 
     _lightness_icon->set_from_icon_name(INKSCAPE_ICON("lightness"));
-    _lightness_icon->set_tooltip_text("change saturation for all if hue lock is on");
+    _lightness_icon->set_tooltip_text(_("change saturation for all if hue lock is on"));
     _lightness_bar.set_value_pos(Gtk::PositionType::RIGHT);
     _lightness_bar.set_hexpand(true);
     _lightness_bar.set_draw_value(true);
@@ -121,7 +121,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
 
 
     _saturation_icon->set_from_icon_name(INKSCAPE_ICON("saturation"));
-    _saturation_icon->set_tooltip_text("change saturation for all if hue lock is on");
+    _saturation_icon->set_tooltip_text(_("change saturation for all if hue lock is on"));
     _saturation_bar.set_value_pos(Gtk::PositionType::RIGHT);
     _saturation_bar.set_hexpand(true);
     _saturation_bar.set_draw_value(true);
@@ -143,7 +143,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
             _hue_lock.set_child(*_hue_lock_image);
         }
     });
-    _hue_lock.set_tooltip_text("lock hue angles for colors set");
+    _hue_lock.set_tooltip_text(_("lock hue angles for colors set"));
     _hue_lock.set_hexpand(false);
     _hue_lock.set_margin_top(8);
     _hue_lock.set_halign(Gtk::Align::END);
