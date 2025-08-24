@@ -93,7 +93,7 @@ class RecolorArt : public Gtk::Box
 {
 private:
     SPDesktop *_desktop = nullptr;
-    Glib::RefPtr<Gtk::Builder> _builder = create_builder("recolor-art.glade");
+    Glib::RefPtr<Gtk::Builder> _builder = create_builder("widget-recolor.ui");
     Gtk::Notebook &_notebook;
     Gtk::Box &_color_wheel_page;
     PaintSelector *_paint_selector;
