@@ -54,6 +54,7 @@
 #include "ui/icon-names.h"
 #include "ui/widget/color-preview.h"
 #include "xml/repr.h"
+#include "multi-marker-color-plate.h"
 
 namespace Inkscape {
 namespace UI {
@@ -112,6 +113,7 @@ RecolorArt::RecolorArt()
             }
         }
     }));
+    _color_wheel->setRecolorWidget(this);
     // add hover opacity effect when hovering over markers in the wheel
     _color_wheel->connect_color_hovered(static_cast<sigc::slot<void()>>([this]() {
         uint32_t cc =  _color_wheel->getColor().toRGBA();

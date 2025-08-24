@@ -32,7 +32,6 @@
 #include "ui/widget/paint-selector.h"
 #include "ui/widget/ink-color-wheel.h"
 #include "src/colors/color-set.h"
-#include "multi-marker-color-plate.h"
 
 using namespace Inkscape::Colors;
 
@@ -61,6 +60,7 @@ class ToolBase;
 
 namespace Widget {
 class ColorNotebook;
+class MultiMarkerColorPlate;
 
 struct ColorRef
 {
@@ -137,7 +137,6 @@ private:
 
     // signals handelrs
     void onOriginalColorClicked(std::string color_id);
-    void onResetClicked();
     void onColorPickerChanged(Color color=Color(0x00000000) , bool wheel = false);
     void onLivePreviewToggled();
     void lpChecked(Color color=Color(0x00000000) , bool wheel = false);
@@ -164,6 +163,7 @@ public:
     bool isInPreviewMode() { return _is_preview; }
     void setDesktop(SPDesktop *desktop);
     void setPaintSelector(PaintSelector *ps);
+    void onResetClicked();
 };
 
 } // namespace Widget
