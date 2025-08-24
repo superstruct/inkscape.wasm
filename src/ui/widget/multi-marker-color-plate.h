@@ -31,6 +31,7 @@
 #include "ui/widget/icon-combobox.h"
 #include "ui/widget/ink-color-wheel.h"
 #include "ui/widget/paint-selector.h"
+#include "ui/widget/recolor-art.h"
 
 using namespace Inkscape::Colors;
 
@@ -73,7 +74,7 @@ public:
         _color_wheel->setSaturation(value);
         _saturation_bar.set_value(value);
     }
-
+    void setRecolorWidget(RecolorArt *ra) { _ra = ra; }
     Colors::Color getColor() { return _color_wheel->getColor(); }
     std::vector<Color> getColors() { return _color_wheel->getColors(); }
     bool getHueLock() { return _color_wheel->getHueLock(); }
@@ -120,6 +121,8 @@ private:
     IconComboBox *_spaces_combo = nullptr;
     Gtk::Stack *_spaces_stack = nullptr;
     Gtk::StackSwitcher *_switcher = nullptr;
+    RecolorArt* _ra = nullptr; 
+    Gtk::Button* _reset = nullptr;
     std::map<int, std::pair<std::string, std::shared_ptr<Colors::ColorSet>>> _color_sets;
     sigc::connection _specific_colors_changed ; 
     void _addPageForSpace(std::shared_ptr<Colors::Space::AnySpace> space, int page_num);

@@ -77,6 +77,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     , _spaces_combo(Gtk::make_managed<IconComboBox>())
     , _switcher(Gtk::make_managed<Gtk::StackSwitcher>())
     , _spaces_stack(Gtk::make_managed<Gtk::Stack>())
+    , _reset(Gtk::make_managed<Gtk::Button>())
 {
     _specific_colors->set(Color(0xFF0000FF));
 
@@ -156,9 +157,20 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
     _color_wheel_preview->set_margin_top(8);
     _color_wheel_preview->setStyle(_color_wheel_preview->Style::Outlined);
 
+    auto image = Gtk::make_managed<Gtk::Image>();
+    image->set_from_icon_name(INKSCAPE_ICON("reset-settings"));
+    _reset->set_child(*image);
+    _reset->set_margin_top(8);
+    _reset->signal_clicked().connect([this]() {
+        if (_ra) {
+            _ra->onResetClicked();
+        }
+    });
+
     auto box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL);
-    box->set_spacing(170);
+    box->set_spacing(64);
     box->append(*_color_wheel_preview);
+    box->append(*_reset);
     box->append(_hue_lock);
 
     _lightness_box->append(*_lightness_icon);
@@ -169,7 +181,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
 
     _spaces_stack->set_visible_child("RGB");
 
-   
+    
 
     append(*box);
     append(*_color_wheel);
