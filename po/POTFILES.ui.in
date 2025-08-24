@@ -31,7 +31,6 @@
 ../share/ui/object-attributes.glade
 ../share/ui/page-properties.glade
 ../share/ui/pattern-edit.glade
-../share/ui/widget-recolor.ui
 ../share/ui/align-and-distribute.ui
 ../share/ui/dash-selector.ui
 ../share/ui/dialog-measure-tool-settings.ui
@@ -73,3 +72,4 @@
 ../share/ui/toolbar-tool-prefs.ui
 ../share/ui/toolbar-tweak.ui
 ../share/ui/toolbar-zoom.ui
+../share/ui/widget-recolor.ui
