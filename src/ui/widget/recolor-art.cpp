@@ -273,7 +273,7 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
     if (_desktop != desktop) {
         _desktop = desktop;
     }
-    g_message("setDesktop\n");
+    // g_message("setDesktop\n");
 }
 
 /*
@@ -343,7 +343,7 @@ void RecolorArt::extractObjectStyle(SPObject *object, std::string kind)
         auto ps = style->getFillPaintServer();
         if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
             extractPatternColors(pattern);
-            std::cout << "pattern detected\n";
+            // std::cout << "pattern detected\n";
         }
         extractGradientStops(object, true);
     }
@@ -460,7 +460,7 @@ void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *object)
         // std::cout<<"marker id : "<<marker_id<<std::endl;
         SPObject *m = object->document->getObjectByHref(marker_id);
         if (!m)
-            std::cout << "m is null\n";
+            // std::cout << "m is null\n";
         if (auto marker_obj = dynamic_cast<SPMarker *>(m)) {
             for (auto &child : marker_obj->item_list()) {
                 extractObjectColors(&*child, "marker");
@@ -478,7 +478,7 @@ void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *object)
 */
 void RecolorArt::populateStopsMap(SPStop *stop)
 {
-    g_message("populateStopsMap in");
+    // g_message("populateStopsMap in");
     while (stop) {
         std::string color = stop->getColor().toString();
         _gradient_stops[color].push_back(stop);
@@ -685,7 +685,7 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
 {
     std::optional<Color> new_color = wheel ? color : _solid_colors->get();
     if (!new_color.has_value()) {
-        g_message("there is no color");
+        // g_message("there is no color");
         return;
     }
     std::string _color_string = new_color.value().toString();
@@ -714,7 +714,7 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
         index = item_index.second;
     }
     if (!item) {
-        g_message("ERROR: item is null");
+        // g_message("ERROR: item is null");
         return;
     }
     // update colormodel item to refresh listview ui
@@ -735,12 +735,12 @@ void RecolorArt::lpChecked(Color color, bool wheel)
     auto _selected = _selected_colors.find(_current_color_id);
     std::optional<Color> new_color = wheel ? color : _solid_colors->get();
     if (!new_color.has_value()) {
-        g_message("there is no color");
+        // g_message("there is no color");
         return;
     }
     std::string _color_string = new_color.value().toString();
     if (_selected == _selected_colors.end()) {
-        g_message("no items found");
+        // g_message("no items found");
         return;
     }
     _selected->second.second.value().new_color = new_color.value();
@@ -934,8 +934,8 @@ void RecolorArt::onLivePreviewToggled()
     } else {
         revertToOriginalColors();
     }
-    g_message(_is_preview ? "is true" : "is false");
-    g_message("LP toggled");
+    // g_message(_is_preview ? "is true" : "is false");
+    // g_message("LP toggled");
 }
 /*
 * set paint selector to avoid recuresive signals calling
@@ -977,7 +977,7 @@ void RecolorArt::performUpdate()
             auto first_button_id = _selected_colors.begin()->first;
             onOriginalColorClicked(first_button_id);
         }
-        g_message("Performing Update\n");
+        // g_message("Performing Update\n");
     } else
         g_message("Desktop is NULL in Performupdate in recolor widegt\n");
 
