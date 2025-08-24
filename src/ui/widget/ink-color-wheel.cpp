@@ -953,11 +953,11 @@ bool MultiMarkerWheel::changeColor(int index, Colors::Color& color)
         {   
             _markers_points[index].reset(); 
             color_changed();
-            std::cout<<"changed color\n";
+            // std::cout<<"changed color\n";
             return true;
         }
     }
-    std::cout<<"changed color went bad\n";
+    // std::cout<<"changed color went bad\n";
     return false;
 }
 
@@ -1087,50 +1087,11 @@ std::optional<bool> MultiMarkerWheel::focus(Gtk::DirectionType const direction)
     return keep_focus;
 }
 
-bool MultiMarkerWheel::_set_from_xy(double const x, double const y)
-{
-    auto const [width, height] = *_cache_size;
-    double const cx = width / 2.0;
-    double const cy = height / 2.0;
-
-    double const r = std::min(cx, cy) * (1 - _ring_width);
-
-    // We calculate RGB value under the cursor by rotating the cursor
-    // and triangle by the hue value and looking at position in the
-    // now right pointing triangle.
-    double angle = _values[0] * 2 * M_PI;
-    double sin = std::sin(angle);
-    double cos = std::cos(angle);
-    double xp = ((x - cx) * cos - (y - cy) * sin) / r;
-    double yp = ((x - cx) * sin + (y - cy) * cos) / r;
-
-    double xt = lerp(0.0, 1.0, -0.5, 1.0, xp);
-    xt = std::clamp(xt, 0.0, 1.0);
-
-    double dy = (1 - xt) * std::cos(M_PI / 6.0);
-    double yt = lerp(0.0, 1.0, -dy, dy, yp);
-    yt = std::clamp(yt, 0.0, 1.0);
-
-    ColorPoint c0(0, 0, Color(Type::RGB, {yt, yt, yt}));       // Grey point along base.
-    ColorPoint c1(0, 0, Color(Type::HSV, {_values[0], 1, 1})); // Hue point at apex
-    ColorPoint c = lerp(c0, c1, 0, 1, xt);
-    c.color.setOpacity(_values.getOpacity()); // Remember opacity
-    return setColor(c.color, false);          // Don't override previous hue.
-}
-
-// bool MultiMarkerWheel::set_from_xy_delta(double const dx, double const dy)
-// {
-//     auto [mx, my] = get_marker_point(index);
-//     mx += dx;
-//     my += dy;
-//     return _set_from_xy(mx, my);
-// }
-
 bool MultiMarkerWheel::_is_in_ring(double x, double y)
 {
-    std::cout<<"x: "<<x<<" y: "<<y<<std::endl;
+    // std::cout<<"x: "<<x<<" y: "<<y<<std::endl;
     auto const [width, height] = *_cache_size;
-    std::cout<<"w: "<<width<<" h: "<<height<<std::endl;
+    // std::cout<<"w: "<<width<<" h: "<<height<<std::endl;
     auto const cx = width / 2.0;
     auto const cy = height / 2.0;
 
@@ -1210,7 +1171,7 @@ Gtk::EventSequenceState MultiMarkerWheel::on_click_released(int /*n_press*/, dou
 
 void MultiMarkerWheel::on_motion(Gtk::EventControllerMotion const &motion, double x, double y)
 {
-    std::cout<<"on motion \n";
+    // std::cout<<"on motion \n";
     if (!_adjusting)
         return;
     auto state = motion.get_current_event_state();
@@ -1235,7 +1196,7 @@ void MultiMarkerWheel::on_motion(Gtk::EventControllerMotion const &motion, doubl
                     if (_values_vector[i].set(0, new_hue)) {
                         _markers_points[i].reset();
                         changed = true;
-                        std::cout<<"hue changed : "<<new_hue<<std::endl;
+                        // std::cout<<"hue changed : "<<new_hue<<std::endl;
                     }
                 }
             }
@@ -1253,12 +1214,12 @@ void MultiMarkerWheel::_on_motion(Gtk::EventControllerMotion const &motion, doub
             _hover_index = hover_index;
              if (hover_index >= 0 && hover_index < _values_vector.size())
             {
-                std::cout << "hover color : " << _values_vector[hover_index].toString() << std::endl;
+                // std::cout << "hover color : " << _values_vector[hover_index].toString() << std::endl;
                 queue_drawing_area_draw();
             }
             else
             {
-                std::cout << "invalid index : " << hover_index << std::endl;
+                // std::cout << "invalid index : " << hover_index << std::endl;
             }
         }
         return;
@@ -1332,7 +1293,7 @@ MultiMarkerWheel::MinMax const &MultiMarkerWheel::get_radii()
     auto const [width, height] = *_cache_size;
     r_max = std::min(width, height) / 2.0 - 2 * (focus_line_width + focus_padding);
     r_min = r_max * (1.0 - _ring_width);
-    std::cout<<"r max : "<<r_max<<" r min : "<<r_min<<std::endl;
+    // std::cout<<"r max : "<<r_max<<" r min : "<<r_min<<std::endl;
     return *_radii;
 }
 
@@ -1356,7 +1317,7 @@ Geom::Point const &MultiMarkerWheel::get_marker_point(int index)
     auto const&[r_min,r_max] = get_radii();
     double hue = _values_vector[index][0];
     double saturation = _values_vector[index][1];
-    std::cout<<"hue : "<<hue<<" satu : "<<saturation<<std::endl;
+    // std::cout<<"hue : "<<hue<<" satu : "<<saturation<<std::endl;
     double angle = (1.0 - hue) * 2 * M_PI;
     _markers_points[index].emplace();
     auto &[mx, my] = *_markers_points[index];

@@ -273,15 +273,10 @@ public:
     std::vector<Colors::Color> getColors(){return _values_vector ;}
     void setLightness(double value);
     void setSaturation(double value);
-    // bool isLightnessChanged(){return _lightness_changed;}
-
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
     void on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr, int, int) override;
     std::optional<bool> focus(Gtk::DirectionType direction) override;
-
-    bool _set_from_xy(double x, double y);
-    bool set_from_xy_delta(double dx, double dy);
     bool _is_in_ring(double x, double y);
     void _update_ring_color(double x, double y , int index);
     void _reset_markers();
@@ -329,7 +324,6 @@ private:
     sigc::signal<void ()> _signal_color_hovered;
     double lightness = 1.0;
     double saturation = 1.0;
-    // bool _lightness_changed = false;
     void update_ring_source();
 };
 
