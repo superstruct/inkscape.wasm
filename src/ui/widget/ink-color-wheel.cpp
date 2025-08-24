@@ -966,25 +966,22 @@ void MultiMarkerWheel::setLightness(double value)
     lightness = value / 100.0;
     _source_ring.reset();
     if (_hue_lock) {
-        std::vector<Colors::Color> new_colors;
-        for (auto color : _values_vector) {
-            color.set(2, lightness);
-            new_colors.push_back(color);
+        for (size_t i = 0; i < _values_vector.size(); i++) {
+            _values_vector[i].set(2, lightness);
+            if (i < _markers_points.size()) {
+                _markers_points[i].reset();
+            }
         }
-        if (!new_colors.empty()) {
-            setColor(new_colors);
-        }
-    }
-    else
-    {
+        color_changed();
+    } else {
         int index = getActiveIndex();
         if(index>-1)
         {
             _values_vector[index].set(2,lightness);
+            _markers_points[index].reset();
             color_changed();
         }
     }
-
 }
 
 void MultiMarkerWheel::setSaturation(double value) 
@@ -992,14 +989,13 @@ void MultiMarkerWheel::setSaturation(double value)
     saturation = value / 100.0;
     _source_ring.reset();
     if (_hue_lock) {
-        std::vector<Colors::Color> new_colors;
-        for (auto color : _values_vector) {
-            color.set(1, saturation);
-            new_colors.push_back(color);
+        for (size_t i = 0; i < _values_vector.size(); i++) {
+            _values_vector[i].set(1, saturation);
+            if (i < _markers_points.size()) {
+                _markers_points[i].reset();
+            }
         }
-        if (!new_colors.empty()) {
-            setColor(new_colors);
-        }
+        color_changed();
     }
     else
     {
@@ -1007,6 +1003,7 @@ void MultiMarkerWheel::setSaturation(double value)
         if(index>-1)
         {
             _values_vector[index].set(1,saturation);
+            _markers_points[index].reset();
             color_changed();
         }
     }
