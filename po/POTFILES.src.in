@@ -425,6 +425,7 @@ ${_build_dir}/share/templates/templates.h
 ../src/ui/widget/memory.cpp
 ../src/ui/widget/mesh-editor.cpp
 ../src/ui/widget/messages.cpp
+../src/ui/widget/multi-marker-color-plate.cpp
 ../src/ui/widget/object-composite-settings.cpp
 ../src/ui/widget/page-properties.cpp
 ../src/ui/widget/page-selector.cpp
