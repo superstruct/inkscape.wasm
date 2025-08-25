@@ -33,6 +33,9 @@ public:
     Geom::Affine const &affine() const { return _affine; }
     void setAffine(Geom::Affine const &affine) { _affine = affine; }
 
+    bool yaxisdown() const { return _yaxisdown; }
+    void setYaxisdown(bool yaxisdown) { _yaxisdown = yaxisdown; }
+
     // Control handle styling
     std::shared_ptr<Handles::Css const> const &handlesCss() const { return _handles_css; }
 
@@ -51,6 +54,7 @@ private:
 
     // Geometry
     Geom::Affine _affine;
+    bool _yaxisdown = true;
 
     // Control handle styling
     std::shared_ptr<Handles::Css const> _handles_css;
