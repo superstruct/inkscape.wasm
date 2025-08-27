@@ -55,7 +55,7 @@ void tool_obs_callback(StyleSwatch &_style_swatch, Preferences::Entry const &val
     Glib::ustring path;
     SPCSSAttr *css = nullptr;
 
-    bool usecurrent = val.getBool();
+    bool usecurrent = val.getInt() != 0;
     if (usecurrent) {
         path = "/desktop/style";
         css = prefs->getStyle(path);

@@ -454,7 +454,7 @@ void Box3dTool::drag()
 
             Glib::ustring cur_style = prefs->getString(descr);    
     
-            bool use_current = prefs->getBool("/tools/shapes/3dbox/usecurrent", false);
+            bool use_current = prefs->getInt("/tools/shapes/3dbox/usecurrent", false) != 0;
 
             if (use_current && !cur_style.empty()) {
                 // use last used style 

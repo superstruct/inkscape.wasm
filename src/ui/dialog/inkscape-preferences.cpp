@@ -840,13 +840,17 @@ void InkscapePreferences::AddNewObjectsStyle(DialogPage &p, Glib::ustring const 
                 _("Apply the style you last set on an object"));
 
     auto const own = Gtk::make_managed<PrefRadioButton>();
-    auto const hb = Gtk::make_managed<Gtk::Box>();
-    own->init ( _("This tool's own style:"), prefs_path + "/usecurrent", 0, false, current);
-    own->set_halign(Gtk::Align::START);
-    own->set_valign(Gtk::Align::START);
-    hb->append(*own);
+    own->init ( _("This tool's last used style"), prefs_path + "/usecurrent", 2, false, current);
+    p.add_line( true, "", *own, "", _("Apply the style you last set with the tool"));
 
-    p.set_tip( *own, _("Each tool may store its own style to apply to the newly created objects. Use the button below to set it."));
+    auto const fixed = Gtk::make_managed<PrefRadioButton>();
+    auto const hb = Gtk::make_managed<Gtk::Box>();
+    fixed->init ( _("Fixed style:"), prefs_path + "/usecurrent", 0, false, current);
+    fixed->set_halign(Gtk::Align::START);
+    fixed->set_valign(Gtk::Align::START);
+    hb->append(*fixed);
+
+    p.set_tip( *fixed, _("Each tool may store its own style to apply to the newly created objects. Use the button below to set it."));
     p.add_line( true, "", *hb, "", "");
 
     // style swatch
@@ -854,7 +858,7 @@ void InkscapePreferences::AddNewObjectsStyle(DialogPage &p, Glib::ustring const 
     StyleSwatch *swatch = nullptr;
     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
 
-    if (prefs->getInt(prefs_path + "/usecurrent")) {
+    if (prefs->getInt(prefs_path + "/usecurrent") != 0) {
         button->set_sensitive(false);
     }
 
@@ -864,7 +868,7 @@ void InkscapePreferences::AddNewObjectsStyle(DialogPage &p, Glib::ustring const 
     sp_repr_css_attr_unref(css);
 
     button->signal_clicked().connect(sigc::bind(&StyleFromSelectionToTool, prefs_path, swatch));
-    own->changed_signal.connect( sigc::mem_fun(*button, &Gtk::Button::set_sensitive) );
+    fixed->changed_signal.connect( sigc::mem_fun(*button, &Gtk::Button::set_sensitive) );
     p.add_line( true, "", *button, "",
                 _("Remember the style of the (first) selected object as this tool's style"));
 }

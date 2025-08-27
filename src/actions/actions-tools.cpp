@@ -13,6 +13,7 @@
 
 #include "actions-tools.h"
 #include "actions-helper.h"
+#include "desktop-style.h"
 
 #include "inkscape-application.h"
 #include "inkscape-window.h"
@@ -162,6 +163,45 @@ tool_switch(Glib::ustring const &tool, InkscapeWindow *win)
     saction->set_enabled(false); // Avoid infinite loop when called by tool_toogle().
     saction->change_state(tool);
     saction->set_enabled(true);
+
+    // Save current tool style.
+    Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+    SPCSSAttr *css = sp_desktop_get_style(dt, true);
+    int old_usecurrent = prefs->getInt(tool_data.at(current_tool).pref_path + "/usecurrent");
+    switch (old_usecurrent)
+    {
+        case 2:
+          {
+            prefs->setStyle(tool_data.at(current_tool).pref_path + "/style", css);
+            break;
+          }
+        case 1:
+          {
+            prefs->setStyle("/tools/style", css);
+            break;
+          }
+        default:
+            break;
+    }
+
+    // Load style of new tool.
+    int new_usecurrent = prefs->getInt(tool_data.at(tool).pref_path + "/usecurrent");
+    switch (new_usecurrent) {
+        case 2:
+          {
+            SPCSSAttr *newcss = prefs->getInheritedStyle(tool_data.at(tool).pref_path + "/style");
+            sp_desktop_set_style(dt, newcss, false, true, true);
+            break;
+          }
+        case 1:
+          {
+            SPCSSAttr *newcss = prefs->getStyle("/tools/style");
+            sp_desktop_set_style(dt, newcss, false, true, true);
+            break;
+          }
+        default:
+            break;
+    }
 
 
     // Switch to new tool. TODO: Clean this up. This should be one window function.

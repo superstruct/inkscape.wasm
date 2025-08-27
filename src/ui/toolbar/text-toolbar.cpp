@@ -1527,7 +1527,7 @@ void TextToolbar::_selectionChanged(Selection *selection) // don't bother to upd
         result_wmode   == QUERY_STYLE_NOTHING)
     {
         // There are no texts in selection, read from preferences.
-        if (prefs->getBool("/tools/text/usecurrent")) {
+        if (prefs->getInt("/tools/text/usecurrent") != 0) {
             query.mergeCSS(sp_desktop_get_style(desktop, true));
         } else {
             query.readFromPrefs("/tools/text");

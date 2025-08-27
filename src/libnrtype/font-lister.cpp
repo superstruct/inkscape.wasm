@@ -716,7 +716,7 @@ std::pair<Glib::ustring, Glib::ustring> FontLister::selection_update()
     // From preferences
     if (fontspec.empty()) {
         Inkscape::Preferences *prefs = Inkscape::Preferences::get();
-        if (prefs->getBool("/tools/text/usecurrent")) {
+        if (prefs->getInt("/tools/text/usecurrent") != 0) {
             query.mergeCSS(sp_desktop_get_style(SP_ACTIVE_DESKTOP, true));
         } else {
             query.readFromPrefs("/tools/text");
