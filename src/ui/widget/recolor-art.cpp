@@ -43,6 +43,7 @@
 #include "object/sp-pattern.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-stop.h"
+#include "object/sp-tspan.h"
 #include "object/sp-text.h"
 #include "object/sp-use.h"
 #include "pattern-manipulation.h"
@@ -296,6 +297,27 @@ void RecolorArt::collectColors(std::vector<SPObject *>&objects, std::string kind
                     children_vec.push_back(&child);
                 }
                 collectColors(children_vec, "mask");
+            }
+            auto text = dynamic_cast<SPText*>(it); // handle text objects color collection by collecting the colors of its tspans children
+            if(text)
+            {
+                if(auto tspan = dynamic_cast<SPTSpan*>(&text->children.front()))
+                {
+                    std::vector<SPObject *> children_vec;
+                    bool noid=true;
+                    for (auto &child : tspan->children) {
+                        if (!child.getId() && noid) {
+                            children_vec.push_back(&child);
+                            noid = false;
+                        }
+                        else if (child.getId()) {
+                            children_vec.push_back(&child);
+                        }
+                    }
+                    collectColors(children_vec, kind);
+                    continue;
+                }
+                
             }
         }
         extractObjectColors(object, kind);
@@ -747,6 +769,8 @@ void RecolorArt::lpChecked(Color color, bool wheel)
     }
     _selected->second.second.value().new_color = new_color.value();
     for (auto &item : _selected->second.first) {
+        // std::cout << *item.item << std::endl;
+        // std::cout << item.kind << std::endl;
         if (item.kind == "stop")
             continue;
         std::string k = (item.kind.find("fill") != std::string::npos)
@@ -754,10 +778,16 @@ void RecolorArt::lpChecked(Color color, bool wheel)
                             : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
         if (k == "")
             continue;
-
+        
         SPCSSAttr *css = sp_repr_css_attr_new();
         sp_repr_css_set_property_string(css, k.c_str(), _color_string);
-        sp_desktop_apply_css_recursive(item.item, css, true);
+        if(!item.item->getId()) // for handling text content that inheirts its style from parent
+        {
+            auto repr = item.item->parent->getRepr();
+            sp_repr_css_change(repr, css, "style");
+        }
+        else
+            sp_desktop_apply_css_recursive(item.item, css, true);
         sp_repr_css_attr_unref(css);
     }
     recolorStops(_selected->first, new_color.value());
@@ -802,7 +832,11 @@ void RecolorArt::revertToOriginalColors(bool is_reset_clicked)
                 continue;
             SPCSSAttr *css = sp_repr_css_attr_new();
             sp_repr_css_set_property_string(css, k.c_str(), key);
-            sp_desktop_apply_css_recursive(item.item, css, true);
+            if (!item.item->getId()) { // for handling text content that inheirts its style from parent
+                auto repr = item.item->parent->getRepr();
+                sp_repr_css_change(repr, css, "style");
+            } else
+                sp_desktop_apply_css_recursive(item.item, css, true);
             sp_repr_css_attr_unref(css);
         }
         recolorStops(key, items.second.value().old_color);
@@ -828,7 +862,11 @@ void RecolorArt::convertToRecoloredColors()
                     continue;
                 SPCSSAttr *css = sp_repr_css_attr_new();
                 sp_repr_css_set_property_string(css, k.c_str(), new_color);
-                sp_desktop_apply_css_recursive(item.item, css, true);
+                if (!item.item->getId()) { // for handling text content that inheirts its style from parent
+                    auto repr = item.item->parent->getRepr();
+                    sp_repr_css_change(repr, css, "style");
+                } else
+                    sp_desktop_apply_css_recursive(item.item, css, true);
                 sp_repr_css_attr_unref(css);
             }
             recolorStops(key, items.second.value().new_color);
@@ -888,7 +926,11 @@ void RecolorArt::getSelection(std::string color)
                     continue;
                 SPCSSAttr *css = sp_repr_css_attr_new();
                 sp_repr_css_set_property_string(css, k.c_str(), new_color.toString());
-                sp_desktop_apply_css_recursive(item.item, css, true);
+                if (!item.item->getId()) { // for handling text content that inheirts its style from parent
+                    auto repr = item.item->parent->getRepr();
+                    sp_repr_css_change(repr, css, "style");
+                } else
+                    sp_desktop_apply_css_recursive(item.item, css, true);
                 sp_repr_css_attr_unref(css);
             }
         }
@@ -917,7 +959,11 @@ void RecolorArt::resetOpacity()
                 continue;
             SPCSSAttr *css = sp_repr_css_attr_new();
             sp_repr_css_set_property_string(css, k.c_str(), new_color);
-            sp_desktop_apply_css_recursive(item.item, css, true);
+            if (!item.item->getId()) { // for handling text content that inheirts its style from parent
+                auto repr = item.item->parent->getRepr();
+                sp_repr_css_change(repr, css, "style");
+            } else
+                sp_desktop_apply_css_recursive(item.item, css, true);
             sp_repr_css_attr_unref(css);
         }
         recolorStops(key, value.second.value().new_color);
