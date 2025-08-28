@@ -1231,7 +1231,6 @@ PaintSelector::Mode PaintSelector::getModeForStyle(SPStyle const &style, FillOrS
 }
 void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
 {
-    
     if (_change_sel) {
     std::cout << "return\n";
     return;
@@ -1301,6 +1300,42 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         _recolorButtonTriger_4->hide();
         _recolorButtonTriger_5->hide();
         // std::cout<<"hide 1,2\n";
+    }
+
+    if (_recolorPopOver_1->get_visible()) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_1->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_2->get_visible()) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_2->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_3->get_visible()) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_3->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_4->get_visible()) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_4->performUpdate();
+            _change_sel = false;
+        }
+        return;
     }
 }
 
