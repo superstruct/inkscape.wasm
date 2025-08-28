@@ -277,8 +277,8 @@ private:
     void on_drawing_area_size(int width, int height, int baseline) override;
     void on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr, int, int) override;
     std::optional<bool> focus(Gtk::DirectionType direction) override;
-    bool _is_in_ring(double x, double y);
-    void _update_ring_color(double x, double y , int index);
+    bool _is_in_wheel(double x, double y);
+    void _update_wheel_color(double x, double y , int index);
     void _reset_markers();
     void _draw_line_2_marker(Cairo::RefPtr<Cairo::Context> const &cr , double mx, double my ,double cx, double cy , Colors::Color value , int index);
     void _draw_marker(Cairo::RefPtr<Cairo::Context> const &cr,Colors::Color value , int index);
@@ -293,9 +293,9 @@ private:
         SATURATION_VALUE
     };
 
-    static constexpr double _ring_width = 1.0;
+    static constexpr double _wheel_width = 1.0;
     DragMode _mode = DragMode::NONE;
-    bool _focus_on_ring = true;
+    bool _focus_on_wheel = true;
 
     Gtk::EventSequenceState on_click_pressed(Gtk::GestureClick const &controller, int n_press, double x,
                                              double y) final;
@@ -312,8 +312,8 @@ private:
     std::optional<MinMax> _radii;
     std::optional<Geom::Point> _marker_point;
     MarkerPoints _markers_points;
-    std::vector<guint32> _buffer_ring;
-    Cairo::RefPtr<Cairo::ImageSurface> _source_ring;
+    std::vector<guint32> _buffer_wheel;
+    Cairo::RefPtr<Cairo::ImageSurface> _source_wheel;
     [[nodiscard]] MinMax const &get_radii();
     [[nodiscard]] Geom::Point const &get_marker_point(int index);
     int _active_index = 0;
@@ -324,7 +324,7 @@ private:
     sigc::signal<void ()> _signal_color_hovered;
     double lightness = 1.0;
     double saturation = 1.0;
-    void update_ring_source();
+    void update_wheel_source();
 };
 
 } // namespace Inkscape::UI::Widget
