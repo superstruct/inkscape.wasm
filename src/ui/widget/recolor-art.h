@@ -99,7 +99,7 @@ private:
     PaintSelector *_paint_selector;
     std::shared_ptr<Colors::ColorSet> _solid_colors = std::make_shared<Colors::ColorSet>();
     sigc::connection _solid_color_changed ; 
-    std::map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
+    std::unordered_map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Gtk::Box &_color_list ;
     Gtk::Button &_reset;
     Gtk::CheckButton &_live_preview;
@@ -112,12 +112,12 @@ private:
     Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
     Glib::RefPtr<Gtk::SingleSelection> _selection_model;
 
-    std::map<std::string, std::vector<SPStop *>> _gradient_stops;
+    std::unordered_map<std::string, std::vector<SPStop *>> _gradient_stops;
 
 
     MultiMarkerColorPlate *_color_wheel = nullptr;
     std::vector<Color> colors;
-    std::map<std::string,int>color_wheel_colors_map;
+    std::unordered_map<std::string,int>color_wheel_colors_map;
     int colors_index=0;
     bool _is_updating = false;
     bool _is_wheel_page = false;
