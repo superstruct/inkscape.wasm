@@ -385,7 +385,7 @@ void NRStyle::applyStroke(Inkscape::DrawingContext &dc, CairoPatternUniqPtr cons
     dc.setLineCap(data.line_cap);
     dc.setLineJoin(data.line_join);
     dc.setMiterLimit(data.miter_limit);
-    cairo_set_dash(dc.raw(), data.dash.empty() ? nullptr : data.dash.data(), data.dash.empty() ? 0 : data.n_dash, data.dash_offset); // fixme
+    dc.setDash(data.dash, data.n_dash, data.dash_offset);
 }
 
 void NRStyle::applyTextDecorationStroke(Inkscape::DrawingContext &dc, CairoPatternUniqPtr const &cp) const
@@ -399,7 +399,7 @@ void NRStyle::applyTextDecorationStroke(Inkscape::DrawingContext &dc, CairoPatte
     dc.setLineCap(CAIRO_LINE_CAP_BUTT);
     dc.setLineJoin(CAIRO_LINE_JOIN_MITER);
     dc.setMiterLimit(data.miter_limit);
-    cairo_set_dash(dc.raw(), nullptr, 0, 0.0); // fixme (no dash)
+    dc.setDash({}, 0, 0.0);
 }
 
 void NRStyle::invalidate()
