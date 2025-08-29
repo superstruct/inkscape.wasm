@@ -149,7 +149,7 @@ void ColorsExtractor::extractObjectStyle(SPObject *object, std::string kind)
     // get flat fills
     if (style->fill.isColor()) {
         auto color = style->fill.getColor();
-        manager->populateMap(color, object, (kind == "" ? "fill" : kind + "-fill"));//DataManager
+        manager->populateMap(color, object, (kind == "" ? "fill" : kind + "-fill"));//ObjectColorSet
     }
     
     // paint server can be pattern or gradient
@@ -165,7 +165,7 @@ void ColorsExtractor::extractObjectStyle(SPObject *object, std::string kind)
 
     if (style->stroke.isColor()) {
         auto color = style->stroke.getColor();
-        manager->populateMap(color, object, (kind == "" ? "stroke" : kind + "-stroke"));//DataManager
+        manager->populateMap(color, object, (kind == "" ? "stroke" : kind + "-stroke"));//ObjectColorSet
     }
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
@@ -208,7 +208,7 @@ void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
                 if (!gradient)
                     return;
                 gradient->ensureVector();
-                manager->populateStopsMap(gradient->getFirstStop());//DataManager
+                manager->populateStopsMap(gradient->getFirstStop());//ObjectColorSet
             }
         }
         bool is_swatch = gradient->getVector()->isSwatch();
@@ -225,7 +225,7 @@ void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
         for (auto stop : gradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
                 // if(kind == "swatch") std::cout<<"swatch found : "<<stop.color.value().toString()<<std::endl;
-                manager->populateMap(stop.color.value(), object, kind);//DataManager
+                manager->populateMap(stop.color.value(), object, kind);//ObjectColorSet
             }
         }
     }
@@ -239,9 +239,9 @@ void ColorsExtractor::extractMeshStops(std::vector<std::vector<SPMeshNode *>>& m
 {
     for (auto nodes : mesh_nodes) {
         for (auto node : nodes) {
-            manager->populateStopsMap(node->stop);//DataManager
+            manager->populateStopsMap(node->stop);//ObjectColorSet
             if (node->color.has_value()) {
-                manager->populateMap(node->color.value(), item, kind);//DataManager
+                manager->populateMap(node->color.value(), item, kind);//ObjectColorSet
             }
         }
     }
@@ -285,7 +285,7 @@ void ColorsExtractor::extractMarkerColors(Glib::ustring marker, SPObject *object
 * reset selected object colors to their original colors  all at once
 * used when LP checkbox is unchecked
 */
-void DataManager::revertToOriginalColors(bool is_reset_clicked)
+void ObjectColorSet::revertToOriginalColors(bool is_reset_clicked)
 {
     for (auto &[key, items] : _selected_colors) {
         if (is_reset_clicked)
@@ -301,7 +301,7 @@ void DataManager::revertToOriginalColors(bool is_reset_clicked)
 * convert selected object colors to the new choosen colors all at once
 * used when LP checkbox is unchecked then checked again
 */
-void DataManager::convertToRecoloredColors()
+void ObjectColorSet::convertToRecoloredColors()
 {
     for (auto [key, items] : _selected_colors) {
         if (items.second.has_value()) {
@@ -319,7 +319,7 @@ void DataManager::convertToRecoloredColors()
 * that doesn't match the parameter color for when user hovers on
 * any colorpreview in the list to highlight the hovered on colored objects
 */
-void DataManager::changeOpacity(bool change_opacity , uint32_t color)
+void ObjectColorSet::changeOpacity(bool change_opacity , uint32_t color)
 {
     for (auto &[key, value] : _selected_colors) {
         Color new_color = value.second.value().new_color;
@@ -336,7 +336,7 @@ void DataManager::changeOpacity(bool change_opacity , uint32_t color)
 * get stops vector from the _gradient_stops map and loop over it to
 * set them to the new color
 */
-void DataManager::recolorStops(uint32_t old_color, Color new_color)
+void ObjectColorSet::recolorStops(uint32_t old_color, Color new_color)
 {
     auto stops_vector = _gradient_stops.find(old_color);
     if (stops_vector != _gradient_stops.end()) {
@@ -352,7 +352,7 @@ void DataManager::recolorStops(uint32_t old_color, Color new_color)
 * so it has a independent map as it stores just a part of the item not the whole item
 * like _selected_colors map
 */
-void DataManager::populateStopsMap(SPStop *stop)
+void ObjectColorSet::populateStopsMap(SPStop *stop)
 {
     // g_message("populateStopsMap in");
     while (stop) {
@@ -368,7 +368,7 @@ void DataManager::populateStopsMap(SPStop *stop)
 * to ensure easy access on both colors
 * 
 */
-void DataManager::populateMap(Color color, SPObject *item, std::string kind)
+void ObjectColorSet::populateMap(Color color, SPObject *item, std::string kind)
 {
     color.addOpacity();
     ColorRef ref {item, kind};
@@ -387,7 +387,7 @@ void DataManager::populateMap(Color color, SPObject *item, std::string kind)
 
 
 
-void DataManager::changeObjectColor(const ColorRef& item, Color color) 
+void ObjectColorSet::changeObjectColor(const ColorRef& item, Color color) 
 {
     std::string c = color.toString(true);
     if (item.kind == "stop")
@@ -411,7 +411,7 @@ void DataManager::changeObjectColor(const ColorRef& item, Color color)
 
 
 
-bool DataManager::findSelectedColor(uint32_t key_color)
+bool ObjectColorSet::findSelectedColor(uint32_t key_color)
 {
     auto _selected = _selected_colors.find(key_color);
     if (_selected == _selected_colors.end())
@@ -420,7 +420,7 @@ bool DataManager::findSelectedColor(uint32_t key_color)
         return true;
 }
 
-void DataManager::clearData()
+void ObjectColorSet::clearData()
 {
     colors.clear();
     _gradient_stops.clear();
@@ -428,7 +428,7 @@ void DataManager::clearData()
     color_wheel_colors_map.clear();
 }
 
-void DataManager::setSelectedNewColor(std::vector<Colors::Color> &new_colors) 
+void ObjectColorSet::setSelectedNewColor(std::vector<Colors::Color> &new_colors) 
 {
     for (auto &[key, value] : _selected_colors) {
         int index = color_wheel_colors_map[key];
@@ -436,14 +436,14 @@ void DataManager::setSelectedNewColor(std::vector<Colors::Color> &new_colors)
     }
 }
 
-const std::vector<ColorRef>& DataManager::getSelectedItems(uint32_t key_color)
+const std::vector<ColorRef>& ObjectColorSet::getSelectedItems(uint32_t key_color)
 {
     if(findSelectedColor(key_color))
         return _selected_colors[key_color].first;
     return {};
 }
 
-int DataManager::getColorIndex(uint32_t key_color)
+int ObjectColorSet::getColorIndex(uint32_t key_color)
 {
     if (color_wheel_colors_map.find(key_color) != color_wheel_colors_map.end())
         return color_wheel_colors_map[key_color];
@@ -451,7 +451,7 @@ int DataManager::getColorIndex(uint32_t key_color)
 }
 
 
-std::optional<Color> DataManager::getColor(int index)
+std::optional<Color> ObjectColorSet::getColor(int index)
 {
     if (index < 0 || index >= colors.size())
         return std::nullopt;
@@ -459,12 +459,12 @@ std::optional<Color> DataManager::getColor(int index)
     return colors[index];
 }
 
-void DataManager::setSelectedNewColor(uint32_t key_color , Color new_color) 
+void ObjectColorSet::setSelectedNewColor(uint32_t key_color , Color new_color) 
 {
     _selected_colors[key_color].second.value().new_color = new_color;
 }
 
-std::optional<Color> DataManager::getSelectedNewColor(uint32_t key_color)
+std::optional<Color> ObjectColorSet::getSelectedNewColor(uint32_t key_color)
 {
     auto _selected = _selected_colors.find(key_color);
     if (_selected != _selected_colors.end())
@@ -692,11 +692,13 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
 void RecolorArt::generateVisualList()
 {
     _color_model->remove_all();
+    std::vector<Glib::RefPtr<ColorItem>> items;
     for (auto &[key, value] : _manager->getSelectedColorsMap()) {
         auto old_color = value.second.value().old_color;
         auto new_color = value.second.value().new_color;
-        _color_model->append(ColorItem::create(key, old_color, new_color));
+        items.push_back(ColorItem::create(key, old_color, new_color));
     }
+    _color_model->splice(0,0,items);
     _color_list.append(*_list_view);
     if (_color_model->get_n_items() > 0) {
         _selection_model->set_selected(0);

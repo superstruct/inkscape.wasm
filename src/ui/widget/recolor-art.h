@@ -90,13 +90,13 @@ struct ColorItem : public Glib::Object
     }
 };
 
-class DataManager
+class ObjectColorSet
 {
     public :
         using SelectedColorsMap =
             std::unordered_map<uint32_t, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>>;
-        DataManager(){}
-        ~DataManager(){}
+        ObjectColorSet(){}
+        ~ObjectColorSet(){}
         void populateMap(Color color, SPObject *style, std::string kind);
         void revertToOriginalColors(bool is_reset_clicked = false);
         void convertToRecoloredColors();
@@ -130,14 +130,14 @@ class DataManager
 class ColorsExtractor 
 {
 public:
-    ColorsExtractor(std::shared_ptr<DataManager> m){
+    ColorsExtractor(std::shared_ptr<ObjectColorSet> m){
         manager = m;
     };
     ~ColorsExtractor(){}
     void collectColors(std::vector<SPObject *> objects, std::string kind = "");
 
 private:
-    std::shared_ptr<DataManager> manager;
+    std::shared_ptr<ObjectColorSet> manager;
     void extractGradientStops(SPObject *object, bool isFill);
     void extractMeshStops(std::vector<std::vector<SPMeshNode *>> &mesh_nodes, SPObject *object, std::string kind);
     void extractObjectColors(SPObject *object, std::string kind = "");
@@ -170,7 +170,7 @@ private:
     Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
     Glib::RefPtr<Gtk::SingleSelection> _selection_model;
 
-    std::shared_ptr<DataManager> _manager = std::make_shared<DataManager>();;
+    std::shared_ptr<ObjectColorSet> _manager = std::make_shared<ObjectColorSet>();;
     std::unique_ptr<ColorsExtractor> _extractor = std::make_unique<ColorsExtractor>(_manager);;
 
     MultiMarkerColorPlate *_color_wheel = nullptr;
