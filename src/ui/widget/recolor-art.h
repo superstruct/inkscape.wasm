@@ -89,6 +89,65 @@ struct ColorItem : public Glib::Object
         return item;
     }
 };
+
+class DataManager
+{
+    public :
+        using SelectedColorsMap =
+            std::unordered_map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>>;
+        DataManager(){}
+        ~DataManager(){}
+        void populateMap(Color color, SPObject *style, std::string kind);
+        void revertToOriginalColors(bool is_reset_clicked = false);
+        void convertToRecoloredColors();
+        void populateStopsMap(SPStop *stop);
+        void recolorStops(std::string old_color, Color new_color);
+        void changeObjectColor(const ColorRef& item , std::string color);
+        void changeOpacity(bool change_opacity = false , std::string color="");
+        void setSelectedNewColor(std::string key_color,Color new_color);
+        std::optional<Color> getSelectedNewColor(std::string key_color);
+        bool findSelectedColor(std::string key_color);
+        bool isSelectedColorsEmpty(){return _selected_colors.empty();}
+        bool isGradientStopsEmpty(){return _gradient_stops.empty();}
+        bool isColorWheelColorsMapEmpty(){return color_wheel_colors_map.empty();}
+        bool isColorsEmpty(){return colors.empty();}
+        void clearData();
+        void setSelectedNewColor(std::vector<Colors::Color> &new_colors);
+        std::string getFirstKey(){return _selected_colors.begin()->first;}
+        const std::vector<ColorRef>& getSelectedItems(std::string key_color);
+        int getColorIndex(std::string key_color);
+        std::vector<Color>& getColors(){return colors;}
+        std::optional<Color>getColor(int index);
+        SelectedColorsMap& getSelectedColorsMap(){return _selected_colors;}
+    private :
+        SelectedColorsMap _selected_colors;
+        std::unordered_map<std::string, std::vector<SPStop *>> _gradient_stops;
+        std::vector<Color> colors;
+        std::unordered_map<std::string, int> color_wheel_colors_map;
+        
+};
+
+class ColorsExtractor 
+{
+public:
+    ColorsExtractor(std::shared_ptr<DataManager> m){
+        manager = m;
+    };
+    ~ColorsExtractor(){}
+    void collectColors(std::vector<SPObject *> objects, std::string kind = "");
+
+private:
+    std::shared_ptr<DataManager> manager;
+    void extractGradientStops(SPObject *object, bool isFill);
+    void extractMeshStops(std::vector<std::vector<SPMeshNode *>> &mesh_nodes, SPObject *object, std::string kind);
+    void extractObjectColors(SPObject *object, std::string kind = "");
+    void extractObjectStyle(SPObject *object, std::string kind = "");
+    void extractPatternColors(SPPattern *pattern);
+    void extractMarkerColors(Glib::ustring marker, SPObject *object);
+};
+
+
+
 class RecolorArt : public Gtk::Box
 {
 private:
@@ -99,7 +158,6 @@ private:
     PaintSelector *_paint_selector;
     std::shared_ptr<Colors::ColorSet> _solid_colors = std::make_shared<Colors::ColorSet>();
     sigc::connection _solid_color_changed ; 
-    std::unordered_map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>> _selected_colors;
     Gtk::Box &_color_list ;
     Gtk::Button &_reset;
     Gtk::CheckButton &_live_preview;
@@ -112,49 +170,27 @@ private:
     Glib::RefPtr<Gtk::SignalListItemFactory> _color_factory;
     Glib::RefPtr<Gtk::SingleSelection> _selection_model;
 
-    std::unordered_map<std::string, std::vector<SPStop *>> _gradient_stops;
-
+    std::shared_ptr<DataManager> _manager = std::make_shared<DataManager>();;
+    std::unique_ptr<ColorsExtractor> _extractor = std::make_unique<ColorsExtractor>(_manager);;
 
     MultiMarkerColorPlate *_color_wheel = nullptr;
-    std::vector<Color> colors;
-    std::unordered_map<std::string,int>color_wheel_colors_map;
+    
     int colors_index=0;
     bool _is_updating = false;
     bool _is_wheel_page = false;
 
-    void populateMap(Color color, SPObject *style, std::string kind);
-    void collectColors(std::vector<SPObject *>& objects,std::string kind="");
-    void extractGradientStops(SPObject *object, bool isFill);
-    void extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *object, std::string kind);
-    void extractObjectColors(SPObject *object,std::string kind="");
-    void extractObjectStyle(SPObject *object ,std::string kind="");
-    void extractPatternColors(SPPattern *pattern);
-    void extractMarkerColors(Glib::ustring marker, SPObject *object);
     void generateVisualList();
     void layoutColorPicker(std::shared_ptr<Colors::ColorSet> updated_color = nullptr);
     void colorButtons(Gtk::Box *button, Color color, bool is_original = false);
-    // void colorBorderOnClick(Gtk::Button *button, bool kind);
 
     // signals handelrs
     void onOriginalColorClicked(std::string color_id);
     void onColorPickerChanged(Color color=Color(0x00000000) , bool wheel = false);
     void onLivePreviewToggled();
     void lpChecked(Color color=Color(0x00000000) , bool wheel = false);
-    void revertToOriginalColors(bool is_reset_clicked = false);
-    void convertToRecoloredColors();
-    void updateColorModel(std::vector<Colors::Color> new_colors = std::vector<Colors::Color>{});
-    // void _onApplyButtonClicked();
-
-    void populateStopsMap(SPStop *stop);
-    void recolorStops(std::string old_color, Color new_color);
-
-    void getSelection(std::string color);
-    void resetOpacity();
-
     void setUpTypeBox(Gtk::Box *box, Color color);
-
+    void updateColorModel(std::vector<Colors::Color> new_colors = std::vector<Colors::Color>{});
     std::pair<Glib::RefPtr<ColorItem>,guint> findColorItemByKey(const std::string& key);
-
 
 public:
     RecolorArt();

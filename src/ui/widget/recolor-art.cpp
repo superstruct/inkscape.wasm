@@ -68,11 +68,412 @@ related classes :
 1- ink-colorwheel for the multimarkercolorwheel in the colorwheel page
 2- multi-marker-color-wheel-plate that manges the multimarkercolorwheel and sliders under it
 */
+
+
+/*
+* loops over the vector of objects , firstly try to dynamically cast the spobject to spitem
+* if it is casted check if it is a mask or not if mask extract the spobjects 
+* from it push into vector of spobjects then call collectColors recursivley with this vector
+* after this it calls extractObjectColors on the object it self
+*/
+void ColorsExtractor::collectColors(std::vector<SPObject *>objects, std::string kind)
+{
+    for (auto object : objects) {
+        auto it = dynamic_cast<SPItem *>(object);
+        if (it) {
+            auto mask = dynamic_cast<SPMask *>(it->getMaskObject());
+            if (mask) {
+                std::vector<SPObject *> children_vec;
+                for (auto &child : mask->children) {
+                    children_vec.push_back(&child);
+                }
+                collectColors(children_vec, "mask");
+            }
+            auto text = dynamic_cast<SPText*>(it); // handle text objects color collection by collecting the colors of its tspans children
+            if(text)
+            {
+                if(auto tspan = dynamic_cast<SPTSpan*>(&text->children.front()))
+                {
+                    std::vector<SPObject *> children_vec;
+                    bool noid=true;
+                    for (auto &child : tspan->children) {
+                        if (!child.getId() && noid) {
+                            children_vec.push_back(&child);
+                            noid = false;
+                        }
+                        else if (child.getId()) {
+                            children_vec.push_back(&child);
+                        }
+                    }
+                    collectColors(children_vec, kind);
+                    continue;
+                }
+                
+            }
+        }
+        extractObjectColors(object, kind);
+    }
+}
+
+/*
+* checks if object is an spgroup if it is loop over group's children
+* call extractObjectColors recursivley on group's children
+* if it is not group call extractObjectStyle
+*/
+void ColorsExtractor::extractObjectColors(SPObject *object, std::string kind)
+{
+    if (auto group = dynamic_cast<SPGroup *>(object)) {
+        for (SPObject &child : group->children) {
+            extractObjectColors(&child, kind);
+        }
+    } else if (object) {
+        extractObjectStyle(object, kind);
+    }
+}
+
+/*
+* firstly extract the objects markers value which has 3 markers per object (optional)
+* check for fill types (flat fill ,pattern fill , gradient fill) to populate the _selected_colors map
+* do same for stroke types
+*/
+void ColorsExtractor::extractObjectStyle(SPObject *object, std::string kind)
+{
+    // check object style
+    if (!object || !object->style)
+        return;
+    SPStyle *style = object->style;
+    extractMarkerColors(style->marker_start.get_value(), object);
+    extractMarkerColors(style->marker_mid.get_value(), object);
+    extractMarkerColors(style->marker_end.get_value(), object);
+
+    // get flat fills
+    if (style->fill.isColor()) {
+        auto color = style->fill.getColor();
+        manager->populateMap(color, object, (kind == "" ? "fill" : kind + "-fill"));//DataManager
+    }
+    
+    // paint server can be pattern or gradient
+    // get gradient stops strokes
+    else if (style->fill.isPaintserver()) {
+        auto ps = style->getFillPaintServer();
+        if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
+            extractPatternColors(pattern);
+            // std::cout << "pattern detected\n";
+        }
+        extractGradientStops(object, true);
+    }
+
+    if (style->stroke.isColor()) {
+        auto color = style->stroke.getColor();
+        manager->populateMap(color, object, (kind == "" ? "stroke" : kind + "-stroke"));//DataManager
+    }
+    // get gradient stops strokes
+    else if (style->stroke.isPaintserver()) {
+        auto ps = style->getStrokePaintServer();
+        if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
+            extractPatternColors(pattern);
+        }
+        extractGradientStops(object, false);
+    }
+}
+
+/*
+* check if paint server is spgradient then check if it has patches for extracting mesh gradient
+* if it is mesh get its node array and pass it to extractMeshStops
+* if not mesh we firstly fork the gradient so we unlink its shared stops with other similar gradients
+* so change in selected one doesn't affect the unselected similar one (has same stops colors) 
+* then call populateStopsMap to save stops refrencess
+* then call populateMap to save the spgradient object as a whole to have gradients colors in 
+* the color list
+*/
+void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
+{
+    SPPaintServer *paint_server = isFill ? object->style->getFillPaintServer() : object->style->getStrokePaintServer();
+    if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
+        SPGradient *gradient = dynamic_cast<SPGradient *>(paint_server);
+        if (!gradient)
+            return;
+        SPGradient *vectorGradient = gradient->getVector();
+        if (vectorGradient) {
+            if (vectorGradient->hasPatches()) {
+                vectorGradient->ensureArray();
+                std::unique_ptr<SPMeshNodeArray> nodeArray;
+                if (auto mesh = dynamic_cast<SPMeshGradient *>(gradient)) {
+                    nodeArray = std::make_unique<SPMeshNodeArray>(mesh);
+                    extractMeshStops(nodeArray->nodes, object, "mesh");
+                }
+
+            } else {
+                gradient = sp_gradient_get_forked_vector_if_necessary(gradient, true);
+                if (!gradient)
+                    return;
+                gradient->ensureVector();
+                manager->populateStopsMap(gradient->getFirstStop());//DataManager
+            }
+        }
+        bool is_swatch = gradient->getVector()->isSwatch();
+        std::string kind = "";
+        if (is_swatch)
+        {    kind = "swatch";
+            // std::cout<<"swatches size : "<<gradient->getGradientVector().stops.size()<<std::endl;
+        
+        }
+        else if (is<SPLinearGradient>(gradient))
+            kind = "linear";
+        else if (is<SPRadialGradient>(gradient))
+            kind = "ridal";
+        for (auto stop : gradient->getGradientVector().stops) {
+            if (stop.color.has_value()) {
+                // if(kind == "swatch") std::cout<<"swatch found : "<<stop.color.value().toString()<<std::endl;
+                manager->populateMap(stop.color.value(), object, kind);//DataManager
+            }
+        }
+    }
+}
+
+/*
+* mesh_nodes is a vector of vector of stops so we loop over it normally 
+* call populateStopsMap and populateMap to populate both maps 
+*/
+void ColorsExtractor::extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *item, std::string kind)
+{
+    for (auto nodes : mesh_nodes) {
+        for (auto node : nodes) {
+            manager->populateStopsMap(node->stop);//DataManager
+            if (node->color.has_value()) {
+                manager->populateMap(node->color.value(), item, kind);//DataManager
+            }
+        }
+    }
+}
+
+/*
+* get root pattern then loop over its children and do the whole extraction process by calling
+* extractObjectColors to check for spgroups in pattern children
+* 
+*/
+void ColorsExtractor::extractPatternColors(SPPattern *pattern)
+{
+    SPPattern *root = pattern->rootPattern();
+    for (auto &child : root->children) {
+        extractObjectColors(&child, "pattern");
+    }
+}
+
+/*
+* extract marker id from marker to get it by herf from the xml tree
+* then try to cast the result to spmarker 
+* loop over the spmarker children and do the extraction process on every child
+* by calling extractObjectColors
+*/
+void ColorsExtractor::extractMarkerColors(Glib::ustring marker, SPObject *object)
+{
+    if (marker.size() > 0 && object->document) {
+        std::string marker_id = std::string(marker.c_str() + 4, std::strlen(marker.c_str()) - 5);
+        SPObject *m = object->document->getObjectByHref(marker_id);
+        if (!m) return;
+        if (auto marker_obj = dynamic_cast<SPMarker *>(m)) {
+            for (auto &child : marker_obj->item_list()) {
+                extractObjectColors(&*child, "marker");
+            }
+        }
+    } else
+        return;
+}
+
+/*
+* reset selected object colors to their original colors  all at once
+* used when LP checkbox is unchecked
+*/
+void DataManager::revertToOriginalColors(bool is_reset_clicked)
+{
+    for (auto &[key, items] : _selected_colors) {
+        if (is_reset_clicked)
+            items.second.value().new_color = items.second.value().old_color;
+        for (auto &item : items.first) {
+            changeObjectColor(item,key);
+        }
+        recolorStops(key, items.second.value().old_color);
+    }
+}
+
+/*
+* convert selected object colors to the new choosen colors all at once
+* used when LP checkbox is unchecked then checked again
+*/
+void DataManager::convertToRecoloredColors()
+{
+    for (auto [key, items] : _selected_colors) {
+        if (items.second.has_value()) {
+            std::string new_color = items.second.value().new_color.toString();
+            for (auto &item : items.first) {
+                changeObjectColor(item,new_color);
+            }
+            recolorStops(key, items.second.value().new_color);
+        }
+    }
+}
+
+/*
+* loop over selection and lowers opacity for items with color
+* that doesn't match the parameter color for when user hovers on
+* any colorpreview in the list to highlight the hovered on colored objects
+*/
+void DataManager::changeOpacity(bool change_opacity , std::string color)
+{
+    for (auto &[key, value] : _selected_colors) {
+        Color new_color = value.second.value().new_color;
+        if(change_opacity && key != color)
+            new_color.setOpacity(0.05);
+        for (auto &item : value.first) {
+            changeObjectColor(item, new_color.toString());
+        }
+        recolorStops(key, new_color);
+    }
+}
+
+/*
+* get stops vector from the _gradient_stops map and loop over it to
+* set them to the new color
+*/
+void DataManager::recolorStops(std::string old_color, Color new_color)
+{
+    auto stops_vector = _gradient_stops.find(old_color);
+    if (stops_vector != _gradient_stops.end()) {
+        for (auto &stop : stops_vector->second) {
+            stop->setColor(new_color);
+        }
+    }
+}
+
+/*
+* loop over stops list and populate the _gradient_stops
+* it has a different type of access than the _selected_colors map 
+* so it has a independent map as it stores just a part of the item not the whole item
+* like _selected_colors map
+*/
+void DataManager::populateStopsMap(SPStop *stop)
+{
+    // g_message("populateStopsMap in");
+    while (stop) {
+        std::string color = stop->getColor().toString();
+        _gradient_stops[color].push_back(stop);
+        stop = stop->getNextStop();
+    }
+}
+
+/*
+* populate _selected_colors map with the color as a string key with vector of objects that
+* have the same color and a pair of colors that has the old and new colors of type color
+* to ensure easy access on both colors
+* 
+*/
+void DataManager::populateMap(Color color, SPObject *item, std::string kind)
+{
+    color.addOpacity();
+    ColorRef ref {item, kind};
+    ColorPair pair {color, color};
+    std::string color_string = color.toString(true);
+    // search if key exist and just push the object to the objects vector 
+    if (_selected_colors.count(color_string)) {
+        _selected_colors[color_string].first.push_back(ref);
+    } else { // create key and push the object and their color ref
+        colors.push_back(color);
+        color_wheel_colors_map[color_string]=colors.size()-1;
+        _selected_colors.emplace(color_string, std::make_pair(std::vector<ColorRef>{ref}, pair));
+    }
+}
+
+
+
+void DataManager::changeObjectColor(const ColorRef& item, std::string color) 
+{
+    if (item.kind == "stop")
+        return;
+    std::string k = (item.kind.find("fill") != std::string::npos)
+                        ? "fill"
+                        : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
+    if (k == "")
+        return;
+
+    SPCSSAttr *css = sp_repr_css_attr_new();
+    sp_repr_css_set_property_string(css, k.c_str(), color);
+    if (!item.item->getId()) // for handling text content that inheirts its style from parent
+    {
+        auto repr = item.item->parent->getRepr();
+        sp_repr_css_change(repr, css, "style");
+    } else
+        sp_desktop_apply_css_recursive(item.item, css, true);
+    sp_repr_css_attr_unref(css);
+}
+
+
+
+bool DataManager::findSelectedColor(std::string key_color)
+{
+    auto _selected = _selected_colors.find(key_color);
+    if (_selected == _selected_colors.end())
+        return false;
+    else
+        return true;
+}
+
+void DataManager::clearData()
+{
+    colors.clear();
+    _gradient_stops.clear();
+    _selected_colors.clear();
+    color_wheel_colors_map.clear();
+}
+
+void DataManager::setSelectedNewColor(std::vector<Colors::Color> &new_colors) 
+{
+    for (auto &[key, value] : _selected_colors) {
+        int index = color_wheel_colors_map[key];
+        value.second.value().new_color = new_colors[index];
+    }
+}
+
+const std::vector<ColorRef>& DataManager::getSelectedItems(std::string key_color)
+{
+    if(findSelectedColor(key_color))
+        return _selected_colors[key_color].first;
+    return {};
+}
+
+int DataManager::getColorIndex(std::string key_color)
+{
+    if (color_wheel_colors_map.find(key_color) != color_wheel_colors_map.end())
+        return color_wheel_colors_map[key_color];
+    return -1;
+}
+
+
+std::optional<Color> DataManager::getColor(int index)
+{
+    if (index < 0 || index >= colors.size())
+        return std::nullopt;
+    
+    return colors[index];
+}
+
+void DataManager::setSelectedNewColor(std::string key_color , Color new_color) 
+{
+    _selected_colors[key_color].second.value().new_color = new_color;
+}
+
+std::optional<Color> DataManager::getSelectedNewColor(std::string key_color)
+{
+    if (findSelectedColor(key_color))
+        return _selected_colors[key_color].second.value().new_color;
+    return std::nullopt;
+}
+
 RecolorArt::RecolorArt()
     : Gtk::Box()
-    , _notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
-    , _color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
-    , _color_wheel(Gtk::make_managed<MultiMarkerColorPlate>(std::make_shared<Colors::ColorSet>()))
+    ,_notebook(*_builder->get_widget<Gtk::Notebook>("list-wheel-box"))
+    ,_color_wheel_page(*_builder->get_widget<Gtk::Box>("color-wheel-page"))
+    ,_color_wheel(Gtk::make_managed<MultiMarkerColorPlate>(std::make_shared<Colors::ColorSet>()))
     ,_color_list(*_builder->get_widget<Gtk::Box>("colors-list"))
     ,_reset(*_builder->get_widget<Gtk::Button>("reset"))
     ,_live_preview(*_builder->get_widget<Gtk::CheckButton>("liveP"))
@@ -84,33 +485,33 @@ RecolorArt::RecolorArt()
     // when recolor widget is closed it resets opacity to mitigate the effect of getSelection function
     // and reshow selection boxes again
     signal_unmap().connect([&]() {
-        resetOpacity();
-        _desktop->hideSelectionBoxes(false);
+        if (_manager)
+            _manager->changeOpacity();
+        if (_desktop)
+            _desktop->hideSelectionBoxes(false);
     });
     // hide selection boxes after widget gets mapped (this is why it connects to signal idle to activate after finishing mapping)
-    signal_map().connect([&]() { Glib::signal_idle().connect_once([this]() { _desktop->hideSelectionBoxes(true); }); });
+    signal_map().connect([&]() { Glib::signal_idle().connect_once([this]() { if (_desktop) _desktop->hideSelectionBoxes(true); }); });
     _color_wheel->connect_color_changed(static_cast<sigc::slot<void()>>([this]() {
         if(_is_updating) return; // to stop recuresive calling to signal if changed from the color list page
         uint32_t cc =  _color_wheel->getColor().toRGBA();
         Color c(cc,true); 
         if(_color_wheel->getActiveIndex() != -1) {
             int index = _color_wheel->getActiveIndex();
-            _current_color_id = colors[index].toString(true);
+            if (!_manager->getColor(index).has_value())
+                return;
+            _current_color_id = _manager->getColor(index).value().toString(true);
             auto idx = findColorItemByKey(_current_color_id);
             _selection_model->set_selected(idx.second);
             onColorPickerChanged(c, true);
             onOriginalColorClicked(_current_color_id);
             if (_color_wheel->getHueLock()) {
-                if (_selected_colors.empty())
+                if (_manager->isSelectedColorsEmpty())
                     return;
                 std::vector<Colors::Color> new_colors = _color_wheel->getColors();
-                for(auto &[key,value] : _selected_colors)
-                {
-                    int index = color_wheel_colors_map[key];
-                    value.second.value().new_color = new_colors[index]; 
-                }
+                _manager->setSelectedNewColor(new_colors);
                 updateColorModel(new_colors);
-                convertToRecoloredColors();
+                _manager->convertToRecoloredColors();
             }
         }
     }));
@@ -121,11 +522,13 @@ RecolorArt::RecolorArt()
         Color c(cc,true); 
         if (_color_wheel->getHoverIndex() != -1) {
             int index = _color_wheel->getHoverIndex();
-            _current_color_id = colors[index].toString(true);
-            getSelection(_current_color_id);
+            if (!_manager->getColor(index).has_value())
+                return;
+            _current_color_id = _manager->getColor(index).value().toString(true);
+            _manager->changeOpacity(true , _current_color_id);
         }
         else 
-         resetOpacity();
+         _manager->changeOpacity();
     }));
 
 
@@ -205,8 +608,8 @@ RecolorArt::RecolorArt()
 
         // for hover effect
         auto item_controller = Gtk::EventControllerMotion::create();
-        item_controller->signal_enter().connect([box, item, this](double x, double y) { getSelection(item->key); });
-        item_controller->signal_leave().connect([box, this]() { resetOpacity(); });
+        item_controller->signal_enter().connect([box, item, this](double x, double y) { _manager->changeOpacity(true,item->key);});
+        item_controller->signal_leave().connect([box, this]() { _manager->changeOpacity(); });
 
         box->add_controller(item_controller);
 
@@ -280,271 +683,21 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
 }
 
 /*
-* loops over the vector of objects , firstly try to dynamically cast the spobject to spitem
-* if it is casted check if it is a mask or not if mask extract the spobjects 
-* from it push into vector of spobjects then call collectColors recursivley with this vector
-* after this it calls extractObjectColors on the object it self
-*/
-void RecolorArt::collectColors(std::vector<SPObject *>&objects, std::string kind)
-{
-    for (auto object : objects) {
-        auto it = dynamic_cast<SPItem *>(object);
-        if (it) {
-            auto mask = dynamic_cast<SPMask *>(it->getMaskObject());
-            if (mask) {
-                std::vector<SPObject *> children_vec;
-                for (auto &child : mask->children) {
-                    children_vec.push_back(&child);
-                }
-                collectColors(children_vec, "mask");
-            }
-            auto text = dynamic_cast<SPText*>(it); // handle text objects color collection by collecting the colors of its tspans children
-            if(text)
-            {
-                if(auto tspan = dynamic_cast<SPTSpan*>(&text->children.front()))
-                {
-                    std::vector<SPObject *> children_vec;
-                    bool noid=true;
-                    for (auto &child : tspan->children) {
-                        if (!child.getId() && noid) {
-                            children_vec.push_back(&child);
-                            noid = false;
-                        }
-                        else if (child.getId()) {
-                            children_vec.push_back(&child);
-                        }
-                    }
-                    collectColors(children_vec, kind);
-                    continue;
-                }
-                
-            }
-        }
-        extractObjectColors(object, kind);
-    }
-}
-
-/*
-* checks if object is an spgroup if it is loop over group's children
-* call extractObjectColors recursivley on group's children
-* if it is not group call extractObjectStyle
-*/
-void RecolorArt::extractObjectColors(SPObject *object, std::string kind)
-{
-    if (auto group = dynamic_cast<SPGroup *>(object)) {
-        for (SPObject &child : group->children) {
-            extractObjectColors(&child, kind);
-        }
-    } else if (object) {
-        extractObjectStyle(object, kind);
-    }
-}
-
-/*
-* firstly extract the objects markers value which has 3 markers per object (optional)
-* check for fill types (flat fill ,pattern fill , gradient fill) to populate the _selected_colors map
-* do same for stroke types
-*/
-void RecolorArt::extractObjectStyle(SPObject *object, std::string kind)
-{
-    // check object style
-    if (!object || !object->style)
-        return;
-    SPStyle *style = object->style;
-    extractMarkerColors(style->marker_start.get_value(), object);
-    extractMarkerColors(style->marker_mid.get_value(), object);
-    extractMarkerColors(style->marker_end.get_value(), object);
-
-    // get flat fills
-    if (style->fill.isColor()) {
-        auto color = style->fill.getColor();
-        populateMap(color, object, (kind == "" ? "fill" : kind + "-fill"));
-    }
-    
-    // paint server can be pattern or gradient
-    // get gradient stops strokes
-    else if (style->fill.isPaintserver()) {
-        auto ps = style->getFillPaintServer();
-        if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
-            extractPatternColors(pattern);
-            // std::cout << "pattern detected\n";
-        }
-        extractGradientStops(object, true);
-    }
-
-    if (style->stroke.isColor()) {
-        auto color = style->stroke.getColor();
-        populateMap(color, object, (kind == "" ? "stroke" : kind + "-stroke"));
-    }
-    // get gradient stops strokes
-    else if (style->stroke.isPaintserver()) {
-        auto ps = style->getStrokePaintServer();
-        if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
-            extractPatternColors(pattern);
-        }
-        extractGradientStops(object, false);
-    }
-}
-
-/*
-* check if paint server is spgradient then check if it has patches for extracting mesh gradient
-* if it is mesh get its node array and pass it to extractMeshStops
-* if not mesh we firstly fork the gradient so we unlink its shared stops with other similar gradients
-* so change in selected one doesn't affect the unselected similar one (has same stops colors) 
-* then call populateStopsMap to save stops refrencess
-* then call populateMap to save the spgradient object as a whole to have gradients colors in 
-* the color list
-*/
-void RecolorArt::extractGradientStops(SPObject *object, bool isFill)
-{
-    SPPaintServer *paint_server = isFill ? object->style->getFillPaintServer() : object->style->getStrokePaintServer();
-    if (paint_server && dynamic_cast<SPGradient *>(paint_server)) {
-        SPGradient *gradient = dynamic_cast<SPGradient *>(paint_server);
-        if (!gradient)
-            return;
-        SPGradient *vectorGradient = gradient->getVector();
-        if (vectorGradient) {
-            if (vectorGradient->hasPatches()) {
-                vectorGradient->ensureArray();
-                std::unique_ptr<SPMeshNodeArray> nodeArray;
-                if (auto mesh = dynamic_cast<SPMeshGradient *>(gradient)) {
-                    nodeArray = std::make_unique<SPMeshNodeArray>(mesh);
-                    extractMeshStops(nodeArray->nodes, object, "mesh");
-                }
-
-            } else {
-                gradient = sp_gradient_get_forked_vector_if_necessary(gradient, true);
-                if (!gradient)
-                    return;
-                gradient->ensureVector();
-                populateStopsMap(gradient->getFirstStop());
-            }
-        }
-        bool is_swatch = gradient->getVector()->isSwatch();
-        std::string kind = "";
-        if (is_swatch)
-        {    kind = "swatch";
-            // std::cout<<"swatches size : "<<gradient->getGradientVector().stops.size()<<std::endl;
-        
-        }
-        else if (is<SPLinearGradient>(gradient))
-            kind = "linear";
-        else if (is<SPRadialGradient>(gradient))
-            kind = "ridal";
-        for (auto stop : gradient->getGradientVector().stops) {
-            if (stop.color.has_value()) {
-                // if(kind == "swatch") std::cout<<"swatch found : "<<stop.color.value().toString()<<std::endl;
-                populateMap(stop.color.value(), object, kind);
-            }
-        }
-    }
-}
-
-/*
-* mesh_nodes is a vector of vector of stops so we loop over it normally 
-* call populateStopsMap and populateMap to populate both maps 
-*/
-void RecolorArt::extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *item, std::string kind)
-{
-    for (auto nodes : mesh_nodes) {
-        for (auto node : nodes) {
-            populateStopsMap(node->stop);
-            if (node->color.has_value()) {
-                populateMap(node->color.value(), item, kind);
-            }
-        }
-    }
-}
-
-/*
-* get root pattern then loop over its children and do the whole extraction process by calling
-* extractObjectColors to check for spgroups in pattern children
-* 
-*/
-void RecolorArt::extractPatternColors(SPPattern *pattern)
-{
-    SPPattern *root = pattern->rootPattern();
-    for (auto &child : root->children) {
-        extractObjectColors(&child, "pattern");
-    }
-}
-
-/*
-* extract marker id from marker to get it by herf from the xml tree
-* then try to cast the result to spmarker 
-* loop over the spmarker children and do the extraction process on every child
-* by calling extractObjectColors
-*/
-void RecolorArt::extractMarkerColors(Glib::ustring marker, SPObject *object)
-{
-    // std::cout << "markerout : " << marker << std::endl;
-    if (marker.size() > 0 && object->document) {
-        // std::cout << "marker in : " << marker << std::endl;
-        std::string marker_id = std::string(marker.c_str() + 4, std::strlen(marker.c_str()) - 5);
-        // std::cout<<"marker id : "<<marker_id<<std::endl;
-        SPObject *m = object->document->getObjectByHref(marker_id);
-        if (!m)
-            // std::cout << "m is null\n";
-        if (auto marker_obj = dynamic_cast<SPMarker *>(m)) {
-            for (auto &child : marker_obj->item_list()) {
-                extractObjectColors(&*child, "marker");
-            }
-        }
-    } else
-        return;
-}
-
-/*
-* loop over stops list and populate the _gradient_stops
-* it has a different type of access than the _selected_colors map 
-* so it has a independent map as it stores just a part of the item not the whole item
-* like _selected_colors map
-*/
-void RecolorArt::populateStopsMap(SPStop *stop)
-{
-    // g_message("populateStopsMap in");
-    while (stop) {
-        std::string color = stop->getColor().toString();
-        _gradient_stops[color].push_back(stop);
-        stop = stop->getNextStop();
-    }
-}
-
-/*
-* populate _selected_colors map with the color as a string key with vector of objects that
-* have the same color and a pair of colors that has the old and new colors of type color
-* to ensure easy access on both colors
-* 
-*/
-void RecolorArt::populateMap(Color color, SPObject *item, std::string kind)
-{
-    color.addOpacity();
-    ColorRef ref = ColorRef(item, kind);
-    ColorPair pair = ColorPair(color, color);
-    std::string color_string = color.toString(true);
-    // search if key exist and just push the object to the objects vector 
-    if (_selected_colors.count(color_string)) {
-        _selected_colors[color_string].first.push_back(ref);
-    } else { // create key and push the object and their color ref
-        colors.push_back(color);
-        color_wheel_colors_map[color_string]=colors.size()-1;
-        _selected_colors.emplace(color_string, std::make_pair(std::vector<ColorRef>{ref}, pair));
-    }
-}
-
-/*
 * prepare color model by creating color items and populate the color model
 * then push the _list_view to color list page to show it in the ui
 */
 void RecolorArt::generateVisualList()
 {
     _color_model->remove_all();
-    for (auto &[key, value] : _selected_colors) {
+    for (auto &[key, value] : _manager->getSelectedColorsMap()) {
         auto old_color = value.second.value().old_color;
         auto new_color = value.second.value().new_color;
         _color_model->append(ColorItem::create(key, old_color, new_color));
     }
     _color_list.append(*_list_view);
+    if (_color_model->get_n_items() > 0) {
+        _selection_model->set_selected(0);
+    }
 }
 
 /*
@@ -595,12 +748,11 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
     if (!box->get_children().empty())
         return;
 
-    std::string color_string = color.toString();
-    auto it = _selected_colors.find(color_string);
-    if (it != _selected_colors.end()) {
-        std::string size = "<b>" + std::to_string(it->second.first.size()) + "</b>";
+    auto items = _manager->getSelectedItems(color.toString());
+    if (!items.empty()) {
+        std::string size = "<b>" + std::to_string(items.size()) + "</b>";
         std::map<std::string,std::pair<int,std::string>> kinds;
-        for (auto item : it->second.first) {
+        for (auto item : items) {
             if (item.kind == "fill") {
                 kinds[INKSCAPE_ICON("object-fill")].first++;
                 kinds[INKSCAPE_ICON("object-fill")].second = "fill";
@@ -626,7 +778,7 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
                 kinds[INKSCAPE_ICON("overlay-mask")].first++;
                 kinds[INKSCAPE_ICON("overlay-mask")].second = "mask";
             } else if (item.kind.find("swatch") != std::string::npos) {
-                size = "<b>" + std::to_string(it->second.first.size() / 2) + "</b>";
+                size = "<b>" + std::to_string(items.size() / 2) + "</b>";
                 kinds[INKSCAPE_ICON("paint-swatch")].first++;
                 kinds[INKSCAPE_ICON("paint-swatch")].second = "swatch";
                 // std::cout<<"Swatch : ";
@@ -663,20 +815,7 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
     }
 }
 
-/*
-* finding a color model item by key 
-*/
-std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(std::string const &key)
-{
-    for (auto i = 0; i < _color_model->get_n_items(); i++) {
-        auto item = _color_model->get_item(i);
-        auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-        if (key == color_item->key) {
-            return {item, i};
-        }
-    }
-    return {nullptr, -1};
-}
+
 
 /*
 * signal handler to set solid colors(color notebook at color list page),_color_picker_wdgt and the active index in 
@@ -684,19 +823,44 @@ std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(std::st
 */
 void RecolorArt::onOriginalColorClicked(std::string color_id)
 {
-    if (_color_wheel && !color_wheel_colors_map.empty())
-        _color_wheel->setActiveIndex(color_wheel_colors_map[color_id]);
+    if (_color_wheel && !_manager->isColorWheelColorsMapEmpty())
+    {
+        int index = _manager->getColorIndex(color_id);
+        if (index > -1)
+            _color_wheel->setActiveIndex(_manager->getColorIndex(color_id));
+    }
     _current_color_id = color_id;
-    auto it = _selected_colors.find(color_id);
-    if (it != _selected_colors.end() && it->second.second.has_value()) {
-        Color color = it->second.second.value().new_color;
-        _solid_colors->set(color); // update sliders under the colorwheel in the colorlist page
+    std::optional<Color> color = _manager->getSelectedNewColor(color_id);
+    if (color.has_value()) {
+        _solid_colors->set(color.value());                          // update sliders under the colorwheel in the colorlist page
         _color_picker_wdgt->setCurrentColor(_solid_colors); /* solves the issue of needing to create new
-         colornotebook every time the _solid_colors changes because it only changes the sliders not the 
+         colornotebook every time the _solid_colors changes because it only changes the sliders not the
          color wheel it self in colornotebook */
     }
 }
 
+/*
+* if LP is checked it searches for the items that has a key matching to the parameter color
+* and loop on them to change their color lively 
+* put the recolor action into the undo stack as well
+*/
+void RecolorArt::lpChecked(Color color, bool wheel)
+{
+    std::optional<Color> new_color = wheel ? color : _solid_colors->get();
+    if (!new_color.has_value()) {
+        return;
+    }
+    std::string _color_string = new_color.value().toString();
+    if (!_manager->findSelectedColor(_current_color_id)) {
+        return;
+    }
+    _manager->setSelectedNewColor(_current_color_id,new_color.value());
+    for (auto &item : _manager->getSelectedItems(_current_color_id)) {
+        _manager->changeObjectColor(item,_color_string);
+    }
+    _manager->recolorStops(_current_color_id, new_color.value());
+    DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
+}
 /*
 * this is a signal handler for when solid color changes either in the sliders or the color wheels in 
 * both notebook pages 
@@ -713,9 +877,9 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
         return;
     }
     std::string _color_string = new_color.value().toString();
-    auto _selected = _selected_colors.find(_current_color_id);
-    if (_selected != _selected_colors.end())
-        _selected->second.second.value().new_color = new_color.value();
+    if (_manager->findSelectedColor(_current_color_id))
+        _manager->setSelectedNewColor(_current_color_id,new_color.value());
+    
     // apply changes to selected items 
     if (_live_preview.property_active()) {
         if (wheel)
@@ -727,10 +891,14 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
     Glib::RefPtr<ColorItem> item = nullptr;
     // if change is coming from colorlist page sync that to colorwheel page
     if (!wheel){
+        if (!_manager || index < 0)
+            return;
         item = _color_model->get_item(index);
-        int i = color_wheel_colors_map[_current_color_id];
-        _is_updating = true;
-        _color_wheel->changeColor(i,new_color.value());
+        int i = _manager->getColorIndex(_current_color_id);
+        if (i > -1) {
+            _is_updating = true;
+            _color_wheel->changeColor(i, new_color.value());
+        }
     }
     else {  // if change is coming from colorwheel page sync that to colorlist page
         auto item_index = findColorItemByKey(_current_color_id);
@@ -738,7 +906,7 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
         index = item_index.second;
     }
     if (!item) {
-        // g_message("ERROR: item is null");
+        g_message("ERROR: item is null");
         return;
     }
     // update colormodel item to refresh listview ui
@@ -750,50 +918,36 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
 }
 
 /*
-* if LP is checked it searches for the items that has a key matching to the parameter color
-* and loop on them to change their color lively 
-* put the recolor action into the undo stack as well
+* update color model to refresh the listview ui with the new chossen colors
 */
-void RecolorArt::lpChecked(Color color, bool wheel)
+void RecolorArt::updateColorModel(std::vector<Colors::Color> new_colors)
 {
-    auto _selected = _selected_colors.find(_current_color_id);
-    std::optional<Color> new_color = wheel ? color : _solid_colors->get();
-    if (!new_color.has_value()) {
-        // g_message("there is no color");
-        return;
+    std::vector<Glib::RefPtr<ColorItem>> new_colors_buttons;
+    for (auto i = 0; i < _color_model->get_n_items(); i++) {
+        auto item = _color_model->get_item(i);
+        auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+        int index = _manager->getColorIndex(color_item->key);
+        auto new_item = ColorItem::create(color_item->key, color_item->old_color,
+                                          new_colors.empty() ? color_item->old_color : new_colors[index]);
+        new_colors_buttons.push_back(new_item);
     }
-    std::string _color_string = new_color.value().toString();
-    if (_selected == _selected_colors.end()) {
-        // g_message("no items found");
-        return;
-    }
-    _selected->second.second.value().new_color = new_color.value();
-    for (auto &item : _selected->second.first) {
-        // std::cout << *item.item << std::endl;
-        // std::cout << item.kind << std::endl;
-        if (item.kind == "stop")
-            continue;
-        std::string k = (item.kind.find("fill") != std::string::npos)
-                            ? "fill"
-                            : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
-        if (k == "")
-            continue;
-        
-        SPCSSAttr *css = sp_repr_css_attr_new();
-        sp_repr_css_set_property_string(css, k.c_str(), _color_string);
-        if(!item.item->getId()) // for handling text content that inheirts its style from parent
-        {
-            auto repr = item.item->parent->getRepr();
-            sp_repr_css_change(repr, css, "style");
-        }
-        else
-            sp_desktop_apply_css_recursive(item.item, css, true);
-        sp_repr_css_attr_unref(css);
-    }
-    recolorStops(_selected->first, new_color.value());
-    DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
+    _color_model->splice(0, _color_model->get_n_items(), new_colors_buttons);
 }
 
+/*
+* finding a color model item by key 
+*/
+std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(std::string const &key)
+{
+    for (auto i = 0; i < _color_model->get_n_items(); i++) {
+        auto item = _color_model->get_item(i);
+        auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+        if (key == color_item->key) {
+            return {item, i};
+        }
+    }
+    return {nullptr, -1};
+}
 /*
 * signal function handler for reset button clicked
 * that reset every thing to its original states
@@ -803,171 +957,14 @@ void RecolorArt::onResetClicked()
     _color_wheel->toggleHueLock(false);
     _color_wheel->setLightness(100.0);
     _color_wheel->setSaturation(100.0);
-    _color_wheel->setColor(colors);
+    _color_wheel->setColor(_manager->getColors());
     updateColorModel();
-    revertToOriginalColors(true);
+    _manager->revertToOriginalColors(true);
     guint index = _selection_model->get_selected();
     auto item = _color_model->get_item(index);
     auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
 
     onOriginalColorClicked(color_item->key);
-}
-
-/*
-* reset selected object colors to their original colors  all at once
-* used when LP checkbox is unchecked
-*/
-void RecolorArt::revertToOriginalColors(bool is_reset_clicked)
-{
-    for (auto &[key, items] : _selected_colors) {
-        if (is_reset_clicked)
-            items.second.value().new_color = items.second.value().old_color;
-        for (auto &item : items.first) {
-            if (item.kind == "stop")
-                continue;
-            std::string k = (item.kind.find("fill") != std::string::npos)
-                                ? "fill"
-                                : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
-            if (k == "")
-                continue;
-            SPCSSAttr *css = sp_repr_css_attr_new();
-            sp_repr_css_set_property_string(css, k.c_str(), key);
-            if (!item.item->getId()) { // for handling text content that inheirts its style from parent
-                auto repr = item.item->parent->getRepr();
-                sp_repr_css_change(repr, css, "style");
-            } else
-                sp_desktop_apply_css_recursive(item.item, css, true);
-            sp_repr_css_attr_unref(css);
-        }
-        recolorStops(key, items.second.value().old_color);
-    }
-}
-
-/*
-* convert selected object colors to the new choosen colors all at once
-* used when LP checkbox is unchecked then checked again
-*/
-void RecolorArt::convertToRecoloredColors()
-{
-    for (auto [key, items] : _selected_colors) {
-        if (items.second.has_value()) {
-            std::string new_color = items.second.value().new_color.toString();
-            for (auto &item : items.first) {
-                if (item.kind == "stop")
-                    continue;
-                std::string k = (item.kind.find("fill") != std::string::npos)
-                                    ? "fill"
-                                    : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
-                if (k == "")
-                    continue;
-                SPCSSAttr *css = sp_repr_css_attr_new();
-                sp_repr_css_set_property_string(css, k.c_str(), new_color);
-                if (!item.item->getId()) { // for handling text content that inheirts its style from parent
-                    auto repr = item.item->parent->getRepr();
-                    sp_repr_css_change(repr, css, "style");
-                } else
-                    sp_desktop_apply_css_recursive(item.item, css, true);
-                sp_repr_css_attr_unref(css);
-            }
-            recolorStops(key, items.second.value().new_color);
-        }
-    }
-}
-
-/*
-* update color model to refresh the listview ui with the new chossen colors
-*/
-void RecolorArt::updateColorModel(std::vector<Colors::Color> new_colors)
-{
-    std::vector<Glib::RefPtr<ColorItem>> new_colors_buttons;
-    for (auto i = 0; i < _color_model->get_n_items(); i++) {
-        auto item = _color_model->get_item(i);
-        auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
-        int index = color_wheel_colors_map[color_item->key];
-        auto new_item = ColorItem::create(color_item->key, color_item->old_color,
-                                          new_colors.empty() ? color_item->old_color : new_colors[index]);
-        new_colors_buttons.push_back(new_item);
-    }
-    _color_model->splice(0, _color_model->get_n_items(), new_colors_buttons);
-}
-
-/*
-* get stops vector from the _gradient_stops map and loop over it to
-* set them to the new color
-*/
-void RecolorArt::recolorStops(std::string old_color, Color new_color)
-{
-    auto stops_vector = _gradient_stops.find(old_color);
-    if (stops_vector != _gradient_stops.end()) {
-        for (auto &stop : stops_vector->second) {
-            stop->setColor(new_color);
-        }
-    }
-}
-
-/*
-* loop over selection and lowers opacity for items with color
-* that doesn't match the parameter color for when user hovers on
-* any colorpreview in the list to highlight the hovered on colored objects
-*/
-void RecolorArt::getSelection(std::string color)
-{
-    for (auto &[key, value] : _selected_colors) {
-        Color new_color = value.second.value().new_color;
-        new_color.setOpacity(0.05);
-        for (auto &item : value.first) {
-            if (key != color) {
-                if (item.kind == "stop")
-                    continue;
-                std::string k = (item.kind.find("fill") != std::string::npos)
-                                    ? "fill"
-                                    : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
-                if (k == "")
-                    continue;
-                SPCSSAttr *css = sp_repr_css_attr_new();
-                sp_repr_css_set_property_string(css, k.c_str(), new_color.toString());
-                if (!item.item->getId()) { // for handling text content that inheirts its style from parent
-                    auto repr = item.item->parent->getRepr();
-                    sp_repr_css_change(repr, css, "style");
-                } else
-                    sp_desktop_apply_css_recursive(item.item, css, true);
-                sp_repr_css_attr_unref(css);
-            }
-        }
-        if (key != color) {
-            recolorStops(key, new_color);
-        }
-    }
-}
-
-/*
-* loop over selected objects and reset their opacity to 100 if the user isnt hovering over the 
-* color preview or the widget is closed
-* it is the undo of the getSelection function
-*/
-void RecolorArt::resetOpacity()
-{
-    for (auto &[key, value] : _selected_colors) {
-        std::string new_color = value.second.value().new_color.toString();
-        for (auto &item : value.first) {
-            if (item.kind == "stop")
-                continue;
-            std::string k = (item.kind.find("fill") != std::string::npos)
-                                ? "fill"
-                                : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
-            if (k == "")
-                continue;
-            SPCSSAttr *css = sp_repr_css_attr_new();
-            sp_repr_css_set_property_string(css, k.c_str(), new_color);
-            if (!item.item->getId()) { // for handling text content that inheirts its style from parent
-                auto repr = item.item->parent->getRepr();
-                sp_repr_css_change(repr, css, "style");
-            } else
-                sp_desktop_apply_css_recursive(item.item, css, true);
-            sp_repr_css_attr_unref(css);
-        }
-        recolorStops(key, value.second.value().new_color);
-    }
 }
 
 /*
@@ -978,9 +975,9 @@ void RecolorArt::onLivePreviewToggled()
 {
     _is_preview = _live_preview.property_active();
     if (_is_preview) {
-        convertToRecoloredColors();
+        _manager->convertToRecoloredColors();
     } else {
-        revertToOriginalColors();
+        _manager->revertToOriginalColors();
     }
     // g_message(_is_preview ? "is true" : "is false");
     // g_message("LP toggled");
@@ -1003,12 +1000,11 @@ void RecolorArt::setPaintSelector(PaintSelector *ps)
 */
 void RecolorArt::performUpdate()
 {
+    if (!_desktop) return;
     for (auto child : _color_list.get_children()) {
         _color_list.remove(*child);
     }
-    colors.clear();
-    _gradient_stops.clear();
-    _selected_colors.clear();
+    if(_manager) _manager->clearData(); 
     // _current_color_id = "";
     if (auto selection = _desktop->getSelection()) {
         if (_paint_selector)
@@ -1017,12 +1013,12 @@ void RecolorArt::performUpdate()
         if (_paint_selector)
             _paint_selector->set_change_selection(false);
         std::vector<SPObject *> vec(selection->items().begin(), selection->items().end());
-        collectColors(vec);
-        if (!colors.empty())
-            _color_wheel->setColor(colors);
-        if (!_selected_colors.empty()) {
+        _extractor->collectColors(vec);
+        if (!_manager->isColorsEmpty())
+            _color_wheel->setColor(_manager->getColors());
+        if (!_manager->isSelectedColorsEmpty()) {
             generateVisualList();
-            auto first_button_id = _selected_colors.begin()->first;
+            auto first_button_id = _manager->getFirstKey();
             onOriginalColorClicked(first_button_id);
         }
         // g_message("Performing Update\n");
