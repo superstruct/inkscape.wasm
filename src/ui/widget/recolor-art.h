@@ -32,6 +32,7 @@
 #include "ui/widget/paint-selector.h"
 #include "ui/widget/ink-color-wheel.h"
 #include "src/colors/color-set.h"
+#include "src/object-colors.h"
 
 using namespace Inkscape::Colors;
 
@@ -62,17 +63,6 @@ namespace Widget {
 class ColorNotebook;
 class MultiMarkerColorPlate;
 
-struct ColorRef
-{
-    SPObject *item;
-    std::string kind;
-};
-
-struct ColorPair
-{
-    Color old_color;
-    Color new_color;
-};
 
 struct ColorItem : public Glib::Object
 {
@@ -89,64 +79,6 @@ struct ColorItem : public Glib::Object
         return item;
     }
 };
-
-class ObjectColorSet
-{
-    public :
-        using SelectedColorsMap =
-            std::unordered_map<uint32_t, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>>;
-        ObjectColorSet(){}
-        ~ObjectColorSet(){}
-        void populateMap(Color color, SPObject *style, std::string kind);
-        void revertToOriginalColors(bool is_reset_clicked = false);
-        void convertToRecoloredColors();
-        void populateStopsMap(SPStop *stop);
-        void recolorStops(uint32_t old_color, Color new_color);
-        void changeObjectColor(const ColorRef& item , Color color);
-        void changeOpacity(bool change_opacity = false , uint32_t color= 0);
-        void setSelectedNewColor(uint32_t key_color,Color new_color);
-        std::optional<Color> getSelectedNewColor(uint32_t key_color);
-        bool findSelectedColor(uint32_t key_color);
-        bool isSelectedColorsEmpty(){return _selected_colors.empty();}
-        bool isGradientStopsEmpty(){return _gradient_stops.empty();}
-        bool isColorWheelColorsMapEmpty(){return color_wheel_colors_map.empty();}
-        bool isColorsEmpty(){return colors.empty();}
-        void clearData();
-        void setSelectedNewColor(std::vector<Colors::Color> &new_colors);
-        uint32_t getFirstKey(){return _selected_colors.begin()->first;}
-        const std::vector<ColorRef>& getSelectedItems(uint32_t key_color);
-        int getColorIndex(uint32_t key_color);
-        std::vector<Color>& getColors(){return colors;}
-        std::optional<Color>getColor(int index);
-        SelectedColorsMap& getSelectedColorsMap(){return _selected_colors;}
-    private :
-        SelectedColorsMap _selected_colors;
-        std::unordered_map<uint32_t, std::vector<SPStop *>> _gradient_stops;
-        std::vector<Color> colors;
-        std::unordered_map<uint32_t, int> color_wheel_colors_map;
-        
-};
-
-class ColorsExtractor 
-{
-public:
-    ColorsExtractor(std::shared_ptr<ObjectColorSet> m){
-        manager = m;
-    };
-    ~ColorsExtractor(){}
-    void collectColors(std::vector<SPObject *> objects, std::string kind = "");
-
-private:
-    std::shared_ptr<ObjectColorSet> manager;
-    void extractGradientStops(SPObject *object, bool isFill);
-    void extractMeshStops(std::vector<std::vector<SPMeshNode *>> &mesh_nodes, SPObject *object, std::string kind);
-    void extractObjectColors(SPObject *object, std::string kind = "");
-    void extractObjectStyle(SPObject *object, std::string kind = "");
-    void extractPatternColors(SPPattern *pattern);
-    void extractMarkerColors(Glib::ustring marker, SPObject *object);
-};
-
-
 
 class RecolorArt : public Gtk::Box
 {
