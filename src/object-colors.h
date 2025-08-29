@@ -34,12 +34,25 @@ namespace Tools {
 class ToolBase;
 }
 
-
+enum ObjectStyleType
+{
+    None,
+    Fill,
+    Stroke,
+    Pattern,
+    Swatch,
+    Linear,
+    Radial,
+    Mesh,
+    Mask,
+    Marker,
+};
 
 struct ColorRef
 {
     SPObject *item;
     std::string kind;
+    ObjectStyleType type;
 };
 
 struct ColorPair
@@ -49,6 +62,8 @@ struct ColorPair
 };
 
 
+
+
 class ObjectColorSet
 {
     public :
@@ -56,7 +71,7 @@ class ObjectColorSet
             std::unordered_map<uint32_t, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>>;
         ObjectColorSet(){}
         ~ObjectColorSet(){}
-        void populateMap(Color color, SPObject *style, std::string kind);
+        void populateMap(Color color, SPObject *style,ObjectStyleType type, std::string kind);
         void revertToOriginalColors(bool is_reset_clicked = false);
         void convertToRecoloredColors();
         void populateStopsMap(SPStop *stop);
@@ -94,14 +109,14 @@ public:
         manager = m;
     };
     ~ColorsExtractor(){}
-    void collectColors(std::vector<SPObject *> objects, std::string kind = "");
+    void collectColors(std::vector<SPObject *> objects, ObjectStyleType type = ObjectStyleType::None);
 
 private:
     std::shared_ptr<ObjectColorSet> manager;
     void extractGradientStops(SPObject *object, bool isFill);
-    void extractMeshStops(std::vector<std::vector<SPMeshNode *>> &mesh_nodes, SPObject *object, std::string kind);
-    void extractObjectColors(SPObject *object, std::string kind = "");
-    void extractObjectStyle(SPObject *object, std::string kind = "");
+    void extractMeshStops(std::vector<std::vector<SPMeshNode *>> &mesh_nodes, SPObject *object, ObjectStyleType type);
+    void extractObjectColors(SPObject *object, ObjectStyleType type = ObjectStyleType::None);
+    void extractObjectStyle(SPObject *object, ObjectStyleType type = ObjectStyleType::None);
     void extractPatternColors(SPPattern *pattern);
     void extractMarkerColors(Glib::ustring marker, SPObject *object);
 };

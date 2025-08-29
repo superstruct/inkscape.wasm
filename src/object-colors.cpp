@@ -119,10 +119,10 @@ void ObjectColorSet::populateStopsMap(SPStop *stop)
 * to ensure easy access on both colors
 * 
 */
-void ObjectColorSet::populateMap(Color color, SPObject *item, std::string kind)
+void ObjectColorSet::populateMap(Color color, SPObject *item,ObjectStyleType type, std::string kind)
 {
     color.addOpacity();
-    ColorRef ref {item, kind};
+    ColorRef ref {item, kind , type};
     ColorPair pair {color, color};
     uint32_t color_rgba = color.toRGBA();
     auto _selected = _selected_colors.find(color_rgba);
@@ -143,14 +143,14 @@ void ObjectColorSet::changeObjectColor(const ColorRef& item, Color color)
     std::string c = color.toString(true);
     if (item.kind == "stop")
         return;
-    std::string k = (item.kind.find("fill") != std::string::npos)
-                        ? "fill"
-                        : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
-    if (k == "")
-        return;
+    // std::string k = (item.kind.find("fill") != std::string::npos)
+    //                     ? "fill"
+    //                     : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
+    // if (k == "")
+    //     return;
 
     SPCSSAttr *css = sp_repr_css_attr_new();
-    sp_repr_css_set_property_string(css, k.c_str(), c);
+    sp_repr_css_set_property_string(css, item.kind.c_str(), c);
     if (!item.item->getId()) // for handling text content that inheirts its style from parent
     {
         auto repr = item.item->parent->getRepr();
@@ -189,9 +189,10 @@ void ObjectColorSet::setSelectedNewColor(std::vector<Colors::Color> &new_colors)
 
 const std::vector<ColorRef>& ObjectColorSet::getSelectedItems(uint32_t key_color)
 {
+    std::vector<ColorRef> empty;
     if(findSelectedColor(key_color))
         return _selected_colors[key_color].first;
-    return {};
+    return empty;
 }
 
 int ObjectColorSet::getColorIndex(uint32_t key_color)
@@ -229,7 +230,7 @@ std::optional<Color> ObjectColorSet::getSelectedNewColor(uint32_t key_color)
 * from it push into vector of spobjects then call collectColors recursivley with this vector
 * after this it calls extractObjectColors on the object it self
 */
-void ColorsExtractor::collectColors(std::vector<SPObject *>objects, std::string kind)
+void ColorsExtractor::collectColors(std::vector<SPObject *>objects,ObjectStyleType type)
 {
     for (auto object : objects) {
         auto it = dynamic_cast<SPItem *>(object);
@@ -240,7 +241,7 @@ void ColorsExtractor::collectColors(std::vector<SPObject *>objects, std::string 
                 for (auto &child : mask->children) {
                     children_vec.push_back(&child);
                 }
-                collectColors(children_vec, "mask");
+                collectColors(children_vec,ObjectStyleType::Mask);
             }
             auto text = dynamic_cast<SPText*>(it); // handle text objects color collection by collecting the colors of its tspans children
             if(text)
@@ -258,13 +259,13 @@ void ColorsExtractor::collectColors(std::vector<SPObject *>objects, std::string 
                             children_vec.push_back(&child);
                         }
                     }
-                    collectColors(children_vec, kind);
+                    collectColors(children_vec, type);
                     continue;
                 }
                 
             }
         }
-        extractObjectColors(object, kind);
+        extractObjectColors(object, type);
     }
 }
 
@@ -273,14 +274,14 @@ void ColorsExtractor::collectColors(std::vector<SPObject *>objects, std::string 
 * call extractObjectColors recursivley on group's children
 * if it is not group call extractObjectStyle
 */
-void ColorsExtractor::extractObjectColors(SPObject *object, std::string kind)
+void ColorsExtractor::extractObjectColors(SPObject *object, ObjectStyleType type)
 {
     if (auto group = dynamic_cast<SPGroup *>(object)) {
         for (SPObject &child : group->children) {
-            extractObjectColors(&child, kind);
+            extractObjectColors(&child, type);
         }
     } else if (object) {
-        extractObjectStyle(object, kind);
+        extractObjectStyle(object, type);
     }
 }
 
@@ -289,7 +290,7 @@ void ColorsExtractor::extractObjectColors(SPObject *object, std::string kind)
 * check for fill types (flat fill ,pattern fill , gradient fill) to populate the _selected_colors map
 * do same for stroke types
 */
-void ColorsExtractor::extractObjectStyle(SPObject *object, std::string kind)
+void ColorsExtractor::extractObjectStyle(SPObject *object, ObjectStyleType type)
 {
     // check object style
     if (!object || !object->style)
@@ -302,7 +303,8 @@ void ColorsExtractor::extractObjectStyle(SPObject *object, std::string kind)
     // get flat fills
     if (style->fill.isColor()) {
         auto color = style->fill.getColor();
-        manager->populateMap(color, object, (kind == "" ? "fill" : kind + "-fill"));//ObjectColorSet
+        ObjectStyleType fill_type = (type == ObjectStyleType::None) ? ObjectStyleType::Fill : type;
+        manager->populateMap(color, object,fill_type,"fill");//ObjectColorSet
     }
     
     // paint server can be pattern or gradient
@@ -318,7 +320,8 @@ void ColorsExtractor::extractObjectStyle(SPObject *object, std::string kind)
 
     if (style->stroke.isColor()) {
         auto color = style->stroke.getColor();
-        manager->populateMap(color, object, (kind == "" ? "stroke" : kind + "-stroke"));//ObjectColorSet
+        ObjectStyleType stroke_type = (type == ObjectStyleType::None) ? ObjectStyleType::Stroke : type;
+        manager->populateMap(color, object,stroke_type, "stroke");//ObjectColorSet
     }
     // get gradient stops strokes
     else if (style->stroke.isPaintserver()) {
@@ -353,7 +356,7 @@ void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
                 std::unique_ptr<SPMeshNodeArray> nodeArray;
                 if (auto mesh = dynamic_cast<SPMeshGradient *>(gradient)) {
                     nodeArray = std::make_unique<SPMeshNodeArray>(mesh);
-                    extractMeshStops(nodeArray->nodes, object, "mesh");
+                    extractMeshStops(nodeArray->nodes, object,ObjectStyleType::Mesh);
                 }
 
             } else {
@@ -365,20 +368,19 @@ void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
             }
         }
         bool is_swatch = gradient->getVector()->isSwatch();
-        std::string kind = "";
+        ObjectStyleType type ;
         if (is_swatch)
-        {    kind = "swatch";
+        {    type = ObjectStyleType::Swatch;
             // std::cout<<"swatches size : "<<gradient->getGradientVector().stops.size()<<std::endl;
-        
-        }
-        else if (is<SPLinearGradient>(gradient))
-            kind = "linear";
+
+        } else if (is<SPLinearGradient>(gradient))
+            type = ObjectStyleType::Linear;
         else if (is<SPRadialGradient>(gradient))
-            kind = "ridal";
+            type = ObjectStyleType::Radial;
         for (auto stop : gradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
                 // if(kind == "swatch") std::cout<<"swatch found : "<<stop.color.value().toString()<<std::endl;
-                manager->populateMap(stop.color.value(), object, kind);//ObjectColorSet
+                manager->populateMap(stop.color.value(), object, type, "stop"); // ObjectColorSet
             }
         }
     }
@@ -388,13 +390,13 @@ void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
 * mesh_nodes is a vector of vector of stops so we loop over it normally 
 * call populateStopsMap and populateMap to populate both maps 
 */
-void ColorsExtractor::extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *item, std::string kind)
+void ColorsExtractor::extractMeshStops(std::vector<std::vector<SPMeshNode *>>& mesh_nodes, SPObject *item, ObjectStyleType type)
 {
     for (auto nodes : mesh_nodes) {
         for (auto node : nodes) {
             manager->populateStopsMap(node->stop);//ObjectColorSet
             if (node->color.has_value()) {
-                manager->populateMap(node->color.value(), item, kind);//ObjectColorSet
+                manager->populateMap(node->color.value(), item, type , "stop");//ObjectColorSet
             }
         }
     }
@@ -409,7 +411,7 @@ void ColorsExtractor::extractPatternColors(SPPattern *pattern)
 {
     SPPattern *root = pattern->rootPattern();
     for (auto &child : root->children) {
-        extractObjectColors(&child, "pattern");
+        extractObjectColors(&child,ObjectStyleType::Pattern);
     }
 }
 
@@ -427,7 +429,7 @@ void ColorsExtractor::extractMarkerColors(Glib::ustring marker, SPObject *object
         if (!m) return;
         if (auto marker_obj = dynamic_cast<SPMarker *>(m)) {
             for (auto &child : marker_obj->item_list()) {
-                extractObjectColors(&*child, "marker");
+                extractObjectColors(&*child, ObjectStyleType::Marker);
             }
         }
     } else

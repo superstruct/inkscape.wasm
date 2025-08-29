@@ -356,31 +356,31 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
         std::string size = "<b>" + std::to_string(items.size()) + "</b>";
         std::map<std::string,std::pair<int,std::string>> kinds;
         for (auto item : items) {
-            if (item.kind == "fill") {
+            if (item.type == ObjectStyleType::Fill) {
                 kinds[INKSCAPE_ICON("object-fill")].first++;
                 kinds[INKSCAPE_ICON("object-fill")].second = "fill";
-            } else if (item.kind == "stroke") {
+            } else if (item.type == ObjectStyleType::Stroke) {
                 kinds[INKSCAPE_ICON("object-stroke")].first++;
                 kinds[INKSCAPE_ICON("object-stroke")].second = "stroke";
-            } else if (item.kind == "mesh") {
+            } else if (item.type == ObjectStyleType::Mesh) {
                 kinds[INKSCAPE_ICON("paint-gradient-mesh")].first++;
-                kinds[INKSCAPE_ICON("paint-gradient-mesh")].second = "mesh";
-            } else if (item.kind == "linear") {
+                kinds[INKSCAPE_ICON("paint-gradient-mesh")].second = "mesh gradient";
+            } else if (item.type == ObjectStyleType::Linear) {
                 kinds[INKSCAPE_ICON("paint-gradient-linear")].first++;
                 kinds[INKSCAPE_ICON("paint-gradient-linear")].second = "linear gradient";
-            } else if (item.kind == "ridal") {
+            } else if (item.type == ObjectStyleType::Radial) {
                 kinds[INKSCAPE_ICON("paint-gradient-radial")].first++;
                 kinds[INKSCAPE_ICON("paint-gradient-radial")].second = "radial gradient";
-            } else if (item.kind.find("pattern") != std::string::npos) {
+            } else if (item.type == ObjectStyleType::Pattern) {
                 kinds[INKSCAPE_ICON("paint-pattern")].first++;
                 kinds[INKSCAPE_ICON("paint-pattern")].second = "pattern";
-            } else if (item.kind.find("marker") != std::string::npos) {
+            } else if (item.type == ObjectStyleType::Marker) {
                 kinds[INKSCAPE_ICON("markers")].first++;
                 kinds[INKSCAPE_ICON("markers")].second = "marker";
-            } else if (item.kind.find("mask") != std::string::npos) {
+            } else if (item.type == ObjectStyleType::Mask) {
                 kinds[INKSCAPE_ICON("overlay-mask")].first++;
                 kinds[INKSCAPE_ICON("overlay-mask")].second = "mask";
-            } else if (item.kind.find("swatch") != std::string::npos) {
+            } else if (item.type == ObjectStyleType::Swatch) {
                 size = "<b>" + std::to_string(items.size() / 2) + "</b>";
                 kinds[INKSCAPE_ICON("paint-swatch")].first++;
                 kinds[INKSCAPE_ICON("paint-swatch")].second = "swatch";
