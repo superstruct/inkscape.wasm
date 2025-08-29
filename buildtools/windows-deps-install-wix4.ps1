@@ -20,5 +20,9 @@ if (-not $MSYS) {
 # install WiX in a path where MSYS finds it
 $WIXPATH = $MSYS + "\usr\local\bin\"
 $Env:DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+if (-not (Test-Path $WIXPATH)) {
+	New-Item -ItemType Directory -Path $WIXPATH -Force | Out-Null
+}
+dotnet nuget add source https://api.nuget.org/v3/index.json -n nuget.org
 dotnet tool install wix --version 4.0.4 --tool-path $WIXPATH
 & "$WIXPATH\wix" extension add --global WixToolset.UI.wixext/4.0.4
