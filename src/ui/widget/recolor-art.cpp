@@ -291,7 +291,7 @@ void DataManager::revertToOriginalColors(bool is_reset_clicked)
         if (is_reset_clicked)
             items.second.value().new_color = items.second.value().old_color;
         for (auto &item : items.first) {
-            changeObjectColor(item,key);
+            changeObjectColor(item,items.second.value().old_color);
         }
         recolorStops(key, items.second.value().old_color);
     }
@@ -305,7 +305,7 @@ void DataManager::convertToRecoloredColors()
 {
     for (auto [key, items] : _selected_colors) {
         if (items.second.has_value()) {
-            std::string new_color = items.second.value().new_color.toString();
+            Color new_color = items.second.value().new_color;
             for (auto &item : items.first) {
                 changeObjectColor(item,new_color);
             }
@@ -319,14 +319,14 @@ void DataManager::convertToRecoloredColors()
 * that doesn't match the parameter color for when user hovers on
 * any colorpreview in the list to highlight the hovered on colored objects
 */
-void DataManager::changeOpacity(bool change_opacity , std::string color)
+void DataManager::changeOpacity(bool change_opacity , uint32_t color)
 {
     for (auto &[key, value] : _selected_colors) {
         Color new_color = value.second.value().new_color;
         if(change_opacity && key != color)
             new_color.setOpacity(0.05);
         for (auto &item : value.first) {
-            changeObjectColor(item, new_color.toString());
+            changeObjectColor(item, new_color);
         }
         recolorStops(key, new_color);
     }
@@ -336,7 +336,7 @@ void DataManager::changeOpacity(bool change_opacity , std::string color)
 * get stops vector from the _gradient_stops map and loop over it to
 * set them to the new color
 */
-void DataManager::recolorStops(std::string old_color, Color new_color)
+void DataManager::recolorStops(uint32_t old_color, Color new_color)
 {
     auto stops_vector = _gradient_stops.find(old_color);
     if (stops_vector != _gradient_stops.end()) {
@@ -356,7 +356,7 @@ void DataManager::populateStopsMap(SPStop *stop)
 {
     // g_message("populateStopsMap in");
     while (stop) {
-        std::string color = stop->getColor().toString();
+        uint32_t color = stop->getColor().toRGBA();
         _gradient_stops[color].push_back(stop);
         stop = stop->getNextStop();
     }
@@ -373,21 +373,23 @@ void DataManager::populateMap(Color color, SPObject *item, std::string kind)
     color.addOpacity();
     ColorRef ref {item, kind};
     ColorPair pair {color, color};
-    std::string color_string = color.toString(true);
+    uint32_t color_rgba = color.toRGBA();
+    auto _selected = _selected_colors.find(color_rgba);
     // search if key exist and just push the object to the objects vector 
-    if (_selected_colors.count(color_string)) {
-        _selected_colors[color_string].first.push_back(ref);
+    if (_selected != _selected_colors.end()) {
+        _selected->second.first.push_back(ref);
     } else { // create key and push the object and their color ref
         colors.push_back(color);
-        color_wheel_colors_map[color_string]=colors.size()-1;
-        _selected_colors.emplace(color_string, std::make_pair(std::vector<ColorRef>{ref}, pair));
+        color_wheel_colors_map[color_rgba]=colors.size()-1;
+        _selected_colors.emplace(color_rgba, std::make_pair(std::vector<ColorRef>{ref}, pair));
     }
 }
 
 
 
-void DataManager::changeObjectColor(const ColorRef& item, std::string color) 
+void DataManager::changeObjectColor(const ColorRef& item, Color color) 
 {
+    std::string c = color.toString(true);
     if (item.kind == "stop")
         return;
     std::string k = (item.kind.find("fill") != std::string::npos)
@@ -397,7 +399,7 @@ void DataManager::changeObjectColor(const ColorRef& item, std::string color)
         return;
 
     SPCSSAttr *css = sp_repr_css_attr_new();
-    sp_repr_css_set_property_string(css, k.c_str(), color);
+    sp_repr_css_set_property_string(css, k.c_str(), c);
     if (!item.item->getId()) // for handling text content that inheirts its style from parent
     {
         auto repr = item.item->parent->getRepr();
@@ -409,7 +411,7 @@ void DataManager::changeObjectColor(const ColorRef& item, std::string color)
 
 
 
-bool DataManager::findSelectedColor(std::string key_color)
+bool DataManager::findSelectedColor(uint32_t key_color)
 {
     auto _selected = _selected_colors.find(key_color);
     if (_selected == _selected_colors.end())
@@ -434,14 +436,14 @@ void DataManager::setSelectedNewColor(std::vector<Colors::Color> &new_colors)
     }
 }
 
-const std::vector<ColorRef>& DataManager::getSelectedItems(std::string key_color)
+const std::vector<ColorRef>& DataManager::getSelectedItems(uint32_t key_color)
 {
     if(findSelectedColor(key_color))
         return _selected_colors[key_color].first;
     return {};
 }
 
-int DataManager::getColorIndex(std::string key_color)
+int DataManager::getColorIndex(uint32_t key_color)
 {
     if (color_wheel_colors_map.find(key_color) != color_wheel_colors_map.end())
         return color_wheel_colors_map[key_color];
@@ -457,15 +459,16 @@ std::optional<Color> DataManager::getColor(int index)
     return colors[index];
 }
 
-void DataManager::setSelectedNewColor(std::string key_color , Color new_color) 
+void DataManager::setSelectedNewColor(uint32_t key_color , Color new_color) 
 {
     _selected_colors[key_color].second.value().new_color = new_color;
 }
 
-std::optional<Color> DataManager::getSelectedNewColor(std::string key_color)
+std::optional<Color> DataManager::getSelectedNewColor(uint32_t key_color)
 {
-    if (findSelectedColor(key_color))
-        return _selected_colors[key_color].second.value().new_color;
+    auto _selected = _selected_colors.find(key_color);
+    if (_selected != _selected_colors.end())
+        return _selected->second.second.value().new_color;
     return std::nullopt;
 }
 
@@ -500,7 +503,7 @@ RecolorArt::RecolorArt()
             int index = _color_wheel->getActiveIndex();
             if (!_manager->getColor(index).has_value())
                 return;
-            _current_color_id = _manager->getColor(index).value().toString(true);
+            _current_color_id = _manager->getColor(index).value().toRGBA();
             auto idx = findColorItemByKey(_current_color_id);
             _selection_model->set_selected(idx.second);
             onColorPickerChanged(c, true);
@@ -524,7 +527,7 @@ RecolorArt::RecolorArt()
             int index = _color_wheel->getHoverIndex();
             if (!_manager->getColor(index).has_value())
                 return;
-            _current_color_id = _manager->getColor(index).value().toString(true);
+            _current_color_id = _manager->getColor(index).value().toRGBA();
             _manager->changeOpacity(true , _current_color_id);
         }
         else 
@@ -748,7 +751,7 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
     if (!box->get_children().empty())
         return;
 
-    auto items = _manager->getSelectedItems(color.toString());
+    auto items = _manager->getSelectedItems(color.toRGBA());
     if (!items.empty()) {
         std::string size = "<b>" + std::to_string(items.size()) + "</b>";
         std::map<std::string,std::pair<int,std::string>> kinds;
@@ -821,7 +824,7 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
 * signal handler to set solid colors(color notebook at color list page),_color_picker_wdgt and the active index in 
 * colorwheel page to the color of the colorpreview clicked
 */
-void RecolorArt::onOriginalColorClicked(std::string color_id)
+void RecolorArt::onOriginalColorClicked(uint32_t color_id)
 {
     if (_color_wheel && !_manager->isColorWheelColorsMapEmpty())
     {
@@ -850,13 +853,12 @@ void RecolorArt::lpChecked(Color color, bool wheel)
     if (!new_color.has_value()) {
         return;
     }
-    std::string _color_string = new_color.value().toString();
     if (!_manager->findSelectedColor(_current_color_id)) {
         return;
     }
     _manager->setSelectedNewColor(_current_color_id,new_color.value());
     for (auto &item : _manager->getSelectedItems(_current_color_id)) {
-        _manager->changeObjectColor(item,_color_string);
+        _manager->changeObjectColor(item,new_color.value());
     }
     _manager->recolorStops(_current_color_id, new_color.value());
     DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
@@ -937,7 +939,7 @@ void RecolorArt::updateColorModel(std::vector<Colors::Color> new_colors)
 /*
 * finding a color model item by key 
 */
-std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(std::string const &key)
+std::pair<Glib::RefPtr<ColorItem>, guint> RecolorArt::findColorItemByKey(uint32_t const &key)
 {
     for (auto i = 0; i < _color_model->get_n_items(); i++) {
         auto item = _color_model->get_item(i);

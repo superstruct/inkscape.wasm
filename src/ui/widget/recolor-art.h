@@ -76,11 +76,11 @@ struct ColorPair
 
 struct ColorItem : public Glib::Object
 {
-    std::string key;
+    uint32_t key;
     Color old_color = Color(0x00000000);
     Color new_color = Color(0x00000000);
 
-    static Glib::RefPtr<ColorItem> create(std::string const& k, Color const& old_c, Color const& new_c)
+    static Glib::RefPtr<ColorItem> create(uint32_t const& k, Color const& old_c, Color const& new_c)
     {
         auto item = Glib::make_refptr_for_instance<ColorItem>(new ColorItem());
         item->key = k;
@@ -94,36 +94,36 @@ class DataManager
 {
     public :
         using SelectedColorsMap =
-            std::unordered_map<std::string, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>>;
+            std::unordered_map<uint32_t, std::pair<std::vector<ColorRef>, std::optional<ColorPair>>>;
         DataManager(){}
         ~DataManager(){}
         void populateMap(Color color, SPObject *style, std::string kind);
         void revertToOriginalColors(bool is_reset_clicked = false);
         void convertToRecoloredColors();
         void populateStopsMap(SPStop *stop);
-        void recolorStops(std::string old_color, Color new_color);
-        void changeObjectColor(const ColorRef& item , std::string color);
-        void changeOpacity(bool change_opacity = false , std::string color="");
-        void setSelectedNewColor(std::string key_color,Color new_color);
-        std::optional<Color> getSelectedNewColor(std::string key_color);
-        bool findSelectedColor(std::string key_color);
+        void recolorStops(uint32_t old_color, Color new_color);
+        void changeObjectColor(const ColorRef& item , Color color);
+        void changeOpacity(bool change_opacity = false , uint32_t color= 0);
+        void setSelectedNewColor(uint32_t key_color,Color new_color);
+        std::optional<Color> getSelectedNewColor(uint32_t key_color);
+        bool findSelectedColor(uint32_t key_color);
         bool isSelectedColorsEmpty(){return _selected_colors.empty();}
         bool isGradientStopsEmpty(){return _gradient_stops.empty();}
         bool isColorWheelColorsMapEmpty(){return color_wheel_colors_map.empty();}
         bool isColorsEmpty(){return colors.empty();}
         void clearData();
         void setSelectedNewColor(std::vector<Colors::Color> &new_colors);
-        std::string getFirstKey(){return _selected_colors.begin()->first;}
-        const std::vector<ColorRef>& getSelectedItems(std::string key_color);
-        int getColorIndex(std::string key_color);
+        uint32_t getFirstKey(){return _selected_colors.begin()->first;}
+        const std::vector<ColorRef>& getSelectedItems(uint32_t key_color);
+        int getColorIndex(uint32_t key_color);
         std::vector<Color>& getColors(){return colors;}
         std::optional<Color>getColor(int index);
         SelectedColorsMap& getSelectedColorsMap(){return _selected_colors;}
     private :
         SelectedColorsMap _selected_colors;
-        std::unordered_map<std::string, std::vector<SPStop *>> _gradient_stops;
+        std::unordered_map<uint32_t, std::vector<SPStop *>> _gradient_stops;
         std::vector<Color> colors;
-        std::unordered_map<std::string, int> color_wheel_colors_map;
+        std::unordered_map<uint32_t, int> color_wheel_colors_map;
         
 };
 
@@ -163,7 +163,7 @@ private:
     Gtk::CheckButton &_live_preview;
     Inkscape::UI::Widget::ColorNotebook *_color_picker_wdgt = nullptr ;
     Gtk::ListView *_list_view = nullptr;
-    std::string _current_color_id;
+    uint32_t _current_color_id;
     bool _is_preview = false;
 
     Glib::RefPtr<Gio::ListStore<ColorItem>> _color_model;
@@ -184,13 +184,13 @@ private:
     void colorButtons(Gtk::Box *button, Color color, bool is_original = false);
 
     // signals handelrs
-    void onOriginalColorClicked(std::string color_id);
+    void onOriginalColorClicked(uint32_t color_id);
     void onColorPickerChanged(Color color=Color(0x00000000) , bool wheel = false);
     void onLivePreviewToggled();
     void lpChecked(Color color=Color(0x00000000) , bool wheel = false);
     void setUpTypeBox(Gtk::Box *box, Color color);
     void updateColorModel(std::vector<Colors::Color> new_colors = std::vector<Colors::Color>{});
-    std::pair<Glib::RefPtr<ColorItem>,guint> findColorItemByKey(const std::string& key);
+    std::pair<Glib::RefPtr<ColorItem>,guint> findColorItemByKey(const uint32_t& key);
 
 public:
     RecolorArt();
