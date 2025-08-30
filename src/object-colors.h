@@ -11,6 +11,10 @@
  *
  */
 
+ /**
+  * this file is for the logic behind recolor-art.cpp/h widget 
+  * extracting colors by the color extractor function populating maps in the object color set
+  */
 #include "ui/builder-utils.h"
 #include "style-internal.h"
 #include "style.h"
