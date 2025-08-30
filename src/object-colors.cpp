@@ -41,10 +41,7 @@ void ObjectColorSet::revertToOriginalColors(bool is_reset_clicked)
     for (auto &[key, items] : _selected_colors) {
         if (is_reset_clicked)
             items.second.value().new_color = items.second.value().old_color;
-        for (auto &item : items.first) {
-            changeObjectColor(item,items.second.value().old_color);
-        }
-        recolorStops(key, items.second.value().old_color);
+        applyNewColorToSelection(key,items.second.value().old_color);
     }
 }
 
@@ -57,10 +54,7 @@ void ObjectColorSet::convertToRecoloredColors()
     for (auto [key, items] : _selected_colors) {
         if (items.second.has_value()) {
             Color new_color = items.second.value().new_color;
-            for (auto &item : items.first) {
-                changeObjectColor(item,new_color);
-            }
-            recolorStops(key, items.second.value().new_color);
+            applyNewColorToSelection(key,new_color);
         }
     }
 }
@@ -76,10 +70,7 @@ void ObjectColorSet::changeOpacity(bool change_opacity , uint32_t color)
         Color new_color = value.second.value().new_color;
         if (change_opacity && key != color)
             new_color.setOpacity(0.05);
-        for (auto &item : value.first) {
-            changeObjectColor(item, new_color);
-        }
-        recolorStops(key, new_color);
+        applyNewColorToSelection(key,new_color);
     }
 }
 
@@ -143,11 +134,6 @@ void ObjectColorSet::changeObjectColor(const ColorRef& item, Color color)
     std::string c = color.toString(true);
     if (item.kind == "stop")
         return;
-    // std::string k = (item.kind.find("fill") != std::string::npos)
-    //                     ? "fill"
-    //                     : (item.kind.find("stroke") != std::string::npos ? "stroke" : "");
-    // if (k == "")
-    //     return;
 
     SPCSSAttr *css = sp_repr_css_attr_new();
     sp_repr_css_set_property_string(css, item.kind.c_str(), c);
@@ -189,7 +175,7 @@ void ObjectColorSet::setSelectedNewColor(std::vector<Colors::Color> &new_colors)
 
 const std::vector<ColorRef>& ObjectColorSet::getSelectedItems(uint32_t key_color)
 {
-    std::vector<ColorRef> empty;
+    static const std::vector<ColorRef> empty;
     if(findSelectedColor(key_color))
         return _selected_colors[key_color].first;
     return empty;
@@ -209,6 +195,15 @@ std::optional<Color> ObjectColorSet::getColor(int index)
         return std::nullopt;
     
     return colors[index];
+}
+
+bool ObjectColorSet::applyNewColorToSelection(uint32_t key_color, Color new_color)
+{
+    for (auto &item : getSelectedItems(key_color)) {
+        changeObjectColor(item, new_color);
+    }
+    recolorStops(key_color, new_color);
+    return true;
 }
 
 void ObjectColorSet::setSelectedNewColor(uint32_t key_color , Color new_color) 

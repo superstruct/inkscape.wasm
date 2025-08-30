@@ -453,14 +453,10 @@ void RecolorArt::lpChecked(Color color, bool wheel)
     if (!new_color.has_value()) {
         return;
     }
-    if (!_manager->findSelectedColor(_current_color_id)) {
+    if (!_manager->applyNewColorToSelection(_current_color_id, new_color.value())) {
         return;
     }
-    _manager->setSelectedNewColor(_current_color_id,new_color.value());
-    for (auto &item : _manager->getSelectedItems(_current_color_id)) {
-        _manager->changeObjectColor(item,new_color.value());
-    }
-    _manager->recolorStops(_current_color_id, new_color.value());
+
     DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
 }
 /*

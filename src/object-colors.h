@@ -97,6 +97,7 @@ class ObjectColorSet
         std::vector<Color>& getColors(){return colors;}
         std::optional<Color>getColor(int index);
         SelectedColorsMap& getSelectedColorsMap(){return _selected_colors;}
+        bool applyNewColorToSelection(uint32_t key_color,Color new_color);
     private :
         SelectedColorsMap _selected_colors;
         std::unordered_map<uint32_t, std::vector<SPStop *>> _gradient_stops;
