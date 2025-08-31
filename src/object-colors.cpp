@@ -137,7 +137,7 @@ void ObjectColorSet::changeObjectColor(const ColorRef& item, Color color)
 
 
 
-bool ObjectColorSet::findSelectedColor(uint32_t key_color)
+bool ObjectColorSet::findSelectedColor(uint32_t key_color) const
 {
     auto _selected = _selected_colors.find(key_color);
     if (_selected == _selected_colors.end())
@@ -162,9 +162,9 @@ void ObjectColorSet::setSelectedNewColor(std::vector<Colors::Color> &new_colors)
     }
 }
 
-const std::vector<ColorRef>& ObjectColorSet::getSelectedItems(uint32_t key_color)
+std::vector<ColorRef>& ObjectColorSet::getSelectedItems(uint32_t key_color)
 {
-    static const std::vector<ColorRef> empty;
+    static std::vector<ColorRef> empty;
     if(findSelectedColor(key_color))
         return _selected_colors[key_color].first;
     return empty;
@@ -178,7 +178,7 @@ int ObjectColorSet::getColorIndex(uint32_t key_color)
 }
 
 
-std::optional<Color> ObjectColorSet::getColor(int index)
+std::optional<Color> ObjectColorSet::getColor(int index) const
 {
     if (index < 0 || index >= colors.size())
         return std::nullopt;
@@ -200,7 +200,7 @@ void ObjectColorSet::setSelectedNewColor(uint32_t key_color , Color new_color)
     _selected_colors[key_color].second.value().new_color = new_color;
 }
 
-std::optional<Color> ObjectColorSet::getSelectedNewColor(uint32_t key_color)
+std::optional<Color> ObjectColorSet::getSelectedNewColor(uint32_t key_color) const
 {
     auto _selected = _selected_colors.find(key_color);
     if (_selected != _selected_colors.end())

@@ -81,19 +81,19 @@ class ObjectColorSet
         void changeObjectColor(const ColorRef& item , Color color);
         void changeOpacity(bool change_opacity = false , uint32_t color= 0);
         void setSelectedNewColor(uint32_t key_color,Color new_color);
-        std::optional<Color> getSelectedNewColor(uint32_t key_color);
-        bool findSelectedColor(uint32_t key_color);
-        bool isSelectedColorsEmpty(){return _selected_colors.empty();}
-        bool isGradientStopsEmpty(){return _gradient_stops.empty();}
-        bool isColorWheelColorsMapEmpty(){return color_wheel_colors_map.empty();}
-        bool isColorsEmpty(){return colors.empty();}
+        std::optional<Color> getSelectedNewColor(uint32_t key_color) const;
+        bool findSelectedColor(uint32_t key_color) const;
+        bool isSelectedColorsEmpty()const {return _selected_colors.empty();}
+        bool isGradientStopsEmpty() const {return _gradient_stops.empty();}
+        bool isColorWheelColorsMapEmpty() const {return color_wheel_colors_map.empty();}
+        bool isColorsEmpty()const {return colors.empty();}
         void clearData();
         void setSelectedNewColor(std::vector<Colors::Color> &new_colors);
-        uint32_t getFirstKey(){return _selected_colors.begin()->first;}
-        const std::vector<ColorRef>& getSelectedItems(uint32_t key_color);
+        uint32_t getFirstKey()const {return _selected_colors.begin()->first;}
+        std::vector<ColorRef>& getSelectedItems(uint32_t key_color);
         int getColorIndex(uint32_t key_color);
         std::vector<Color>& getColors(){return colors;}
-        std::optional<Color>getColor(int index);
+        std::optional<Color>getColor(int index) const ;
         SelectedColorsMap& getSelectedColorsMap(){return _selected_colors;}
         bool applyNewColorToSelection(uint32_t key_color,Color new_color);
     private :
