@@ -154,12 +154,14 @@ void ObjectColorSet::clearData()
     color_wheel_colors_map.clear();
 }
 
-void ObjectColorSet::setSelectedNewColor(std::vector<Colors::Color> &new_colors) 
+bool ObjectColorSet::setSelectedNewColor(std::vector<Colors::Color> &new_colors) 
 {
+    if(new_colors.empty() || new_colors.size() != colors.size()) return false;
     for (auto &[key, value] : _selected_colors) {
         int index = color_wheel_colors_map[key];
         value.second.value().new_color = new_colors[index];
     }
+    return true;
 }
 
 std::vector<ColorRef>& ObjectColorSet::getSelectedItems(uint32_t key_color)
@@ -188,7 +190,9 @@ std::optional<Color> ObjectColorSet::getColor(int index) const
 
 bool ObjectColorSet::applyNewColorToSelection(uint32_t key_color, Color new_color)
 {
-    for (auto &item : getSelectedItems(key_color)) {
+    std::vector<ColorRef>& items = getSelectedItems(key_color);
+    if(items.empty()) return false;
+    for (auto &item : items) {
         changeObjectColor(item, new_color);
     }
     recolorStops(key_color, new_color);

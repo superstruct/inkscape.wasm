@@ -88,7 +88,7 @@ class ObjectColorSet
         bool isColorWheelColorsMapEmpty() const {return color_wheel_colors_map.empty();}
         bool isColorsEmpty()const {return colors.empty();}
         void clearData();
-        void setSelectedNewColor(std::vector<Colors::Color> &new_colors);
+        bool setSelectedNewColor(std::vector<Colors::Color> &new_colors);
         uint32_t getFirstKey()const {return _selected_colors.begin()->first;}
         std::vector<ColorRef>& getSelectedItems(uint32_t key_color);
         int getColorIndex(uint32_t key_color);
