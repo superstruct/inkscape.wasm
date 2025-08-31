@@ -112,7 +112,7 @@ void ObjectColorSet::populateStopsMap(SPStop *stop)
 */
 void ObjectColorSet::populateMap(Color color, SPObject *item,ObjectStyleType type, std::string kind)
 {
-    color.addOpacity();
+    color.enableOpacity(true);
     ColorRef ref {item, kind , type};
     ColorPair pair {color, color};
     uint32_t color_rgba = color.toRGBA();
