@@ -417,7 +417,8 @@ void RecolorArt::lpChecked(Color color, bool wheel)
         return;
     }
 
-    DocumentUndo::done(_desktop->getDocument(), _("Recolored items"), INKSCAPE_ICON("object-recolor-art"));
+    DocumentUndo::maybeDone(_desktop->getDocument(), _("changed Item color"), _("Recolored items"),
+                            INKSCAPE_ICON("object-recolor-art"));
 }
 /*
 * this is a signal handler for when solid color changes either in the sliders or the color wheels in 
