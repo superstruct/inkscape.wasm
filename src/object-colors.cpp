@@ -299,7 +299,7 @@ void ColorsExtractor::extractObjectStyle(SPObject *object, ObjectStyleType type)
     if (style->fill.isColor()) {
         auto color = style->fill.getColor();
         ObjectStyleType fill_type = (type == ObjectStyleType::None) ? ObjectStyleType::Fill : type;
-        manager->populateMap(color, object,fill_type,"fill");//ObjectColorSet
+        manager->populateMap(color, object,fill_type,"fill");
     }
     
     // paint server can be pattern or gradient
@@ -308,7 +308,6 @@ void ColorsExtractor::extractObjectStyle(SPObject *object, ObjectStyleType type)
         auto ps = style->getFillPaintServer();
         if (auto pattern = dynamic_cast<SPPattern *>(ps)) {
             extractPatternColors(pattern);
-            // std::cout << "pattern detected\n";
         }
         extractGradientStops(object, true);
     }
@@ -359,14 +358,13 @@ void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
                 if (!gradient)
                     return;
                 gradient->ensureVector();
-                manager->populateStopsMap(gradient->getFirstStop());//ObjectColorSet
+                manager->populateStopsMap(gradient->getFirstStop());
             }
         }
         bool is_swatch = gradient->getVector()->isSwatch();
         ObjectStyleType type ;
         if (is_swatch)
         {    type = ObjectStyleType::Swatch;
-            // std::cout<<"swatches size : "<<gradient->getGradientVector().stops.size()<<std::endl;
 
         } else if (is<SPLinearGradient>(gradient))
             type = ObjectStyleType::Linear;
@@ -374,8 +372,7 @@ void ColorsExtractor::extractGradientStops(SPObject *object, bool isFill)
             type = ObjectStyleType::Radial;
         for (auto stop : gradient->getGradientVector().stops) {
             if (stop.color.has_value()) {
-                // if(kind == "swatch") std::cout<<"swatch found : "<<stop.color.value().toString()<<std::endl;
-                manager->populateMap(stop.color.value(), object, type, "stop"); // ObjectColorSet
+                manager->populateMap(stop.color.value(), object, type, "stop"); 
             }
         }
     }
@@ -389,9 +386,9 @@ void ColorsExtractor::extractMeshStops(std::vector<std::vector<SPMeshNode *>>& m
 {
     for (auto nodes : mesh_nodes) {
         for (auto node : nodes) {
-            manager->populateStopsMap(node->stop);//ObjectColorSet
+            manager->populateStopsMap(node->stop);
             if (node->color.has_value()) {
-                manager->populateMap(node->color.value(), item, type , "stop");//ObjectColorSet
+                manager->populateMap(node->color.value(), item, type , "stop");
             }
         }
     }

@@ -270,8 +270,6 @@ RecolorArt::RecolorArt()
     });
 
     _color_wheel_page.append(*_color_wheel);
-    // _apply = _builder->get_widget<Gtk::Button>("apply");
-    // _apply->signal_clicked().connect(sigc::mem_fun(*this, &RecolorArt::_onApplyButtonClicked));
 }
 RecolorArt::~RecolorArt() {}
 
@@ -384,8 +382,6 @@ void RecolorArt::setUpTypeBox(Gtk::Box *box, Color color)
                 size = "<b>" + std::to_string(items.size() / 2) + "</b>";
                 kinds[INKSCAPE_ICON("paint-swatch")].first++;
                 kinds[INKSCAPE_ICON("paint-swatch")].second = "swatch";
-                // std::cout<<"Swatch : ";
-                // std::cout<<item.item<<std::endl;
             }
         }
         Gtk::Label *label = Gtk::make_managed<Gtk::Label>();
@@ -471,7 +467,6 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
 {
     std::optional<Color> new_color = wheel ? color : _solid_colors->get();
     if (!new_color.has_value()) {
-        // g_message("there is no color");
         return;
     }
     std::string _color_string = new_color.value().toString();
@@ -504,7 +499,6 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
         index = item_index.second;
     }
     if (!item) {
-        g_message("ERROR: item is null");
         return;
     }
     // update colormodel item to refresh listview ui
@@ -512,7 +506,6 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
     auto new_item = ColorItem::create(color_item->key, color_item->old_color, new_color.value());
     _color_model->splice(index, 1, {new_item});
     _is_updating = false;
-    // g_message("color picker changed");
 }
 
 /*
@@ -577,8 +570,6 @@ void RecolorArt::onLivePreviewToggled()
     } else {
         _manager->revertToOriginalColors();
     }
-    // g_message(_is_preview ? "is true" : "is false");
-    // g_message("LP toggled");
 }
 /*
 * set paint selector to avoid recuresive signals calling
@@ -619,7 +610,6 @@ void RecolorArt::performUpdate()
             auto first_button_id = _manager->getFirstKey();
             onOriginalColorClicked(first_button_id);
         }
-        // g_message("Performing Update\n");
     } else
         g_message("Desktop is NULL in Performupdate in recolor widegt\n");
 
