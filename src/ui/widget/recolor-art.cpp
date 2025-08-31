@@ -2,11 +2,6 @@
 #include "recolor-art.h"
 
 #include <glibmm/i18n.h>
-#include <glibmm/refptr.h>
-#include <gtkmm/button.h>
-#include <gtkmm/checkbutton.h>
-#include <gtkmm/togglebutton.h>
-#include <gtkmm/cssprovider.h>
 #include <gtkmm/eventcontrollermotion.h>
 #include <gtkmm/gestureclick.h>
 #include <gtkmm/grid.h>
@@ -14,47 +9,16 @@
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
 #include <gtkmm/layoutmanager.h>
-#include <gtkmm/listview.h>
 #include <gtkmm/overlay.h>
-#include <gtkmm/signallistitemfactory.h>
-#include <gtkmm/singleselection.h>
-
-// #include <gtkmm/signal_listitemfactory.h>
-#include <gtkmm/notebook.h>
-#include <gtkmm/styleprovider.h>
 
 #include "actions/actions-tools.h"
-#include "canvas.h"
 #include "color-notebook.h"
-#include "desktop-style.h"
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
-#include "gradient-chemistry.h"
-#include "ink-color-wheel.h"
 #include "inkscape.h"
-#include "object/sp-defs.h"
-#include "object/sp-gradient.h"
-#include "object/sp-linear-gradient.h"
-#include "object/sp-marker.h"
-#include "object/sp-mask.h"
-#include "object/sp-mesh-gradient.h"
-#include "object/sp-object.h"
-#include "object/sp-pattern.h"
-#include "object/sp-radial-gradient.h"
-#include "object/sp-stop.h"
-#include "object/sp-tspan.h"
-#include "object/sp-text.h"
-#include "object/sp-use.h"
-#include "pattern-manipulation.h"
-#include "selection.h"
-#include "style-internal.h"
-#include "style.h"
-#include "ui/builder-utils.h"
-#include "ui/dialog/dialog-base.h"
 #include "ui/icon-names.h"
 #include "ui/widget/color-preview.h"
-#include "xml/repr.h"
 #include "multi-marker-color-plate.h"
 
 namespace Inkscape {

@@ -2,31 +2,20 @@
 
 #include "object-colors.h"
 
-#include "actions/actions-tools.h"
 #include "desktop-style.h"
-#include "desktop.h"
-#include "document-undo.h"
 #include "document.h"
 #include "gradient-chemistry.h"
-#include "inkscape.h"
-#include "object/sp-defs.h"
 #include "object/sp-gradient.h"
 #include "object/sp-linear-gradient.h"
 #include "object/sp-marker.h"
 #include "object/sp-mask.h"
 #include "object/sp-mesh-gradient.h"
-#include "object/sp-object.h"
 #include "object/sp-pattern.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-stop.h"
 #include "object/sp-tspan.h"
 #include "object/sp-text.h"
 #include "object/sp-use.h"
-#include "pattern-manipulation.h"
-#include "selection.h"
-#include "style-internal.h"
-#include "style.h"
-#include "ui/builder-utils.h"
 
 
 namespace Inkscape {

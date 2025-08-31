@@ -14,21 +14,17 @@
 #include <glibmm/refptr.h>
 #include <glibmm/ustring.h>
 #include <gtkmm/box.h>
-#include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/adjustment.h>
 #include <gtkmm/scale.h>
 #include <gtkmm/togglebutton.h>
 #include <gtkmm/listview.h>
-#include <gtkmm/gridview.h>
 #include <gtkmm/notebook.h>
 #include <gtkmm/signallistitemfactory.h>
 #include <gtkmm/singleselection.h>
 #include "ui/builder-utils.h"
 
-#include "canvas.h"
-#include "style-internal.h"
-#include "style.h"
+
 #include "ui/widget/paint-selector.h"
 #include "ui/widget/ink-color-wheel.h"
 #include "src/colors/color-set.h"
