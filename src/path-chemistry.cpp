@@ -24,6 +24,7 @@
 #include "document-undo.h"
 #include "document.h"
 #include "helper/geom-pathstroke.h"
+#include "id-clash.h"
 #include "message-stack.h"
 #include "path-chemistry.h"
 #include "text-editing.h"
@@ -43,6 +44,7 @@
 #include "svg/svg.h"
 
 #include "xml/repr.h"
+#include "xml/rebase-hrefs.h"
 
 using Inkscape::DocumentUndo;
 using Inkscape::ObjectSet;
@@ -74,7 +76,7 @@ void ObjectSet::combine(bool skip_undo, bool silent)
 {
     auto doc = document();
     auto items_copy = std::vector<SPItem*>(items().begin(), items().end());
-    
+
     if (items_copy.empty()) {
         if (desktop() && !silent) {
             desktop()->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>object(s)</b> to combine."));
@@ -118,7 +120,7 @@ void ObjectSet::combine(bool skip_undo, bool silent)
 
     Geom::PathVector curve;
     SPItem *first = nullptr;
-    Inkscape::XML::Node *parent = nullptr; 
+    Inkscape::XML::Node *parent = nullptr;
 
     if (did) {
         clear();
@@ -266,7 +268,7 @@ ObjectSet::breakApart(bool skip_undo, bool overlapping, bool silent)
             else
                 repr->setAttribute("d", str);
             repr->setAttributeOrRemoveIfEmpty("transform", sp_svg_transform_write(transform));
-            
+
             // add the new repr to the parent
             // move to the saved position
             parent->addChildAtPos(repr, pos);
@@ -308,7 +310,7 @@ void ObjectSet::toCurves(bool skip_undo, bool clonesjustunlink)
             desktop()->messageStack()->flash(Inkscape::WARNING_MESSAGE, _("Select <b>object(s)</b> to convert to path."));
         return;
     }
-    
+
     bool did = false;
     if (desktop()) {
         desktop()->messageStack()->flash(Inkscape::IMMEDIATE_MESSAGE, _("Converting objects to paths..."));
@@ -384,16 +386,16 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
 
         auto group = cast<SPGroup>(item);
         if ( skip_all_lpeitems &&
-             cast<SPLPEItem>(item) && 
+             cast<SPLPEItem>(item) &&
              !group ) // also convert objects in an SPGroup when skip_all_lpeitems is set.
-        { 
+        {
             continue;
         }
 
         if (auto box = cast<SPBox3D>(item)) {
             // convert 3D box to ordinary group of paths; replace the old element in 'selected' with the new group
             Inkscape::XML::Node *repr = box->convert_to_group()->getRepr();
-            
+
             if (repr) {
                 to_select.insert(to_select.begin(),repr);
                 did = true;
@@ -404,7 +406,7 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
         }
         // remember id
         char const *id = item->getRepr()->attribute("id");
-        
+
         auto lpeitem = cast<SPLPEItem>(item);
         if (lpeitem && lpeitem->hasPathEffect()) {
             lpeitem->removeAllPathEffects(true);
@@ -445,7 +447,7 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
             collect_object_items(group, item_list);
             std::vector<Inkscape::XML::Node*> item_to_select;
             std::vector<SPItem*> item_selected;
-            
+
             if (sp_item_list_to_curves(item_list, item_selected, item_to_select))
                 did = true;
 
@@ -482,7 +484,7 @@ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& 
         to_select.insert(to_select.begin(),repr);
         Inkscape::GC::release(repr);
     }
-    
+
     return did;
 }
 
@@ -518,6 +520,151 @@ void Inkscape::convert_text_to_curves(SPDocument *doc)
     sp_item_list_to_curves(items, selected, to_select);
 }
 
+static bool addSvgText(SPDocument *target_doc, Inkscape::XML::Node *parent, SPDocument& source_doc, Geom::Affine transform) {
+    bool addedSomething = false;
+
+    Inkscape::XML::rebase_hrefs(&source_doc, target_doc->getDocumentBase(), false);
+    target_doc->importDefs(&source_doc);
+
+    auto target_xml_doc = target_doc->getReprDoc();
+
+    for (auto obj = source_doc.getReprRoot()->firstChild(); obj; obj = obj->next()) {
+        // Don't copy metadata, defs, named views and internal clipboard contents to the document
+        if (!strcmp(obj->name(), "svg:defs")) {
+            continue;
+        }
+        if (!strcmp(obj->name(), "svg:metadata")) {
+            continue;
+        }
+        if (!strcmp(obj->name(), "sodipodi:namedview")) {
+            continue;
+        }
+        if (!strcmp(obj->name(), "inkscape:clipboard")) {
+            continue;
+        }
+
+        auto copy = obj->duplicate(target_xml_doc);
+
+        auto finalTransform = transform;
+        auto old_transform = obj->attribute("transform");
+        Geom::Affine objTransform;
+        if (old_transform && sp_svg_transform_read(old_transform, &objTransform)) {
+            finalTransform = objTransform * transform;
+        }
+        copy->setAttributeOrRemoveIfEmpty("transform", sp_svg_transform_write(finalTransform));
+        parent->appendChild(copy);
+        Inkscape::GC::release(copy);
+        addedSomething = true;
+    }
+    return addedSomething;
+}
+
+Inkscape::XML::Node *
+sp_text_to_curve_repr(SPItem *item) {
+    Inkscape::XML::Document *xml_doc = item->getRepr()->document();
+    auto target_doc = item->document;
+
+    // Special treatment for text: convert each glyph to separate path, then group the paths
+    auto layout = te_get_layout(item);
+
+    // Save original text for accessibility.
+    Glib::ustring original_text = sp_te_get_string_multiline(item, layout->begin(), layout->end());
+
+    SPObject *prev_parent = nullptr;
+    std::vector<std::pair<Geom::PathVector, SPStyle *>> curves;
+
+    Inkscape::XML::Node *result =  xml_doc->createElement("svg:g");
+    bool need_group = false;
+    Inkscape::Text::Layout::iterator iter = layout->begin();
+    while (iter != layout->end()) {
+        Inkscape::Text::Layout::iterator iter_next = iter;
+        iter_next.nextGlyph(); // iter_next is one glyph ahead from iter
+        if (iter == iter_next)
+            break;
+
+        /* This glyph's style */
+        SPObject *pos_obj = nullptr;
+        layout->getSourceOfCharacter(iter, &pos_obj);
+        if (!pos_obj) // no source for glyph, abort
+            break;
+        while (is<SPString>(pos_obj) && pos_obj->parent) {
+           pos_obj = pos_obj->parent;   // SPStrings don't have style
+        }
+
+        // get path from iter to iter_next:
+        std::vector<std::pair<std::string, Geom::Affine>> svgSnippets;
+        auto curve = layout->convertToSVG(iter, iter_next, svgSnippets);
+        iter = iter_next; // shift to next glyph
+        if (curve.empty() && svgSnippets.empty()) { // whitespace glyph?
+            continue;
+        }
+
+        for (auto& svgSnippet : svgSnippets) {
+            auto doc = SPDocument::createNewDocFromMem(svgSnippet.first, false);
+            if (!doc) {
+                continue;
+            }
+            prevent_id_clashes(doc.get(), target_doc, false);
+            need_group |= addSvgText(target_doc, result, *doc, svgSnippet.second);
+        }
+
+        if (curve.empty()) {
+            continue;
+        }
+
+        // Create a new path for each span to group glyphs into
+        // which preserves styles such as paint-order
+        if (!prev_parent || prev_parent != pos_obj) {
+            // Record the style for the dying tspan tree (see sp_style_merge_from_dying_parent in style.cpp)
+            auto style = pos_obj->style;
+            for (auto sp = pos_obj->parent; sp && sp != item; sp = sp->parent) {
+                style->merge(sp->style);
+            }
+            curves.emplace_back(curve, style);
+        } else {
+            for (auto &path : curve) {
+                curves.back().first.push_back(path);
+            }
+        }
+
+        prev_parent = pos_obj;
+    }
+
+    if (curves.empty() && !need_group)
+        return nullptr;
+
+
+    SPStyle *result_style = new SPStyle(item->document);
+
+    for (auto &[pathv, style] : curves) {
+        Glib::ustring glyph_style = style->writeIfDiff(item->style);
+        auto new_path = xml_doc->createElement("svg:path");
+        new_path->setAttributeOrRemoveIfEmpty("style", glyph_style);
+        new_path->setAttribute("d", sp_svg_write_path(pathv));
+        if (curves.size() == 1 && !need_group) {
+            Inkscape::GC::release(result);
+            result = new_path;
+            result_style->merge(style);
+        } else {
+            result->appendChild(new_path);
+            Inkscape::GC::release(new_path);
+        }
+    }
+
+    result_style->merge(item->style);
+    Glib::ustring css = result_style->writeIfDiff(item->parent ? item->parent->style : nullptr);
+    delete result_style;
+
+    Inkscape::copy_object_properties(result, item->getRepr());
+    result->setAttributeOrRemoveIfEmpty("style", css);
+    result->setAttributeOrRemoveIfEmpty("transform", item->getRepr()->attribute("transform"));
+
+    if (!original_text.empty()) {
+        result->setAttribute("aria-label", original_text);
+    }
+    return result;
+}
+
 Inkscape::XML::Node *
 sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
 {
@@ -527,92 +674,7 @@ sp_selected_item_to_curved_repr(SPItem *item, guint32 /*text_grouping_policy*/)
     Inkscape::XML::Document *xml_doc = item->getRepr()->document();
 
     if (is<SPText>(item) || is<SPFlowtext>(item)) {
-
-        // Special treatment for text: convert each glyph to separate path, then group the paths
-        auto layout = te_get_layout(item);
-
-        // Save original text for accessibility.
-        Glib::ustring original_text = sp_te_get_string_multiline(item, layout->begin(), layout->end());
-
-        SPObject *prev_parent = nullptr;
-        std::vector<std::pair<Geom::PathVector, SPStyle *>> curves;
-
-        Inkscape::Text::Layout::iterator iter = layout->begin();
-        do {
-            Inkscape::Text::Layout::iterator iter_next = iter;
-            iter_next.nextGlyph(); // iter_next is one glyph ahead from iter
-            if (iter == iter_next)
-                break;
-
-            /* This glyph's style */
-            SPObject *pos_obj = nullptr;
-            layout->getSourceOfCharacter(iter, &pos_obj);
-            if (!pos_obj) // no source for glyph, abort
-                break;
-            while (is<SPString>(pos_obj) && pos_obj->parent) {
-               pos_obj = pos_obj->parent;   // SPStrings don't have style
-            }
-
-            // get path from iter to iter_next:
-            auto curve = layout->convertToCurves(iter, iter_next);
-            iter = iter_next; // shift to next glyph
-            if (curve.empty()) { // whitespace glyph?
-                continue;
-            }
-
-            // Create a new path for each span to group glyphs into
-            // which preserves styles such as paint-order
-            if (!prev_parent || prev_parent != pos_obj) {
-                // Record the style for the dying tspan tree (see sp_style_merge_from_dying_parent in style.cpp)
-                auto style = pos_obj->style;
-                for (auto sp = pos_obj->parent; sp && sp != item; sp = sp->parent) {
-                    style->merge(sp->style);
-                }
-                curves.emplace_back(curve, style);
-            } else {
-                for (auto &path : curve) {
-                    curves.back().first.push_back(path);
-                }
-            }
-
-            prev_parent = pos_obj;
-            if (iter == layout->end())
-                break;
-
-        } while (true);
-
-        if (curves.empty())
-            return nullptr;
-
-        Inkscape::XML::Node *result = curves.size() > 1 ? xml_doc->createElement("svg:g") : nullptr;
-        SPStyle *result_style = new SPStyle(item->document);
-
-        for (auto &[pathv, style] : curves) {
-            Glib::ustring glyph_style = style->writeIfDiff(item->style);
-            auto new_path = xml_doc->createElement("svg:path");
-            new_path->setAttributeOrRemoveIfEmpty("style", glyph_style);
-            new_path->setAttribute("d", sp_svg_write_path(pathv));
-            if (curves.size() == 1) {
-                result = new_path;
-                result_style->merge(style);
-            } else {
-                result->appendChild(new_path);
-                Inkscape::GC::release(new_path);
-            }
-        }
-
-        result_style->merge(item->style);
-        Glib::ustring css = result_style->writeIfDiff(item->parent ? item->parent->style : nullptr);
-        delete result_style;
-
-        Inkscape::copy_object_properties(result, item->getRepr());
-        result->setAttributeOrRemoveIfEmpty("style", css);
-        result->setAttributeOrRemoveIfEmpty("transform", item->getRepr()->attribute("transform"));
-
-        if (!original_text.empty()) {
-            result->setAttribute("aria-label", original_text);
-        }
-        return result;
+        return sp_text_to_curve_repr(item);
     }
 
     Geom::PathVector curve;
@@ -662,7 +724,7 @@ ObjectSet::pathReverse()
         desktop()->setWaitingCursor();
         desktop()->messageStack()->flash(Inkscape::IMMEDIATE_MESSAGE, _("Reversing paths..."));
     }
-    
+
     bool did = false;
 
     for (auto i = items().begin(); i != items().end(); ++i){
