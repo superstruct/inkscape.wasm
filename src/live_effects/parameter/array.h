@@ -29,6 +29,12 @@ class KnotHolderEntityAttachBegin;
 class KnotHolderEntityAttachEnd;
 } // namespace TpS
 
+namespace TsH {
+// we need a separate namespace to avoid clashes with other LPEs
+class KnotHolderEntityAttachBegin;
+class KnotHolderEntityAttachEnd;
+} // namespace TsH
+
 template <typename StorageType>
 class ArrayParam : public Parameter {
 public:
@@ -101,6 +107,8 @@ public:
 protected:
     friend class TpS::KnotHolderEntityAttachBegin;
     friend class TpS::KnotHolderEntityAttachEnd;
+    friend class TsH::KnotHolderEntityAttachBegin;
+    friend class TsH::KnotHolderEntityAttachEnd;
     std::vector<StorageType> _vector;
     std::size_t _default_size;
 
