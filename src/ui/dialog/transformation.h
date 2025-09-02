@@ -138,6 +138,7 @@ protected:
     Gtk::CheckButton  _check_move_relative;
     Gtk::CheckButton  _check_scale_proportional;
     Gtk::CheckButton  _check_apply_separately;
+    Gtk::CheckButton  _check_make_copy;
     Gtk::CheckButton  _check_replace_matrix;
 
     /**
@@ -172,6 +173,7 @@ protected:
     void onClear();
 
     void onApplySeparatelyToggled();
+    void onMakeCopyToggled();
 
     /**
      * Called when the selection is updated, to make

@@ -222,7 +222,7 @@ static char const preferences_skeleton[] =
     <group id="fillstroke"/>
     <group id="filtereffects"/>
     <group id="textandfont"/>
-    <group id="transformation" applyseparately="0"/>
+    <group id="transformation" applyseparately="0" makecopy="0"/>
     <group id="align"/>
     <group id="xml" h="500" w="300" />
     <group id="find"/>
