@@ -545,4 +545,9 @@ void ExtensionsGallery::focus_dialog()
     _search.grab_focus();
 }
 
+void ExtensionsGallery::focus_dialog() {
+    DialogBase::focus_dialog();
+    _search.grab_focus();
+}
+
 } // namespace Inkscape::UI::Dialog

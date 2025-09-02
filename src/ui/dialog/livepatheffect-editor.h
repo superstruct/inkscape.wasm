@@ -78,6 +78,7 @@ class LivePathEffectEditor final : public DialogBase
 {
 public:
     LivePathEffectEditor();
+    void focus_dialog() override;
     ~LivePathEffectEditor() final;
     void focus_dialog() override;
     void move_list(int origin, int dest);
