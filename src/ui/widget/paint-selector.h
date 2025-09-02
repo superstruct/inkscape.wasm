@@ -118,7 +118,6 @@ class PaintSelector : public Gtk::Box {
     SPDesktop*_desktop=nullptr;
     void onSelectionChanged(Inkscape::Selection *selection);
     void setupRecolorButton(Gtk::Button *recolorButtonTriger , Gtk::Popover*recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt);
-
     Gtk::Label *_label;
     GtkWidget *_patternmenu = nullptr;
     bool _patternmenu_update = false;
@@ -141,6 +140,7 @@ class PaintSelector : public Gtk::Box {
     sigc::signal<void ()> _signal_changed;
     sigc::signal<void (SPStop*)> _signal_stop_selected;
     sigc::signal<void ()> _signal_edit_pattern;
+    sigc::connection _selection_changed_connection;
 
     StyleToggleButton *style_button_add(gchar const *px, PaintSelector::Mode mode, gchar const *tip);
     void style_button_toggled(StyleToggleButton *tb);
@@ -178,7 +178,7 @@ class PaintSelector : public Gtk::Box {
 
   public:
     PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet> colors);
-
+    ~PaintSelector();
     inline decltype(_signal_fillrule_changed) signal_fillrule_changed() const { return _signal_fillrule_changed; }
     inline decltype(_signal_dragged) signal_dragged() const { return _signal_dragged; }
     inline decltype(_signal_mode_changed) signal_mode_changed() const { return _signal_mode_changed; }
@@ -219,6 +219,7 @@ class PaintSelector : public Gtk::Box {
     bool is_pattern_scale_uniform();
     void set_change_selection(bool value);
     bool has_colors_pattern(SPItem * item);
+    void setDesktop(SPDesktop *desktop);
 };
 
 enum {

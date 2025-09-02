@@ -217,13 +217,6 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
 
     _fillrulebox->set_visible(kind == FILL);
     
-    _desktop = SP_ACTIVE_DESKTOP;
-    if (_desktop) {
-        auto selection = _desktop->getSelection();
-        if (selection) {
-            selection->connectChanged(sigc::mem_fun(*this, &PaintSelector::onSelectionChanged));
-        }
-    }
 
     setupRecolorButton(_recolorButtonTriger_1, _recolorPopOver_1, _recolorArtWdgt_1);
     setupRecolorButton(_recolorButtonTriger_2, _recolorPopOver_2, _recolorArtWdgt_2);
@@ -258,11 +251,42 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
 
     _frame->append(*_recolorButtonTriger_1);
     _recolorButtonTriger_1->hide();
-    if (_desktop = SP_ACTIVE_DESKTOP) {
-        if (auto sel = _desktop->getSelection()) {
-            onSelectionChanged(sel);
+    setDesktop(SP_ACTIVE_DESKTOP);
+}
+PaintSelector::~PaintSelector() {
+    if (_selection_changed_connection) {
+        _selection_changed_connection.disconnect();
+    }
+}
+void PaintSelector::setDesktop(SPDesktop *desktop)
+{
+    if (_desktop == desktop) return;
+    
+    if (_recolorPopOver_1) _recolorPopOver_1->popdown();
+    if (_recolorPopOver_2) _recolorPopOver_2->popdown();
+    if (_recolorPopOver_3) _recolorPopOver_3->popdown();
+    if (_recolorPopOver_4) _recolorPopOver_4->popdown();
+    if (_recolorPopOver_5) _recolorPopOver_5->popdown();
+    
+    if (_selection_changed_connection) {
+        _selection_changed_connection.disconnect();
+    }
+    
+    _desktop = desktop;  
+    
+    if (_desktop) { 
+        auto selection = _desktop->getSelection();
+        if (selection) {
+            _selection_changed_connection = 
+                selection->connectChanged(sigc::mem_fun(*this, &PaintSelector::onSelectionChanged));
         }
     }
+    
+    if (_recolorArtWdgt_1) _recolorArtWdgt_1->setDesktop(_desktop);
+    if (_recolorArtWdgt_2) _recolorArtWdgt_2->setDesktop(_desktop);
+    if (_recolorArtWdgt_3) _recolorArtWdgt_3->setDesktop(_desktop);
+    if (_recolorArtWdgt_4) _recolorArtWdgt_4->setDesktop(_desktop);
+    if (_recolorArtWdgt_5) _recolorArtWdgt_5->setDesktop(_desktop);
 }
 
 StyleToggleButton *PaintSelector::style_button_add(gchar const *pixmap, PaintSelector::Mode mode, gchar const *tip)
@@ -353,11 +377,11 @@ void PaintSelector::set_mode_ex(Mode mode, bool switch_style) {
         }
         _mode = mode;
         _signal_mode_changed.emit(_mode, switch_style);
-        if (_desktop = SP_ACTIVE_DESKTOP) {
-        if (auto sel = _desktop->getSelection()) {
-        onSelectionChanged(sel);
+        if (_desktop) {
+            if (auto sel = _desktop->getSelection()) {
+                onSelectionChanged(sel);
+            }
         }
-}
         _update = false;
     }
 }
@@ -1245,7 +1269,8 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         mask = dynamic_cast<SPMask *>(item->getMaskObject());
         pattern_colors = has_colors_pattern(item);
     }
-    if (selection->size() > 1 || group || use_group || mask || _mode == MODE_GRADIENT_MESH || pattern_colors) {
+    if (selection->size() > 1 || group || use_group || mask || (_mode == MODE_GRADIENT_MESH && selection->size() > 0) ||
+        pattern_colors) {
         if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET || _mode == MODE_GRADIENT_MESH) {
             _recolorButtonTriger_1->show();
             _recolorButtonTriger_2->hide();
@@ -1267,23 +1292,19 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
             _recolorButtonTriger_4->hide();
             _recolorButtonTriger_5->hide();
             // std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
-        }else if(_mode == MODE_PATTERN)
-        {
+        } else if (_mode == MODE_PATTERN) {
             _recolorButtonTriger_1->hide();
             _recolorButtonTriger_2->hide();
             _recolorButtonTriger_3->hide();
             _recolorButtonTriger_4->show();
             _recolorButtonTriger_5->hide();
-        }
-        else if(_mode == MODE_SWATCH)
-        {
+        } else if (_mode == MODE_SWATCH) {
             _recolorButtonTriger_1->hide();
             _recolorButtonTriger_2->hide();
             _recolorButtonTriger_3->hide();
             _recolorButtonTriger_4->hide();
             _recolorButtonTriger_5->show();
-        }
-        else {
+        } else {
             _recolorButtonTriger_1->hide();
             _recolorButtonTriger_2->hide();
             _recolorButtonTriger_3->hide();
@@ -1291,9 +1312,7 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
             _recolorButtonTriger_5->hide();
             // std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
         }
-    }
-    else
-    {
+    } else {
         _recolorButtonTriger_1->hide();
         _recolorButtonTriger_2->hide();
         _recolorButtonTriger_3->hide();
@@ -1333,6 +1352,15 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         if (!_change_sel) {
             _change_sel = true;
             _recolorArtWdgt_4->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_5->get_visible()) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_5->performUpdate();
             _change_sel = false;
         }
         return;
