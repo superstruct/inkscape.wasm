@@ -478,10 +478,13 @@ void RecolorArt::onColorPickerChanged(Color color, bool wheel)
 */
 void RecolorArt::updateColorModel(std::vector<Colors::Color> new_colors)
 {
+    if(!new_colors.empty() && new_colors.size() != _color_model->get_n_items()) return;
     std::vector<Glib::RefPtr<ColorItem>> new_colors_buttons;
     for (auto i = 0; i < _color_model->get_n_items(); i++) {
         auto item = _color_model->get_item(i);
+        if(!item) continue;
         auto color_item = std::dynamic_pointer_cast<ColorItem>(item);
+        if(!color_item) continue;
         int index = _manager->getColorIndex(color_item->key);
         auto new_item = ColorItem::create(color_item->key, color_item->old_color,
                                           new_colors.empty() ? color_item->old_color : new_colors[index]);
