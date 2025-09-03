@@ -273,6 +273,7 @@ public:
     std::vector<Colors::Color> getColors(){return _values_vector ;}
     void setLightness(double value);
     void setSaturation(double value);
+    void redrawOnHueLocked(){queue_drawing_area_draw();}
 private:
     void on_drawing_area_size(int width, int height, int baseline) override;
     void on_drawing_area_draw(Cairo::RefPtr<Cairo::Context> const &cr, int, int) override;

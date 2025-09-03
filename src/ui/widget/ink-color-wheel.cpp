@@ -824,6 +824,7 @@ void MultiMarkerWheel::_draw_marker(Cairo::RefPtr<Cairo::Context> const &cr , Co
     auto color_on_wheel = Color(Type::HSV, {value[0], 1.0, 1.0});
     double a = luminance(color_on_wheel) < 0.5 ? 1.0 : 0.0;
     cr->set_source_rgb(a, a, a);
+    cr->set_dash(std::valarray<double>(), 0);
     cr->begin_new_path();
     if (index == _hover_index) {
      cr->arc(mx, my, marker_radius+2, 0, 2 * M_PI);
@@ -934,12 +935,19 @@ void MultiMarkerWheel::_draw_line_2_marker(Cairo::RefPtr<Cairo::Context> const &
                 cy - sin(value[0] * M_PI * 2.0) * (r_min)); // x = r*cos(angel) , y = r*sin(angel)
     // adding cx and subtracting cy to start from wheel center not the origin (0,0)
     cr->line_to(tx,ty);
-    if (index != _active_index) {
+    if (index != _active_index && !_hue_lock) {
         cr->set_dash(focus_dash, 0);
         cr->set_line_width(1.0);
     }
-    if (index == _hover_index) {
+    else if(!_hue_lock)
+    {
+        auto const dash = std::vector{3.0}; // wider dashes for focused line 
+        cr->set_dash(dash,0);
+        cr->set_line_width(2.0);
+    } else {
         cr->set_dash(std::valarray<double>(), 0);
+        if (index == _active_index)
+            cr->set_line_width(3.0);
     }
     cr->stroke();
     cr->restore();

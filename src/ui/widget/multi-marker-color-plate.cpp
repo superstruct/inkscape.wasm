@@ -143,6 +143,7 @@ MultiMarkerColorPlate::MultiMarkerColorPlate(std::shared_ptr<Colors::ColorSet> c
             _hue_lock_image->set_from_icon_name(INKSCAPE_ICON("object-unlocked"));
             _hue_lock.set_child(*_hue_lock_image);
         }
+        _color_wheel->redrawOnHueLocked();
     });
     _hue_lock.set_tooltip_text(_("lock hue angles for colors set"));
     _hue_lock.set_hexpand(false);
