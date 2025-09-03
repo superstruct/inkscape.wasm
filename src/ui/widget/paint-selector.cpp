@@ -326,7 +326,10 @@ void PaintSelector::fillrule_toggled(FillRuleRadioButton *tb)
 
 void PaintSelector::setMode(Mode mode)
 {
-    if(_recolorPopOver_1->get_visible()||_recolorPopOver_2->get_visible()||_recolorPopOver_3->get_visible()||_recolorPopOver_4->get_visible()) return;
+    if ((_recolorPopOver_1->get_visible() || _recolorPopOver_2->get_visible() || _recolorPopOver_3->get_visible() ||
+         _recolorPopOver_4->get_visible()) &&
+        checkSelection(_desktop->getSelection()))
+        return;
     set_mode_ex(mode, false);
 }
 
@@ -1259,69 +1262,26 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
     std::cout << "return\n";
     return;
     }
-    auto group = dynamic_cast<SPGroup *>(selection->single());
-    auto use_group = dynamic_cast<SPUse *>(selection->single());
-    auto item = dynamic_cast<SPItem *>(selection->single());
-    bool pattern_colors = false;
-    SPMask *mask = nullptr;
-    if (item)
-    {    
-        mask = dynamic_cast<SPMask *>(item->getMaskObject());
-        pattern_colors = has_colors_pattern(item);
-    }
-    if (selection->size() > 1 || group || use_group || mask || (_mode == MODE_GRADIENT_MESH && selection->size() > 0) ||
-        pattern_colors) {
+    
+    if (checkSelection(selection)) {
         if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET || _mode == MODE_GRADIENT_MESH) {
-            _recolorButtonTriger_1->show();
-            _recolorButtonTriger_2->hide();
-            _recolorButtonTriger_3->hide();
-            _recolorButtonTriger_4->hide();
-            _recolorButtonTriger_5->hide();
-            //    std::cout<<"shoed 1 hide 2\n";
+            hideAllExcept(_recolorButtonTriger_1);
         } else if (_mode == MODE_SOLID_COLOR) {
-            _recolorButtonTriger_2->show();
-            _recolorButtonTriger_1->hide();
-            _recolorButtonTriger_3->hide();
-            _recolorButtonTriger_4->hide();
-            _recolorButtonTriger_5->hide();
-            //    std::cout<<"shoed 2 hide 1\n";
+            hideAllExcept(_recolorButtonTriger_2);
         } else if (_mode == MODE_GRADIENT_RADIAL || _mode == MODE_GRADIENT_LINEAR) {
-            _recolorButtonTriger_1->hide();
-            _recolorButtonTriger_2->hide();
-            _recolorButtonTriger_3->show();
-            _recolorButtonTriger_4->hide();
-            _recolorButtonTriger_5->hide();
-            // std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
+            hideAllExcept(_recolorButtonTriger_3);
         } else if (_mode == MODE_PATTERN) {
-            _recolorButtonTriger_1->hide();
-            _recolorButtonTriger_2->hide();
-            _recolorButtonTriger_3->hide();
-            _recolorButtonTriger_4->show();
-            _recolorButtonTriger_5->hide();
+            hideAllExcept(_recolorButtonTriger_4);
         } else if (_mode == MODE_SWATCH) {
-            _recolorButtonTriger_1->hide();
-            _recolorButtonTriger_2->hide();
-            _recolorButtonTriger_3->hide();
-            _recolorButtonTriger_4->hide();
-            _recolorButtonTriger_5->show();
+            hideAllExcept(_recolorButtonTriger_5);
         } else {
-            _recolorButtonTriger_1->hide();
-            _recolorButtonTriger_2->hide();
-            _recolorButtonTriger_3->hide();
-            _recolorButtonTriger_4->hide();
-            _recolorButtonTriger_5->hide();
-            // std::cout<<"hide 1,2 selection size : "<<selection->size()<<" mode : "<<_mode<<std::endl;
+            hideAllExcept();
         }
     } else {
-        _recolorButtonTriger_1->hide();
-        _recolorButtonTriger_2->hide();
-        _recolorButtonTriger_3->hide();
-        _recolorButtonTriger_4->hide();
-        _recolorButtonTriger_5->hide();
-        // std::cout<<"hide 1,2\n";
+        hideAllExcept();
     }
 
-    if (_recolorPopOver_1->get_visible()) {
+    if (_recolorPopOver_1->get_visible() && checkSelection(selection)) {
         if (!_change_sel) {
             _change_sel = true;
             _recolorArtWdgt_1->performUpdate();
@@ -1330,7 +1290,7 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         return;
     }
 
-    if (_recolorPopOver_2->get_visible()) {
+    if (_recolorPopOver_2->get_visible() && checkSelection(selection)) {
         if (!_change_sel) {
             _change_sel = true;
             _recolorArtWdgt_2->performUpdate();
@@ -1339,7 +1299,7 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         return;
     }
 
-    if (_recolorPopOver_3->get_visible()) {
+    if (_recolorPopOver_3->get_visible() && checkSelection(selection)) {
         if (!_change_sel) {
             _change_sel = true;
             _recolorArtWdgt_3->performUpdate();
@@ -1348,7 +1308,7 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         return;
     }
 
-    if (_recolorPopOver_4->get_visible()) {
+    if (_recolorPopOver_4->get_visible() && checkSelection(selection)) {
         if (!_change_sel) {
             _change_sel = true;
             _recolorArtWdgt_4->performUpdate();
@@ -1357,7 +1317,7 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         return;
     }
 
-    if (_recolorPopOver_5->get_visible()) {
+    if (_recolorPopOver_5->get_visible() && checkSelection(selection)) {
         if (!_change_sel) {
             _change_sel = true;
             _recolorArtWdgt_5->performUpdate();
@@ -1365,6 +1325,54 @@ void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
         }
         return;
     }
+}
+
+bool PaintSelector::checkSelection(Inkscape::Selection *selection)
+{
+    auto group = dynamic_cast<SPGroup *>(selection->single());
+    auto use_group = dynamic_cast<SPUse *>(selection->single());
+    auto item = dynamic_cast<SPItem *>(selection->single());
+    bool pattern_colors = false;
+    SPMask *mask = nullptr;
+    if (item) {
+        mask = dynamic_cast<SPMask *>(item->getMaskObject());
+        pattern_colors = has_colors_pattern(item);
+    }
+    auto check_mesh_object = [&, this]() {
+        if (selection->items().empty())
+            return false;
+        auto fill_gradient = dynamic_cast<SPPaintServer *>(selection->single()->style->getFillPaintServer());
+        auto stroke_gradient = dynamic_cast<SPPaintServer *>(selection->single()->style->getStrokePaintServer());
+        SPGradient *gradient =
+            fill_gradient ? dynamic_cast<SPGradient *>(fill_gradient) : dynamic_cast<SPGradient *>(stroke_gradient);
+        if (gradient && gradient->hasPatches())
+            return true;
+        return false;
+    };
+    if (selection->size() > 1 || group || use_group || mask ||
+        (_mode == MODE_GRADIENT_MESH && (selection->size() > 1 || check_mesh_object())) || pattern_colors)
+        return true;
+    return false;
+}
+
+void PaintSelector::hideAllExcept(Gtk::Button *recolorButtonTriger) 
+{
+    if(recolorButtonTriger) recolorButtonTriger->show();
+
+    if (_recolorButtonTriger_1 != recolorButtonTriger)
+        _recolorButtonTriger_1->hide();
+
+    if (_recolorButtonTriger_2 != recolorButtonTriger)
+        _recolorButtonTriger_2->hide();
+
+    if (_recolorButtonTriger_3 != recolorButtonTriger)
+        _recolorButtonTriger_3->hide();
+
+    if (_recolorButtonTriger_4 != recolorButtonTriger)
+        _recolorButtonTriger_4->hide();
+
+    if (_recolorButtonTriger_5 != recolorButtonTriger)
+        _recolorButtonTriger_5->hide();
 }
 
 void PaintSelector::setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Popover *recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt) 

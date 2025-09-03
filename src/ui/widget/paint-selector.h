@@ -117,6 +117,8 @@ class PaintSelector : public Gtk::Box {
     bool _change_sel=false;
     SPDesktop*_desktop=nullptr;
     void onSelectionChanged(Inkscape::Selection *selection);
+    bool checkSelection(Inkscape::Selection *selection);
+    void hideAllExcept(Gtk::Button *recolorButtonTriger = nullptr);
     void setupRecolorButton(Gtk::Button *recolorButtonTriger , Gtk::Popover*recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt);
     Gtk::Label *_label;
     GtkWidget *_patternmenu = nullptr;
