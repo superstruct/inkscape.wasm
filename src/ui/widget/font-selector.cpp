@@ -241,10 +241,10 @@ void FontSelector::update_font()
 {
     signal_block = true;
 
-    auto font_lister = Inkscape::FontLister::get_instance();
+    auto font_lister = FontLister::get_instance();
     Gtk::TreePath path;
-    Glib::ustring family = font_lister->get_font_family();
-    Glib::ustring style  = font_lister->get_font_style();
+    auto const &family = font_lister->get_font_family();
+    auto const &style  = font_lister->get_font_style();
 
     // Set font family
     try {
@@ -266,11 +266,11 @@ void FontSelector::update_font()
 
     // Get font-lister style list for selected family
     auto const row = *family_treeview.get_model()->get_iter(path);
-    auto styles = row.get_value(font_lister->font_list.styles);
+    auto const styles = row.get_value(font_lister->font_list.styles);
 
     // Copy font-lister style list to private list store, searching for match.
     Gtk::TreeModel::iterator match;
-    auto local_style_list_store = Gtk::ListStore::create(font_lister->font_style_list);
+    auto const local_style_list_store = Gtk::ListStore::create(font_lister->font_style_list);
     for (auto const &s : *styles) {
         auto srow = *local_style_list_store->append();
         srow[font_lister->font_style_list.cssStyle] = s.css_name;
@@ -447,6 +447,12 @@ FontSelector::on_family_changed() {
     style_treeview.set_model (local_style_list_store);
     if (it_best) {
         style_treeview.get_selection()->select (it_best);
+    }
+
+    // Load all font faces as soon as the font is selected.
+    for (auto const &font_style: local_style_list_store->children()) {
+        auto style_str = font_style[fontlister->font_style_list.cssStyle];
+        update_variations(family + ", " + style_str);
     }
 
     signal_block = false;
