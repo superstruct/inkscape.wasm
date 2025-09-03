@@ -241,6 +241,9 @@ void RecolorArt::setDesktop(SPDesktop *desktop)
 {
     if (_desktop != desktop) {
         _desktop = desktop;
+        _color_wheel->toggleHueLock(false);
+        _color_wheel->setLightness(100.0);
+        _color_wheel->setSaturation(100.0);
     }
     // g_message("setDesktop\n");
 }
