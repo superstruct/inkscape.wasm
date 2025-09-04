@@ -22,8 +22,6 @@
 #include "src/document.h"
 #include "xml/node.h"
 #include "xml/repr.h"
-#include "ui/widget/ink-color-wheel.h"
-
 using namespace Inkscape;
 
 class ObjectColorSetFixture : public DocPerCaseTest
@@ -32,7 +30,6 @@ protected:
     std::shared_ptr<ObjectColorSet> set;
     SPDocument *document;
     ColorsExtractor extractor;
-    std::unique_ptr<Inkscape::UI::Widget::MultiMarkerWheel> wheel;
     std::vector<SPObject *> Vector;
     std::vector<Inkscape::XML::Node *> nodes;
 
@@ -40,14 +37,12 @@ protected:
         : set(std::make_shared<ObjectColorSet>())
         , extractor(set)
     {
-        gtk_init();
         DocPerCaseTest::SetUp();
         document = _doc.get();
         Vector = std::vector<SPObject *>(6);
         nodes = std::vector<Inkscape::XML::Node *>(6);
         setUpDoc();
         extractor.collectColors(Vector);
-        wheel = std::make_unique<Inkscape::UI::Widget::MultiMarkerWheel>();
     }
 
     void setUpDoc()
@@ -250,55 +245,4 @@ TEST_F(ObjectColorSetFixture, TestColorApplicationFailure)
 {
     auto false_key = Color(0x99999999).toRGBA();
     EXPECT_FALSE(set->applyNewColorToSelection(false_key, Color(0xff0000ff)));
-}
-
-TEST_F(ObjectColorSetFixture, TestColorWheelBasics)
-{
-    EXPECT_TRUE(wheel->getColors().empty());
-    EXPECT_EQ(wheel->getActiveIndex(), -1);
-
-    EXPECT_TRUE(wheel->setColor(set->getColors()));
-    EXPECT_EQ(wheel->getColors().size(), 9);
-    EXPECT_EQ(wheel->getActiveIndex(), 0);
-}
-
-TEST_F(ObjectColorSetFixture, TestColorWheelActiveIndex)
-{
-    wheel->setColor(set->getColors());
-    EXPECT_TRUE(wheel->setActiveIndex(8));
-    EXPECT_EQ(wheel->getActiveIndex(), 8);
-
-    EXPECT_FALSE(wheel->setActiveIndex(-1));
-    EXPECT_FALSE(wheel->setActiveIndex(99));
-    EXPECT_EQ(wheel->getActiveIndex(), 8);
-}
-
-TEST_F(ObjectColorSetFixture,TestColorWheelLightnessAndSaturation)
-{
-    wheel->setColor(set->getColors());
-    wheel->setLightness(90);
-    EXPECT_EQ(wheel->getColor()[2], 0.9);
-
-    wheel->setSaturation(40);
-    EXPECT_EQ(wheel->getColor()[1], 0.4);
-
-    auto color = Color(0xffffffff);
-    EXPECT_TRUE(wheel->changeColor(8, color));
-    EXPECT_TRUE(wheel->setActiveIndex(8));
-    EXPECT_NE(wheel->getColor().toRGBA(), set->getColor(8).value().toRGBA()); // synchronization between the 2 vectors isn't applied in the test
-    EXPECT_EQ(wheel->getColor().toRGBA(), color.toRGBA()); 
-
-}
-
-TEST_F(ObjectColorSetFixture, TestColorWheelHueLocking)
-{
-    wheel->toggleHueLock(true);
-    EXPECT_EQ(wheel->getHueLock(), true);
-
-    wheel->setLightness(50);
-    wheel->setSaturation(83);
-    for (auto color : wheel->getColors()) {
-        EXPECT_EQ(color[2], 0.5);
-        EXPECT_EQ(color[1], 0.83);
-    }
 }
