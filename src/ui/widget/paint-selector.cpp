@@ -25,19 +25,31 @@
 #include <gtkmm/label.h>
 #include <gtkmm/togglebutton.h>
 
+#include "desktop-style.h"
+#include "desktop.h"
 #include "document.h"
 #include "inkscape.h"
 #include "object/sp-hatch.h"
 #include "object/sp-linear-gradient.h"
 #include "object/sp-mesh-gradient.h"
 #include "object/sp-pattern.h"
+#include "object/sp-use.h"
+#include "object/sp-mask.h"
 #include "object/sp-radial-gradient.h"
 #include "object/sp-stop.h"
+#include "path-prefix.h"
+#include "pattern-manipulation.h"
+#include "selection.h"
+#include "style.h"
+#include "svg/css-ostringstream.h"
+#include "ui/icon-loader.h"
 #include "ui/icon-names.h"
 #include "ui/pack.h"
 #include "ui/widget/color-notebook.h"
 #include "ui/widget/gradient-editor.h"
 #include "ui/widget/pattern-editor.h"
+#include "ui/widget/swatch-selector.h"
+#include "ui/widget/recolor-art.h"
 #include "widgets/widget-sizes.h"
 
 #ifdef SP_PS_VERBOSE
@@ -114,7 +126,23 @@ GradientSelectorInterface *PaintSelector::getGradientFromData() const
 
 PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet> colors)
     : _selected_colors(std::move(colors))
+    , _recolorArtWdgt_1(Gtk::make_managed<RecolorArt>())
+    , _recolorArtWdgt_2(Gtk::make_managed<RecolorArt>())
+    , _recolorArtWdgt_3(Gtk::make_managed<RecolorArt>())
+    , _recolorArtWdgt_4(Gtk::make_managed<RecolorArt>())
+    , _recolorArtWdgt_5(Gtk::make_managed<RecolorArt>())
+    , _recolorButtonTriger_1(Gtk::make_managed<Gtk::Button>())
+    , _recolorButtonTriger_2(Gtk::make_managed<Gtk::Button>())
+    , _recolorButtonTriger_3(Gtk::make_managed<Gtk::Button>())
+    , _recolorButtonTriger_4(Gtk::make_managed<Gtk::Button>())
+    , _recolorButtonTriger_5(Gtk::make_managed<Gtk::Button>())
+    , _recolorPopOver_1(Gtk::make_managed<Gtk::Popover>())
+    , _recolorPopOver_2(Gtk::make_managed<Gtk::Popover>())
+    , _recolorPopOver_3(Gtk::make_managed<Gtk::Popover>())
+    , _recolorPopOver_4(Gtk::make_managed<Gtk::Popover>())
+    , _recolorPopOver_5(Gtk::make_managed<Gtk::Popover>())
 {
+    
     set_orientation(Gtk::Orientation::VERTICAL);
 
     _mode = static_cast<PaintSelector::Mode>(-1); // huh?  do you mean 0xff?  --  I think this means "not in the enum"
@@ -188,6 +216,77 @@ PaintSelector::PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet
     setMode(PaintSelector::MODE_MULTIPLE);
 
     _fillrulebox->set_visible(kind == FILL);
+    
+
+    setupRecolorButton(_recolorButtonTriger_1, _recolorPopOver_1, _recolorArtWdgt_1);
+    setupRecolorButton(_recolorButtonTriger_2, _recolorPopOver_2, _recolorArtWdgt_2);
+    setupRecolorButton(_recolorButtonTriger_3, _recolorPopOver_3, _recolorArtWdgt_3);
+    setupRecolorButton(_recolorButtonTriger_4, _recolorPopOver_4, _recolorArtWdgt_4);
+    setupRecolorButton(_recolorButtonTriger_5, _recolorPopOver_5, _recolorArtWdgt_5);
+
+    _recolorButtonTriger_1->signal_clicked().connect([this]() {
+        _recolorPopOver_1->popup();
+        _recolorArtWdgt_1->performUpdate();
+    });
+
+    _recolorButtonTriger_2->signal_clicked().connect([this]() {
+        _recolorPopOver_2->popup();
+        _recolorArtWdgt_2->performUpdate();
+    });
+
+    _recolorButtonTriger_3->signal_clicked().connect([this]() {
+        _recolorPopOver_3->popup();
+        _recolorArtWdgt_3->performUpdate();
+    });
+
+     _recolorButtonTriger_4->signal_clicked().connect([this]() {
+        _recolorPopOver_4->popup();
+        _recolorArtWdgt_4->performUpdate();
+    });
+
+    _recolorButtonTriger_5->signal_clicked().connect([this]() {
+        _recolorPopOver_5->popup();
+        _recolorArtWdgt_5->performUpdate();
+    });
+
+    _frame->append(*_recolorButtonTriger_1);
+    _recolorButtonTriger_1->hide();
+    setDesktop(SP_ACTIVE_DESKTOP);
+}
+PaintSelector::~PaintSelector() {
+    if (_selection_changed_connection) {
+        _selection_changed_connection.disconnect();
+    }
+}
+void PaintSelector::setDesktop(SPDesktop *desktop)
+{
+    if (_desktop == desktop) return;
+    
+    if (_recolorPopOver_1) _recolorPopOver_1->popdown();
+    if (_recolorPopOver_2) _recolorPopOver_2->popdown();
+    if (_recolorPopOver_3) _recolorPopOver_3->popdown();
+    if (_recolorPopOver_4) _recolorPopOver_4->popdown();
+    if (_recolorPopOver_5) _recolorPopOver_5->popdown();
+    
+    if (_selection_changed_connection) {
+        _selection_changed_connection.disconnect();
+    }
+    
+    _desktop = desktop;  
+    
+    if (_desktop) { 
+        auto selection = _desktop->getSelection();
+        if (selection) {
+            _selection_changed_connection = 
+                selection->connectChanged(sigc::mem_fun(*this, &PaintSelector::onSelectionChanged));
+        }
+    }
+    
+    if (_recolorArtWdgt_1) _recolorArtWdgt_1->setDesktop(_desktop);
+    if (_recolorArtWdgt_2) _recolorArtWdgt_2->setDesktop(_desktop);
+    if (_recolorArtWdgt_3) _recolorArtWdgt_3->setDesktop(_desktop);
+    if (_recolorArtWdgt_4) _recolorArtWdgt_4->setDesktop(_desktop);
+    if (_recolorArtWdgt_5) _recolorArtWdgt_5->setDesktop(_desktop);
 }
 
 StyleToggleButton *PaintSelector::style_button_add(gchar const *pixmap, PaintSelector::Mode mode, gchar const *tip)
@@ -225,7 +324,12 @@ void PaintSelector::fillrule_toggled(FillRuleRadioButton *tb)
     }
 }
 
-void PaintSelector::setMode(Mode mode) {
+void PaintSelector::setMode(Mode mode)
+{
+    if ((_recolorPopOver_1->get_visible() || _recolorPopOver_2->get_visible() || _recolorPopOver_3->get_visible() ||
+         _recolorPopOver_4->get_visible()) &&
+        checkSelection(_desktop->getSelection()))
+        return;
     set_mode_ex(mode, false);
 }
 
@@ -276,6 +380,11 @@ void PaintSelector::set_mode_ex(Mode mode, bool switch_style) {
         }
         _mode = mode;
         _signal_mode_changed.emit(_mode, switch_style);
+        if (_desktop) {
+            if (auto sel = _desktop->getSelection()) {
+                onSelectionChanged(sel);
+            }
+        }
         _update = false;
     }
 }
@@ -506,12 +615,16 @@ void PaintSelector::set_mode_color()
             auto const color_selector = Gtk::make_managed<ColorNotebook>(_selected_colors);
             color_selector->set_visible(true);
             UI::pack_start(*_selector_solid_color, *color_selector, true, true);
+            UI::pack_start(*_selector_solid_color, *_recolorButtonTriger_2, false, false);
+            _recolorButtonTriger_2->hide();
+
             /* Pack everything to frame */
             _frame->append(*_selector_solid_color);
             color_selector->set_label(_("<b>Flat color</b>"));
         }
 
         _selector_solid_color->set_visible(true);
+        _selector_solid_color->set_vexpand(false);
     }
 
     _label->set_markup(""); //_("<b>Flat color</b>"));
@@ -556,6 +669,8 @@ void PaintSelector::set_mode_gradient(PaintSelector::Mode mode)
                 _selector_gradient->signal_changed().connect(sigc::mem_fun(*this, &PaintSelector::gradient_changed));
                 _selector_gradient->signal_stop_selected().connect([this](SPStop* stop) { _signal_stop_selected.emit(stop); });
                 /* Pack everything to frame */
+                _selector_gradient->getColorBox().append(*_recolorButtonTriger_3);
+                _recolorButtonTriger_3->hide();
                 _frame->append(*_selector_gradient);
             }
             catch (std::exception& ex) {
@@ -825,6 +940,7 @@ void PaintSelector::set_mode_mesh(PaintSelector::Mode mode)
             UI::pack_start(*_selector_mesh, *hb2, false, false, AUX_BETWEEN_BUTTON_GROUPS);
 
             _frame->append(*_selector_mesh);
+            _frame->reorder_child_after(*_recolorButtonTriger_1,*_selector_mesh);
         }
 
         _selector_mesh->set_visible(true);
@@ -911,8 +1027,10 @@ void PaintSelector::pattern_destroy(GtkWidget *widget, PaintSelector * /*psel*/)
     g_object_unref(G_OBJECT(widget));
 }
 
-void PaintSelector::pattern_change(GtkWidget * /*widget*/, PaintSelector *psel) { psel->_signal_changed.emit(); }
-
+void PaintSelector::pattern_change(GtkWidget * /*widget*/, PaintSelector *psel)
+{
+    psel->_signal_changed.emit();
+}
 
 /*update pattern list*/
 void PaintSelector::updatePatternList(SPPattern *pattern)
@@ -941,7 +1059,12 @@ void PaintSelector::set_mode_pattern(PaintSelector::Mode mode)
             _selector_pattern->signal_changed().connect([this](){ _signal_changed.emit(); });
             _selector_pattern->signal_color_changed().connect([this](Colors::Color const &){ _signal_changed.emit(); });
             _selector_pattern->signal_edit().connect([this](){ _signal_edit_pattern.emit(); });
+            // _selector_pattern->get_input_grid().attach(*_recolorButtonTriger_4,0,10);
+            // _recolorButtonTriger_4->set_size_request(-1);
+            _recolorButtonTriger_4->set_label("Recolor Pattern");
             _frame->append(*_selector_pattern);
+            _frame->append(*_recolorButtonTriger_4);
+            _recolorButtonTriger_4->hide();
         }
 
         SPDocument* document = SP_ACTIVE_DOCUMENT;
@@ -1068,6 +1191,8 @@ void PaintSelector::set_mode_swatch(PaintSelector::Mode mode)
             gsel->signal_released().connect(sigc::mem_fun(*this, &PaintSelector::gradient_released));
             gsel->signal_changed().connect(sigc::mem_fun(*this, &PaintSelector::gradient_changed));
 
+            _selector_swatch->append(*_recolorButtonTriger_5);
+            _recolorButtonTriger_5->hide();
             // Pack everything to frame
             _frame->append(*_selector_swatch);
         } else {
@@ -1130,6 +1255,193 @@ PaintSelector::Mode PaintSelector::getModeForStyle(SPStyle const &style, FillOrS
     }
 
     return mode;
+}
+void PaintSelector::onSelectionChanged(Inkscape::Selection *selection)
+{
+    if (_change_sel) {
+    std::cout << "return\n";
+    return;
+    }
+    
+    if (checkSelection(selection)) {
+        if (_mode == MODE_MULTIPLE || _mode == MODE_UNSET || _mode == MODE_GRADIENT_MESH) {
+            hideAllExcept(_recolorButtonTriger_1);
+        } else if (_mode == MODE_SOLID_COLOR) {
+            hideAllExcept(_recolorButtonTriger_2);
+        } else if (_mode == MODE_GRADIENT_RADIAL || _mode == MODE_GRADIENT_LINEAR) {
+            hideAllExcept(_recolorButtonTriger_3);
+        } else if (_mode == MODE_PATTERN) {
+            hideAllExcept(_recolorButtonTriger_4);
+        } else if (_mode == MODE_SWATCH) {
+            hideAllExcept(_recolorButtonTriger_5);
+        } else {
+            hideAllExcept();
+        }
+    } else {
+        hideAllExcept();
+    }
+
+    if (_recolorPopOver_1->get_visible() && checkSelection(selection)) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_1->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_2->get_visible() && checkSelection(selection)) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_2->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_3->get_visible() && checkSelection(selection)) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_3->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_4->get_visible() && checkSelection(selection)) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_4->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+
+    if (_recolorPopOver_5->get_visible() && checkSelection(selection)) {
+        if (!_change_sel) {
+            _change_sel = true;
+            _recolorArtWdgt_5->performUpdate();
+            _change_sel = false;
+        }
+        return;
+    }
+}
+
+bool PaintSelector::checkSelection(Inkscape::Selection *selection)
+{
+    auto group = dynamic_cast<SPGroup *>(selection->single());
+    auto use_group = dynamic_cast<SPUse *>(selection->single());
+    auto item = dynamic_cast<SPItem *>(selection->single());
+    bool pattern_colors = false;
+    SPMask *mask = nullptr;
+    if (item) {
+        mask = dynamic_cast<SPMask *>(item->getMaskObject());
+        pattern_colors = has_colors_pattern(item);
+    }
+    auto check_mesh_object = [&, this]() {
+        if (selection->items().empty())
+            return false;
+        auto fill_gradient = dynamic_cast<SPPaintServer *>(selection->single()->style->getFillPaintServer());
+        auto stroke_gradient = dynamic_cast<SPPaintServer *>(selection->single()->style->getStrokePaintServer());
+        SPGradient *gradient =
+            fill_gradient ? dynamic_cast<SPGradient *>(fill_gradient) : dynamic_cast<SPGradient *>(stroke_gradient);
+        if (gradient && gradient->hasPatches())
+            return true;
+        return false;
+    };
+    if (selection->size() > 1 || group || use_group || mask ||
+        (_mode == MODE_GRADIENT_MESH && (selection->size() > 1 || check_mesh_object())) || pattern_colors)
+        return true;
+    return false;
+}
+
+void PaintSelector::hideAllExcept(Gtk::Button *recolorButtonTriger) 
+{
+    if(recolorButtonTriger) recolorButtonTriger->show();
+
+    if (_recolorButtonTriger_1 != recolorButtonTriger)
+        _recolorButtonTriger_1->hide();
+
+    if (_recolorButtonTriger_2 != recolorButtonTriger)
+        _recolorButtonTriger_2->hide();
+
+    if (_recolorButtonTriger_3 != recolorButtonTriger)
+        _recolorButtonTriger_3->hide();
+
+    if (_recolorButtonTriger_4 != recolorButtonTriger)
+        _recolorButtonTriger_4->hide();
+
+    if (_recolorButtonTriger_5 != recolorButtonTriger)
+        _recolorButtonTriger_5->hide();
+}
+
+void PaintSelector::setupRecolorButton(Gtk::Button *recolorButtonTriger, Gtk::Popover *recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt) 
+{
+    recolorArtWdgt->setPaintSelector(this); 
+    recolorButtonTriger->set_label("Recolor Selection");
+    recolorButtonTriger->set_hexpand(false);
+    recolorButtonTriger->set_vexpand(false);
+    recolorButtonTriger->set_size_request(180);
+    recolorButtonTriger->set_halign(Gtk::Align::CENTER);
+    recolorButtonTriger->set_valign(Gtk::Align::START);
+    recolorPopOver->set_parent(*recolorButtonTriger);
+    recolorPopOver->set_child(*recolorArtWdgt);
+    recolorPopOver->set_autohide(false);
+    recolorPopOver->set_position(Gtk::PositionType::LEFT);
+    recolorButtonTriger->set_margin_top(8);
+}
+
+void PaintSelector::set_change_selection(bool value)
+{
+    _change_sel = value;
+}
+
+bool PaintSelector::has_colors_pattern(SPItem * item)
+{
+    std::set<std::string>colors;
+    SPPattern* patternstroke = nullptr;
+    SPPattern* patternfill = nullptr;
+    SPPattern* pattern = nullptr;
+    if(item && item->style)
+    { 
+      patternstroke = dynamic_cast<SPPattern*>(item->style->getStrokePaintServer());
+      patternfill = dynamic_cast<SPPattern*>(item->style->getFillPaintServer());
+      if(patternstroke || patternfill)std::cout<<"pattern\n";
+    }
+    if(patternstroke) pattern =  patternstroke;
+    if(patternfill)  pattern =  patternfill;
+    if(!pattern) return false;
+    SPPattern *root = pattern->rootPattern();
+    for (auto &child : root->children) {
+        auto group = cast<SPGroup>(&child);
+        if (group) {
+            std::cout<<"group pattern\n";
+            for (auto &child : group->children) {
+                if (auto c = dynamic_cast<SPItem *>(&child)) {
+                    if (c->style->fill.isColor()) {
+                        std::string rgba = c->style->fill.getColor().toString(true);
+                        colors.insert(rgba);
+                    }
+                    if (c->style->stroke.isColor()) {
+                        std::string rgba = c->style->stroke.getColor().toString(true);
+                        colors.insert(rgba);
+                    }
+                }
+            }
+        }
+        auto item = cast<SPItem>(&child);
+        if (!item || !item->style) continue;
+
+        if (item->style->fill.isColor()) {
+            std::string rgba = item->style->fill.getColor().toString(true);
+            colors.insert(rgba);
+        }
+        if (item->style->stroke.isColor()) {
+            std::string rgba = item->style->stroke.getColor().toString(true);
+            colors.insert(rgba);
+        }
+    }
+    return colors.size()>1;
 }
 
 } // namespace Widget

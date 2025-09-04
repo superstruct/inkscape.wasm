@@ -31,6 +31,7 @@ public:
 
     // Selection
     CanvasItem *pick_item(Geom::Point const &p);
+    void hide_selection_boxes(bool hide);
 
 protected:
     friend class CanvasItem; // access to items

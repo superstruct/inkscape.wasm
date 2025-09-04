@@ -19,6 +19,7 @@
 #include "fill-or-stroke.h"
 #include "ui/widget/gradient-selector.h"
 #include "ui/widget/swatch-selector.h"
+#include "selection.h"
 
 class SPGradient;
 class SPLinearGradient;
@@ -27,12 +28,15 @@ class SPRadialGradient;
 class SPMeshGradient;
 #endif
 class SPDesktop;
+class Selection;
 class SPPattern;
 class SPStyle;
 
 namespace Gtk {
 class Label;
 class ToggleButton;
+class Button;
+class Popover;
 } // namespace Gtk
 
 namespace Inkscape::UI::Widget {
@@ -41,6 +45,7 @@ class FillRuleRadioButton;
 class GradientEditor;
 class PatternEditor;
 class StyleToggleButton;
+class RecolorArt;
 
 /**
  * Generic paint selector widget.
@@ -93,7 +98,28 @@ class PaintSelector : public Gtk::Box {
     Gtk::Box         *_selector_mesh = nullptr;
     SwatchSelector   *_selector_swatch = nullptr;
     PatternEditor* _selector_pattern = nullptr;
-
+    
+    UI::Widget::RecolorArt *_recolorArtWdgt_1 = nullptr;
+    UI::Widget::RecolorArt *_recolorArtWdgt_2 = nullptr;
+    UI::Widget::RecolorArt *_recolorArtWdgt_3 = nullptr;
+    UI::Widget::RecolorArt *_recolorArtWdgt_4 = nullptr;
+    UI::Widget::RecolorArt *_recolorArtWdgt_5 = nullptr;
+    Gtk::Button *_recolorButtonTriger_1 = nullptr;
+    Gtk::Button *_recolorButtonTriger_2 = nullptr;
+    Gtk::Button *_recolorButtonTriger_3 = nullptr;
+    Gtk::Button *_recolorButtonTriger_4 = nullptr;
+    Gtk::Button *_recolorButtonTriger_5 = nullptr;
+    Gtk::Popover* _recolorPopOver_1=nullptr;
+    Gtk::Popover* _recolorPopOver_2=nullptr;
+    Gtk::Popover* _recolorPopOver_3=nullptr;
+    Gtk::Popover* _recolorPopOver_4=nullptr;
+    Gtk::Popover* _recolorPopOver_5=nullptr;
+    bool _change_sel=false;
+    SPDesktop*_desktop=nullptr;
+    void onSelectionChanged(Inkscape::Selection *selection);
+    bool checkSelection(Inkscape::Selection *selection);
+    void hideAllExcept(Gtk::Button *recolorButtonTriger = nullptr);
+    void setupRecolorButton(Gtk::Button *recolorButtonTriger , Gtk::Popover*recolorPopOver , UI::Widget::RecolorArt *recolorArtWdgt);
     Gtk::Label *_label;
     GtkWidget *_patternmenu = nullptr;
     bool _patternmenu_update = false;
@@ -116,6 +142,7 @@ class PaintSelector : public Gtk::Box {
     sigc::signal<void ()> _signal_changed;
     sigc::signal<void (SPStop*)> _signal_stop_selected;
     sigc::signal<void ()> _signal_edit_pattern;
+    sigc::connection _selection_changed_connection;
 
     StyleToggleButton *style_button_add(gchar const *px, PaintSelector::Mode mode, gchar const *tip);
     void style_button_toggled(StyleToggleButton *tb);
@@ -153,7 +180,7 @@ class PaintSelector : public Gtk::Box {
 
   public:
     PaintSelector(FillOrStroke kind, std::shared_ptr<Colors::ColorSet> colors);
-
+    ~PaintSelector();
     inline decltype(_signal_fillrule_changed) signal_fillrule_changed() const { return _signal_fillrule_changed; }
     inline decltype(_signal_dragged) signal_dragged() const { return _signal_dragged; }
     inline decltype(_signal_mode_changed) signal_mode_changed() const { return _signal_mode_changed; }
@@ -192,6 +219,9 @@ class PaintSelector : public Gtk::Box {
     Geom::Scale get_pattern_gap();
     Glib::ustring get_pattern_label();
     bool is_pattern_scale_uniform();
+    void set_change_selection(bool value);
+    bool has_colors_pattern(SPItem * item);
+    void setDesktop(SPDesktop *desktop);
 };
 
 enum {

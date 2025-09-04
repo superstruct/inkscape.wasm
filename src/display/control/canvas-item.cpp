@@ -149,6 +149,7 @@ void CanvasItem::request_update()
 
 void CanvasItem::update(bool propagate)
 {
+    if(!_recolor_force_hide)return;
     if (!_visible) {
         _mark_net_invisible();
         return;

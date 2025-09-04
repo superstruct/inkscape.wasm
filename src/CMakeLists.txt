@@ -76,6 +76,7 @@ set(inkscape_SRC
   unicoderange.cpp
   vanishing-point.cpp
   version.cpp
+  object-colors.cpp
 
   # -------
   # Headers
@@ -171,6 +172,7 @@ set(inkscape_SRC
   unicoderange.h
   vanishing-point.h
   version.h
+  object-colors.h
 
   # TEMP  Need to detangle inkscape-view from ui/interface.cpp
   inkscape-window.h

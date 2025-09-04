@@ -134,6 +134,8 @@ set(TEST_SOURCES
     store-test
     lpe-test
     ui-util-test
+    object-colors-test
+    multi-marker-color-wheel-test
     ${LPE_TESTS_64bit}
     )
 
